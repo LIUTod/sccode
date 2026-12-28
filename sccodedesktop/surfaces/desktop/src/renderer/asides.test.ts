@@ -56,7 +56,7 @@ describe('a side question', () => {
     await ask('Why?');
     broke();
     expect(shown()).toEqual(['Why? /  / failed']);
-    asides.again('s');
+    asides.again('s', 'Why?');
     expect(await went(port)).toMatchObject({ aside: 'x', text: 'Why?' });
     expect(shown()).toEqual(['Why? /  / running']);
     tell(...answered(1, 'Why?', 'Because.'));
@@ -72,10 +72,30 @@ describe('a side question', () => {
     tell({ kind: 'turn-end', n: 1, reason: 'done' }, { kind: 'turn-start', n: 2, after: 1, by: 'person' });
     broke();
     expect(shown()).toEqual(['Why? /  / done', 'More to it.\n\nAnd more. /  / failed']);
-    asides.again('s');
+    asides.again('s', 'More to it.\n\nAnd more.');
     expect(await went(port)).toMatchObject({ aside: 'x', text: 'And more.' });
     tell({ kind: 'turn-end', n: 2, reason: 'failed', error: FULL }, ...answered(3, 'More to it.\n\nAnd more.', 'It goes on.'));
     expect(shown()).toEqual(['Why? /  / done', 'More to it.\n\nAnd more. / It goes on. / done']);
+  });
+
+  it('asked again under one that was stopped, with others after it, is that one', async () => {
+    const { asides, ask, port, tell, shown, broke } = await over();
+    await ask('Why?');
+    tell({ kind: 'turn-start', n: 1, after: 0, by: 'person' }, { kind: 'said', who: 'person', text: 'Why?' }, { kind: 'turn-end', n: 1, reason: 'stopped' });
+    await ask('And then?');
+    tell(...answered(2, 'And then?', 'It goes on.'));
+    asides.again('s', 'Why?');
+    expect(await went(port)).toMatchObject({ aside: 'x', text: 'Why?' });
+    expect(shown()).toEqual(['Why? /  / stopped', 'And then? / It goes on. / done', 'Why? /  / running']);
+    tell({ kind: 'turn-start', n: 3, after: 2, by: 'person' }, { kind: 'said', who: 'person', text: 'Why?' });
+    // With one that waits behind it and could not be asked: that goes along, and this is what was pressed.
+    await ask('More to it.');
+    broke();
+    expect(shown().slice(2)).toEqual(['Why? /  / failed', 'More to it. /  / failed']);
+    asides.again('s', 'Why?');
+    expect(await went(port)).toMatchObject({ aside: 'x', text: 'Why?' });
+    tell({ kind: 'turn-end', n: 3, reason: 'failed', error: FULL }, ...answered(4, 'More to it.\n\nWhy?', 'Because.'));
+    expect(shown().slice(2)).toEqual(['Why? /  / failed', 'More to it.\n\nWhy? / Because. / done']);
   });
 
   it('the service does not have any more, with words that still waited: the next has all of them', async () => {
@@ -84,7 +104,7 @@ describe('a side question', () => {
     broke();
     await ask('Second.', 'there is no side question x');
     expect(shown()).toEqual(['First. /  / failed', 'Second. /  / failed']);
-    asides.again('s');
+    asides.again('s', 'First.');
     const again = await went(port);
     expect([again.aside, again.text]).toEqual([undefined, 'First.\n\nSecond.']);
     expect(shown()).toEqual(['First. /  / running', 'Second. /  / running']);

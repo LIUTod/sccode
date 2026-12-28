@@ -254,12 +254,13 @@ export const asides = {
     early.delete(named);
     if (!Object.values(all.get().by).some((its) => its?.talks.some(onTheWay) === true)) early.clear();
   },
-  /** The last question again, after it failed or was stopped. */
-  again(session: string): void {
-    const talk = talkOf(session);
+  /** A question again, by its words, after it failed or was stopped. */
+  again(session: string, text: string): void {
+    const asked = talkOf(session)?.asked ?? [];
     // Several its record did not take may be shown as one: they wait each by itself, and the last brings all of them.
-    const text = talk?.asked.at(-1) ?? (talk === undefined ? undefined : viewOf(talk).questions.at(-1)?.text);
-    if (text !== undefined && text !== '') void asides.ask(session, text);
+    const waits = asked.includes(text) || asked.join('\n\n') === text;
+    const words = waits ? asked.at(-1) : text;
+    if (words !== undefined && words !== '') void asides.ask(session, words);
   },
   stop(session: string): void {
     const id = talkOf(session)?.id;

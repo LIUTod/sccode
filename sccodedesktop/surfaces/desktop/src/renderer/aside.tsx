@@ -54,7 +54,7 @@ const Question = memo(function Question({ one, project, thinking, session }: { r
       {running || one.state === 'done' ? null : (
         <p className="aside-end">
           <span>{one.state === 'stopped' ? t('已停止') : one.error === undefined ? t('未完成') : t('未完成：{error}', { error: causeOf(one.error) })}</span>
-          <button type="button" className="btn quiet small" onClick={() => asides.again(session)}>
+          <button type="button" className="btn quiet small" onClick={() => asides.again(session, one.text)}>
             {t('重试')}
           </button>
         </p>
