@@ -42,7 +42,7 @@ export interface TrackTurn {
 /** These write down that they may before they do anything, and a question is over with its answer: until then nothing is done. */
 const DECIDED: ReadonlySet<string> = new Set(['shell', 'python', 'read', 'write', 'edit', 'seed', 'ask']);
 /** Next to each other in an answer these go on together (`kernel/turn.ts`); any other comes when all before it are over. */
-const TOGETHER: ReadonlySet<string> = new Set(['shell', 'read', 'ask', 'member']);
+export const TOGETHER: ReadonlySet<string> = new Set(['shell', 'read', 'ask', 'recall', 'member']);
 const WHAT = 80;
 const cut = (text: string): string => (text.length > WHAT ? `${text.slice(0, WHAT - 1)}…` : text);
 

@@ -19,6 +19,7 @@ import { foldersTo } from './prompt.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
 import { openSkillBook } from './skillbook.ts';
 import { posixShell } from './testing.ts';
+import { TOGETHER } from './track.ts';
 
 /** The hands a lead is shown. Adding one needs the person's yes. */
 const LEAD = ['shell', 'python', 'read', 'write', 'edit', 'ask', 'todo', 'remember', 'recall', 'seed', 'member'];
@@ -346,6 +347,15 @@ describe('the inventory', () => {
     // `sccode list`: a line each, its name first; a blank line, then how to call one.
     const entries = text.split('\n\n')[0]!.split('\n').map((line) => /^[\w.-]+/.exec(line)?.[0] ?? line);
     expect([...entries].sort()).toEqual(LIBRARY);
+  });
+
+  it('which of the hands go on together is the same for the line on the workbench as for the turn', () => {
+    const sources = ['./', '../hands/'].flatMap((folder) => {
+      const at = fileURLToPath(new URL(folder, import.meta.url));
+      return readdirSync(at).flatMap((name) => (name.endsWith('.ts') && !name.endsWith('.test.ts') ? [readFileSync(join(at, name), 'utf8')] : []));
+    });
+    const says = (hand: string): string[] => sources.flatMap((text) => new RegExp(`^ +name: '${hand}',\\n[^]*?^ +concurrent: (true|false),`, 'm').exec(text)?.[1] ?? []);
+    expect(LEAD.map((hand) => [hand, says(hand)])).toEqual(LEAD.map((hand) => [hand, [String(TOGETHER.has(hand))]]));
   });
 
   it('the requests a face may make and the notices it is told', () => {
