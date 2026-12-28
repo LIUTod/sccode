@@ -153,6 +153,8 @@ export function fileWords(file: string, project: { readonly name: string; readon
   return t('项目 · {name}', { name: own ? project.name : file.replace(/^projects\//, '').replace(/(?:-[0-9a-f]{8})?\.md$/, '') });
 }
 
+/** The host has no such line to change (`session/notebook.ts`). */
+export const NOT_THERE = 'that note is not there any more';
 /** What the host says when the person's change to a note cannot be made, in the window's words. */
 export function noteRefusal(error: string): string {
   if (error === 'a note needs words') return t('内容为空');
@@ -160,6 +162,6 @@ export function noteRefusal(error: string): string {
   if (most !== null) return t('一条笔记最多 {n} 个字符', { n: Number(most[1]) });
   if (error.startsWith('it holds what looks like a key')) return t('内容疑似包含密钥或密码，未保存。笔记会随每个会话发送给模型');
   if (error === 'it is noted already') return t('已有相同的笔记');
-  if (error === 'that note is not there any more') return t('该笔记已不在文件中');
+  if (error === NOT_THERE) return t('该笔记已不在文件中');
   return error;
 }

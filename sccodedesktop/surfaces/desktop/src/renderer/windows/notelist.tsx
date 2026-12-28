@@ -1,7 +1,8 @@
 /**
  * Notes in a list, as the memory window shows them: each its words, and in the page's margin beside them what sort it
  * is, its day, whose doing it is and what it rests on. Pressed, the words are written on where they stand, and the
- * margin says all there is. And the form one of the person's own is written in.
+ * margin says all there is. And the form one of the person's own is written in. What is written and not saved is kept
+ * (`notedrafts.ts`): the note is open with it wherever it is listed.
  */
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
@@ -13,14 +14,13 @@ import { NOTE_NAMES } from '../grown.ts';
 import { openWords } from '../growth.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
-import { add, edit, place, putBack, takeOut } from '../notes.ts';
+import { keepNoteDraft, keyOfNote, noteDrafts, type KeptNote, type NoteDraft } from '../notedrafts.ts';
+import { add, edit, OWN, place, projectOfNotes, putBack, takeOut } from '../notes.ts';
 import { bare, liveAfter, nextTo, onlyBeneath, type NoteRow, type Section } from '../notesrows.ts';
 import { causeOf } from '../problems.ts';
 import { Told } from '../told.tsx';
 import { dayName } from '../when.ts';
 
-/** What a note of the person's own can be: an environment note rests on a file, not on them. */
-const OWN = ['decision', 'fact', 'correction'] as const;
 export const nameOfKind = (kind: string): string => (kind === 'all' ? t('全部种类') : NOTE_NAMES[kind] === undefined ? kind : t(NOTE_NAMES[kind]!));
 /** So many of a list are shown before all of them are asked for. */
 const FEW = 40;
@@ -107,55 +107,107 @@ function Words({ box, label, text, bad, onText, onKeep, onLeave }: {
   );
 }
 
-/** A note's words written on in place. `onChanged`: whether they are other words than the note's; `onOut`: it is to go. */
-function Editing({ about, entry, onChanged, onDone, onOut }: { readonly about: NoteAbout; readonly entry: NoteEntry; readonly onChanged: (changed: boolean) => void; readonly onDone: (line: string) => void; readonly onOut: () => void }) {
-  const [text, setText] = useState(entry.text);
+/** Asked for by the person, the field under `key` has the keys and is in sight; one that only came back with its page leaves both as they are. */
+function useFront(key: string, box: RefObject<HTMLTextAreaElement | null>): void {
+  useLayoutEffect(() => {
+    if (noteDrafts.get().front !== key) return;
+    noteDrafts.set({ front: undefined });
+    const field = box.current;
+    field?.focus({ preventScroll: true });
+    field?.setSelectionRange(field.value.length, field.value.length);
+    // The page goes to its top as another place comes to the front, after this.
+    requestAnimationFrame(() => field?.scrollIntoView({ block: 'nearest' }));
+  }, []);
+}
+
+/**
+ * A note's words written on in place. `kept`: what was written of it before. `onSame`: they are the note's own words
+ * again; `onOut`: it is to go. `lost`: there is no such note any more, and what is written becomes one of its own.
+ */
+export function Editing({ about, entry, kept, lost = false, onSame, onDone, onOut }: {
+  readonly about: NoteAbout;
+  readonly entry: NoteEntry;
+  readonly kept?: KeptNote | undefined;
+  readonly lost?: boolean;
+  readonly onSame?: () => void;
+  readonly onDone: (line: string) => void;
+  readonly onOut?: () => void;
+}) {
+  const [text, setText] = useState(kept?.draft.text ?? entry.text);
   const [problem, setProblem] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    box.current?.focus({ preventScroll: true });
-    box.current?.setSelectionRange(entry.text.length, entry.text.length);
-  }, []);
+  const project = projectOfNotes();
+  const key = kept?.key ?? keyOfNote(about, project, entry.line);
+  useFront(key, box);
+  const write = (to: string): void => {
+    setText(to);
+    setProblem(undefined);
+    if (!lost && to.trim() === entry.text) {
+      onSame?.();
+      keepNoteDraft(key, undefined);
+    } else keepNoteDraft(key, { about, ...(about === 'project' && project !== undefined ? { project } : {}), kind: entry.kind ?? 'fact', line: entry.line, was: entry.text, ...kept?.draft, text: to });
+  };
+  const leave = (line: string): void => {
+    keepNoteDraft(key, undefined);
+    onDone(line);
+  };
   const save = async (): Promise<void> => {
-    if (busy) return;
-    if (text.trim() === entry.text) return onDone(entry.line);
+    if (busy || text.trim() === '') return;
+    if (!lost && text.trim() === entry.text) return leave(entry.line);
     setBusy(true);
-    const done = await edit(about, entry.line, text);
+    const done = await edit(about, entry, text);
     setBusy(false);
     if ('problem' in done) setProblem(done.problem);
-    else onDone(done.line);
+    else leave(done.line);
   };
-  const rests = bare(entry.quote ?? '') !== '' ? t('原文和出处保留') : (entry.files?.length ?? 0) > 0 ? t('依据的文件保留') : undefined;
+  const rests = lost ? t('原笔记已变更或停用，保存后为新笔记') : bare(entry.quote ?? '') !== '' ? t('原文和出处保留') : (entry.files?.length ?? 0) > 0 ? t('依据的文件保留') : undefined;
   return (
     <div className="mem-edit">
-      <Words box={box} label={t('编辑笔记')} text={text} bad={problem !== undefined} onText={(to) => (setText(to), setProblem(undefined), onChanged(to.trim() !== entry.text))} onKeep={() => void save()} onLeave={() => onDone(entry.line)} />
+      <Words box={box} label={t('编辑笔记')} text={text} bad={problem !== undefined} onText={write} onKeep={() => void save()} onLeave={() => leave(entry.line)} />
       {problem !== undefined ? <small className="bad" role="alert">{causeOf(problem)}</small> : rests === undefined ? null : <small>{rests}</small>}
       <div className="mem-keys">
         <button type="button" className="btn primary small" disabled={busy || text.trim() === ''} onClick={() => void save()}>
           {t('保存')}
         </button>
-        <button type="button" className="btn plain small" onClick={() => onDone(entry.line)}>
-          {t('取消')}
+        <button type="button" className="btn plain small" data-act="leave" onClick={() => leave(entry.line)}>
+          {lost ? t('放弃') : t('取消')}
         </button>
-        <span className="spacer" />
-        <button type="button" className="btn plain small" data-act="out" onClick={onOut}>
-          {t('删除')}
-        </button>
+        {onOut === undefined ? null : (
+          <>
+            <span className="spacer" />
+            <button type="button" className="btn plain small" data-act="out" onClick={() => (keepNoteDraft(key, undefined), onOut())}>
+              {t('删除')}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
 }
 
 /** One of the person's own: its words, what it is about and what sort it is. `onDone`: kept, as these words, or left. */
-export function NoteForm({ first, abouts, onDone }: { /** Where it applies unless another is chosen. */ readonly first: NoteAbout; readonly abouts: readonly { readonly value: NoteAbout; readonly name: string }[]; readonly onDone: (kept?: { readonly about: NoteAbout; readonly text: string }) => void }) {
-  const [text, setText] = useState('');
-  const [about, setAbout] = useState<NoteAbout>(first);
-  const [kind, setKind] = useState<(typeof OWN)[number]>('decision');
+export function NoteForm({ first, project, abouts, onDone }: { /** Where it applies unless another is chosen. */ readonly first: NoteAbout; readonly project: string | undefined; readonly abouts: readonly { readonly value: NoteAbout; readonly name: string }[]; readonly onDone: (kept?: { readonly about: NoteAbout; readonly text: string }) => void }) {
+  const kept = noteDrafts.use((now) => now.of['']);
+  /** As it is while nothing is written in it. */
+  const [blank, setBlank] = useState<Pick<NoteDraft, 'about' | 'kind'>>({ about: first, kind: 'decision' });
+  const its = kept ?? { ...blank, text: '' };
+  const about = abouts.some((one) => one.value === its.about) ? its.about : first;
+  const kind = OWN.find((one) => one === its.kind) ?? 'decision';
   const [problem, setProblem] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => box.current?.focus({ preventScroll: true }), []);
+  useFront('', box);
+  const put = (to: Partial<Pick<NoteDraft, 'about' | 'kind' | 'text'>>): void => {
+    const next = { about, kind, text: its.text, ...to };
+    setBlank({ about: next.about, kind: next.kind });
+    keepNoteDraft('', next.text === '' ? undefined : { ...next, ...(next.about === 'project' && project !== undefined ? { project } : {}) });
+  };
+  const leave = (): void => {
+    keepNoteDraft('', undefined);
+    onDone();
+  };
+  const { text } = its;
   const keep = async (): Promise<void> => {
     if (busy || text.trim() === '') return;
     setBusy(true);
@@ -163,24 +215,25 @@ export function NoteForm({ first, abouts, onDone }: { /** Where it applies unles
     setBusy(false);
     setProblem(why);
     if (why !== undefined) return;
+    keepNoteDraft('', undefined);
     // Seen where it was put, whatever was looked for.
     place.set({ query: '', kind: 'all' });
     onDone({ about, text: text.trim() });
   };
   return (
     <section className="mem-form" aria-label={t('添加笔记')}>
-      <Words box={box} label={t('笔记内容')} text={text} bad={problem !== undefined} onText={(to) => (setText(to), setProblem(undefined))} onKeep={() => void keep()} onLeave={() => onDone()} />
+      <Words box={box} label={t('笔记内容')} text={text} bad={problem !== undefined} onText={(to) => (put({ text: to }), setProblem(undefined))} onKeep={() => void keep()} onLeave={leave} />
       <div className="mem-which">
         <span>{t('适用范围')}</span>
-        <Segmented label={t('适用范围')} options={abouts} value={about} onChange={setAbout} />
+        <Segmented label={t('适用范围')} options={abouts} value={about} onChange={(to) => put({ about: to })} />
       </div>
       <div className="mem-which">
         <span>{t('种类|notes')}</span>
-        <Segmented label={t('种类|notes')} options={OWN.map((value) => ({ value, name: nameOfKind(value) }))} value={kind} onChange={setKind} />
+        <Segmented label={t('种类|notes')} options={OWN.map((value) => ({ value, name: nameOfKind(value) }))} value={kind} onChange={(to) => put({ kind: to })} />
       </div>
       <div className="mem-foot">
         {problem === undefined ? <small /> : <small className="bad" role="alert">{causeOf(problem)}</small>}
-        <button type="button" className="btn quiet small" onClick={() => onDone()}>
+        <button type="button" className="btn quiet small" onClick={leave}>
           {t('取消')}
         </button>
         <button type="button" className="btn primary small" disabled={busy || text.trim() === ''} onClick={() => void keep()}>
@@ -194,12 +247,11 @@ export function NoteForm({ first, abouts, onDone }: { /** Where it applies unles
 /** Which element is to have the focus once the rows are drawn again: a row's line and one of its buttons. */
 type Next = { readonly line: string; readonly act: string } | undefined;
 
-/** The notes of one section: `rows` in order, `shown` of them those looked for; `fresh`: the lines not seen before. */
-export function NoteList({ section, name, rows, shown, words, fresh }: { readonly section: Section; readonly name: string; readonly rows: readonly NoteRow[]; readonly shown: readonly NoteRow[]; readonly words: readonly string[]; readonly fresh?: ReadonlySet<string> }) {
+/** The notes of one section: `rows` in order, `shown` of them those looked for; `fresh`: the lines not seen before; `kept`: what is written of them and not saved, by their lines. */
+export function NoteList({ section, name, rows, shown, words, fresh, kept }: { readonly section: Section; readonly name: string; readonly rows: readonly NoteRow[]; readonly shown: readonly NoteRow[]; readonly words: readonly string[]; readonly fresh?: ReadonlySet<string>; readonly kept?: ReadonlyMap<string, KeptNote> | undefined }) {
   const [all, setAll] = useState(false);
+  /** Pressed, and with the note's own words still. One with other words is open by them: another note pressed does not close it. */
   const [editing, setEditing] = useState<ReadonlySet<string>>(new Set());
-  /** Of those being written on, the ones with other words by now: another note pressed does not close them. */
-  const changed = useRef(new Set<string>());
   const list = useRef<HTMLUListElement>(null);
   const next = useRef<Next>(undefined);
   const about = section === 'retired' ? undefined : section;
@@ -212,16 +264,14 @@ export function NoteList({ section, name, rows, shown, words, fresh }: { readonl
     next.current = undefined;
     button.focus({ preventScroll: true });
   });
-  const begin = (key: string): void => {
+  const begin = ({ key, entry }: NoteRow): void => {
     // The words were marked with the pointer, to be copied: not pressed.
-    if ((getSelection()?.toString() ?? '') !== '') return;
-    setEditing((now) => new Set([...[...now].filter((one) => changed.current.has(one)), key]));
+    if (about === undefined || (getSelection()?.toString() ?? '') !== '') return;
+    noteDrafts.set({ front: keyOfNote(about, projectOfNotes(), entry.line) });
+    setEditing(new Set([key]));
   };
-  const leave = (key: string): void => {
-    changed.current.delete(key);
-    setEditing((now) => new Set([...now].filter((one) => one !== key)));
-  };
-  const seen = all || shown.length <= FEW + 1 ? shown : shown.slice(0, FEW);
+  const leave = (key: string): void => setEditing((now) => new Set([...now].filter((one) => one !== key)));
+  const seen = all || shown.length <= FEW + 1 || shown.slice(FEW).some(({ entry }) => kept?.has(entry.line)) ? shown : shown.slice(0, FEW);
   return (
     <>
       <ul className="mem-list" ref={list} aria-label={name}>
@@ -247,7 +297,8 @@ export function NoteList({ section, name, rows, shown, words, fresh }: { readonl
                 </button>
               </li>
             );
-          const writing = about !== undefined && editing.has(key);
+          const its = kept?.get(entry.line);
+          const writing = about !== undefined && (editing.has(key) || its !== undefined);
           const says = (
             <>
               {fresh?.has(entry.line) === true ? <i className="mem-new" role="img" aria-label={t('新增')} /> : null}
@@ -262,7 +313,8 @@ export function NoteList({ section, name, rows, shown, words, fresh }: { readonl
                 <Editing
                   about={about}
                   entry={entry}
-                  onChanged={(other) => void (other ? changed.current.add(key) : changed.current.delete(key))}
+                  kept={its}
+                  onSame={() => setEditing((now) => new Set([...now, key]))}
                   onDone={(line) => {
                     next.current = { line, act: 'edit' };
                     leave(key);
@@ -274,7 +326,7 @@ export function NoteList({ section, name, rows, shown, words, fresh }: { readonl
                   }}
                 />
               ) : (
-                <button type="button" className="mem-say" data-act="edit" title={t('编辑')} onClick={() => begin(key)}>
+                <button type="button" className="mem-say" data-act="edit" title={t('编辑')} onClick={() => begin(row)}>
                   <span className="mem-text">{says}</span>
                 </button>
               )}

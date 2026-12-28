@@ -46,6 +46,10 @@ export const words: Readonly<Record<string, string>> = {
   '内容疑似包含密钥或密码，未保存。笔记会随每个会话发送给模型': 'This may contain a key or password and was not saved. Notes are sent to the model with every session',
   '已有相同的笔记': 'The same note already exists',
   '该笔记已不在文件中': 'This note is no longer in the file',
+  '未保存的新笔记：{note}': 'Unsaved new note: {note}',
+  '未保存的修改：{note}': 'Unsaved changes: {note}',
+  '原笔记已变更或停用，保存后为新笔记': 'The original note was changed or retired; this is saved as a new note',
+  '原笔记已变更或停用，修改已另存为新笔记': 'The original note was changed or retired; your changes were saved as a new note',
 
   // Kept and tidied by itself.
   '立即整理': 'Clean up now',

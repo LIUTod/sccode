@@ -77,6 +77,8 @@ export const walk: AreaWalk = {
     'note-back': '撤銷後回到原來的位置',
     'memory-editing': '編輯一條長的：輸入框隨內容變高，原話保留',
     'note-editing': '輸入框打開，寫明原話和出處保留', 'edit-kept': '改到一半點另一條：沒有丟，兩條都開著',
+    'memory-unsaved': '改到一半去看別處的筆記', 'unsaved-said': '頁頂一行寫著未保存的修改是什麼，可以繼續填寫或放棄',
+    'unsaved-back': '繼續填寫：回到那一條，字都在，光標在裡面；保存後那一行沒了',
     'note-edited': '改了內容，原話還在，標「手动修改」',
     'memory-upkeep': '記錄和整理：自動記錄、查找以前的會話、上次整理、更正重複率、筆記文件',
     'upkeep-lines': '各一行，說明現在怎樣；自動做的兩件，開關就在行尾',
@@ -287,7 +289,18 @@ export const walk: AreaWalk = {
       ['edit-kept', () => kept2],
       ['note-editing', () => /原文和出处保留/.test(text('.mem-edit')) && (seen('.mem-edit textarea')[0]?.offsetHeight ?? 0) > 50],
     ]);
+    // Half written, another place of the notes is looked at: a line there leads back to it.
     setField('.mem-edit textarea', '浏览器最低支持 Safari 16；构建目标写在 `vite.config.ts` 的 `build.target`');
+    await go('self');
+    await until(() => present('.mem-page .task-draft'), 3000);
+    await step('memory-unsaved', [
+      ['unsaved-said', () => /^未保存的修改：浏览器最低支持 Safari 16/.test(text('.mem-page .task-draft')) && !present('.mem-edit') && present('.task-draft [data-act="let-go"]')],
+      ['notes-aligned', () => aligned('.panel')],
+    ]);
+    click('.mem-page .task-draft [data-act="go-on"]');
+    await until(() => present('.mem-edit textarea'), 3000);
+    const goneOn = seen('.mem-edit textarea')[0] as HTMLTextAreaElement | undefined;
+    const itsWords = goneOn?.value.startsWith('浏览器最低支持 Safari 16') === true && goneOn === document.activeElement && !present('.task-draft');
     key('.mem-edit textarea', 'Enter');
     await until(() => !present('.mem-edit') && rowOf('Safari 16') !== undefined, 8000);
     const edited = rowOf('Safari 16')?.textContent ?? '';
@@ -296,6 +309,7 @@ export const walk: AreaWalk = {
     await go('keep');
     await until(() => present('.mem-upkeep'), 3000);
     await step('memory-upkeep', [
+      ['unsaved-back', () => itsWords && !present('.task-draft')],
       ['note-edited', () => edited.includes('手动修改') && edited.includes('改用旧语法的构建目标')],
       ['upkeep-lines', () => /近 7 天记录 \d+ 条/.test(upkeep()) && /合并 1 条，移动 1 条，停用 1 条/.test(upkeep()) && /\d+%（\d+ \/ \d+）/.test(upkeep()) && seen('.mem-upkeep .switch').map((one) => `${one.closest('[data-act]')?.getAttribute('data-act') ?? ''} ${one.getAttribute('aria-checked') ?? ''}`).join() === 'keep true,lookBack true'],
       ['notes-aligned', () => aligned('.panel')],

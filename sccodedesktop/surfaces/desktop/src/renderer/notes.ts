@@ -11,7 +11,7 @@ import { failure } from './client.ts';
 import { refusal } from './grown.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';
-import { noteRefusal, tidyWhy, type Gone, type Kind, type Section } from './notesrows.ts';
+import { NOT_THERE, noteRefusal, tidyWhy, type Gone, type Kind, type Section } from './notesrows.ts';
 import { actions, onNotice } from './store.ts';
 
 interface NotesState {
@@ -110,6 +110,8 @@ export function useFresh(view: NotesView | null | undefined, seen: boolean): Rea
   return fresh;
 }
 
+/** The project whose notes these are. */
+export const projectOfNotes = (): string | undefined => project;
 const where = (about: NoteAbout): { readonly about: NoteAbout; readonly project?: string } => ({ about, ...(about === 'project' ? named() : {}) });
 
 /** Notes something of the person's own; answers why not, when it was not. */
@@ -121,11 +123,20 @@ export async function add(about: NoteAbout, noteKind: 'fact' | 'decision' | 'cor
   return undefined;
 }
 
-/** Other words for a note: the line it is now, or why it is as it was. */
-export async function edit(about: NoteAbout, line: string, text: string): Promise<{ readonly line: string } | { readonly problem: string }> {
-  const answer = await actions.ask({ kind: 'note-edit', ...where(about), line, text });
+/** What a note of the person's own can be: an environment note rests on a file, not on them. */
+export const OWN = ['decision', 'fact', 'correction'] as const;
+
+/**
+ * Other words for a note: the line it is now, or why it is as it was. One that was let go of or put in other words
+ * meanwhile is not there to be changed: what the person wrote is kept as a note of its own, and that is said.
+ */
+export async function edit(about: NoteAbout, { line, kind }: { readonly line: string; readonly kind?: string }, text: string): Promise<{ readonly line: string } | { readonly problem: string }> {
+  let answer = await actions.ask({ kind: 'note-edit', ...where(about), line, text });
+  const gone = failure(answer) === NOT_THERE;
+  if (gone) answer = await actions.ask({ kind: 'note-add', ...where(about), noteKind: OWN.find((one) => one === kind) ?? 'fact', text });
   if (!('line' in answer)) return { problem: noteRefusal(failure(answer) ?? '') };
   await fetchNotes();
+  if (gone) actions.say(t('原笔记已变更或停用，修改已另存为新笔记'));
   return { line: answer.line as string };
 }
 
