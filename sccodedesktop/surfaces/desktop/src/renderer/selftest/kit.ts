@@ -302,16 +302,36 @@ function needlessBars(): string[] {
   });
 }
 
+/**
+ * What would move the window beside the bars at its top. Where it does, the system takes the press and the page hears
+ * nothing of it. What stands in a bar has it from there, and so has the sheet as large as the window that the browser
+ * puts under whatever opens over the page.
+ */
+function movesBeside(): string[] {
+  const bars = [...document.querySelectorAll('.titlebar, .tabs, .diagram-view-head')].map((one) => one.getBoundingClientRect());
+  const moves = (one: Element, part?: string): boolean => getComputedStyle(one, part).getPropertyValue('app-region') === 'drag';
+  return [...document.querySelectorAll('body *')].flatMap((one) => {
+    const named = `${one.tagName.toLowerCase()}.${[...one.classList].join('.')}`;
+    const under = one.matches(':popover-open, :modal') && getComputedStyle(one, '::backdrop').display !== 'none' && moves(one, '::backdrop') ? [`under ${named}`] : [];
+    if (!moves(one)) return under;
+    const at = one.getBoundingClientRect();
+    const inBar = at.width === 0 || at.height === 0 || bars.some((bar) => at.left >= bar.left - 1 && at.right <= bar.right + 1 && at.top >= bar.top - 1 && at.bottom <= bar.bottom + 1);
+    return inBar ? under : [...under, named];
+  });
+}
+
 /** The walk's hands, and the steps they keep. */
 export function walking(own: Readonly<Record<string, string>>): { readonly walk: Walk; readonly steps: Step[] } {
-  const titles = { ...own, 'needless-bars': '沒有多餘的滾動條' };
+  const titles = { ...own, 'needless-bars': '沒有多餘的滾動條', 'moves-bars-only': '只有窗口頂部的兩排能拖動窗口' };
   const steps: Step[] = [];
   const step: Walk['step'] = async (name, checks = []) => {
     await pause(SHOW_MS);
     const picture = await bridge.selftestShot(name);
     const bars = needlessBars();
     if (bars.length > 0) console.warn(`needless scroll bars, ${name}: ${bars.join('; ')}`);
-    steps.push({ name, ...(picture === undefined ? {} : { picture }), checks: [...checks.map(([what, ok]) => ({ what, ok: ok() })), ...(bars.length > 0 ? [{ what: 'needless-bars', ok: false }] : [])] });
+    const beside = movesBeside();
+    if (beside.length > 0) console.warn(`moves the window, ${name}: ${beside.join('; ')}`);
+    steps.push({ name, ...(picture === undefined ? {} : { picture }), checks: [...checks.map(([what, ok]) => ({ what, ok: ok() })), ...(bars.length > 0 ? [{ what: 'needless-bars', ok: false }] : []), ...(beside.length > 0 ? [{ what: 'moves-bars-only', ok: false }] : [])] });
     await bridge.selftestSoFar({ at: new Date().toISOString(), steps, titles });
   };
   const failed: Walk['failed'] = (name, what) => void steps.push({ name, checks: [{ what, ok: false }] });

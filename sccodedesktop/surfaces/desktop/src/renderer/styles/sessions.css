@@ -205,8 +205,11 @@
 .beside > .named { width: max-content; max-width: 100%; }
 .tab:not(.on):is(:hover, :has(.x:focus-visible)) .twin-words > .name { -webkit-mask-image: none; mask-image: none; }
 .tab:not(.on):is(:hover, :has(.x:focus-visible)) .beside { -webkit-mask-image: linear-gradient(to left, transparent 14px, #000 34px); mask-image: linear-gradient(to left, transparent 14px, #000 34px); }
-.tab-card { position: fixed; inset: auto; margin: 0; padding: 12px; border: 0; width: max-content; max-width: min(360px, calc(100vw - 16px)); display: none; gap: 4px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); color: var(--fg-2); font-size: 12px; pointer-events: none; animation: pop-in var(--t-press) var(--ease-out); }
+/* It stands in the row of tabs, where a press moves the window, and has that from it; so has the sheet as large as the
+   window that the browser puts under what opens over the page. Neither may: every press would be the system's. */
+.tab-card { -webkit-app-region: no-drag; position: fixed; inset: auto; margin: 0; padding: 12px; border: 0; width: max-content; max-width: min(360px, calc(100vw - 16px)); display: none; gap: 4px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); color: var(--fg-2); font-size: 12px; pointer-events: none; animation: pop-in var(--t-press) var(--ease-out); }
 .tab-card:popover-open { display: grid; }
+.tab-card::backdrop { display: none; }
 .tab-card b { font-size: 13px; font-weight: 600; line-height: 20px; color: var(--fg); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .tab-card > span { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .tab-card svg { flex: none; width: 12px; height: 12px; color: var(--fg-3); }

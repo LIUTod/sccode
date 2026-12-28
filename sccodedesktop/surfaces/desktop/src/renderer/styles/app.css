@@ -267,6 +267,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* Row 1: the sessions. The lens is the active tab's shape, in the page's material, flaring into the page. */
 .tabs { display: flex; align-items: flex-end; gap: 4px; padding: 0 8px 0 0; height: 38px; flex: none; -webkit-app-region: drag; }
 .tabs :is(button, .tab-list, .tab) { -webkit-app-region: no-drag; }
+/* A tab was closed under the pointer, which has not moved since (`barheld.ts`). */
+.tabs[data-held] { -webkit-app-region: no-drag; }
 .tabs > .rest { flex: 1; }
 .tab-list { position: relative; display: flex; align-items: flex-end; gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; flex: 0 1 auto; min-width: 0; height: 100%; padding: 0 12px 0 var(--gutter); scroll-padding-inline: 28px; }
 .tab-list::-webkit-scrollbar { display: none; }

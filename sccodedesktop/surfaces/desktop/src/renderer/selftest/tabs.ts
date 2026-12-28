@@ -202,6 +202,43 @@ async function rows(step: Walk['step']): Promise<void> {
   await sizeTo();
 }
 
+/** Two closed one after the other with the mouse resting on the cross: what its card says does not take the press, and no card comes up over the tab that slides under a pointer that has not moved. */
+async function crossed(step: Walk['step'], plus: () => void): Promise<void> {
+  const before = getState().tabs;
+  for (const more of [1, 2]) {
+    plus();
+    await until(() => getState().tabs.length === before.length + more, 5000);
+  }
+  const cross = (): readonly [number, number] => {
+    const at = tabOf(getState().active)!.querySelector('.x')!.getBoundingClientRect();
+    return [at.left + at.width / 2, at.top + at.height / 2];
+  };
+  const press = async (): Promise<void> => {
+    await mouse('mouseDown', ...cross());
+    await mouse('mouseUp', ...cross());
+  };
+  // The row has slid to where the new one stands: a card closes as it goes.
+  await pause(600);
+  const [x, y] = cross();
+  await mouse('mouseMove', x - 12, y);
+  await mouse('mouseMove', x, y);
+  const rests = await until(() => present('.tab-card'), 3000);
+  await step('tabs-cross', [['tabs-card-there', () => rests]]);
+  await press();
+  const one = await until(() => getState().tabs.length === before.length + 1, 3000);
+  const moves = (): boolean => getComputedStyle(document.querySelector('.tabs')!).getPropertyValue('app-region') === 'drag';
+  const held = !moves();
+  await pause(900);
+  const quiet = !present('.tab-card');
+  await mouse('mouseMove', ...cross());
+  const again = await until(() => present('.tab-card'), 3000);
+  await press();
+  const two = await until(() => getState().tabs.length === before.length, 3000);
+  await mouse('mouseMove', innerWidth / 2, innerHeight / 2);
+  const free = await until(moves, 1000);
+  await step('tabs-crossed', [['tabs-cross-closes', () => one && two], ['tabs-cross-held', () => held && free], ['tabs-card-quiet', () => quiet], ['tabs-card-again', () => again]]);
+}
+
 /** Tabs of one project stand together, with nothing but sessions in the row; and one that waits, out of sight, is one press away. */
 async function together(step: Walk['step'], plus: () => void): Promise<void> {
   // None that waits: the one that does is begun here.
@@ -218,6 +255,7 @@ async function together(step: Walk['step'], plus: () => void): Promise<void> {
   const placed = [w[0], w[1], a[0], a[1]].join(' ');
   await step('tabs-together', [['tabs-by-project', () => grew && row() === placed], ['tabs-in-line', inLine]]);
   await pressed(step, w[0]!, a[0]!);
+  await crossed(step, plus);
   await folder(step, a[0]!, web);
   await top(step);
   await rows(step);
@@ -307,6 +345,7 @@ export const walk: AreaWalk = {
   titles: {
     'tabs-together': '兩個項目各開兩個標籤：同一個項目的站在一起', 'tabs-by-project': '這一行只有會話，沒有文件夾名', 'tabs-in-line': '標題欄、標籤、工具行：沒有差一點點沒對上的',
     'tabs-pressed': '用鼠標在兩個會話之間來回點 24 次，每次只按一下', 'tabs-once': '每一下都切過去，鬆開時滑出標籤也算', 'tabs-at-once': '按下就切，不等鬆開', 'tabs-types': '切過去就能打字',
+    'tabs-cross': '鼠標停在標籤的叉上，它的卡片打開着', 'tabs-card-there': '卡片出來了', 'tabs-crossed': '接着用鼠標按叉，關掉一個，再關一個', 'tabs-cross-closes': '每次一下就關', 'tabs-cross-held': '剛關掉時，原地再按一下不算按標題欄；鼠標移開，標題欄照樣拖動窗口', 'tabs-card-quiet': '關掉以後鼠標沒動，滑到下面來的標籤不彈卡片', 'tabs-card-again': '鼠標動了，卡片照常打開',
     'tabs-rows': '會話窗口：從一行的菜單直接點另一行的', 'tabs-rows-once': '點「更多」和右鍵都一樣，每次一下就換過去',
     'tabs-top': '標題欄和標籤行的每個按鈕：用鼠標按一下打開，再按一下收起，按旁邊也收起', 'tabs-top-once': '沒有哪一個要按兩下', 'tabs-top-moves': '都收起後，標題欄照樣拖動窗口',
     'tabs-folder': '文件夾在標題欄，跟著前面的會話換；它的菜單', 'tabs-folder-follows': '換到哪個會話，就寫哪個項目', 'tabs-folder-opens': '新建、查看它的會話、打開文件夾都在', 'tabs-reached': '這一行沒有哪一塊是拖動窗口的', 'tabs-folder-closes': '標籤的菜單', 'tabs-folder-its': '「關閉此項目的標籤」寫著個數，按了只關它的',

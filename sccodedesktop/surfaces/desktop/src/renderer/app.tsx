@@ -9,6 +9,7 @@ import { flushSync } from 'react-dom';
 import { useBalance } from './balance.ts';
 import { useWaitingCount } from './bench.ts';
 import { BrandMark } from './brand.tsx';
+import { holdBar } from './barheld.ts';
 import { bridge } from './bridge.ts';
 import { passOver } from './answercard.tsx';
 import { Caught } from './caught.tsx';
@@ -138,6 +139,8 @@ function SessionTab({ id, project, on, stop }: { readonly id: string; readonly p
         title={`${t('关闭标签（会话保留，运行中的任务继续执行）')}${on ? ` (${TAB_KEYS.close})` : ''}`}
         onClick={(event) => {
           event.stopPropagation();
+          // By the mouse, not by a key.
+          if (event.detail > 0) holdBar(event.currentTarget.closest<HTMLElement>('.tabs'), event);
           actions.close(id);
         }}
       >
