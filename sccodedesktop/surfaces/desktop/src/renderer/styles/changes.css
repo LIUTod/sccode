@@ -340,7 +340,7 @@
 /* 小窗：固定在底下，太高時自己滾 */
 .review > .git-part { flex: none; max-height: max(50%, calc(100% - 150px)); overflow: auto; margin: 0; padding: 8px 12px 12px; box-shadow: 0 -1px 0 var(--edge); }
 .review:not(:has(.diff-under)) > .git-part { max-height: none; }
-.files-col .git-part { flex: none; max-height: max(50%, calc(100% - 150px)); overflow: auto; margin: 4px -4px 0; padding: 12px 12px 0; box-shadow: 0 -1px 0 var(--edge); }
+.files-col .git-part { flex: none; max-height: max(50%, calc(100% - 142px)); overflow: auto; margin: 4px -4px 0; padding: 12px 12px 0; box-shadow: 0 -1px 0 var(--edge); }
 .commit-box, .branch-box { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .commit-box:empty { display: none; }
 .commit-box > p { margin: 0; line-height: 1.5; }
