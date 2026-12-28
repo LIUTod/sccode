@@ -413,7 +413,7 @@ export const walk: AreaWalk = {
     await until(() => present('.n-head'), 3000);
     const [quiet, middle] = [!goes(), stands()];
     box()?.focus();
-    /** How low the input's lower edge is in each frame from the press on: what it says may make it higher, never lower. */
+    /** How low the input's lower edge is in each frame from the press on: what it says may make it higher, never lower. Where the computer asks for less movement it is there at once. */
     const way: number[] = [];
     let looking = true;
     const look = (): void => {
@@ -428,7 +428,7 @@ export const walk: AreaWalk = {
     looking = false;
     await step('first-goes', [
       ['goes-middle', () => quiet && middle > 0.25 && middle < 0.6],
-      ['goes-down', () => (way.every((one, at) => at === 0 || one >= way[at - 1]! - 0.6) && new Set(way).size > 8) || (console.warn(`the input went back at ${way.flatMap((one, at) => (at > 0 && one < way[at - 1]! - 0.6 ? [`${String(at)}: ${String(way[at - 1])} to ${String(one)}`] : [])).join(', ')}; ${String(new Set(way).size)} places in ${String(way.length)} frames`), false)],
+      ['goes-down', () => (way.every((one, at) => at === 0 || one >= way[at - 1]! - 0.6) && (reducedMotion() || new Set(way).size > 8)) || (console.warn(`the input went back at ${way.flatMap((one, at) => (at > 0 && one < way[at - 1]! - 0.6 ? [`${String(at)}: ${String(way[at - 1])} to ${String(one)}`] : [])).join(', ')}; ${String(new Set(way).size)} places in ${String(way.length)} frames`), false)],
       ['goes-foot', () => Math.abs(window.innerHeight - 12 - (way.at(-1) ?? 0)) < 1 && !present('.n-part')],
       ['goes-typing', () => document.activeElement === box()],
     ]);
