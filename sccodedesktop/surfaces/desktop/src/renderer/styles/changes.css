@@ -526,11 +526,11 @@
 .tree-row .ic { width: 14px; height: 14px; color: var(--fg-3); }
 .tree-row .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-row .dim { flex: 1; min-width: 0; font-size: 12px; font-weight: 400; color: var(--fg-3); }
-.tree-row .mod { width: 6px; height: 6px; margin-left: 2px; border-radius: 50%; background: var(--fg-2); flex: none; }
-.tree-row .mod.new { background: var(--ok); }
-.tree-row .mod.in { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
-.tree-row .mod.unsaved, .view-head .mod.unsaved { flex: none; width: 6px; height: 6px; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent); }
-.view-head .mod.unsaved { align-self: center; }
+/* What was done to it, in words at the end of its row. */
+.mod { flex: none; font-size: 12px; font-weight: 400; color: var(--fg-3); }
+.mod.new { color: var(--ok); }
+.mod.unsaved { color: var(--accent); }
+.tree-row > .nm { margin-right: auto; }
 .tree-none { display: flex; align-items: center; height: 28px; padding-left: calc(26px + var(--d) * 16px); font-size: 12px; color: var(--fg-3); }
 .fs-view { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 1px; padding: 0 12px; }
 .fs-view.none { grid-template-rows: minmax(0, 1fr); place-items: center; }

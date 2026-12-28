@@ -29,11 +29,8 @@ export type Parts = Readonly<Record<Stand, readonly Schedule[]>>;
 /** From this many tasks on, a field to find one by. */
 const MANY = 12;
 
-const Mark = ({ dot }: { readonly dot: string }) => (
-  <span className="task-lead">
-    <i className={`dot ${dot}`} />
-  </span>
-);
+/** A dot is for what is at work, waits for the person or went wrong; of any other the words say how it stands. */
+const Mark = ({ dot }: { readonly dot?: string | undefined }) => <span className="task-lead">{dot === undefined || dot === 'unread' ? null : <i className={`dot ${dot}`} />}</span>;
 
 /** Since which day it is off: `今天起已停用`, `12-20 起已停用`. */
 function offSince(paused: string, now: Date): string {
@@ -90,7 +87,7 @@ export function TaskList({ on, parts, goals, lasts }: { readonly on: string; rea
           off={stand === 'off'}
           name={nameOf(schedule)}
           words={[how, stand === 'off' && !over ? undefined : goes, folderName(schedule.project)].filter((part) => part !== undefined).join(' · ')}
-          tile={<Mark dot={runs ? 'running' : stand === 'needs' ? (said?.dot ?? 'unread') : stand === 'off' ? 'missed' : 'unread'} />}
+          tile={<Mark dot={runs ? 'running' : stand === 'needs' ? said?.dot : undefined} />}
           data={{ 'data-pick': schedule.id, 'data-schedule': schedule.id, 'data-stand': stand }}
           onPick={() => openTasks({ page: 'one', id: schedule.id })}
         />

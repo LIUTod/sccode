@@ -21,8 +21,9 @@ export const words: Readonly<Record<string, string>> = {
   '该文件的编码无法原样写回，不能在此编辑。': 'The file’s encoding cannot be written back unchanged, so it cannot be edited here. ',
   '该文件有 {n} 行，不能在此编辑。': 'The file has {n} lines, too many to edit here. ',
   '该文件有一行长达 {n} 个字符，不能在此编辑。': 'The file has a line of {n} characters, too long to edit here. ',
-  '密钥文件等受保护的文件不显示。名称后的点表示本会话修改过，绿色为新建，空心为文件夹中有改动，空心蓝点为未保存。':
-    'Protected files, such as those with API keys, are not shown. A dot after a name: changed in this session; green: created; hollow: the folder contains changes; hollow blue: not saved.',
+  '密钥文件等受保护的文件不显示。「已修改」和「新文件」指本会话中的改动。': 'Protected files, such as those with API keys, are not shown. “Modified” and “New file” refer to changes made in this session.',
+  '已修改|file': 'Modified',
+  '有改动|folder': 'Changes',
   '磁盘上的版本与你的修改': 'The version on disk and your changes',
   '该文件已从磁盘上删除，你的修改尚未保存。': 'The file was deleted from disk. Your changes are not saved.',
   '该文件在磁盘上已不是可编辑的文本，你的修改尚未保存。': 'The file on disk is no longer editable text. Your changes are not saved.',

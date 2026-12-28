@@ -87,7 +87,7 @@ export const walk: AreaWalk = {
     'typed-in-step': '打字之後，輸入框和上色的字一樣',
     'typed-coloured': '改過的行仍有顏色',
     'typed-indent': '回車之後的新行和上一行對齊',
-    'typed-unsaved': '標題後有未保存的記號',
+    'typed-unsaved': '標題後寫著未保存',
     'typed-fits': '小窗裡沒有橫向溢出',
     'edit-compose': '輸入法：選字之前拼音也看得見，不誤當成快捷鍵',
     'compose-shown': '正在拼的字在紙上',
@@ -159,7 +159,7 @@ export const walk: AreaWalk = {
       ['typed-in-step', inStep],
       ['typed-coloured', () => all('.fs-text .hljs-number').some((one) => one.textContent === '8000')],
       ['typed-indent', () => field()?.value.includes('  timeoutMs: 8000,\n  keep: true,\n  retries') === true],
-      ['typed-unsaved', () => present('.view-head .mod.unsaved') && present('.fs-save')],
+      ['typed-unsaved', () => document.querySelector('.view-head .mod.unsaved')?.textContent === '未保存' && present('.fs-save')],
       ['typed-fits', () => all('.fs, .fs-view, .view-head, .fs-foot').every((element) => element.scrollWidth <= element.clientWidth + 1)],
     ]);
     // ---- an input method

@@ -62,6 +62,8 @@ export function Files({ session }: { readonly session: SessionState }) {
 
 const NO_FOLDERS: ReadonlySet<string> = new Set();
 const said = (mark: Mark): string => (mark === 'new' ? t('本会话新建') : mark === 'in' ? t('包含本会话修改过的文件') : t('本会话修改过'));
+/** At the end of its row, in the words the changes are listed with. */
+const short = (mark: Mark): string => (mark === 'new' ? t('新文件') : mark === 'in' ? t('有改动|folder') : t('已修改|file'));
 
 function ProjectFiles({ session }: { readonly session: SessionState }) {
   const { id, project } = session;
@@ -132,9 +134,17 @@ function ProjectFiles({ session }: { readonly session: SessionState }) {
         {finding ? null : row.kind === 'folder' ? <Icon name="right" className="chev" /> : <span className="no-chev" />}
         <Icon name={row.kind === 'folder' ? 'folder' : 'doc'} className="ic" />
         <span className="nm">{row.name}</span>
-        {!unsaved.has(row.path) || (row.kind === 'folder' && row.open) ? null : <i className="mod unsaved" role="img" aria-label={row.kind === 'folder' ? t('包含未保存的文件') : t('未保存')} title={row.kind === 'folder' ? t('包含未保存的文件') : t('未保存')} />}
-        {row.mark === undefined ? null : <i className={`mod ${row.mark}`} role="img" aria-label={said(row.mark)} title={said(row.mark)} />}
         {finding && row.path.includes('/') ? <span className="dim ell">{row.path.slice(0, row.path.lastIndexOf('/'))}</span> : null}
+        {!unsaved.has(row.path) || (row.kind === 'folder' && row.open) ? null : (
+          <span className="mod unsaved" title={row.kind === 'folder' ? t('包含未保存的文件') : t('未保存')}>
+            {t('未保存')}
+          </span>
+        )}
+        {row.mark === undefined ? null : (
+          <span className={`mod ${row.mark}`} title={said(row.mark)}>
+            {short(row.mark)}
+          </span>
+        )}
       </button>
     );
   };

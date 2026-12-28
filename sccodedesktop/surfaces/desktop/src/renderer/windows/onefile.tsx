@@ -154,7 +154,7 @@ export function OneFile({ session, path, mark, turns, onBack }: One) {
         )}
         <span className="grow" title={path}>
           <PathName path={path} />
-          {draft === undefined ? null : <i className="mod unsaved" role="img" aria-label={t('未保存')} title={t('未保存')} />}
+          {draft === undefined ? null : <span className="mod unsaved">{t('未保存')}</span>}
           <span className="meta">{facts.join(' · ')}</span>
         </span>
         <span className="view-acts">
@@ -239,7 +239,7 @@ export function OneFile({ session, path, mark, turns, onBack }: One) {
               ? t('已保存。')
               : editing !== undefined
                 ? t('{save} 保存，Tab 缩进，Esc 结束编辑。', { save: SAVE })
-                : `${fixed === undefined || fixed.why === 'no-text' ? '' : whyFixed(fixed)}${t('密钥文件等受保护的文件不显示。名称后的点表示本会话修改过，绿色为新建，空心为文件夹中有改动，空心蓝点为未保存。')}`}
+                : `${fixed === undefined || fixed.why === 'no-text' ? '' : whyFixed(fixed)}${t('密钥文件等受保护的文件不显示。「已修改」和「新文件」指本会话中的改动。')}`}
           </p>
         )}
       </div>
