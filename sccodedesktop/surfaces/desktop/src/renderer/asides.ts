@@ -122,12 +122,22 @@ function draftToField(session: string): void {
   setDraft(fieldOf(session), backIn(draftOf(fieldOf(session)), { ...rest, text }));
   intoInput(session, () => ({ text: '' }), { stays: true });
 }
-/** And back; where the input holds words for the conversation they stay, and these are kept until the column is there again. */
-function draftToInput(session: string, stays: boolean): void {
+/**
+ * And back; where the input holds words for the conversation they stay, and these are kept until the column is there
+ * again. With nothing written, the input is marked only as the person moves a question over it: when there was only no
+ * room any more, or no question is on the card, what they write next is the conversation's.
+ */
+function draftToInput(session: string, forced: boolean): void {
   if (typedIn(session)) return;
   const its = draftOf(fieldOf(session));
+  if (questionOf(its) === '' && (forced || talkOf(session) === undefined)) return;
   setDraft(fieldOf(session), { text: '' });
-  intoInput(session, () => ({ ...its, chip: { kind: 'aside', name: '' } }), { stays });
+  intoInput(session, () => ({ ...its, chip: { kind: 'aside', name: '' } }), { stays: forced });
+}
+/** Takes the mark out of an input nothing is written in. */
+function unmark(session: string): void {
+  const draft = draftOf(session);
+  if (draft.chip?.kind === 'aside' && draft.text.trim() === '') keepDraft(session, { chip: undefined });
 }
 
 const seen = (session: string): void => {
@@ -291,8 +301,7 @@ export const asides = {
   closeCard(session: string): boolean {
     if (!onCard(session)) return false;
     actions.placeAside(session, undefined);
-    const draft = draftOf(session);
-    if (draft.chip?.kind === 'aside' && draft.text.trim() === '') keepDraft(session, { chip: undefined });
+    unmark(session);
     focusInput();
     return true;
   },
@@ -334,7 +343,10 @@ export const asides = {
     if (!('kept' in answer) || typeof answer.kept !== 'string') return actions.fail(t('未能保存为会话'), failure(answer));
     const { talks, told, front } = of(session);
     change(session, { talks: talks.filter((one) => one.id !== id), told: told?.filter((one) => one.id !== id), ...(front === talk.key ? { front: null } : {}) });
-    if (onCard(session) && talkOf(session) === undefined) actions.placeAside(session, undefined);
+    if (onCard(session) && talkOf(session) === undefined) {
+      actions.placeAside(session, undefined);
+      unmark(session);
+    }
     void actions.refreshSummaries();
     await actions.open(answer.kept);
   },

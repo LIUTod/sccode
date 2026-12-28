@@ -347,6 +347,64 @@ describe('where the side question is shown', () => {
     expect([inputs.draftOf('s').text, inputs.draftOf('s').chip, field().text]).toEqual(['for the conversation', undefined, 'half a question']);
   });
 
+  it('the page gets too narrow for the column with nothing written there: the next words in the input stay the conversation’s; what was written goes along, marked', async () => {
+    const { asides, ask, inputs, field, card, right } = await opened();
+    await ask('One?');
+    asides.toRight('s');
+    page(700);
+    // As the column does when its page has no room (`sidedock.tsx`).
+    asides.toCard('s', true);
+    expect([card(), right(), inputs.draftOf('s').chip]).toEqual([true, false, undefined]);
+    page(1200);
+    asides.toRight('s');
+    inputs.keepDraft('s/aside', { text: 'and then' });
+    page(700);
+    asides.toCard('s', true);
+    expect([inputs.draftOf('s').text, inputs.draftOf('s').chip?.kind, field().text]).toEqual(['and then', 'aside', '']);
+    inputs.setDraft('s', { text: '' });
+    page(1200);
+    asides.toRight('s');
+    // A part of an answer to be asked about is something written.
+    inputs.keepDraft('s/aside', { quotes: [{ text: 'said there' }] });
+    page(700);
+    asides.toCard('s', true);
+    expect([inputs.draftOf('s').quotes, inputs.draftOf('s').chip?.kind]).toEqual([[{ text: 'said there' }], 'aside']);
+    inputs.setDraft('s', { text: '' });
+
+    // A new one to be written, and nothing written yet: there is no card, so there is no mark either, whoever moved it.
+    for (const forced of [true, false]) {
+      page(1200);
+      asides.toRight('s');
+      asides.fresh('s');
+      if (forced) page(700);
+      asides.toCard('s', forced);
+      expect([card(), right(), inputs.draftOf('s').chip]).toEqual([false, false, undefined]);
+    }
+  });
+
+  it('moved over the input by the person, the next words follow what is on the card', async () => {
+    const { asides, ask, inputs, card } = await opened();
+    await ask('One?');
+    asides.toRight('s');
+    asides.toCard('s');
+    expect([card(), inputs.draftOf('s').chip?.kind]).toEqual([true, 'aside']);
+  });
+
+  it('made a session of its own from the card, the input is the conversation’s again; words written to follow it keep their mark', async () => {
+    const { asides, actions, inputs, card } = await opened();
+    for (const [n, text] of ['', 'and then'].entries()) {
+      const port = attach();
+      await answers(port);
+      actions.activate('s');
+      inputs.setDraft('s', { text, chip: { kind: 'aside', name: '' } });
+      void asides.ask('s', 'One?');
+      await answers(port, { said: { aside: { aside: `k${String(n)}` } } });
+      void asides.keep('s');
+      await answers(port, { said: { 'aside-keep': { kept: `k${String(n)}` } } });
+      expect([card(), inputs.draftOf('s').text, inputs.draftOf('s').chip?.kind]).toEqual([false, text, text === '' ? undefined : 'aside']);
+    }
+  });
+
   it('at the right, words of an answer go into its own field, and the input stays as it is', async () => {
     const { asides, ask, inputs, field, actions, right } = await opened();
     await ask('One?');

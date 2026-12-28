@@ -182,7 +182,7 @@ export async function walkRight(step: Parameters<AreaWalk['run']>[0]['step'], ot
   // Without room for two columns it is the card meanwhile, and goes back once put there.
   await sizeTo(640);
   await until(() => present('.aside'), 3000);
-  await step('side-right-narrow', [['side-right-small', () => small], ['side-right-card', () => present('.aside [data-act="dock"]') && !present('.side-dock') && getState().docked.includes('aside')], ['side-right-line', () => aligned('.aside')]]);
+  await step('side-right-narrow', [['side-right-small', () => small], ['side-right-card', () => present('.aside [data-act="dock"]') && !present('.side-dock') && getState().docked.includes('aside')], ['side-right-line', () => aligned('.aside')], ['side-right-unmarked', () => !present('.capsule .chip-fn')]]);
   setPrefs({ language: 'en', theme: 'light' });
   await sizeTo(380, 760);
   await step('side-right-least', [['side-right-reach', () => all('.aside button').every((one) => one.getBoundingClientRect().right <= innerWidth && one.getBoundingClientRect().left >= 0)]]);
