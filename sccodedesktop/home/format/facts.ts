@@ -80,6 +80,8 @@ export interface SaidFact extends At {
   readonly model?: string;
   /** The program's words: the person's commands (`command`) they tell the model of. */
   readonly commands?: readonly string[];
+  /** The program's words in a side question: what went on meanwhile in the conversation it goes on from, told up to (not including) this line of that one's record. Not in records from before. */
+  readonly meanwhile?: number;
   /** Of a handoff being written: the program's request, the model's pieces, the words between them. Never sent again: a `forgot` holds it whole, or none came of it. */
   readonly handoff?: true;
 }

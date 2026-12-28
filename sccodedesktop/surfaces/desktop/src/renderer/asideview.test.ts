@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { appWords, goalBegun } from './appwords.ts';
 import { asideView, heardAside, NO_TALK, type AsideNotice, type Talk } from './asideview.ts';
 
 const at = '2026-12-23T10:00:00.000Z';
@@ -48,6 +49,15 @@ describe('a side question as its card shows it', () => {
     expect(asideView(talk).questions.map((one) => [one.text, one.answer])).toEqual([['does it cancel the request?', 'It does not.'], ['and in Python?', '']]);
     const told = [said({ line: 10, kind: 'said', who: 'person', text: 'and in Python?', typedAt: at }), said({ line: 12, kind: 'said', who: 'agent', text: 'The same.' })].reduce(heardAside, { ...after(10), asked: ['and in Python?'] });
     expect(asideView(told).questions.map((one) => [one.text, one.answer, one.state])).toEqual([['does it cancel the request?', 'It does not.', 'done'], ['and in Python?', 'The same.', 'running']]);
+  });
+
+  it('what the model is told of the conversation before a question is shown nowhere: not here, nor in the session made of it', () => {
+    const facts = 'What went on in the conversation above after the last you have of it, from its record (session s1). All of it was said and done there, none of it here.\nTurn 2 · Done · Took 3s\nThe person: Do it.\n- The background command c2.1 ended with exit code 0 after 3 s: npm test';
+    const next = [said({ line: 12, kind: 'turn-start', n: 6, after: 5, by: 'person' }), said({ line: 13, kind: 'said', who: 'app', text: facts, meanwhile: 40 })].reduce(heardAside, { ...after(ANSWERED.length), asked: ['and now?'] });
+    expect(asideView(next).questions.map((one) => [one.text, one.answer, one.state])).toEqual([['does it cancel the request?', 'It does not.', 'done'], ['and now?', '', 'running']]);
+    const told = [said({ line: 14, kind: 'said', who: 'person', text: 'and now?' }), said({ line: 15, kind: 'said', who: 'agent', text: 'Now it does.' }), said({ line: 16, kind: 'turn-end', n: 6, reason: 'done' })].reduce(heardAside, next);
+    expect(asideView(told).questions.map((one) => [one.text, one.answer, one.state])).toEqual([['does it cancel the request?', 'It does not.', 'done'], ['and now?', 'Now it does.', 'done']]);
+    expect([appWords(facts), goalBegun(facts)]).toEqual([undefined, undefined]);
   });
 
   it('one that failed says so', () => {

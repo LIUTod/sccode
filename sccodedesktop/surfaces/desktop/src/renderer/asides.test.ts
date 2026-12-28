@@ -199,7 +199,8 @@ describe('several side questions of a session', () => {
 
   it('of before are there in a window opened anew, the latest in front, each read when it is looked at, and gone on with', async () => {
     const { asides, service, shown, state, rowsOf } = await window([row('b', 5, 'Later?'), row('a', 1, 'Earlier?')]);
-    void asides.show('s');
+    // The mark at the edge.
+    void asides.look('s');
     const asked = await service();
     expect(asked.filter((one) => one.kind.startsWith('aside')).map((one) => [one.kind, one.aside])).toEqual([['asides', undefined], ['aside-read', 'b']]);
     expect([state().asideCards['s'], shown()]).toEqual([true, ['Asked in b / Said in b / done']]);
@@ -211,11 +212,51 @@ describe('several side questions of a session', () => {
     expect(rowsOf({ talks: [], told: [row('b', 5, 'Later?'), row('a', 1, 'Earlier?')] as never }).map((one) => one.key)).toEqual(['b', 'a']);
   });
 
+  it('/btw in a window opened anew is a new one, not under what was asked days ago; where the column is open, it is the one the column is at', async () => {
+    const before = [row('b', 5, 'Later?'), row('a', 1, 'Earlier?')];
+    const asks = async (service: () => Promise<readonly Aside[]>): Promise<unknown> => (await service()).filter((one) => one.kind === 'aside').map((one) => [one.text, one.aside]);
+    const anew = (): void => (vi.resetModules(), void Reflect.deleteProperty(globalThis, 'document'));
+    const card = await window(before);
+    card.asides.show('s');
+    await card.service();
+    expect(card.state().asideCards['s']).toBeUndefined();
+    void card.asides.ask('s', 'How far is it now?');
+    expect(await asks(card.service)).toEqual([['How far is it now?', undefined]]);
+    // Asked in this window, `/btw` brings it back, and what is written next follows it.
+    card.asides.closeCard('s');
+    card.asides.show('s');
+    expect(card.state().asideCards['s']).toBe(true);
+
+    anew();
+    const right = await window(before);
+    right.actions.placeAside('s', 'right', true);
+    right.actions.closeDock();
+    right.asides.show('s', true);
+    await right.service();
+    // The column comes with a new one to be written, those of before in its list.
+    expect([right.state().docks['s']?.open, right.shown()]).toEqual(['aside', []]);
+    void right.asides.ask('s', 'And now?');
+    expect(await asks(right.service)).toEqual([['And now?', undefined]]);
+
+    anew();
+    const open = await window(before);
+    open.actions.placeAside('s', 'right', true);
+    void open.asides.look('s');
+    await open.service();
+    open.asides.show('s', true);
+    await open.service();
+    expect(open.shown()).toEqual(['Asked in b / Said in b / done']);
+    void open.asides.ask('s', 'And then?');
+    expect(await asks(open.service)).toEqual([['And then?', 'b']]);
+  });
+
   it('with none asked, the card stays away, and the column is there to write in', async () => {
     const { asides, service, state, actions } = await window();
-    void asides.show('s');
-    await service();
-    expect(state().asideCards['s']).toBeUndefined();
+    for (const how of ['show', 'look'] as const) {
+      void asides[how]('s');
+      await service();
+      expect(state().asideCards['s']).toBeUndefined();
+    }
     actions.placeAside('s', 'right', true);
     expect(state().docks['s']).toMatchObject({ open: 'aside' });
   });

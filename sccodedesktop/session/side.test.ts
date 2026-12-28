@@ -11,7 +11,7 @@ import { openHome, readRecord, sessionFolder } from '@sccode/home/store';
 import type { Confinement } from '@sccode/hands';
 import type { Answer, Model, Request as ModelRequest } from '@sccode/kernel';
 
-import { openHost, type Host } from './host.ts';
+import { openHost, type Host, type HostSetup } from './host.ts';
 import type { Notice, Request, Response, UsageView } from './protocol.ts';
 import { ASIDE, ASIDE_KEPT, sidesOf, STILL_RUNNING } from './side.ts';
 import { posixShell, until as came } from './testing.ts';
@@ -32,30 +32,36 @@ const until = async (what: () => boolean): Promise<void> => expect(await came(wh
 const isAside = (request: ModelRequest): boolean => JSON.stringify(request.messages).includes(ASIDE.slice(0, 40));
 
 /** `before`: the root of one that ran before: the program started again on the same home. */
-async function setup(main: (n: number, request: ModelRequest) => Answer | Promise<Answer>, aside: (n: number, request: ModelRequest, live: Parameters<Model['ask']>[2]) => Answer | Promise<Answer>, confinement = notShutIn, told: (notice: Notice) => void = () => {}, before?: { readonly root: string; readonly session: string }) {
+async function setup(main: (n: number, request: ModelRequest) => Answer | Promise<Answer>, aside: (n: number, request: ModelRequest, live: Parameters<Model['ask']>[2], by: string) => Answer | Promise<Answer>, confinement = notShutIn, told: (notice: Notice) => void = () => {}, before?: { readonly root: string; readonly session: string }) {
   const root = before?.root ?? mkdtempSync(join(tmpdir(), 'sccode-side-'));
   if (before === undefined) made.push(root);
   const project = join(root, 'project');
   mkdirSync(project, { recursive: true });
   const notices: Notice[] = [];
-  const asked: { main: ModelRequest[]; aside: ModelRequest[] } = { main: [], aside: [] };
-  const model: Model = {
+  /** `by`: the model and key that each question asked beside went to. */
+  const asked: { main: ModelRequest[]; aside: ModelRequest[]; by: string[] } = { main: [], aside: [], by: [] };
+  const modelBy = (by: string): Model => ({
     async ask(request, signal, live) {
       const which = isAside(request) ? 'aside' : 'main';
       asked[which].push(structuredClone(request));
-      const answer = await Promise.race([Promise.resolve(which === 'aside' ? aside(asked.aside.length, request, live) : main(asked.main.length, request)), new Promise<Answer>((stopped) => signal.addEventListener('abort', () => stopped({ ...said('Cut'), finish: 'stopped' }), { once: true }))]);
+      if (which === 'aside') asked.by.push(by);
+      const answer = await Promise.race([Promise.resolve(which === 'aside' ? aside(asked.aside.length, request, live, by) : main(asked.main.length, request)), new Promise<Answer>((stopped) => signal.addEventListener('abort', () => stopped({ ...said('Cut'), finish: 'stopped' }), { once: true }))]);
       for (const part of answer.said) live({ kind: 'delta', part });
       return answer;
     },
+  });
+  const connect: NonNullable<HostSetup['connect']> = (_name, settings) => {
+    const { model, key, thinking } = settings as { model: string; key?: string; thinking?: string };
+    return { model: modelBy([model, key, thinking].filter((one) => one !== undefined).join(' ')) };
   };
-  const host = openHost({ home: join(root, '.sccode'), confinement, connect: () => ({ model }), shell: posixShell, env: process.env, timeZone: 'UTC' }, (notice) => {
+  const host = openHost({ home: join(root, '.sccode'), confinement, connect, shell: posixShell, env: process.env, timeZone: 'UTC' }, (notice) => {
     notices.push(notice);
     told(notice);
   });
   hosts.push(host);
   let id = 0;
   const ask = async (request: Record<string, unknown>): Promise<Response> => host.handle({ id: (id += 1), ...request } as Request);
-  await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+  await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' }, other: { protocol: 'anthropic', model: 'o' } } } });
   const { session } = (await ask(before === undefined ? { kind: 'open', project } : { kind: 'open', session: before.session })) as Extract<Response, { lines: unknown }>;
   const turns = (): number => notices.filter((one) => one.notice === 'turn' && one.session === session && !one.running).length;
   const lines = (aside: string): Line[] => notices.flatMap((one) => (one.notice === 'aside' && one.aside === aside && one.line !== undefined ? [one.line] : []));
@@ -70,6 +76,8 @@ async function setup(main: (n: number, request: ModelRequest) => Answer | Promis
 const talk = (lines: readonly Line[]): string[] => lines.flatMap((line) => (line.kind === 'said' && line.who !== 'app' ? [`${line.who}: ${line.text ?? (line.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('')}`] : line.kind === 'turn-end' ? [line.reason] : []));
 
 const texts = (request: ModelRequest): string[] => request.messages.map((message) => message.parts.map((part) => (part.type === 'text' ? part.text : part.type)).join(''));
+/** What is told before a question of what the conversation did since, whatever its session is called; what took a moment here may take two. */
+const wentOn = (...told: string[]): unknown => expect.stringMatching(new RegExp(`^What went on in the conversation above after the last you have of it, from its record \\(session [\\w-]+\\)\\.[^\\n]*\\n${told.join('\n').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\b1s\b/g, '\\d+s')}$`));
 
 describe('the side question', () => {
   it('goes on from the conversation as it stands: the same head, so the cache serves it; the conversation never sees it', async () => {
@@ -156,7 +164,8 @@ describe('the side question', () => {
     await answered(first);
     expect(await askAside('Two?', { aside: first })).toBe(first);
     await answered(first, 2);
-    expect(asked.aside[1]!.messages.slice(0, asked.aside[0]!.messages.length)).toEqual(asked.aside[0]!.messages);
+    // Nothing was said or done in the conversation meanwhile: the question alone follows.
+    expect(asked.aside[1]!.messages.slice(0, -2)).toEqual(asked.aside[0]!.messages);
     expect(texts(asked.aside[1]!).slice(-2)).toEqual(['Aside 1.', 'Two?']);
     await send('Do it.');
     await until(() => turns() >= 1);
@@ -164,17 +173,173 @@ describe('the side question', () => {
     await answered(second);
     expect(second).not.toBe(first);
     expect(texts(asked.aside[2]!)).toEqual(['Do it.', 'Main.', 'Three?', ASIDE]);
-    // Let go of, its record is open to no one; gone on with, it is what it was, though the conversation has moved on since.
+    // Let go of, its record is open to no one; gone on with, it is what it was, and is told what the conversation did since.
     const sides = sidesOf(home, session).sessions;
     expect(readdirSync(sides).filter((id) => existsSync(join(sides, id, 'writer.lock')))).toEqual([second]);
     expect(await askAside('Again?', { aside: first })).toBe(first);
     await answered(first, 3);
-    expect(asked.aside[3]!.messages.slice(0, asked.aside[1]!.messages.length)).toEqual(asked.aside[1]!.messages);
-    expect(texts(asked.aside[3]!).slice(-3)).toEqual(['Two?', 'Aside 2.', 'Again?']);
+    expect(asked.aside[3]!.messages.slice(0, -3)).toEqual(asked.aside[1]!.messages);
+    expect(texts(asked.aside[3]!).slice(-3)).toEqual(['Aside 2.', wentOn('Turn 1 · Done · Took 1s', 'The person: Do it.', 'The agent: Main.'), 'Again?']);
     expect(await rows()).toEqual([{ id: second, text: 'Three?', questions: 1, running: false }, { id: first, text: 'One?', questions: 3, running: false }]);
     // Of another session there is none by that name.
     expect(await ask({ kind: 'aside', session: 'x', aside: first, text: 'Again?' })).toMatchObject({ ok: false, error: `there is no side question ${first}` });
     expect(await rows('x')).toEqual([]);
+  });
+
+  describe('gone on with after the conversation went on', () => {
+    const wait = said('', [{ tool: 'shell', args: { command: 'while [ ! -f go ]; do sleep 0.05; done; echo built' } }]);
+    const line = (its: readonly Line[]): Line[] => its.filter((one) => one.kind === 'said' && one.who === 'app');
+
+    it('is told of a step that ran then, what was said and done since, in their order and once; the question before stands as it was', async () => {
+      const { askAside, answered, asked, send, turns, project, notices, lines, session, home } = await setup((n) => (n === 1 ? wait : said(['', 'It is built.', 'They pass.', 'Shipped.'][n - 1]!)), (n) => said(`Aside ${String(n)}.`));
+      await send('Build it.');
+      await until(() => notices.some((one) => one.notice === 'fact' && one.line.kind === 'gate'));
+      const aside = await askAside('How far is it?');
+      await answered(aside);
+      writeFileSync(join(project, 'go'), '');
+      await until(() => turns() >= 1);
+      await send('Now the tests.');
+      await until(() => turns() >= 2);
+      await askAside('And now?', { aside });
+      await answered(aside, 2);
+      const [first, second] = asked.aside as [ModelRequest, ModelRequest];
+      expect(texts(first)).toContain(STILL_RUNNING);
+      expect(second.messages.slice(0, -3)).toEqual(first.messages);
+      expect(texts(second).slice(-3)).toEqual(['Aside 1.', wentOn('Turn 1 · Done · Took 1s · 1 step', '- Ran while [ ! -f go ]; do sleep 0.05; done; echo built: done, 1s', 'The agent: It is built.', 'Turn 2 · Done · Took 1s', 'The person: Now the tests.', 'The agent: They pass.'), 'And now?']);
+      expect(second.messages.at(-2)).toMatchObject({ role: 'user', who: 'app' });
+      // Asked once more with nothing new, and again with something: only that.
+      await askAside('Sure?', { aside });
+      await answered(aside, 3);
+      expect(asked.aside[2]!.messages.slice(0, -2)).toEqual(second.messages);
+      expect(texts(asked.aside[2]!).slice(-2)).toEqual(['Aside 2.', 'Sure?']);
+      await send('Ship it.');
+      await until(() => turns() >= 3);
+      await askAside('Out?', { aside });
+      await answered(aside, 4);
+      expect(asked.aside[3]!.messages.slice(0, -3)).toEqual(asked.aside[2]!.messages);
+      expect(texts(asked.aside[3]!).slice(-3)).toEqual(['Aside 3.', wentOn('Turn 3 · Done · Took 1s', 'The person: Ship it.', 'The agent: Shipped.'), 'Out?']);
+      // In its record, as the program's words: how far it was told, by the lines of the conversation's own.
+      const parent = readRecord(sessionFolder(home, session)).lines;
+      const [none, then, last] = line(lines(aside)).map((one) => (one.kind === 'said' ? one.meanwhile : 0));
+      const edge = (kind: 'turn-start' | 'turn-end', n: number): number => parent.find((one) => one.kind === kind && one.n === n)!.line;
+      expect([none, then! > edge('turn-end', 2) && then! <= edge('turn-start', 3), last! > edge('turn-end', 3)]).toEqual([undefined, true, true]);
+      expect(check(readRecord(sessionFolder(sidesOf(home, session), aside)).lines.filter((one) => one.kind !== 'result')).broken).toEqual([]);
+      expect(talk(lines(aside))).toEqual(['person: How far is it?', 'agent: Aside 1.', 'done', 'person: And now?', 'agent: Aside 2.', 'done', 'person: Sure?', 'agent: Aside 3.', 'done', 'person: Out?', 'agent: Aside 4.', 'done']);
+    });
+
+    it('the same request after sccode stopped and started again, and after that only what came later still', async () => {
+      const before = await setup(() => said('Main.'), () => said('Aside.'));
+      const aside = await before.askAside('One?');
+      await before.answered(aside);
+      await before.send('Do it.');
+      await until(() => before.turns() >= 1);
+      await before.askAside('Two?', { aside });
+      await before.answered(aside, 2);
+      await before.host.close();
+      const now = await setup(() => said('More.'), () => said('Aside.'), notShutIn, undefined, before);
+      await now.askAside('Three?', { aside });
+      await now.answered(aside);
+      expect(now.asked.aside[0]!.messages.slice(0, -2)).toEqual(before.asked.aside[1]!.messages);
+      expect([now.asked.aside[0]!.system, now.asked.aside[0]!.here, now.asked.aside[0]!.tools]).toEqual([before.asked.aside[1]!.system, before.asked.aside[1]!.here, before.asked.aside[1]!.tools]);
+      await now.send('Do more.');
+      await until(() => now.turns() >= 1);
+      await now.askAside('Four?', { aside });
+      await now.answered(aside, 2);
+      expect(texts(now.asked.aside[1]!).slice(-2)).toEqual([wentOn('Turn 2 · Done · Took 1s', 'The person: Do more.', 'The agent: More.'), 'Four?']);
+    });
+
+    it('turns undone since are said to be, and the working memory set aside there changes nothing here', async () => {
+      const { askAside, answered, asked, send, turns, ask, session } = await setup((n) => said(['One.', 'Two.', 'The handoff.', 'Four.'][n - 1]!), (n) => said(`Aside ${String(n)}.`));
+      await send('First.');
+      await until(() => turns() >= 1);
+      await send('Second.');
+      await until(() => turns() >= 2);
+      const aside = await askAside('One?');
+      await answered(aside);
+      expect(await ask({ kind: 'undo', session, to: 1 })).toMatchObject({ ok: true });
+      await askAside('Two?', { aside });
+      await answered(aside, 2);
+      expect(asked.aside[1]!.messages.slice(0, -3)).toEqual(asked.aside[0]!.messages);
+      expect(texts(asked.aside[1]!).slice(-3)).toEqual(['Aside 1.', wentOn('The person undid 1 turn: the last 1 turn of what you have.'), 'Two?']);
+      await ask({ kind: 'compact', session });
+      await until(() => turns() >= 3);
+      await askAside('Three?', { aside });
+      await answered(aside, 3);
+      expect(texts(asked.aside[2]!).slice(-2)).toEqual(['Aside 2.', 'Three?']);
+      await send('Fourth.');
+      await until(() => turns() >= 4);
+      await askAside('Four?', { aside });
+      await answered(aside, 4);
+      expect(asked.aside[3]!.messages.slice(0, asked.aside[2]!.messages.length)).toEqual(asked.aside[2]!.messages);
+      expect(texts(asked.aside[3]!).slice(-2)).toEqual([wentOn('Turn 4 · Done · Took 1s', 'The person: Fourth.', 'The agent: Four.'), 'Four?']);
+    });
+
+    it('words that join an answer under way are told what came by then, too', async () => {
+      const done: (() => void)[] = [];
+      const { askAside, answered, asked, send, turns, project } = await setup(() => said('Main.'), async (n) => {
+        if (n > 1) return said('Both.');
+        await new Promise<void>((go) => done.push(go));
+        return said('', [{ tool: 'read', args: { path: 'a' } }]);
+      });
+      writeFileSync(join(project, 'a'), 'a');
+      const aside = await askAside('One?');
+      await until(() => done.length === 1);
+      await send('Do it.');
+      await until(() => turns() >= 1);
+      await askAside('And now?', { aside });
+      done[0]!();
+      await answered(aside);
+      expect(texts(asked.aside[1]!).slice(-2)).toEqual([wentOn('Turn 1 · Done · Took 1s', 'The person: Do it.', 'The agent: Main.'), 'And now?']);
+    });
+  });
+
+  it('its session closed while it is answered: it goes on, as a turn does; opened again, that one says what went on', async () => {
+    let go: ((answer: Answer) => void) | undefined;
+    const { askAside, answered, asked, ask, send, session, lines, turns } = await setup(() => said('Main.'), (n) => (n === 1 ? new Promise<Answer>((done) => (go = done)) : said('More.')));
+    const aside = await askAside('One?');
+    await until(() => go !== undefined);
+    await ask({ kind: 'close', session });
+    go!(said('Here it is.'));
+    await answered(aside);
+    expect(talk(lines(aside))).toEqual(['person: One?', 'agent: Here it is.', 'done']);
+    await ask({ kind: 'open', session });
+    await ask({ kind: 'model', session, name: 'other' });
+    await send('Do it.');
+    await until(() => turns() >= 1);
+    await askAside('Two?', { aside });
+    await answered(aside, 2);
+    expect(texts(asked.aside[1]!).slice(-3)).toEqual(['Here it is.', wentOn('Turn 1 · Done · Took 1s', 'The person: Do it.', 'The agent: Main.'), 'Two?']);
+    expect(asked.by).toEqual(['m', 'o']);
+  });
+
+  it('goes to the model the session is at as it is asked, with its key and thinking level; what another thought is not sent to it', async () => {
+    const { askAside, answered, asked, ask, session, lines, rows } = await setup(() => said('Main.'), (_n, _request, _live, by) => (by === 'm' ? { ...said('From m.'), said: [{ type: 'think', text: 'Hm.', opaque: 'signed' }, { type: 'text', text: 'From m.' }] } : said(`From ${by}.`)));
+    const aside = await askAside('One?');
+    await answered(aside);
+    expect(await ask({ kind: 'model', session, name: 'other' })).toMatchObject({ ok: true });
+    await askAside('Two?', { aside });
+    await answered(aside, 2);
+    await ask({ kind: 'thinking', session, level: 'high' });
+    await askAside('Three?', { aside });
+    await answered(aside, 3);
+    expect(asked.by).toEqual(['m', 'o', 'o high']);
+    // Within one model, and with nothing new in the conversation, each request goes on from the one before.
+    expect(asked.aside[2]!.messages.slice(0, -2)).toEqual(asked.aside[1]!.messages);
+    expect(JSON.stringify(asked.aside[1]!.messages)).not.toContain('signed');
+    expect(lines(aside).flatMap((line) => (line.kind === 'said' && line.who === 'agent' ? [line.model] : []))).toEqual(['main (m)', 'other (o)', 'other (o)']);
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it('its model gave no answer: put right in the settings, or another chosen, the same words asked again are answered', async () => {
+    for (const how of ['key', 'other'] as const) {
+      const { askAside, answered, lines, ask, session } = await setup(() => said('Main.'), (_n, _request, _live, by) => (by === 'm' ? Promise.reject(new Error('401 the key is not valid')) : said('It works.')));
+      const aside = await askAside('One?');
+      await answered(aside);
+      expect(await ask(how === 'other' ? { kind: 'model', session, name: 'other' } : { kind: 'connections', change: { put: 'main', settings: { protocol: 'anthropic', model: 'm' }, key: 'good' } })).toMatchObject({ ok: true });
+      await askAside('One?', { aside });
+      await answered(aside, 2);
+      expect(talk(lines(aside))).toEqual(['person: One?', 'failed', 'person: One?', 'agent: It works.', 'done']);
+    }
   });
 
   it('several asked while others are being answered: each is answered in its own, and only the last is held open after', async () => {
@@ -230,7 +395,7 @@ describe('the side question', () => {
     const { session: other } = (await before.ask({ kind: 'open', project: before.project })) as Extract<Response, { lines: unknown }>;
     await before.host.close();
 
-    // A command runs in the conversation as it is gone on with: that began after this was asked, and is not told of in it.
+    // A command runs in the conversation as it is gone on with: that began after this was asked, and is told of as such.
     const now = await setup((n) => (n === 1 ? said('', [{ tool: 'shell', args: { command: 'while [ ! -f go ]; do sleep 0.05; done; echo went' } }]) : said('Done.')), () => said('More.'), notShutIn, undefined, before);
     expect(await now.rows()).toEqual([{ id: second, text: 'Two?', questions: 1, running: false }, { id: first, text: 'One?', questions: 1, running: false }]);
     expect(await now.rows(other)).toEqual([]);
@@ -240,8 +405,8 @@ describe('the side question', () => {
     expect(await now.askAside('And then?', { aside: first })).toBe(first);
     await now.answered(first);
     const request = now.asked.aside[0]!;
-    expect(texts(request)).toEqual(['Do it.', 'Main.', 'One?', ASIDE, 'Aside 1.', 'And then?']);
-    expect(request.messages.slice(0, -2)).toEqual(before.asked.aside[0]!.messages);
+    expect(texts(request)).toEqual(['Do it.', 'Main.', 'One?', ASIDE, 'Aside 1.', wentOn('Turn 2 · Running · Took 1s · 1 step', 'The person: Wait.', '- Running while [ ! -f go ]; do sleep 0.05; done; echo went: still running, 1s so far'), 'And then?']);
+    expect(request.messages.slice(0, -3)).toEqual(before.asked.aside[0]!.messages);
     expect(now.turns()).toBe(0);
     expect(check(readRecord(sessionFolder(sidesOf(now.home, now.session), first)).lines.filter((line) => line.kind !== 'result')).broken).toEqual([]);
     writeFileSync(join(now.project, 'go'), '');

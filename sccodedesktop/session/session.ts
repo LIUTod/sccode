@@ -2413,6 +2413,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
           return { system, here, tools, messages: messages.map(located), ...countedOf(rebuilt) };
         },
         model: to.model,
+        window: limits.of(to.speaking, to.window),
         ...(to.speaking === undefined ? {} : { speaking: to.speaking }),
         ...((label) => (label === undefined ? {} : { label }))(chosen ?? to.speaking),
         places: lock.places,

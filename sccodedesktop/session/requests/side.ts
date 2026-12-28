@@ -12,7 +12,7 @@ import type { Live } from '@sccode/kernel';
 
 import type { Attachment } from '../protocol.ts';
 import { withParts, type Session } from '../session.ts';
-import { openSide, readSide, rowOf, sidesOf, type AsideRow, type Side, type SideEvent } from '../side.ts';
+import { openSide, readSide, rowOf, sidesOf, type AsideGround, type AsideRow, type Side, type SideEvent } from '../side.ts';
 import { partsOf } from '../transcript.ts';
 import type { HostArea, HostParts } from './kit.ts';
 
@@ -127,7 +127,9 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
 
   /** Opened beside a session: a new one, or one of before (`had`). The one that was last is let go of. */
   const begin = async (session: Session, had?: string): Promise<Side> => {
-    const made = openSide(session.aside(), (event) => heard(made, event), parts.now, undefined, had);
+    // Closed and opened again meanwhile, the session is the one open now.
+    const asItStands = (): AsideGround => (parts.sessions().find((one) => one.id === session.id) ?? session).aside();
+    const made = openSide(session.aside(), (event) => heard(made, event), parts.now, undefined, had, asItStands);
     open.set(made.id, made);
     await comesLast(made);
     return made;

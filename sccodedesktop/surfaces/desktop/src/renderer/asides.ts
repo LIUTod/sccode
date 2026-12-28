@@ -202,6 +202,12 @@ onConnected(() => {
   }
 });
 
+/** Out of sight, the one that has something new comes in front. */
+function newest(session: string): void {
+  const fresh = of(session).talks.find((one) => one.unseen === true);
+  if (fresh !== undefined && !inSight(session)) change(session, { front: fresh.key });
+}
+
 /** Names given here to those the host has not named yet. */
 let made = 0;
 /** The host's name for each of those, once it has given it. */
@@ -249,14 +255,24 @@ export const asides = {
     const id = talkOf(session)?.id;
     if (id !== undefined) void actions.ask({ kind: 'aside-stop', aside: id });
   },
-  /** Opens them where they were last, at the one that has something new, else at the one looked at last. A card with nothing to show stays away. */
-  async show(session: string, keys = false): Promise<void> {
-    const fresh = of(session).talks.find((one) => one.unseen === true);
-    if (fresh !== undefined && !inSight(session)) change(session, { front: fresh.key });
+  /**
+   * `/btw` with nothing after it: opens them where they were last, at the one that has something new, else at the one
+   * looked at last. None was looked at since the window opened: the next words are a new one, as those after `/btw` are.
+   */
+  show(session: string, keys = false): void {
+    newest(session);
     if (goesRight(session)) {
+      if (!inSight(session) && of(session).front === undefined) change(session, { front: null });
       open(session);
       return keys ? focusField() : undefined;
     }
+    // A card with nothing to show stays away.
+    if (talkOf(session) !== undefined) open(session);
+  },
+  /** The mark at the edge: the same, and the latest of before where none was looked at yet. */
+  async look(session: string): Promise<void> {
+    newest(session);
+    if (goesRight(session)) return open(session);
     if (talkOf(session) === undefined) await (of(session).told === undefined ? list(session) : latest(session));
     if (talkOf(session) !== undefined) open(session);
   },

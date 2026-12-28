@@ -4,7 +4,9 @@
  *
  * It goes on from that conversation as a fork does: the same system text, the
  * same tools, the same messages up to now, so a model service's cache serves all of it; a call still running there is
- * given a result that says so. What it can do is read: files, records, and commands the operating system keeps from
+ * given a result that says so. A question that follows goes on from the one before; what the conversation did
+ * meanwhile is told with it (`meanwhile.ts`), so all of it stands in its order in time. It is answered by the model
+ * the session is at as it is asked. What it can do is read: files, records, and commands the operating system keeps from
  * writing. Everything else its tools offer is refused, and no one is ever asked anything.
  *
  * Its record is kept inside the session it was asked beside (`sessions/<id>/sides/`), so nothing that goes through the
@@ -22,6 +24,7 @@ import { runTurn, type Hand, type HandResult, type Live, type Model, type Reques
 import { copyAt, copyFact } from './copies.ts';
 import { give, put } from './give.ts';
 import { openLater } from './later.ts';
+import { meanwhile } from './meanwhile.ts';
 import { renameOver } from './over.ts';
 import { recallHand, type RecallSetup } from './recall.ts';
 
@@ -39,6 +42,8 @@ export interface AsideGround {
   /** The request a record that goes on from there makes: the head of it is that conversation's own. */
   readonly request: (read: Read) => Request;
   readonly model: Model;
+  /** Tokens it takes in one question. */
+  readonly window: number;
   /** Whose words the answers are, as records write it; and the model with its thinking level, as a session is set to it. */
   readonly speaking?: string;
   readonly label?: string;
@@ -134,8 +139,13 @@ export function rowOf(id: string, lines: readonly Line[]): AsideRow | undefined 
   return said[0] === undefined ? undefined : { id, at: said[0].at, text: (said[0].text ?? '').slice(0, TOLD), questions: said.length };
 }
 
-/** `had`: one of before, by its id, gone on with from its record; `io`: given only by tests, as a session's. */
-export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, now: () => Date = () => new Date(), io?: WriterIo, had?: string): Side {
+/**
+ * `had`: one of before, by its id, gone on with from its record; `io`: given only by tests, as a session's. `asItStands`:
+ * the session as it stands, for the questions after the first: how far its conversation is, its model, what holds in it.
+ */
+export function openSide(opened: AsideGround, hear: (event: SideEvent) => void, now: () => Date = () => new Date(), io?: WriterIo, had?: string, asItStands: () => AsideGround = () => opened): Side {
+  /** As it stood when the question being answered was asked, or the last one was. */
+  let ground = opened;
   const home = sidesOf(ground.home, ground.from.session);
   // Never the id of another side question, nor of a session: kept, it becomes one.
   let id = had ?? sessionId(now());
@@ -154,7 +164,7 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
   let asked: typeof waiting = [];
   let closed = false;
   /** What its first question brings into the record. One of before has it: what runs in the conversation now came after it. */
-  const { pending, shown } = had === undefined ? ground : { pending: [], shown: undefined };
+  const { pending, shown } = had === undefined ? opened : { pending: [], shown: undefined };
   const taken = (line: Line): void => {
     if (line.kind === 'said' && line.who === 'person') waiting = waiting.filter((one) => (line.typedAt === undefined ? !asked.includes(one) : one.typedAt !== line.typedAt || one.text !== line.text));
     hear({ kind: 'line', line });
@@ -191,33 +201,54 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
       if (shown !== undefined && !has.some((line) => line.kind === 'shown')) record({ kind: 'shown', system: shown.system, here: shown.here, tools: [...shown.tools] });
     }
   };
+  /** The model it is set to, where its record names another, or none. */
+  const setTo = (): (Draft & { readonly kind: 'set' })[] => {
+    const model = writer.lines().findLast((line) => line.kind === 'set' && line.what === 'model');
+    return ground.label === undefined || (model?.kind === 'set' && model.to === ground.label) ? [] : [{ kind: 'set', what: 'model', to: ground.label, by: 'person' }];
+  };
   try {
     // Broken off as sccode stopped: over, before anything follows it.
     for (const fact of mend(writer.lines(), now())) last = writer.append(fact).at;
-    const model = writer.lines().findLast((line) => line.kind === 'set' && line.what === 'model');
-    if (ground.label !== undefined && !(model?.kind === 'set' && model.to === ground.label)) writer.append({ kind: 'set', at: last, what: 'model', to: ground.label, by: 'person' });
+    for (const fact of setTo()) writer.append({ ...fact, at: last });
   } catch (error) {
     writer.close();
     throw error;
   }
 
-  const lock = lockOf({ places: ground.places, confinement: ground.confinement, mode: () => 'read-only', ask: async () => undefined, rules: ground.rules, ...(ground.unread === undefined ? {} : { unread: ground.unread }) });
-  const shell = shellHand({ lock, project: ground.project, files, shell: ground.shell, ...(ground.env === undefined ? {} : { env: ground.env }), defaultTimeout: TIMEOUT_S });
-  const { read } = fileHands({ lock, project: ground.project, files });
-  const recall = recallHand({ home: ground.home, project: ground.project, session: ground.from.session, lines: ground.lines, search: ground.search, ...(ground.meant === undefined ? {} : { meant: ground.meant }) });
-  const run: Hand = {
-    ...shell,
-    async run(raw, ctx) {
-      const written = String((raw as { command?: unknown }).command ?? '');
-      if (OF_LIBRARY.test(written)) {
-        const asks = ABOUT.exec(written);
-        const answer = asks === null || ground.about === undefined ? undefined : told(asks[1]);
-        return answer === undefined || ground.about === undefined ? { ok: false, text: 'Not run: beside a conversation only `sccode call about` answers, with {"topic":"…"} in single quotes for one topic, as the whole command.' } : ground.about.run(answer, ctx);
-      }
-      if (!ground.confinement.working) return { ok: false, text: 'Not run: commands cannot be kept from writing on this computer, so a side question runs none. Files can be read with read.' };
-      const { command, cwd, timeout } = raw as { command?: unknown; cwd?: unknown; timeout?: unknown };
-      return shell.run({ command, cwd, timeout: Math.min(typeof timeout === 'number' ? timeout : TIMEOUT_S, TIMEOUT_S) }, ctx);
-    },
+  /** Up to which line of the conversation's record it was told what goes on there: with its last question that had something new, or as it began. */
+  const toldTo = (): number => {
+    const lines = writer.lines();
+    const last = lines.findLast((line) => line.kind === 'said' && line.meanwhile !== undefined);
+    const from = lines[0]!.kind === 'session' ? lines[0]!.from : null;
+    return last?.kind === 'said' ? last.meanwhile! : from !== null && 'session' in from ? (from.line ?? Infinity) : Infinity;
+  };
+  /** What the conversation did since, before the words that follow. */
+  const tell = ({ lines, from, project, window }: AsideGround): void => {
+    const text = meanwhile(lines().filter((line) => line.line < from.line), toldTo(), { session: from.session, project, window }, now());
+    if (text !== undefined) record({ kind: 'said', who: 'app', text, meanwhile: from.line });
+  };
+
+  /** What it can do, in the session as it stands: read. */
+  const handsIn = (ground: AsideGround): { readonly able: ReadonlyMap<string, Hand>; readonly close: (why?: string) => void } => {
+    const lock = lockOf({ places: ground.places, confinement: ground.confinement, mode: () => 'read-only', ask: async () => undefined, rules: ground.rules, ...(ground.unread === undefined ? {} : { unread: ground.unread }) });
+    const shell = shellHand({ lock, project: ground.project, files, shell: ground.shell, ...(ground.env === undefined ? {} : { env: ground.env }), defaultTimeout: TIMEOUT_S });
+    const { read } = fileHands({ lock, project: ground.project, files });
+    const recall = recallHand({ home: ground.home, project: ground.project, session: ground.from.session, lines: ground.lines, search: ground.search, ...(ground.meant === undefined ? {} : { meant: ground.meant }) });
+    const run: Hand = {
+      ...shell,
+      async run(raw, ctx) {
+        const written = String((raw as { command?: unknown }).command ?? '');
+        if (OF_LIBRARY.test(written)) {
+          const asks = ABOUT.exec(written);
+          const answer = asks === null || ground.about === undefined ? undefined : told(asks[1]);
+          return answer === undefined || ground.about === undefined ? { ok: false, text: 'Not run: beside a conversation only `sccode call about` answers, with {"topic":"…"} in single quotes for one topic, as the whole command.' } : ground.about.run(answer, ctx);
+        }
+        if (!ground.confinement.working) return { ok: false, text: 'Not run: commands cannot be kept from writing on this computer, so a side question runs none. Files can be read with read.' };
+        const { command, cwd, timeout } = raw as { command?: unknown; cwd?: unknown; timeout?: unknown };
+        return shell.run({ command, cwd, timeout: Math.min(typeof timeout === 'number' ? timeout : TIMEOUT_S, TIMEOUT_S) }, ctx);
+      },
+    };
+    return { able: new Map([run, read, recall].map((hand) => [hand.name, hand])), close: (why) => shell.close(why) };
   };
   /** Its arguments; undefined when they cannot be read. */
   const told = (json = '{}'): unknown => {
@@ -227,29 +258,37 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
       return undefined;
     }
   };
-  const able = new Map<string, Hand>([run, read, recall].map((hand) => [hand.name, hand]));
+  let hands = handsIn(ground);
   const refuse = (tool: ToolDeclaration): Hand => ({
     ...tool,
     concurrent: true,
-    run: async (): Promise<HandResult> => ({ ok: false, text: `Not done: this is a side question, and here only ${[...able.keys()].join(', ')} work, for reading.` }),
+    run: async (): Promise<HandResult> => ({ ok: false, text: `Not done: this is a side question, and here only ${[...hands.able.keys()].join(', ')} work, for reading.` }),
   });
 
   const context = (): Request => ground.request({ lines: writer.lines(), torn: false, unknown: [], broken: [] });
   let running: Promise<TurnEnd> | undefined;
   let stop: AbortController | undefined;
+  /** Its first question since it was opened is asked as that was done. */
+  let first = true;
 
   const world = (signal: AbortSignal): World => ({
     model: ground.model,
     // The same tools as the conversation's, so the head of the request is the same; what each does is this one's.
-    hands: { offered: () => context().tools.map((tool) => able.get(tool.name) ?? refuse(tool)), find: () => undefined },
+    hands: { offered: () => context().tools.map((tool) => hands.able.get(tool.name) ?? refuse(tool)), find: () => undefined },
     context,
     // It goes on from another conversation: setting that aside is not its to do. Too long: the service says so.
     makeRoom: async () => undefined,
-    record,
+    record(fact) {
+      record(fact);
+      if (fact.kind === 'turn-start') tell(ground);
+    },
     live: (live) => hear({ kind: 'live', live }),
     person: {
       signal,
-      interjections: () => [...(writer.lines().some((line) => line.kind === 'said' && line.who === 'app') ? [] : [{ who: 'app' as const, text: ASIDE }]), ...waiting],
+      interjections: () => {
+        if (waiting.length > 0) tell(asItStands());
+        return [...(writer.lines().some((line) => line.kind === 'said' && line.who === 'app' && line.meanwhile === undefined) ? [] : [{ who: 'app' as const, text: ASIDE }]), ...waiting];
+      },
       // Asked by the person: answered, and counted, whatever is left of a budget.
       canSpend: () => true,
     },
@@ -262,10 +301,13 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
     stop = its;
     const answered = async (): Promise<TurnEnd> => {
       settle();
+      if (!first) [ground, hands] = ((stands) => [stands, handsIn(stands)] as const)(asItStands());
+      first = false;
+      for (const fact of setTo()) record(fact);
       const before = writer.lines().findLast((line) => line.kind === 'turn-start');
       const after = before?.kind === 'turn-start' ? before.n : 0;
       // Numbered on from the conversation's turns: its calls and these are in one request, and no two may share an id.
-      const n = after === 0 ? ground.from.turn + 1 : after + 1;
+      const n = after === 0 ? opened.from.turn + 1 : after + 1;
       asked = waiting;
       return runTurn({ n, after, by: 'person', said: { who: 'person', text: asked.map((one) => one.text).join('\n\n') } }, world(its.signal));
     };
@@ -276,7 +318,7 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
         its.abort();
         running = undefined;
         // Nothing it started outlives its answer.
-        shell.close('the side question was answered');
+        hands.close('the side question was answered');
         const why = broke;
         if (why === undefined) {
           // Words that came as it ended reached no step: they are the next question.
@@ -297,7 +339,7 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
 
   const side: Side = {
     id,
-    session: ground.from.session,
+    session: opened.from.session,
     get running() {
       return running !== undefined;
     },
@@ -330,7 +372,7 @@ export function openSide(ground: AsideGround, hear: (event: SideEvent) => void, 
       closed = true;
       stop?.abort();
       await running;
-      shell.close();
+      hands.close();
       try {
         settle();
       } catch {

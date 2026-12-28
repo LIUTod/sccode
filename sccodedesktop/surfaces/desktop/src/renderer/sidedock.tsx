@@ -56,7 +56,7 @@ function Marks({ open: opened, active, marks }: { readonly open: Tool | undefine
     if (mark.page !== undefined && !mark.front) void deed(leadOf(active), { what: 'choose', page: mark.page });
     if (mark.terminal !== undefined && !mark.front) terminals.pick(active, mark.terminal);
     if (open) return;
-    if (mark.tool === 'aside') return void asides.show(active);
+    if (mark.tool === 'aside') return void asides.look(active);
     if (getState().docked.includes(mark.tool) && roomToDock(page())) morph(() => actions.openDock(mark.tool));
     else morph(() => actions.showTool(active, mark.tool), `.side-strip [data-tool="${mark.tool}"]${mark.n === undefined ? '' : `[data-n="${String(mark.n)}"]`}`);
   };

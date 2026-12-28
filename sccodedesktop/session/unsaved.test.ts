@@ -16,7 +16,7 @@ import { openHost, type Host } from './host.ts';
 import { openLater } from './later.ts';
 import type { Notice, Request as Asks, Response } from './protocol.ts';
 import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
-import { ASIDE, openSide, STILL_RUNNING, type SideEvent } from './side.ts';
+import { ASIDE, openSide, STILL_RUNNING, type AsideGround, type SideEvent } from './side.ts';
 import { LONG_MS, posixShell, until } from './testing.ts';
 import { transcript } from './transcript.ts';
 
@@ -843,6 +843,28 @@ describe('a side question whose record cannot be written', () => {
     expect(side.lines().filter((line) => line.kind === 'shown')).toHaveLength(1);
     expect(requests[0]!.system).not.toBe('');
     await side.close();
+  });
+
+  it('what the conversation did meanwhile, refused, is told with the next question; in the file with nothing sure of it, it is told once', async () => {
+    for (const how of ['full', 'unsure'] as const) {
+      const { session } = setup([() => said('Main.'), () => said('More.')]);
+      await session.send('Do it.');
+      const disk: Disk = { full: () => false, unsure: () => false };
+      const requests: Request[] = [];
+      const beside = (): AsideGround => ({ ...session.aside(), model: { ask: async (request) => (requests.push(request), said('Yes.')) } });
+      const side = openSide(beside(), () => {}, undefined, on(disk), undefined, beside);
+      expect(await side.ask('Why?')).toEqual({ reason: 'done' });
+      await session.send('Do more.');
+      disk[how] = (fact) => fact.kind === 'said' && fact.meanwhile !== undefined;
+      expect(await side.ask('And then?')).toEqual({ reason: 'failed', error: how === 'full' ? FULL : UNSURE });
+      expect(requests).toHaveLength(1);
+      disk[how] = () => false;
+      expect(await side.ask('And now?')).toEqual({ reason: 'done' });
+      const its = requests[1]!.messages.slice(requests[0]!.messages.length + 1).map((message) => (message.role === 'user' ? `${message.who}: ${message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')}` : message.role));
+      expect(its).toEqual([expect.stringMatching(/^app: What went on [\s\S]*\nThe person: Do more\.\nThe agent: More\.$/), 'person: And then?\n\nAnd now?']);
+      expect(check(side.lines()).broken).toEqual([]);
+      await side.close();
+    }
   });
 
   it('closed with the disk not sure of any line: what was missing is in its record all the same', async () => {

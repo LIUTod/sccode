@@ -108,7 +108,8 @@ const wholeCharacters = (text: string): string => text.replace(/^[\udc00-\udfff]
 /** A text whole, or its start and its end, with how much is between them. */
 const ends = (text: string, most: number): string => (text.length <= most ? text : `${wholeCharacters(text.slice(0, most * 0.7))}\n[… ${(text.length - most).toLocaleString('en-US')} characters …]\n${wholeCharacters(text.slice(-most * 0.3))}`);
 const SAID_BY = { person: 'the person', lead: 'the lead agent', app: 'sccode' } as const;
-const inWords = (parts: readonly Part[]): string => parts.flatMap((part) => (part.type === 'text' ? [part.text] : part.type === 'think' ? [] : [`[${part.type}: ${part.name ?? part.path}]`])).join('\n').trim();
+/** What was said, pictures and files by name; no thinking. */
+export const inWords = (parts: readonly Part[]): string => parts.flatMap((part) => (part.type === 'text' ? [part.text] : part.type === 'think' ? [] : [`[${part.type}: ${part.name ?? part.path}]`])).join('\n').trim();
 
 /** One message in short, or undefined when nothing of it is left. */
 function inShort(message: Message): string | undefined {
@@ -145,8 +146,10 @@ const WORDS_CHARACTERS = 4_000;
  */
 export const EARLIER_TOKENS = 4_000;
 const EARLIER_PART = 32;
+/** Tokens told again may take, of a window of so many. */
+export const roomForEarlier = (window = Infinity): number => Math.min(EARLIER_TOKENS, window / EARLIER_PART);
 /** One message takes at most this part of that; of a longer one, the start. */
-const ONE_PART = 4;
+export const ONE_PART = 4;
 
 /** Words said to the model in a turn by someone: the person, a lead agent, the program. */
 interface Words {
@@ -172,7 +175,7 @@ function heardIn(lines: readonly Line[], turns: readonly number[]): Words[] {
 const whose = (words: readonly Words[]): string => (words.some((one) => one.who === 'person') ? 'the person' : 'the lead agent');
 
 /** A message whole, or its start when it takes more than `most` tokens, and how much more there is. */
-function shortened(text: string, most: number): string {
+export function shortened(text: string, most: number): string {
   if (roughTokens(text) <= most) return text;
   let start = '';
   let size = 0;
@@ -219,7 +222,7 @@ export function carried(lines: readonly Line[], until: number, window = Infinity
   const words = (theirs.length > 0 ? theirs : start.by === 'schedule' || start.by === 'app' ? heard.slice(0, 1) : []).map((one) => one.text).join('\n\n');
   const parts: string[] = [];
   const before = heardIn(aside, chainOf(lines, start.n).filter((n) => !about.includes(n))).filter((one) => one.who !== 'app');
-  const earlier = newest(before, Math.min(EARLIER_TOKENS, window / EARLIER_PART));
+  const earlier = newest(before, roomForEarlier(window));
   if (earlier !== undefined) parts.push(earlier);
   if (words !== '') {
     const what = theirs.length === 0 ? 'What this turn began with' : `What ${whose(theirs)} said in this turn before that`;
