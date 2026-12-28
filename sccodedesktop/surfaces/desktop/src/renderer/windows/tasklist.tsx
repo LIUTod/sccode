@@ -74,11 +74,11 @@ export function TaskList({ on, parts, goals, lasts }: { readonly on: string; rea
     const last = lasts?.of[schedule.id];
     const runs = running.has(schedule.id) || last?.state === 'running';
     const said = last === undefined ? undefined : runWords(last);
-    const next = schedule.next === undefined ? undefined : soon(schedule.next, now).at;
+    const next = schedule.next === undefined ? undefined : t('下次 {when}', { when: amid(soon(schedule.next, now).at) });
     const over = isOver(schedule, held);
     // Undefined: all are paused, which the first row says.
     const goes = next ?? (over ? t('不再运行') : undefined);
-    const how = runs ? t('运行中') : stand === 'needs' ? said?.label : stand === 'off' && !over && schedule.paused !== undefined ? offSince(schedule.paused, now) : undefined;
+    const how = runs ? t('运行中') : stand === 'needs' && said !== undefined ? t('上次{how}|task', { how: said.label }) : stand === 'off' && !over && schedule.paused !== undefined ? offSince(schedule.paused, now) : undefined;
     return (
       <li key={schedule.id}>
         <Row

@@ -120,6 +120,16 @@ async function shut(): Promise<void> {
 /** The tasks there are when it begins (`selftest-seed/sessions.mjs`). */
 const SEEDED: ReadonlySet<string> = new Set(['s-a1b2c3', 's-d4e5f6', 's-0718ab', 's-c0ffee']);
 
+/** Words of a line are in sight whole, whatever of it is cut short after them. */
+function ends(line: HTMLElement, words: RegExp): boolean {
+  const text = [...line.childNodes].find((one) => one.nodeType === Node.TEXT_NODE && words.test(one.textContent ?? ''));
+  const found = words.exec(text?.textContent ?? '');
+  if (text === undefined || found === null) return false;
+  const range = document.createRange();
+  range.setStart(text, found.index);
+  range.setEnd(text, found.index + found[0].length);
+  return range.getBoundingClientRect().right <= line.getBoundingClientRect().right - 12;
+}
 /** Beside those that run once a day, one that runs every hour, and one every five minutes of two hours: none of it soon. */
 async function often(step: Walk['step']): Promise<void> {
   const now = new Date();
@@ -160,8 +170,8 @@ async function listed(step: Walk['step']): Promise<void> {
     ['tasks-order', () => all('[data-schedule]').map((one) => one.dataset['stand']).join() === 'needs,needs,on,off' && ['周报草稿', '同步文档'].every((name) => rowsOf('needs').includes(named(name)!)) && rowsOf('on').includes(named('夜间测试')!)],
     ['tasks-groups', () => all('.ext-list .ext-cap').map((one) => one.textContent).join() === '需要处理,定时任务' && all('.ext-list [data-group="needs"] [data-goal]').length >= 1 && document.querySelector('.ext-row[aria-current="true"]')?.textContent?.startsWith('时间表') === true],
     ['tasks-counts', () => /2 个需要处理 · 1 个已启用 · 1 个已停用/.test(words('.sectioned-page'))],
-    ['tasks-needs-said', () => /^失败 · .+ · /.test(named('同步文档')?.querySelector('small')?.textContent ?? '') && /^错过 · /.test(named('周报草稿')?.querySelector('small')?.textContent ?? '') && present('[data-stand="needs"] .dot.bad') && present('[data-stand="needs"] .dot.missed')],
-    ['tasks-on-said', () => /\d\d:\d\d · /.test(named('夜间测试')?.querySelector('small')?.textContent ?? '') && document.querySelector(`[data-ahead="${nightly ?? ''}"] .task-axis i`) !== null && /后|即将/.test(document.querySelector<HTMLElement>(`[data-ahead="${nightly ?? ''}"] .task-when-next`)?.title ?? '')],
+    ['tasks-needs-said', () => /^上次失败 · 下次 .+\d\d:\d\d · /.test(named('同步文档')?.querySelector('small')?.textContent ?? '') && /^上次错过 · /.test(named('周报草稿')?.querySelector('small')?.textContent ?? '') && present('[data-stand="needs"] .dot.bad') && present('[data-stand="needs"] .dot.missed')],
+    ['tasks-on-said', () => /^下次 .+\d\d:\d\d · /.test(named('夜间测试')?.querySelector('small')?.textContent ?? '') && document.querySelector(`[data-ahead="${nightly ?? ''}"] .task-axis i`) !== null && /后|即将/.test(document.querySelector<HTMLElement>(`[data-ahead="${nightly ?? ''}"] .task-when-next`)?.title ?? '')],
     ['tasks-days', () => same(lefts('.days')) && all('.days svg').every((one) => Math.round(one.getBoundingClientRect().width) === 191) && /5 次已完成|次已完成/.test(past(nightly)?.querySelector('.days')?.getAttribute('aria-label') ?? '')],
     ['tasks-went', () => /已完成$/.test(past(nightly)?.querySelector(':scope > small')?.textContent ?? '')],
     ['tasks-aligned', () => lined()],
@@ -219,6 +229,8 @@ async function listed(step: Walk['step']): Promise<void> {
   await pause(300);
   await step('tasks-list-en', [
     ['tasks-en-in', () => fits() && /2 need attention/.test(words('.sectioned-page')) && hours()],
+    // When it runs next is read whole: what is cut short is the project after it.
+    ['tasks-en-said', () => all('[data-stand="needs"][data-schedule] small').every((one) => /^\w+ · Next: \w+ \d\d:\d\d · /.test(one.textContent ?? '') && ends(one, /\d\d:\d\d/))],
     ['tasks-aligned', () => lined()],
   ]);
   setPrefs({ language: 'zh', backLight: NO_BACKING, backDark: NO_BACKING });
@@ -865,7 +877,7 @@ export const walk: AreaWalk = {
     'tasks-380-in': '沒有超出窗口，名字還看得到',
     'tasks-list-en': '英文，壁紙上',
     'tasks-en-in': '沒有超出窗口',
-    'ahead-hours': '軸上的鐘點不疊在一起',
+    'tasks-en-said': '要處理的那行，下次什麼時候讀得全', 'ahead-hours': '軸上的鐘點不疊在一起',
     'task-one': '一個任務：做什麼，一句話說什麼時候、在哪裡、能用多少，最近的運行',
     'says-holds': '180 到 640 寬每 2 量一次：逗號、句號都不落到行首，很長的詞也放得下；不綁在一起時量得出來',
     'task-one-said': '頻率、項目、權限、預算在一句裡；下次、無人時能做什麼在下面',
