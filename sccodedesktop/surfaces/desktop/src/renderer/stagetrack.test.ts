@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { tracking, type TrackStep, type TrackTurn } from '@sccode/session/track';
 import { transcript } from '@sccode/session/transcript';
 
-import { cellsOf, failsOf, marksOf, MINUTE, spanOf, waitingOf } from './stagetrack.ts';
+import { aboutOf, cellsOf, failsOf, marksOf, MINUTE, spanOf, waitingOf } from './stagetrack.ts';
 import { seenAs, stateOf } from './stepview.ts';
 import type { Line } from './store.ts';
 
@@ -48,6 +48,21 @@ describe('the cells of a session', () => {
   });
   it('one that took no time is in the cell it stands in', () => {
     expect(seen([turn(0, 10, step('a', 'read', 4, 4))])).toEqual([['thought', 0, 10, 'a']]);
+  });
+  it('what is said of one: its step and how long that took of it; of several the longest that gave it its ink, and how long all of them took', () => {
+    const said = (steps: readonly TrackStep[], least = 0, more: Partial<Parameters<typeof cellsOf>[1]> = {}) =>
+      cellsOf([turn(0, more.now === undefined ? 100 : undefined, ...steps)], { since: 0, least: least * S, now: 100 * S, ...more }).map((cell) => {
+        const { step: one, ms } = aboutOf(cell, more.now ?? 100 * S);
+        return [cell.ink, one?.id, ms / S];
+      });
+    // A read of no time in the middle of what the model thought is not what took that long.
+    expect(said([step('a', 'read', 50, 50)])).toEqual([['thought', undefined, 100]]);
+    // Four seconds of six were the command, too short for a cell of its own.
+    expect(said([step('a', 'shell', 0, 4), step('b', 'read', 6, 100)], 6)).toEqual([['ran', 'a', 4], ['saw', 'b', 94]]);
+    expect(said([step('a', 'shell', 0, 4), step('b', 'shell', 5, 6), step('c', 'read', 6, 100)], 6)).toEqual([['ran', 'a', 6], ['saw', 'c', 94]]);
+    // Side by side with a longer one that only looked; and one that goes on, whose wait is over.
+    expect(said([step('a', 'read', 0, 100), step('b', 'edit', 10, 20)]).at(1)).toEqual(['ran', 'b', 10]);
+    expect(said([step('a', 'shell', 0, undefined, { held: [[0, 90 * S]] })], 0, { now: 100 * S })).toEqual([['ran', 'a', 10]]);
   });
   it('a record cut off has no end of its own: it ends where the session did', () => {
     expect(seen([turn(0, undefined, step('a', 'shell', 5))], { over: 9 * S })).toEqual([['thought', 0, 5, ''], ['ran', 5, 9, 'a']]);

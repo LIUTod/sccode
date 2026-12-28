@@ -84,7 +84,7 @@ const inkIn = (name: string): string => {
   return color;
 };
 const doneIn = (session: string): number => getState().sessions[session]?.lines.filter((line, _, all) => line.kind === 'result' && all.some((call) => call.kind === 'call' && call.id === line.call && call.tool !== 'todo' && call.parent === undefined)).length ?? 0;
-const toldIn = (session: string): number => cellsSay(session).filter((said) => !said.startsWith('思考')).reduce((sum, said) => sum + Number(/(\d+) 步(?!失败)/.exec(said)?.[1] ?? 1), 0);
+const toldIn = (session: string): number => cellsSay(session).reduce((sum, said) => sum + (said.startsWith('思考') ? 0 : 1) + Number(/(\d+) 步(?!失败)/.exec(said)?.[1] ?? 0), 0);
 /** Every file a step names is told by all of its name. */
 const filesWhole = (): boolean => all('.st-path > :last-child').length > 0 && all('.st-path > :last-child').every((one) => one.scrollWidth <= one.clientWidth);
 

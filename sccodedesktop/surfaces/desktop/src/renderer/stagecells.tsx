@@ -12,7 +12,7 @@ import { step } from '@sccode/session/words';
 import { t } from './i18n.ts';
 import { reducedMotion } from './motion.ts';
 import { getPrefs, usePref } from './prefs.ts';
-import { cellsOf, failsOf, marksOf, MINUTE, spanOf, waitingOf, type Cell, type Span, type Waiting } from './stagetrack.ts';
+import { aboutOf, cellsOf, failsOf, marksOf, MINUTE, spanOf, waitingOf, type Cell, type Span, type Waiting } from './stagetrack.ts';
 import { goneOn, tookOf } from './stepview.ts';
 import { useEvery } from './still.ts';
 import { clock } from './when.ts';
@@ -46,16 +46,16 @@ function useMoves(box: RefObject<HTMLElement | null>, drawn: Drawn, each: number
   }, [drawn, each]);
 }
 
-/** What a cell says when it is pointed at. */
-function saidOf({ ink, from, to, steps }: Cell, project: string, asks: string | undefined): string {
-  const { language } = getPrefs();
-  const longest = steps.toSorted((a, b) => (b.to ?? Infinity) - b.at - ((a.to ?? Infinity) - a.at))[0];
-  const verb = longest === undefined ? t('思考') : step({ id: longest.id, tool: longest.tool, args: {}, nested: [] }, project, language, to !== undefined).verb;
-  const bad = steps.filter((one) => one.failed === true).length;
-  const ms = (to ?? Date.now()) - from;
+/** What a cell says when it is pointed at: what was done and for how long, one said of the other. */
+function saidOf(cell: Cell, project: string, asks: string | undefined): string {
+  const { ink, from, to, steps } = cell;
+  const { step: one, ms } = aboutOf(cell, Date.now());
+  const verb = ink === 'waits' ? (asks ?? t('待批准')) : one === undefined ? t('思考') : step({ id: one.id, tool: one.tool, args: {}, nested: [] }, project, getPrefs().language, to !== undefined).verb;
+  const others = one === undefined ? 0 : steps.length - 1;
+  const bad = steps.filter(({ failed }) => failed === true).length;
   return [
-    `${ink === 'waits' ? (asks ?? t('待批准')) : verb} ${longest?.what ?? ''}`.trim(),
-    [to === undefined ? goneOn(ms) : tookOf(ms), ...(steps.length > 1 ? [t('{n} 步', { n: steps.length })] : []), ...(bad > 0 ? [t('{n} 步失败', { n: bad })] : [])].join(' · '),
+    [`${verb} ${one?.what ?? ''}`.trim(), ...(others > 0 ? [t('另有 {n} 步', { n: others })] : [])].join(' · '),
+    [to === undefined ? goneOn(ms) : tookOf(ms), ...(one === undefined && steps.length > 0 ? [t('{n} 步', { n: steps.length })] : []), ...(bad > 0 ? [t('{n} 步失败', { n: bad })] : [])].join(' · '),
     `${clock(new Date(from).toISOString())}${to === undefined ? '' : `–${clock(new Date(to).toISOString())}`}`,
   ].join('\n');
 }

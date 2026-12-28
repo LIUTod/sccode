@@ -439,6 +439,7 @@ export const words: Readonly<Record<string, string>> = {
   '命令|reach': 'Commands',
   网页: 'Pages',
   '另有 {n} 条': '{n} more',
+  '另有 {n} 步': '{n} more {n|step|steps}',
   '另有 {n} 项待处理': '{n} more pending',
   '等待 {n} 个成员': 'Waiting for {n} {n|member|members}',
   '{name} {what}': '{name}: {what}',

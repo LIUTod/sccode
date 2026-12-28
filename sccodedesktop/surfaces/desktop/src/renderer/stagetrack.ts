@@ -198,6 +198,18 @@ export function cellsOf(turns: readonly TrackTurn[], { since, least, now, over, 
   return cells;
 }
 
+/**
+ * What a cell is about: its step, the longest of those that gave it its ink, and how long that was at work in it; of several,
+ * how long the cell is. The model at work is no step, whatever was done in between; `waits`: the step that waits.
+ */
+export function aboutOf({ ink, from, to, steps }: Cell, now: number): { readonly step?: TrackStep | undefined; readonly ms: number } {
+  const end = to ?? now;
+  if (ink === 'thought' || ink === 'waits') return { step: ink === 'waits' ? steps[0] : undefined, ms: end - from };
+  const took = (step: TrackStep): number => worksOf(step, end).reduce((sum, [begun, over]) => sum + Math.max(0, over - Math.max(begun, from)), 0);
+  const [longest] = steps.filter((step) => inkOf(step) === ink).sort((a, b) => took(b) - took(a));
+  return { step: longest, ms: steps.length === 1 ? took(steps[0]!) : end - from };
+}
+
 /** When a step failed, those told apart that are `least` apart. */
 export function failsOf(turns: readonly TrackTurn[], since: number, least: number): readonly number[] {
   const at = turns.flatMap((turn) => turn.steps.flatMap((step) => (step.failed === true && step.to !== undefined && step.to >= since ? [step.to] : []))).sort((a, b) => a - b);
