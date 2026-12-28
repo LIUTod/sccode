@@ -26,6 +26,14 @@ export interface Step {
 
 export const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 /** On screen, not only in the page: an element hidden by a style does not count. */
+/** The branches of members given tasks together are in the line of their turn once it is over: that is opened. */
+export async function openCrew(): Promise<void> {
+  // A turn that has just ended folds a moment later.
+  await pause(300);
+  if (!present('.crew')) [...document.querySelectorAll<HTMLElement>('.course-button[aria-expanded="false"]')].at(-1)?.click();
+  await until(() => present('.crew .limb'), 5000);
+  await pause(300);
+}
 export const present = (selector: string): boolean => {
   const element = document.querySelector(selector);
   return element !== null && element.getClientRects().length > 0;

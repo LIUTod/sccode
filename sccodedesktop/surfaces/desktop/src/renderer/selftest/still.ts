@@ -7,7 +7,7 @@
 import { bridge } from '../bridge.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
-import { approveAll, armed, atEnd, box, chat, keyIn, pause, present, press, running, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
+import { approveAll, armed, atEnd, box, chat, keyIn, openCrew, pause, present, press, running, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
 
 const all = <E extends HTMLElement>(selector: string): readonly E[] => [...document.querySelectorAll<E>(selector)];
 const click = (selector: string): void => document.querySelector<HTMLElement>(selector)?.click();
@@ -176,6 +176,7 @@ async function through({ step }: Walk, by: 'system' | 'here'): Promise<void> {
     await until(() => all('.crew .limb').length >= 4, 15_000);
     await until(() => (approveAll(), !running()), 60_000);
     await until(() => !present('.crew .lately'), 5000);
+    await openCrew();
     click('.crew .limb .branch-line');
     await pause(250);
     click('.crew .limb .branch-line');

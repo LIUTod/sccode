@@ -4,7 +4,7 @@ import { bridge } from '../bridge.ts';
 import { getPrefs, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { aligned } from './aligned.ts';
-import { approveAll, atEnd, pause, present, running, setField, show, sizeTo, until, type AreaWalk } from './kit.ts';
+import { approveAll, atEnd, openCrew, pause, present, running, setField, show, sizeTo, until, type AreaWalk } from './kit.ts';
 import { seen } from './sight.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
@@ -21,7 +21,7 @@ export const walk: AreaWalk = {
     'crew-done': '做完：步驟收起，各剩一句結果', 'crew-said': '寫著結果的第一句', 'crew-folded': '步驟都收起了', 'crew-failed': '做不成的寫著未完成和原因', 'crew-named': '沒起名的也對得上', 'crew-plain': '沒有給模型看的英文報告', 'crew-end': '仍在最底部',
     'crew-open': '展開一條：任務、改了哪些文件、完整回答', 'crew-table': '回答按格式畫', 'crew-files': '列出文件',
     'crew-shut': '整組收成一行', 'crew-one-line': '只剩一行',
-    'crew-narrow': '480 寬', 'crew-fits': '不出框', 'crew-light': '淺色', 'crew-again': '重新打開會話：還是同樣的結果', 'crew-kept': '四條都在',
+    'crew-narrow': '480 寬', 'crew-fits': '不出框', 'crew-light': '淺色', 'crew-line': '重新打開會話：成員和前後的思考合在一行，一個成員一格', 'crew-line-one': '只有一行，四格，沒做成的那格是紅的', 'crew-again': '點開那一行：還是同樣的結果', 'crew-kept': '四條都在', 'crew-by-square': '按沒做成的那一格：到它的分支，已展開', 'crew-square-there': '焦點在那條分支上',
     'crew-many': '十五個成員：運行、排隊、待處理、未完成同時都有', 'crew-many-480': '十五個成員，480 寬', 'crew-many-380': '十五個成員，380 寬', 'crew-many-480-en': '十五個成員，480 寬，英文', 'crew-many-380-en': '十五個成員，380 寬，英文',
     'crew-head-line': '總行只有一行，不出框；每條分支裡也沒有字疊著字', 'crew-head-says': '每個數都看得到，待處理和未完成寫得全', 'crew-head-aligned': '沒有差一點點沒對上的',
   },
@@ -75,7 +75,7 @@ export const walk: AreaWalk = {
     await until(() => !present('.panel'), 3000);
     clearInterval(look);
     await until(() => all('.crew .limb[data-state="running"], .crew .limb[data-state="waiting"]').length === 0, 5000);
-    await pause(400);
+    await openCrew();
     await step('crew-done', [
       ['crew-said', () => text(`${limb('接口')} .branch-said`) === '两处请求没有设超时，已按 5 秒和 10 秒补上。'],
       ['crew-folded', () => !present('.crew .lately')],
@@ -112,9 +112,17 @@ export const walk: AreaWalk = {
     await actions.close(at);
     await until(() => getState().active !== at, 3000);
     await actions.open(at);
-    await until(() => getState().active === at && getState().active !== BENCH && present('.crew .limb'), 8000);
+    await until(() => getState().active === at && getState().active !== BENCH && present('.course-line'), 8000);
     await pause(300);
+    await step('crew-line', [['crew-line-one', () => all('.course-line').length === 1 && all('.course-line .course-cell').length === 4 && all('.course-line .course-cell.bad').length === 1 && !present('.crew') && !present('.thought')]]);
+    await openCrew();
     await step('crew-again', [['crew-kept', () => all('.crew .limb[data-state="done"]').length === 3 && all('.crew .limb[data-state="failed"]').length === 1]]);
+    $('.course-button')?.click();
+    await until(() => !present('.crew'), 3000);
+    $('.course-cell.bad')?.click();
+    await until(() => present('.crew .limb'), 3000);
+    await pause(400);
+    await step('crew-by-square', [['crew-square-there', () => document.activeElement === $(`${limb('依赖')} .branch-line`) && $(`${limb('依赖')} .branch-line`)?.getAttribute('aria-expanded') === 'true']]);
 
     // All it can say of them at once, at each width.
     await actions.newSession(bridge.selftestProject);

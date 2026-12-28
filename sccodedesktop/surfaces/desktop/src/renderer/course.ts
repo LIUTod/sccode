@@ -7,15 +7,17 @@
 import type { CallView } from '@sccode/session/transcript';
 import { kindOfStep } from '@sccode/session/words';
 
-import { failuresIn, stateOf } from './stepview.ts';
+import { branchOf } from './crewview.ts';
+import { stateOf, type StepState } from './stepview.ts';
 import { joined, type Thinking } from './stretches.ts';
 
-/** What stands between two things that keep their place: words with the row they were (`body`), what was thought, steps. */
+/** What stands between two things that keep their place: words with the row they were (`body`), what was thought, steps, members given tasks together. */
 export type Part<B> =
   /** `on`: it goes on with the words before it (`pieces.ts`). */
   | { readonly kind: 'words'; readonly key: string; readonly text: string; readonly body: B; readonly on?: boolean; readonly at?: string | undefined }
   | { readonly kind: 'thought'; readonly key: string; readonly body: B; readonly thinking: Thinking }
-  | { readonly kind: 'steps'; readonly key: string; readonly calls: readonly CallView[]; readonly thoughts: ReadonlyMap<string, Thinking> };
+  | { readonly kind: 'steps'; readonly key: string; readonly calls: readonly CallView[]; readonly thoughts: ReadonlyMap<string, Thinking> }
+  | { readonly kind: 'crew'; readonly key: string; readonly calls: readonly CallView[] };
 
 export interface Chapter<B> {
   readonly key: string;
@@ -24,6 +26,8 @@ export interface Chapter<B> {
   /** That, and what was thought with no step after it, as rows. */
   readonly rows: readonly B[];
   readonly calls: readonly CallView[];
+  /** Of those, the tasks given to members together. */
+  readonly crews: readonly (readonly CallView[])[];
   /** What was thought before each step (`stretches.ts`). */
   readonly thoughts: ReadonlyMap<string, Thinking>;
   /** How long its steps took, from its words to the end of the last; undefined where the record does not say. */
@@ -37,8 +41,8 @@ const endOf = ({ began, result }: CallView): number => Date.parse(began ?? '') +
  * `until`: when what comes after it was there. What a step took holds its wait for the person's yes, which came before it began.
  */
 export function tookIn(parts: readonly Part<unknown>[], until?: string): number | undefined {
-  const calls = parts.flatMap((part) => (part.kind === 'steps' ? part.calls : []));
-  const begins = parts.flatMap((part) => (part.kind === 'words' ? [part.at] : part.kind === 'steps' ? [part.calls[0]?.began] : [])).find((at) => at !== undefined);
+  const calls = parts.flatMap((part) => ('calls' in part ? part.calls : []));
+  const begins = parts.flatMap((part) => (part.kind === 'words' ? [part.at] : 'calls' in part ? [part.calls[0]?.began] : [])).find((at) => at !== undefined);
   const ms = Math.min(Math.max(...calls.map(endOf)), until === undefined ? Infinity : Date.parse(until)) - Date.parse(begins ?? '');
   return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
 }
@@ -49,14 +53,15 @@ export function chaptersOf<B>(parts: readonly Part<B>[], until?: string): Chapte
     text: string;
     readonly rows: B[];
     readonly calls: CallView[];
+    readonly crews: (readonly CallView[])[];
     readonly thoughts: Map<string, Thinking>;
     readonly at?: string | undefined;
   }
   const open: Open[] = [];
-  /** Thought with nothing after it yet: it is of what comes next. */
+  /** Thought with nothing after it yet: it is of what comes next, a row before words, or of the step it led to. */
   let ahead: { readonly key: string; readonly rows: B[]; thinking: Thinking } | undefined;
   const begin = (key: string, at?: string): Open => {
-    const next: Open = { key: ahead?.key ?? key, text: '', rows: ahead?.rows ?? [], calls: [], thoughts: new Map(), at };
+    const next: Open = { key: ahead?.key ?? key, text: '', rows: ahead?.rows ?? [], calls: [], crews: [], thoughts: new Map(), at };
     ahead = undefined;
     open.push(next);
     return next;
@@ -73,9 +78,20 @@ export function chaptersOf<B>(parts: readonly Part<B>[], until?: string): Chapte
       its.rows.push(part.body);
       continue;
     }
-    const its = last === undefined || ahead !== undefined ? begin(part.key) : last;
+    const thinking = ahead;
+    ahead = undefined;
+    const its = last ?? begin(thinking?.key ?? part.key);
+    /** With steps before it, what was thought after those led to the first of these. */
+    const led = [its.thoughts.get(''), thinking?.thinking].filter((one) => one !== undefined);
+    its.thoughts.delete('');
     its.calls.push(...part.calls);
-    for (const [before, thinking] of part.thoughts) its.thoughts.set(before, thinking);
+    if (part.kind === 'crew') its.crews.push(part.calls);
+    else for (const [before, one] of part.thoughts) its.thoughts.set(before, one);
+    const [first] = part.calls;
+    if (first === undefined) continue;
+    const own = its.thoughts.get(first.id);
+    const all = [...led, ...(own === undefined ? [] : [own])];
+    if (all.length > 0) its.thoughts.set(first.id, all.reduce((before, one) => joined(before, one)));
   }
   // Thought last, for the words the line stands over: after the last steps, where there are some.
   const its = open.at(-1);
@@ -87,6 +103,49 @@ export function chaptersOf<B>(parts: readonly Part<B>[], until?: string): Chapte
   });
 }
 
+/** Steps of a chapter as they are drawn when it is open: members given tasks together are one tree (`crewtree.tsx`), the steps between them a row each. */
+export interface Stretch extends Pick<Chapter<unknown>, 'calls' | 'thoughts'> {
+  readonly crew: boolean;
+}
+const NOTHING: ReadonlyMap<string, Thinking> = new Map();
+export function stretchesOf({ calls, crews, thoughts }: Pick<Chapter<unknown>, 'calls' | 'crews' | 'thoughts'>): readonly Stretch[] {
+  if (crews.length === 0) return calls.length === 0 ? [] : [{ calls, thoughts, crew: false }];
+  const found: Stretch[] = [];
+  let run: CallView[] = [];
+  let its = new Map<string, Thinking>();
+  const end = (): void => {
+    if (run.length + its.size > 0) found.push({ calls: run, thoughts: its, crew: false });
+    run = [];
+    its = new Map();
+  };
+  for (let at = 0; at < calls.length; at += 1) {
+    const call = calls[at]!;
+    const crew = crews.find(([first]) => first === call);
+    const thinking = thoughts.get(call.id);
+    if (thinking !== undefined) its.set(crew === undefined ? call.id : '', thinking);
+    if (crew === undefined) {
+      run.push(call);
+      continue;
+    }
+    end();
+    found.push({ calls: crew, thoughts: NOTHING, crew: true });
+    at += crew.length - 1;
+  }
+  const last = thoughts.get('');
+  if (last !== undefined) its.set('', last);
+  end();
+  return found;
+}
+
+/** How a step of a turn that is over ended: one that gave a task, as its member did by what it came back with. */
+function endOfStep(call: CallView): StepState {
+  if (call.tool !== 'member') return stateOf(call, false);
+  const { state } = branchOf(call, undefined, false, false);
+  return state === 'given' ? 'done' : state === 'budget' ? 'stopped' : state === 'line' ? 'waiting' : state;
+}
+/** How many of these steps failed, or members did not do what they were given. */
+export const failedIn = (calls: readonly CallView[]): number => calls.filter((call) => endOfStep(call) === 'failed').length;
+
 /** What a step touched: `not` was not done, by the person's no or because the turn was over. The later ones stand out more. */
 export const TONES = ['not', 'saw', 'ran', 'did', 'bad'] as const;
 export type Tone = (typeof TONES)[number];
@@ -95,7 +154,7 @@ export const LOOKS: ReadonlySet<string> = new Set(['read', 'recall', 'fetch', 's
 const CHANGES: ReadonlySet<string> = new Set(['write', 'edit']);
 
 export function toneOf(call: CallView): Tone {
-  const state = stateOf(call, false);
+  const state = endOfStep(call);
   if (state === 'failed') return 'bad';
   if (state !== 'done') return 'not';
   // A script is as much as the most of what it called.
@@ -129,16 +188,17 @@ export function squaresOf(chapters: readonly Pick<Chapter<unknown>, 'calls'>[], 
   ];
 }
 
-export const failuresOf = (chapters: readonly Pick<Chapter<unknown>, 'calls'>[]): number => chapters.reduce((sum, { calls }) => sum + failuresIn(calls), 0);
+export const failuresOf = (chapters: readonly Pick<Chapter<unknown>, 'calls'>[]): number => chapters.reduce((sum, { calls }) => sum + failedIn(calls), 0);
 
 /** What of a list of rows makes one line: `line` stands for the rows of `parts`, any other row keeps its place. */
 export type Folded<R, B> = { readonly row: R } | { readonly line: readonly Part<B>[]; readonly rows: readonly R[]; readonly from: number };
 
 /**
  * The rows of a turn that is over, with what led to its last words folded: between two rows that keep their place (words
- * the person added, a question, the members, a command of the person's) all of it is one line. `beside` rows (what is
- * noted of a step) stand under that line. Fewer than two steps say more as they are. Nothing is folded after the last
- * words, nor in a turn in which the model said none.
+ * the person added, a question, a command of the person's) all of it is one line. `beside` rows (what is
+ * noted of a step, members that go on) stand under that line. Fewer than two steps say more as they are, with all that
+ * was thought around them where nothing was said between. Nothing is folded after the last words, nor in a turn in which
+ * the model said none.
  */
 export function folded<R extends { readonly part?: Part<B> | undefined }, B>(rows: readonly R[], beside: (row: R) => boolean): readonly Folded<R, B>[] {
   let last = rows.findLastIndex((row) => row.part?.kind === 'words');
@@ -148,8 +208,8 @@ export function folded<R extends { readonly part?: Part<B> | undefined }, B>(row
   let from = 0;
   const close = (): void => {
     const its = run.filter((row) => row.part !== undefined);
-    const steps = its.reduce((sum, { part }) => sum + (part!.kind === 'steps' ? part!.calls.length : 0), 0);
-    if (steps < 2) found.push(...run.map((row) => ({ row })));
+    const steps = its.reduce((sum, { part }) => sum + ('calls' in part! ? part.calls.length : 0), 0);
+    if (steps < 2 && (its.length < 2 || its.some(({ part }) => part!.kind === 'words'))) found.push(...run.map((row) => ({ row })));
     else {
       found.push({ line: its.map((row) => row.part!), rows: its, from });
       found.push(...run.filter((row) => row.part === undefined).map((row) => ({ row })));

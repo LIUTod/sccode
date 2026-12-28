@@ -93,6 +93,20 @@ export function branchOf(call: CallView, member: MemberView | undefined, asking:
 /** What a member answered, from the call it was given its task by: without the report's own first line; or why it was not given it. */
 export const answerIn = (text: string): string => (REPORT.test(text) ? (text.includes('\n\n') ? text.slice(text.indexOf('\n\n') + 2).trim() : '') : text.startsWith('Member ') ? '' : resultWords(text.trim()));
 
+/** What the members at work are at, as one string: the same until one begins or ends. */
+const atWork = new WeakMap<readonly MemberView[], string>();
+const taskOf = (session: string | undefined, task: unknown): string => `${session ?? ''}\n${String(task)}`;
+export function tasksAtWork(members: readonly MemberView[] | undefined): string {
+  if (members === undefined) return '';
+  const known = atWork.get(members) ?? members.flatMap((one) => (one.working ? [taskOf(one.session, one.task)] : [])).join('\0');
+  atWork.set(members, known);
+  return known;
+}
+/** Members given tasks together, not all of them waited for: some may go on after the step, and after the turn. */
+export const goesOn = (crew: readonly CallView[]): boolean => crew.some((call) => branchOf(call, undefined, false, false).state === 'given');
+/** Whether one of them is still at what it was given there. `tasks`: `tasksAtWork`. */
+export const stillAt = (crew: readonly CallView[], tasks: string): boolean => tasks !== '' && crew.some((call) => tasks.split('\0').includes(taskOf(call.result?.session, argsOf(call).task)));
+
 const crews = new WeakMap<readonly CallView[], ReadonlyMap<CallView, readonly CallView[]>>();
 /** Two or more tasks given one after another in a stretch of steps, by the first of each: they are drawn as branches. */
 export function crewsIn(calls: readonly CallView[]): ReadonlyMap<CallView, readonly CallView[]> {

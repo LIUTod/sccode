@@ -56,8 +56,12 @@ const NONE: readonly MemberView[] = [];
 /** A task no longer than this is whole in its row: it is not repeated under it. */
 const SHORT = 40;
 
+/** What of a member's branch, and of them all, is open is kept by these names. */
+export const branchName = (session: string, call: string): string => `branch:${session}:${call}`;
+export const crewName = (session: string, first: string): string => `crew:${session}:${first}`;
+
 function Limb({ session, project, call, branch, member, question }: { readonly session: string; readonly project: string; readonly call: CallView; readonly branch: Branch; readonly member: MemberView | undefined; readonly question: Question | undefined }) {
-  const [open, setOpen] = useKept(`branch:${session}:${call.id}`, false);
+  const [open, setOpen] = useKept(branchName(session, call.id), false);
   const { state, said, steps, edited, took, began } = branch;
   const going = state === 'running' || state === 'line' || state === 'waiting';
   const word = branch.left === undefined ? wordOf(state) : endWord(branch.left === 'limit' ? { state: 'cut' } : { left: branch.left });
@@ -66,7 +70,7 @@ function Limb({ session, project, call, branch, member, question }: { readonly s
   const files = member !== undefined && member.task === task ? member.edited : [];
   return (
     <li className="limb" data-member={branch.name} data-state={state}>
-      <div className="branch-row">
+      <div className="branch-row" data-step={call.id}>
         <button type="button" className="branch-line on-line" aria-expanded={open} onClick={() => setOpen(!open)}>
           <span className="slot">
             <i className={state === 'waiting' && question?.kind === 'answer' ? 'dot waiting answer' : branch.left === undefined ? DOTS[state] : 'dot unread'} />
@@ -138,7 +142,7 @@ export const CrewTree = memo(function CrewTree({ session, project, name, calls, 
   const lead = leadOf(session);
   const members = useStore((state) => state.members[lead]?.members) ?? NONE;
   const questions = useStore((state) => state.questions);
-  const [shut, setShut] = useKept(`crew:${session}:${name}`, false);
+  const [shut, setShut] = useKept(crewName(session, name), false);
   const limbs = calls.map((call) => {
     const member = memberOf(members, call);
     const question = member?.working === true ? questions.find((one) => one.session === lead && one.member === member.name) : undefined;

@@ -638,3 +638,48 @@ describe('words a session is opened at', () => {
     page.root.removeChild(place);
   });
 });
+
+describe('a turn that gave members their tasks', () => {
+  const thinks = (text: string, more = ''): object[] => [{ kind: 'model', in: 1, out: 1, finish: 'calls', thinkMs: 3000 }, { kind: 'said', who: 'agent', parts: [{ type: 'think', text }, ...(more === '' ? [] : [{ type: 'text', text: more }])] }];
+  const names = ['api', 'web', 'docs'];
+  const calls = names.map((name) => ({ kind: 'call', id: `m-${name}`, tool: 'member', args: { name, task: `Look at ${name}` } }));
+  const came = (name: string, text = `Member ${name}: done, 2 steps.\n\n${name} is fine.`): object => ({ kind: 'result', call: `m-${name}`, ok: true, text, ms: 5000, session: `s-${name}` });
+  const shown = (place: PageElement): string[] => place.querySelectorAll('[data-entry]').map((row) => (row.getAttribute('class') ?? '').replace('msg ', '').replace(/ (?:tail|enter)/g, ''));
+
+  it('is one line, and their branches are in it', async () => {
+    const place = await beside('crewed', {}, ...begins(1), ...thinks('Three parts.'), ...calls, ...names.map((name) => came(name)), ...thinks('All came back.', 'All three are fine.'), ends(1));
+    expect(shown(place)).toEqual(['person', 'work course-row', 'agent', 'ended']);
+    expect(place.querySelectorAll('.course-cell')).toHaveLength(3);
+    expect(place.querySelector('.course-line')!.textContent).toContain('3 个成员');
+    await press(place.querySelector('.course-button')!);
+    expect(place.querySelectorAll('.course .crew .limb')).toHaveLength(3);
+    expect(place.querySelectorAll('.course .step.thinks')).toHaveLength(2);
+    expect(place.querySelectorAll('.course .crew [data-act="view"]')).toHaveLength(3);
+    // A square goes to its member, also with the branches closed.
+    await press(place.querySelector('.crew-head')!);
+    await settled();
+    expect(place.querySelectorAll('.limb')).toHaveLength(0);
+    await press(place.querySelectorAll('.course-cell')[1]!);
+    await settled();
+    expect(place.querySelector('.arrived')!.getAttribute('data-step')).toBe('m-web');
+    page.root.removeChild(place);
+  });
+
+  it('keeps those it did not wait for in view while it is the last, and what was thought in one row', async () => {
+    const works = (name: string): object => came(name, `Member ${name} is working on it; you are told when it ends.`);
+    const given = [...begins(1), ...thinks('Three parts.'), ...calls, ...names.map(works), ...thinks('They go on.', 'Given to three.'), ends(1)];
+    const place = await beside('given', {}, ...given);
+    expect(shown(place)).toEqual(['person', 'agent', 'work crew-on', 'agent', 'ended']);
+    expect(place.querySelectorAll('.limb')).toHaveLength(3);
+    const working = (now: boolean): object => ({ notice: 'members', session: 'given', members: names.map((name) => ({ session: `s-${name}`, name, call: `m-${name}`, task: `Look at ${name}`, working: now && name === 'web', steps: 1, tokens: 1, cached: 0, edited: [], lately: [], ...(now && name === 'web' ? {} : { ended: 'done' }) })) });
+    await act(async () => void port.give(working(true)));
+    // The next turn begins while one of them still works.
+    for (const one of facts(...begins(2), ...says('Not yet.'), ends(2))) await act(async () => void port.give({ session: 'given', notice: 'fact', line: one }));
+    await settled();
+    expect(shown(place).slice(0, 4)).toEqual(['person', 'agent', 'work crew-on', 'agent']);
+    await act(async () => void port.give(working(false)));
+    await settled();
+    expect(shown(place).slice(0, 3)).toEqual(['person', 'work course-row', 'agent']);
+    page.root.removeChild(place);
+  });
+});
