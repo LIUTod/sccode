@@ -838,7 +838,8 @@ async function looking(step: Parameters<AreaWalk['run']>[0]['step']): Promise<vo
   openSessions();
   await until(() => all('.hist-row').length > 5, 5000);
   // One that answered, and is not open.
-  const quiet = (): HTMLElement[] => all('.hist-row.can').filter((one) => (one.querySelector('small')?.textContent ?? '') !== '' && getState().sessions[title(one)?.dataset['row'] ?? ''] === undefined);
+  const answered = (id: string): boolean => getState().summaries.find((each) => each.id === id)?.last !== undefined;
+  const quiet = (): HTMLElement[] => all('.hist-row.can').filter((one) => (one.querySelector('small')?.textContent ?? '') !== '' && answered(title(one)?.dataset['row'] ?? '') && getState().sessions[title(one)?.dataset['row'] ?? ''] === undefined);
   await downTo(() => quiet().length >= 2);
   const [first, second] = quiet();
   const [one, other] = [title(first)?.dataset['row'] ?? '', title(second)?.dataset['row'] ?? ''];

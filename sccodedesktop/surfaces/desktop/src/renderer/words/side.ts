@@ -168,6 +168,8 @@ export const words: Readonly<Record<string, string>> = {
   '已开始新会话。原会话可在「会话」中打开': 'New session started. The previous one can be opened from Sessions',
   '已开始新会话。原会话仍在运行，可在「会话」中打开': 'New session started. The previous one is still running and can be opened from Sessions',
   '暂无回复': 'No reply yet',
+  导入后暂无新回复: 'No new reply since the import',
+  另开后暂无新回复: 'No new reply since the fork',
   '已复制上一条回复': 'Last reply copied',
   当前: 'Current',
   已打开: 'Open',

@@ -29,6 +29,9 @@ it('at work and with nothing said yet, it is not said to have answered nothing; 
   // Cut off, it is not at work any more.
   expect(await said({ running: false, last: { n: 1, by: 'person', state: 'running', started: at } as never })).toContain('本轮没有文字回复');
   expect(await said({ running: false, turn: 0 })).toContain('暂无回复');
+  // What it began with has answers in it: only since then there is none.
+  expect(await said({ running: false, turn: 0, from: { imported: 'elsewhere', title: 'Pages' } })).toContain('导入后暂无新回复');
+  expect(await said({ running: false, turn: 0, from: { session: 'other', turn: 3 } })).toContain('另开后暂无新回复');
   await act(async () => root.unmount());
   vi.unstubAllGlobals();
 });

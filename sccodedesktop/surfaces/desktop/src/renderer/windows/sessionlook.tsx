@@ -85,6 +85,9 @@ function Stands({ summary, waits, asking }: { readonly summary: SessionSummary; 
   );
 }
 
+/** Nothing was answered in it yet. One that was imported or forked began with answers, which are read by opening it. */
+const noneYet = ({ from }: SessionSummary): string => (from === undefined ? t('暂无回复') : 'imported' in from ? t('导入后暂无新回复') : t('另开后暂无新回复'));
+
 /** `summary`: of the row gone to; undefined where that is no session. `children`: what can be done here. */
 export function SessionLook({ summary, waits, asking, children }: { readonly summary: SessionSummary | undefined; readonly waits: ReadonlyMap<string, Waits>; readonly asking: Asking; readonly children: ReactNode }) {
   const [id, last] = [summary?.id, summary?.last];
@@ -111,7 +114,7 @@ export function SessionLook({ summary, waits, asking, children }: { readonly sum
           <Stands summary={its} waits={waits.get(its.id)} asking={asking} />
           {person === undefined ? null : <Said {...person} />}
           {/* One at work is not over: that it has said nothing is no more than how it stands, which is said above. */}
-          {said !== '' ? <p className="look-said">{said}</p> : its.running ? null : <p className="look-none">{its.last === undefined ? t('暂无回复') : t('本轮没有文字回复')}</p>}
+          {said !== '' ? <p className="look-said">{said}</p> : its.running ? null : <p className="look-none">{its.last === undefined ? noneYet(its) : t('本轮没有文字回复')}</p>}
           {how?.files === undefined ? null : <Files files={how.files} project={its.project} />}
         </div>
       )}
