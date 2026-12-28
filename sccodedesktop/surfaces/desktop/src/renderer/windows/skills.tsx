@@ -10,8 +10,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Segmented } from '../controls.tsx';
 import { extending, projectNow, showPart, watch } from '../extending.ts';
 import { t } from '../i18n.ts';
-import { Icon } from '../icons.tsx';
-import { keysLost } from '../sections.tsx';
+import { HeadAdd, keysLost } from '../sections.tsx';
 import { useStore } from '../store.ts';
 import { backToList } from './extendparts.tsx';
 import { AddSkill } from './install.tsx';
@@ -63,7 +62,6 @@ export function Skills() {
           onChange={showPart}
         />
         {part === 'skills' ? <SkillList /> : <ServiceList />}
-        <AddButton />
       </aside>
       <section className="ext-main">
         {part === 'skills' ? adding || nothing ? <AddSkill /> : <SkillShown /> : writing ? null : <ServiceShown />}
@@ -77,18 +75,15 @@ export function Skills() {
   );
 }
 
-/** Under the list: what adds one, and whether a skill is on its way in meanwhile. */
-function AddButton() {
+/** In the window's head: what adds one of those that are listed, and whether a skill is on its way in meanwhile. */
+export function SkillsHead() {
   const part = extending.use((now) => now.part);
   const adding = extending.use((now) => now.adding);
   const broken = extending.use((now) => now.services?.problem !== undefined);
   const busy = extending.use(({ installing }) => installing?.step === 'looking' || (installing?.step === 'looked' && installing.busy));
   return (
-    <div className="ext-foot">
-      <button type="button" className="btn plain small" data-act="add" aria-pressed={adding} disabled={part === 'services' && broken} onClick={() => extending.set({ adding: true })}>
-        {part === 'skills' && busy ? <span className="spin" /> : <Icon name="plus" />}
-        {part === 'skills' ? t('添加技能') : t('添加服务')}
-      </button>
-    </div>
+    <span className="head-acts">
+      <HeadAdd name={part === 'skills' ? t('添加技能') : t('添加服务')} act="add" on={adding} busy={part === 'skills' && busy && !adding} disabled={part === 'services' && broken} onPress={() => extending.set({ adding: true })} />
+    </span>
   );
 }

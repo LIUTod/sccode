@@ -1,6 +1,6 @@
 /** The page of skills and MCP servers, drawn: which skill is in front while the list changes, and what is said of a server. */
 
-import { createElement } from 'react';
+import { createElement, Fragment } from 'react';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ServiceTool, ServiceView, SkillView } from '@sccode/session/protocol';
@@ -59,10 +59,10 @@ const setAside = { aside: AT, harm: { at: AT, id: 'a1', skill: 'broken', why: 'b
 const open = async (...there: SkillView[]): Promise<void> => {
   skills = there;
   const { extending } = await import('./extending.ts');
-  const { Skills } = await import('./windows/skills.tsx');
+  const { Skills, SkillsHead } = await import('./windows/skills.tsx');
   await act(async () => root.render(null));
   extending.set({ part: 'skills', open: undefined, adding: false, skills: undefined, project: undefined });
-  await act(async () => root.render(createElement(Skills)));
+  await act(async () => root.render(createElement(Fragment, {}, createElement(SkillsHead), createElement(Skills))));
   await settle();
 };
 
@@ -101,11 +101,11 @@ describe('the skill in front, none having been chosen', () => {
 it('a skill gone to from elsewhere is shown, though a new one was being added when the window was last shut', async () => {
   await open(skill('alpha'), skill('beta'));
   await press(button('添加技能')!);
-  const { Skills } = await import('./windows/skills.tsx');
+  const { Skills, SkillsHead } = await import('./windows/skills.tsx');
   const { showSkill } = await import('./panels.tsx');
   await act(async () => root.render(null));
   await act(async () => showSkill('/h/skills/beta/SKILL.md'));
-  await act(async () => root.render(createElement(Skills)));
+  await act(async () => root.render(createElement(Fragment, {}, createElement(SkillsHead), createElement(Skills))));
   await settle();
   expect(inFront()).toBe('beta');
 });

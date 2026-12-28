@@ -35,11 +35,13 @@ export const place = live<{
   readonly kind: Kind;
   /** What the last tidying did is shown, instead of how it is done. */
   readonly tidied: boolean;
+  /** One of what the part in front holds is being written: a note, or a line of the working style. */
+  readonly adding: boolean;
   /** A note asked for from elsewhere, by its words: the place it is in comes to the front once the notes are here. */
   readonly wanted?: string | undefined;
   /** Another project than the one in front (`beside`) is looked at. */
   readonly project?: { readonly path: string; readonly beside: string | undefined } | undefined;
-}>({ part: 'notes', section: 'project', query: '', kind: 'all', tidied: false });
+}>({ part: 'notes', section: 'project', query: '', kind: 'all', tidied: false, adding: false });
 
 /** The project whose notes are shown with those about the person. */
 let project: string | undefined;

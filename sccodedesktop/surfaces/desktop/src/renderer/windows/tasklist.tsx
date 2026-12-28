@@ -1,6 +1,7 @@
 /**
  * The scheduled tasks and the goals in one list: all of them together first, then what needs the person, whichever of
- * the two it is, then the tasks by when they run next, those that are off last, and the goals. Under it, a new task.
+ * the two it is, then the tasks by when they run next, those that are off last, and the goals. Under it, a new task
+ * begun before and not saved.
  */
 
 import { useState, type ReactNode } from 'react';
@@ -45,16 +46,18 @@ function Unsaved() {
   if (draft === undefined) return null;
   const about = draft.task.trim().split('\n')[0]!;
   return (
-    <div className="task-draft at-foot" data-draft="">
-      <span className="ell" title={about}>
-        {about === '' ? t('有未保存的新任务') : t('未保存的新任务：{task}', { task: about })}
-      </span>
-      <button type="button" className="link" onClick={() => openTasks({ page: 'form' })}>
-        {t('继续填写')}
-      </button>
-      <button type="button" className="link quiet" onClick={() => keepDraft('', undefined)}>
-        {t('放弃')}
-      </button>
+    <div className="ext-foot">
+      <div className="task-draft at-foot" data-draft="">
+        <span className="ell" title={about}>
+          {about === '' ? t('有未保存的新任务') : t('未保存的新任务：{task}', { task: about })}
+        </span>
+        <button type="button" className="link" onClick={() => openTasks({ page: 'form' })}>
+          {t('继续填写')}
+        </button>
+        <button type="button" className="link quiet" onClick={() => keepDraft('', undefined)}>
+          {t('放弃')}
+        </button>
+      </div>
     </div>
   );
 }
@@ -138,13 +141,7 @@ export function TaskList({ on, parts, goals, lasts }: { readonly on: string; rea
           {group('goals', t('目标|tasks'), others, goals.length > 0 ? undefined : `${t('暂无未完成的目标。')}${t('在会话的输入框中输入 /goal 设定。')}`)}
         </div>
       )}
-      <div className="ext-foot">
-        {on === 'form' ? null : <Unsaved />}
-        <button type="button" className="btn plain small" data-act="new" aria-pressed={on === 'form'} onClick={() => openTasks({ page: 'form' })}>
-          <Icon name="plus" />
-          {t('新建任务')}
-        </button>
-      </div>
+      {on === 'form' ? null : <Unsaved />}
     </aside>
   );
 }

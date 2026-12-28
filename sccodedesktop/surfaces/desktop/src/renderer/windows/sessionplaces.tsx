@@ -11,6 +11,7 @@ import { ALWAYS, FILTERS, SOMETIMES, type Filter, type Pieces } from '../history
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { Named } from '../named.tsx';
+import { HeadAdd } from '../sections.tsx';
 import { change, goTo, leave, view } from '../sessionsview.ts';
 import { actions } from '../store.ts';
 import { AppMarks } from './appmarks.tsx';
@@ -112,15 +113,12 @@ export function PlaceChoice(shown: PlacesShown) {
 export function SessionsHead() {
   const { project, page } = view.use((now) => now);
   return (
-    <span className="ses-new">
+    <span className="head-acts">
       <button type="button" className="btn quiet small" data-act="import" aria-current={page === undefined ? undefined : 'page'} title={t('从其他平台导入会话和配置')} onClick={() => change({ page: {} })}>
         <AppMarks />
-        <span className="ses-word">{t('从其他平台导入')}</span>
+        <span className="head-word">{t('从其他平台导入')}</span>
       </button>
-      <button type="button" className="btn primary small" data-act="new" title={t('新建会话')} onClick={() => (leave(), void actions.newSession(project === '' ? undefined : project))}>
-        <Icon name="plus" />
-        <span className="ses-word">{t('新建会话')}</span>
-      </button>
+      <HeadAdd name={t('新建会话')} act="new" onPress={() => (leave(), void actions.newSession(project === '' ? undefined : project))} />
     </span>
   );
 }

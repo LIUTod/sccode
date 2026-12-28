@@ -608,7 +608,7 @@ async function one(step: Walk['step']): Promise<void> {
 
 /** A new one: what to do, the same sentence, and nothing typed lost. */
 async function written(step: Walk['step']): Promise<void> {
-  click('[data-act="new"]');
+  click('.panel-head [data-act="new"]');
   await until(() => present('.task-form'), 3000);
   await until(() => /下次运行/.test(words('[data-next]')), 3000);
   await step('form-new', [

@@ -1,6 +1,6 @@
 /** The memory window, drawn: a note half written on is there again whatever is looked at meanwhile, and is saved though its note went. */
 
-import { createElement } from 'react';
+import { createElement, Fragment } from 'react';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { openPage, PageElement as Kit, type Page, type PageElement } from './pagekit.ts';
@@ -70,11 +70,11 @@ const enter = async (at = 0): Promise<void> => (await hears('keydown', all('text
 
 /** The window, opened at a place of the notes. */
 const open = async (section = 'project'): Promise<void> => {
-  const { Memory } = await import('./windows/memory.tsx');
+  const { Memory, MemoryHead } = await import('./windows/memory.tsx');
   const { place: at } = await import('./notes.ts');
   await act(async () => root.render(null));
   at.set({ part: 'notes', section: section as 'project', query: '', kind: 'all', wanted: undefined, project: undefined });
-  await act(async () => root.render(createElement(Memory)));
+  await act(async () => root.render(createElement(Fragment, {}, createElement(MemoryHead), createElement(Memory))));
   await settle();
 };
 const told = async (): Promise<string | undefined> => (await import('./store.ts')).getState().message?.text;

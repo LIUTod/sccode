@@ -975,7 +975,7 @@ async function widths(step: Parameters<AreaWalk['run']>[0]['step']): Promise<voi
   await until(() => all('.hist-row').length > 5, 8000);
   await pause(400);
   await step('sessions-english', [
-    ['english-fits', () => inside() && all('.is-sessions .place, .is-sessions .ses-new button, .hist-row .time').every((one) => one.scrollWidth <= one.clientWidth || one.getClientRects().length === 0)],
+    ['english-fits', () => inside() && all('.is-sessions .place, .is-sessions .head-acts button, .hist-row .time').every((one) => one.scrollWidth <= one.clientWidth || one.getClientRects().length === 0)],
     ['english-named', () => all('.is-sessions :is(.panel-head, .ses-head) button, .hist-row .more-acts button').every((one) => ((one.getAttribute('aria-label') ?? one.textContent) ?? '') !== '' && !/[\u4e00-\u9fff]/.test(one.getAttribute('aria-label') ?? ''))],
   ]);
   setPrefs({ language: 'zh' });

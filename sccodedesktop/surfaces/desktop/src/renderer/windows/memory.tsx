@@ -17,12 +17,11 @@ import { wordsOf } from '../found.ts';
 import { growth, useGrowth } from '../growth.ts';
 import { noteLine } from '../growthwords.ts';
 import { t } from '../i18n.ts';
-import { Icon } from '../icons.tsx';
 import { tokens } from '../meters.ts';
 import { noteDrafts, stoodIn, type KeptNote } from '../notedrafts.ts';
 import { notes, place, takeTidyBack, tidyNow, useFresh, useNotes, type MemoryPart } from '../notes.ts';
 import { failingWords, fileWords, keeps, rowsOf, tidyCounts, tidyWhy, type Kind, type NoteRow, type Section } from '../notesrows.ts';
-import { Part, Sectioned, Way, type SectionOf } from '../sections.tsx';
+import { HeadAdd, Part, Sectioned, Way, type SectionOf } from '../sections.tsx';
 import { entryOf } from '../settings/entries.ts';
 import { UpkeepSwitch } from '../settings/growing.tsx';
 import { openSettings } from '../settings/nav.ts';
@@ -265,6 +264,27 @@ const seen = (selector: string): HTMLElement | null => document.querySelector<HT
 type At = Section | Exclude<MemoryPart, 'notes'>;
 const isPlace = (at: At): at is Section => (PLACES as readonly string[]).includes(at);
 
+/** The form of a new note, at the top of the notes, with the keys in it. */
+function beginNote(): void {
+  noteDrafts.set({ front: '' });
+  place.set({ adding: true });
+  seen('.sectioned-page')?.scrollTo({ top: 0 });
+}
+
+/** In the window's head: what the part in front can be given. What is changed or tidied by itself has nothing to add. */
+export function MemoryHead() {
+  const part = place.use((state) => state.part);
+  const adding = place.use((state) => state.adding);
+  const read = notes.use((state) => state.view !== undefined && state.view !== null);
+  const told = growth.use((state) => state.view !== undefined && state.view !== null);
+  if (!(part === 'notes' ? read : part === 'ways' && told)) return null;
+  return (
+    <span className="head-acts">
+      {part === 'notes' ? <HeadAdd name={t('添加笔记')} act="add" on={adding} onPress={beginNote} /> : <HeadAdd name={t('添加工作方式')} act="add" on={adding} onPress={() => place.set({ adding: true })} />}
+    </span>
+  );
+}
+
 export function Memory() {
   const front = useStore(projectNow);
   const projects = useStore((state) => state.projects);
@@ -276,7 +296,6 @@ export function Memory() {
   const view = notes.use((state) => state.view);
   const busy = notes.use((state) => state.busy);
   const trial = growth.use((state) => state.view?.trial !== undefined);
-  const told = growth.use((state) => state.view !== undefined && state.view !== null);
   const part = place.use((state) => state.part);
   const asked = place.use((state) => state.section);
   // Without a project there are no notes of one; nor does the page of those out of use stay once it is empty.
@@ -284,12 +303,12 @@ export function Memory() {
   const looking = place.use((state) => state.query.trim() !== '') && part === 'notes';
   const tidied = place.use((state) => state.tidied) && part === 'keep';
   const wanted = place.use((state) => state.wanted);
-  const [adding, setAdding] = useState(false);
+  const adding = place.use((state) => state.adding);
   const fresh = useFresh(view, part === 'notes' && view !== undefined && view !== null);
   const [been, setBeen] = useState<ReadonlySet<Section>>(new Set());
   const page = useRef<HTMLDivElement>(null);
   // Closed, it opens at what stood there, not at what a night did.
-  useEffect(() => () => place.set({ tidied: false }), []);
+  useEffect(() => () => place.set({ tidied: false, adding: false }), []);
   // Another page begins at its top; back from the last tidying, the focus is on what led there.
   const came = useRef(false);
   useLayoutEffect(() => {
@@ -318,20 +337,15 @@ export function Memory() {
   }, [wanted, there, part]);
 
   const added = (kept?: { readonly about: NoteAbout; readonly text: string }): void => {
-    setAdding(false);
+    place.set({ adding: false });
     // Seen where it was put.
     if (kept !== undefined) place.set({ section: kept.about });
     show((one) => kept !== undefined && one.dataset['line']?.includes(kept.text) === true, '[data-act="add"]');
   };
-  const begin = (): void => {
-    noteDrafts.set({ front: '' });
-    setAdding(true);
-    page.current?.scrollTo({ top: 0 });
-  };
   const goOn = ({ key, draft }: KeptNote, at: Section): void => {
     const of = draft.about === 'project' ? draft.project : undefined;
     place.set({ query: '', kind: 'all', ...(of === undefined || of === project ? {} : { project: of === front ? undefined : { path: of, beside: front } }) });
-    if (key === '') return begin();
+    if (key === '') return beginNote();
     noteDrafts.set({ front: key });
     place.set({ section: at });
   };
@@ -353,7 +367,7 @@ export function Memory() {
       options={options}
       value={part !== 'notes' ? part : looking ? undefined : section}
       // The form of a new note stays with what is written in it, whichever place is looked at.
-      onChange={(to) => (setAdding(adding && part === 'notes' && isPlace(to) && noteDrafts.get().of[''] !== undefined), place.set({ ...(isPlace(to) ? { part: 'notes' as const, section: to } : { part: to }), query: '', tidied: false, wanted: undefined }))}
+      onChange={(to) => place.set({ ...(isPlace(to) ? { part: 'notes' as const, section: to } : { part: to }), adding: adding && part === 'notes' && isPlace(to) && noteDrafts.get().of[''] !== undefined, query: '', tidied: false, wanted: undefined })}
       page={page}
       name={part !== 'notes' ? names[part] : looking ? t('搜索结果') : called(section)}
       beside={
@@ -376,21 +390,11 @@ export function Memory() {
           <button type="button" className="btn quiet small" data-act="tidy" disabled={busy !== undefined} onClick={() => void tidyNow()}>
             {busy === 'tidy' ? t('正在整理…') : t('立即整理')}
           </button>
-        ) : part === 'notes' && there !== undefined ? (
-          <button type="button" className="btn primary small" data-act="add" aria-expanded={adding} onClick={begin}>
-            <Icon name="plus" />
-            {t('添加笔记')}
-          </button>
-        ) : part === 'ways' && told ? (
-          <button type="button" className="btn quiet small" data-act="add" aria-expanded={adding} onClick={() => setAdding(true)}>
-            <Icon name="plus" />
-            {t('添加')}
-          </button>
         ) : null
       }
     >
       {part === 'ways' ? (
-        <Ways adding={adding} onAdded={() => setAdding(false)} />
+        <Ways adding={adding} onAdded={() => place.set({ adding: false })} />
       ) : part === 'grown' ? (
         <Grown />
       ) : view === undefined ? (

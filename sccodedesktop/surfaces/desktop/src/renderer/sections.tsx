@@ -27,6 +27,18 @@ export interface SectionOf<T extends string> {
 
 const NO_SECTIONS: readonly never[] = [];
 
+/**
+ * The main thing to do in a window, in the same place of every one of them: at the end of its head, before the keys of
+ * the window itself. It adds one of what the window holds. `on`: that is being done, and what ends it is the main thing
+ * then. Where the window is narrow the picture stands alone; its name is still read.
+ */
+export const HeadAdd = ({ name, act, on, busy = false, disabled = false, onPress }: { readonly name: string; readonly act: 'new' | 'add'; readonly on?: boolean; readonly busy?: boolean; readonly disabled?: boolean; readonly onPress: () => void }) => (
+  <button type="button" className={on === true ? 'btn quiet small' : 'btn primary small'} data-act={act} title={name} aria-pressed={on} disabled={disabled} onClick={onPress}>
+    {busy ? <span className="spin" /> : <Icon name="plus" />}
+    <span className="head-word">{name}</span>
+  </button>
+);
+
 /** What had the keys is off the page: taken away, or out of sight, which it is told of only once the page is drawn again. */
 export const keysLost = (): boolean => document.activeElement === null || document.activeElement === document.body || !document.activeElement.checkVisibility();
 

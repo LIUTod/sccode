@@ -67,7 +67,7 @@
 .all-held > :nth-child(2), .task-draft > .ell { flex: 1; }
 .all-held > .dot { flex: none; }
 /* Under the list, where there is little room: its words over its keys. */
-.task-draft.at-foot { flex-wrap: wrap; gap: 0 12px; margin-bottom: 8px; }
+.task-draft.at-foot { flex-wrap: wrap; gap: 0 12px; }
 .task-draft.at-foot > .ell { flex: 1 1 100%; }
 .task-draft .link { flex: none; min-height: 24px; }
 /* What was spent today, and the day's limit for all of them. */

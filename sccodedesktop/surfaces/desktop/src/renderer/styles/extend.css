@@ -14,8 +14,6 @@
 .ext-search { flex: none; width: calc(100% - 24px); margin: 0 12px 4px; }
 .ext-list { flex: 1; min-height: 0; overflow: auto; padding: 4px 8px 12px; scrollbar-gutter: stable; }
 .ext-foot { flex: none; padding: 8px 12px; box-shadow: 0 -1px 0 var(--edge); }
-.ext-foot .btn { width: 100%; height: var(--h-m); justify-content: flex-start; padding: 0 8px; border-radius: var(--r-row); }
-.ext-foot .btn[aria-pressed="true"] { background: var(--hover-strong); color: var(--fg); }
 .ext-cap { margin: 16px 8px 4px; font-size: 12px; line-height: 16px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ext-list > :first-child > .ext-cap { margin-top: 4px; }
 .ext-list > p { margin: 8px; font-size: 12px; line-height: 16px; }

@@ -42,7 +42,7 @@ const fits = (): boolean => {
 const page = (name: 'skills' | 'services'): void => all('.ext-side .segmented button')[name === 'skills' ? 0 : 1]?.click();
 /** One of the ways a skill is added. */
 const addSkill = async (way: string): Promise<void> => {
-  click('.ext-side [data-act="add"]');
+  click('.panel-head [data-act="add"]');
   await until(() => present(`${SHOWN} [data-act="${way}"]`), 3000);
   click(`${SHOWN} [data-act="${way}"]`);
 };
@@ -58,7 +58,7 @@ const unkept = async (): Promise<() => void> => {
 };
 /** The page a server is written on. */
 const addService = async (): Promise<void> => {
-  click('.ext-side [data-act="add"]');
+  click('.panel-head [data-act="add"]');
   await until(() => find('.ext-add')?.checkVisibility() === true, 3000);
   await pause(60);
 };
@@ -190,7 +190,7 @@ export const walk: AreaWalk = {
     click(`${SHOWN} .switch`);
     const on = await until(() => find(`${skill('dep-audit')}.off`) === null, 5000);
 
-    click('.ext-side [data-act="add"]');
+    click('.panel-head [data-act="add"]');
     await until(() => present('.ext-drop'), 3000);
     const wanted = document.activeElement === document.querySelector('.ext-ask [name="want"]');
     await step('extend-skill-add', [['add-ways', () => wanted && all('.ext-ask').length === 2 && all('.ext-drop button').length === 2 && find<HTMLButtonElement>('[data-act="go-want"]')?.disabled === true]]);
@@ -452,7 +452,7 @@ export const walk: AreaWalk = {
     const { services } = extending.get();
     extending.set({ services: { ...services!, services: [], problem: 'mcp.json is not valid JSON: Unexpected token } in JSON at position 214' } });
     await until(() => present(`${SHOWN} [data-act="hand-over"]`), 3000);
-    await step('extend-unread', [['live-over', () => quiet], ['unread-shown', () => text(`${SHOWN} h3`) === 'mcp.json' && find('.ext-list [aria-current="true"]')?.dataset['pick'] === 'file' && !present('[data-preset]') && find<HTMLButtonElement>('.ext-side [data-act="add"]')?.disabled === true]]);
+    await step('extend-unread', [['live-over', () => quiet], ['unread-shown', () => text(`${SHOWN} h3`) === 'mcp.json' && find('.ext-list [aria-current="true"]')?.dataset['pick'] === 'file' && !present('[data-preset]') && find<HTMLButtonElement>('.panel-head [data-act="add"]')?.disabled === true]]);
     extending.set({ services });
     actions.togglePanel('skills');
     await until(() => !present('.panel'), 3000);
@@ -554,7 +554,7 @@ export const walk: AreaWalk = {
     await until(() => present('.ext-list'), 8000);
     showPart('skills');
     const before = getState().active;
-    click('.ext-side [data-act="add"]');
+    click('.panel-head [data-act="add"]');
     await until(() => present('.ext-ask [name="want"]'), 3000);
     setField('.ext-ask [name="want"]', '整理会议纪要');
     await pause(100);

@@ -8,16 +8,27 @@
 import { useEffect, useMemo, useRef } from 'react';
 
 import { bench } from '../bench.ts';
-import { keysLost } from '../sections.tsx';
+import { t } from '../i18n.ts';
+import { HeadAdd, keysLost } from '../sections.tsx';
 import { parted } from '../taskrows.ts';
 import { useLastRuns } from '../taskruns.ts';
-import { taskView } from '../taskview.ts';
+import { openTasks, taskView } from '../taskview.ts';
 import { GoalPage } from './goalpage.tsx';
 import { OneTask } from './onetask.tsx';
 import { TaskForm } from './taskform.tsx';
 import { TaskList } from './tasklist.tsx';
 import { again, DAYS, useGoals, useHeld } from './taskparts.tsx';
 import { Timetable } from './timetable.tsx';
+
+/** In the window's head: a new task. */
+export function TasksHead() {
+  const on = taskView.use((now) => now.at.page === 'form');
+  return (
+    <span className="head-acts">
+      <HeadAdd name={t('新建任务')} act="new" on={on} onPress={() => openTasks({ page: 'form' })} />
+    </span>
+  );
+}
 
 export function Tasks() {
   const at = taskView.use((now) => now.at);

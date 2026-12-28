@@ -26,12 +26,12 @@ import { Budget } from './windows/budget.tsx';
 import { Changes, ChangesHead } from './windows/changes.tsx';
 import { Files, FilesHead } from './windows/files.tsx';
 import { Jobs } from './windows/jobs.tsx';
-import { Memory } from './windows/memory.tsx';
+import { Memory, MemoryHead } from './windows/memory.tsx';
 import { Projects } from './windows/projects.tsx';
 import { SessionsHead } from './windows/sessionplaces.tsx';
 import { Sessions } from './windows/sessions.tsx';
-import { Skills } from './windows/skills.tsx';
-import { Tasks } from './windows/tasks.tsx';
+import { Skills, SkillsHead } from './windows/skills.tsx';
+import { Tasks, TasksHead } from './windows/tasks.tsx';
 import { TerminalFollow, TerminalWindow } from './windows/terminal.tsx';
 import { Turns } from './windows/turns.tsx';
 import { Usage } from './windows/usage.tsx';
@@ -122,6 +122,9 @@ export function HeadExtra({ tool }: { readonly tool: Tool }) {
   const session = useStore((state) => state.active);
   if (tool === 'settings') return <SettingsHead />;
   if (tool === 'sessions') return <SessionsHead />;
+  if (tool === 'tasks') return <TasksHead />;
+  if (tool === 'memory' || tool === 'grown') return <MemoryHead />;
+  if (tool === 'skills') return <SkillsHead />;
   if (session === BENCH) return null;
   if (tool === 'aside') return <AsideNote />;
   return tool === 'browser' ? <BrowserFollow session={session} /> : tool === 'terminal' ? <TerminalFollow session={session} /> : tool === 'files' ? <FilesHead session={session} /> : tool === 'changes' ? <ChangesHead session={session} /> : null;
@@ -257,7 +260,7 @@ export function toggleSmallWindow(tool: Tool, turn?: number): void {
 
 /** Shows the memory window at one of its parts; `note`: with the note of these words in front. */
 export function showMemory(part: MemoryPart, note?: string): void {
-  place.set({ part, tidied: false, wanted: note });
+  place.set({ part, tidied: false, adding: false, wanted: note });
   const { active, panels } = getState();
   if (panels[active]?.tool === 'memory') return;
   const change = (): void => actions.togglePanel('memory', undefined, roomNow());
