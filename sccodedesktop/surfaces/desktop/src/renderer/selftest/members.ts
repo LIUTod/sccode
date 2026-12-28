@@ -52,6 +52,8 @@ export const walk: AreaWalk = {
     click('.tools [data-tool="members"]');
     await until(() => present(`${row('文档')} .mb-ask`) && all(`${row('接口')} .lately li[data-state]`).length === 3, 15_000);
     await pause(200);
+    // A member may be at two steps at once, for a moment.
+    await until(() => all('.mb .lately').every((one) => one.querySelectorAll('li.now').length <= 1), 5000);
     await step('members-work', [
       ['work-steps', () => all('.mb:not([data-over]) .lately li').length >= 6 && all('.mb .lately').every((one) => one.querySelectorAll('li.now').length <= 1)],
       ['work-asks', () => present(`${row('文档')} .dot.waiting`) && document.querySelector(`${row('文档')} li.now .mb-ask`)?.textContent === '待批准'],

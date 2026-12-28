@@ -171,9 +171,13 @@ export const walk: AreaWalk = {
     keyIn('Escape');
     await until(() => present('.capsule.danger .ask .warn'), 10_000);
     actions.activate(BENCH);
-    await until(() => present('.st-card[data-open] .warn'), 6000);
+    // One left waiting longer by another area is open before it.
+    const waits = `.st-card[data-node="${reading}"]`;
+    await until(() => present(waits), 6000);
+    if (!present(`${waits}[data-open]`)) document.querySelector<HTMLElement>(`${waits} .st-name`)!.click();
+    await until(() => present(`${waits}[data-open] .warn`), 6000);
     await pause(500);
-    await step('wall-bench-waits', [words, ['wall-one-layer', () => paperOf('.st-card[data-open]') === 0 && close(paperOf('.st-card[data-open] .warn'), 0.08, 0.005)]]);
+    await step('wall-bench-waits', [words, ['wall-one-layer', () => paperOf(`${waits}[data-open]`) === 0 && close(paperOf(`${waits}[data-open] .warn`), 0.08, 0.005)]]);
     await hang('light', 'mist');
     await step('wall-bench-waits-light', [words]);
     actions.activate(reading);

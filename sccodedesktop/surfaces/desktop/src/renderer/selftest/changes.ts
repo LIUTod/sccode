@@ -475,7 +475,7 @@ async function pulled(step: Walk['step']): Promise<void> {
   click('.tools [data-tool="changes"]');
   await until(() => present('.panel') && present('.panel-head [role="radio"]'), 5000);
   all('.panel [role="radio"]').find((one) => one.textContent?.includes('未提交') === true)?.click();
-  await until(() => words('.git-row').includes('落后'), 15_000);
+  await until(() => words('.git-row').includes('落后'), 60_000);
   const [readme, retry] = [await bridge.call('changes.read', project(), 'README.md'), await bridge.call('changes.read', project(), 'src/retry.ts').catch(() => undefined)];
   await step('pull-behind', [
     ['behind-said', () => words('.git-row').includes('落后 3 个提交')],

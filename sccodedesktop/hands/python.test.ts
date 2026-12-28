@@ -147,6 +147,8 @@ describe.skipIf(python === undefined)('python', () => {
 
   it('a stop interrupts it the same way', async () => {
     const { hand } = setup();
+    // It is there already: one stopped while it still starts has no session to keep.
+    await hand.run({ code: '1' }, context().ctx);
     const stop = new AbortController();
     setTimeout(() => stop.abort(), 500);
     const result = await hand.run({ code: 'import time\ntime.sleep(30)' }, context(stop.signal).ctx);
