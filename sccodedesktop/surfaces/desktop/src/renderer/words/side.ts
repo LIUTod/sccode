@@ -15,6 +15,7 @@ export const words: Readonly<Record<string, string>> = {
   '保存为规则，可在「设置 › 权限」中移除': 'Saved as a rule; it can be removed in Settings › Permissions',
   '另有 {n} 处无法撤销': '{n} more {n|part|parts} that cannot be undone',
   '无法撤销的命令每次单独批准，不保存规则。': 'Commands that cannot be undone are approved one at a time; no rule is saved.',
+  '拒绝，并附上输入的理由': 'Deny, with the reason typed',
   '正在输入的文字将发送给 Agent，不作为拒绝理由。': 'The text being typed is sent to the agent, not used as a reason to deny.',
   仅批准这一次: 'Approve once',
   全部批准: 'Approve all',

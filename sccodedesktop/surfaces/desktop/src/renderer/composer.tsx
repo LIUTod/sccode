@@ -29,7 +29,7 @@ import { phrase, sentences, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { AddKey, InputWords, useInput, usePlace, useSendKeys } from './input.tsx';
 import { partsOf, useInputRoom } from './inputroom.ts';
-import { giveBack } from './inputs.ts';
+import { enterMeans, giveBack } from './inputs.ts';
 import { MODES, TIERS } from './modes.ts';
 import { DEPTHS, FIXED, LEVEL_NAMES, LEVEL_NOTES, levelsFor } from './levels.ts';
 import { PageCard } from './pagecard.tsx';
@@ -94,6 +94,11 @@ export function Composer() {
   useLayoutEffect(() => {
     if (card !== undefined && !isPicked(card)) cameUp(card.questions, true);
   }, [card?.id]);
+  /** Which answer of the card Enter is (`enterMeans`): none where it runs a command, picks from a list or sends to the agent. */
+  const means = key === undefined || commanding || now.menu !== undefined ? 'send' : enterMeans({ waiting: { kind: 'key', rule: key.rule !== undefined, danger: now.danger }, text: now.typed ? 'words' : '', command: false, writing, aside: chip?.kind === 'aside' || goal !== undefined });
+  const enter = means === 'approve' ? 'yes' : means === 'refuse' ? 'no' : undefined;
+  /** What is written is why not: it goes back with the no, as with Enter. */
+  const refuse = (): void => void (key !== undefined && actions.answer(key.question, false, undefined, input.current?.value.trim()) && now.write(''));
   const capsule = useRef<HTMLDivElement>(null);
   const picks = useRef<Partial<Record<Pick | 'goal', HTMLButtonElement | null>>>({});
   // What another part of the window handed over to go with the next words (`handed.ts`).
@@ -191,7 +196,7 @@ export function Composer() {
         data-keys={now.byKeys ? '' : undefined}
       >
         <DropVeil off={!ready} bench={active === BENCH} onFiles={(files) => void takeFiles(files)} onFolder={(path) => void takeFolder(path)} />
-        {waiting === undefined ? null : waiting.kind === 'key' ? <KeyCard card={waiting} cards={cards} waiting={keys} row={row} writing={writing} /> : waiting.kind === 'page' ? <PageCard key={waiting.id} card={waiting} cards={cards} row={row} writing={writing} /> : <AnswerCard key={waiting.id} card={waiting} cards={cards} row={row} beside={!onCard} />}
+        {waiting === undefined ? null : waiting.kind === 'key' ? <KeyCard card={waiting} cards={cards} waiting={keys} row={row} writing={writing} enter={enter} refuse={refuse} /> : waiting.kind === 'page' ? <PageCard key={waiting.id} card={waiting} cards={cards} row={row} writing={writing} /> : <AnswerCard key={waiting.id} card={waiting} cards={cards} row={row} beside={!onCard} />}
         <InputWords now={now} says={says} blind={settings?.models[model]?.sees === false} />
         {key !== undefined || onCard ? null : (
         // Its model and permission are not known before its record is read: the keys wait for them, with nothing on them that may be wrong.

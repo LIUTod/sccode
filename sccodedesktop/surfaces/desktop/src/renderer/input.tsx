@@ -612,7 +612,7 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
     return true;
   };
 
-  return { id, goes, to, running, card, key, page, danger, cards, ready, input, commanding, chip, setChip, dropChip, quotes, pastes, goal, noGoalYet, files, add, remove, menu, free, setMenu, value, setValue, closedOn, view, viewOf, items, chosen, noted, writing, setWriting, besideWords, something, onCard, tall, grow, look, write, byKeys, setByKeys, naming, recalled, setRecalled, recall, ownIn, send, nameFolder, hands, choose, enterCommand };
+  return { id, goes, to, running, card, key, page, danger, cards, ready, input, commanding, chip, setChip, dropChip, quotes, pastes, goal, noGoalYet, files, add, remove, menu, free, setMenu, value, setValue, closedOn, view, viewOf, items, chosen, noted, writing, setWriting, besideWords, typed, something, onCard, tall, grow, look, write, byKeys, setByKeys, naming, recalled, setRecalled, recall, ownIn, send, nameFolder, hands, choose, enterCommand };
 }
 
 /** `says`: what the empty input says when words to the agent are all it takes; `blind`: the model they go to is known to take no pictures, or the names of the sessions of which that is known. */

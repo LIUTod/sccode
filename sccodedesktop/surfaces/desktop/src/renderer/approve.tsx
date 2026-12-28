@@ -342,14 +342,17 @@ function Waiting({ card, project, mixed, askers, together }: { readonly card: Ca
   );
 }
 
+/** The answer that Enter gives as the input stands; none where it does something else, or where the step cannot be undone. */
+type Enter = 'yes' | 'no' | undefined;
+
 /** The answers to the key in hand: no and yes at the two ends, and what a yes for longer would allow before the presses for it. */
-function Answers({ question, project, danger }: { readonly question: Question; readonly project: string; readonly danger: boolean }) {
+function Answers({ question, project, danger, enter, refuse }: { readonly question: Question; readonly project: string; readonly danger: boolean; readonly enter: Enter; readonly refuse: () => void }) {
   const { rule } = question;
   const answer = (yes: boolean, remember?: 'session' | 'always') => once(() => actions.answer(question.question, yes, remember));
   return (
     <div className="row wait-keys">
-      <button type="button" className={danger ? 'btn primary' : 'btn quiet'} onClick={answer(false)}>
-        {t('拒绝')} <kbd>Esc</kbd>
+      <button type="button" className={danger || enter === 'no' ? 'btn primary' : 'btn quiet'} title={enter === 'no' ? t('拒绝，并附上输入的理由') : undefined} onClick={enter === 'no' ? once(refuse) : answer(false)}>
+        {t('拒绝')} <kbd>{enter === 'no' ? 'Enter' : 'Esc'}</kbd>
       </button>
       {danger || rule === undefined ? (
         <span className="spacer" />
@@ -360,7 +363,7 @@ function Answers({ question, project, danger }: { readonly question: Question; r
             <Allowed rule={rule} project={project} file={forFile(question)} />
           </p>
           <button type="button" className="btn plain keep" aria-label={t('本会话批准')} onClick={answer(true, 'session')}>
-            {t('本会话|keep')} <kbd>{COMMAND_ENTER}</kbd>
+            {t('本会话|keep')} {enter === 'yes' ? <kbd>{COMMAND_ENTER}</kbd> : null}
           </button>
           <button type="button" className="btn plain keep" aria-label={t('始终批准')} title={t('保存为规则，可在「设置 › 权限」中移除')} onClick={answer(true, 'always')}>
             {t('始终|keep')}
@@ -372,16 +375,16 @@ function Answers({ question, project, danger }: { readonly question: Question; r
           {t('仅批准这一次')}
         </button>
       ) : (
-        <button type="button" className="btn primary" onClick={answer(true)}>
-          {t('批准')} <kbd>Enter</kbd>
+        <button type="button" className={enter === 'no' ? 'btn quiet' : 'btn primary'} onClick={answer(true)}>
+          {t('批准')} {enter === 'yes' ? <kbd>Enter</kbd> : null}
         </button>
       )}
     </div>
   );
 }
 
-/** `waiting`: all that waits in the session. */
-export function KeyCard({ card, cards, waiting, row, writing }: { readonly card: Card; readonly cards: readonly Card[]; readonly waiting: readonly Question[]; readonly row: Row; readonly writing: boolean }) {
+/** `waiting`: all that waits in the session. `enter`: the answer that Enter gives; `refuse`: says no with the words that are written. */
+export function KeyCard({ card, cards, waiting, row, writing, enter, refuse }: { readonly card: Card; readonly cards: readonly Card[]; readonly waiting: readonly Question[]; readonly row: Row; readonly writing: boolean; readonly enter: Enter; readonly refuse: () => void }) {
   const question = card.questions[0];
   const project = useStore((state) => state.sessions[question.session]?.project ?? '');
   const folded = useFolded(card.id);
@@ -444,7 +447,7 @@ export function KeyCard({ card, cards, waiting, row, writing }: { readonly card:
             <li key={one.id} className="wait-one on" aria-current={cards.length > 1 ? true : undefined}>
               <KeySaid question={question} project={project} rules={danger ? undefined : question.rule} />
               {danger ? <p className="rule">{t('无法撤销的命令每次单独批准，不保存规则。')}</p> : null}
-              <Answers question={question} project={project} danger={danger} />
+              <Answers question={question} project={project} danger={danger} enter={enter} refuse={refuse} />
             </li>
           ),
         )}
