@@ -31,6 +31,18 @@ const write = (text: string): void => {
 const times = (session: string, text: string): number => getState().sessions[session]?.lines.filter((line) => line.kind === 'said' && line.who === 'person' && (line.text ?? JSON.stringify(line.parts)).includes(text)).length ?? 0;
 const boxOf = (selector: string): DOMRect => document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect();
 const rows = (): string[] => all('.st-say .fn-item').map((one) => one.querySelector('b, .t > span')?.textContent ?? '');
+/**
+ * The pointer in the window's corner. Where the computer's own rests on what is under the stage, that keeps its place
+ * while the stage grows and shrinks (`useStays`), and moves once the pointer is gone from it.
+ */
+const aside = async (): Promise<void> => {
+  await bridge.call('browser.selftest-mouse', 'mouseMove', 2, 2);
+  await pause(50);
+};
+const sizeAside = async (width: number, height: number): Promise<void> => {
+  await sizeTo(width, height);
+  await aside();
+};
 /** The open list is all in the window, wide enough for its words, and nothing lies over it. */
 const listSeen = (): boolean => {
   const at = boxOf('.st-say > .fn');
@@ -124,7 +136,7 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await until(() => goingOn().length === 0, 8000);
   const waited = [...new Set(waitingRows({ questions: [], summaries: getState().summaries, owed: bench.get().owed }).map((its) => its.session))];
   for (const its of waited) await actions.ask({ kind: 'keep-session', session: its, archived: true });
-  await sizeTo(1440, 900);
+  await sizeAside(1440, 900);
   const alone = await begin('stage: steps 核对发布清单');
   // Nor does what was on the stage before: opened again, it begins with what goes on.
   // Begun right before, too: it stands there before it is told of that, within a second. Where that took longer, those
@@ -148,6 +160,7 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await step('stage-1', [['only-open', () => all('.st-card').length === 1 && words('.st-what > b') === words(`${card(alone)} .st-name b`) && words('.st-what > small') !== ''], ['say-keys', () => present(`${card(alone)} ${key(alone)}`) && keysApart()], ['all-in-line', () => aligned('.b-above')]]);
   await lookInto(alone);
   await until(() => present('.st-in:not([data-all]) .st-steps li'), 8000);
+  await aside();
   const under = boxOf('.b-below').top;
   await step('stage-1-in', [['one-key', () => present(`.st-foot > .st-acts > ${key(alone)}`) && words(key(alone)) === '发送指令'], ['all-in-line', () => aligned('.b-above')]]);
   // ---------- alone
@@ -170,7 +183,7 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await until(() => rows().length === 0, 2000);
   const page = document.querySelector<HTMLElement>('.overview')!;
   const wasAt = page.scrollTop;
-  await sizeTo(1440, 760);
+  await sizeAside(1440, 760);
   page.scrollTop = 160;
   await pause(100);
   const stoodAt = page.scrollTop;
@@ -179,7 +192,7 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await until(() => rows().length > 3, 3000);
   await pause(250);
   await step('one-slash-low', [['page-stays', () => stoodAt > 100 && page.scrollTop === stoodAt && boxOf('.st-say').top === lies], ['list-seen', listSeen]]);
-  await sizeTo(1440, 900);
+  await sizeAside(1440, 900);
   page.scrollTop = wasAt;
   await pause(100);
   write('先看第二处');
@@ -252,7 +265,7 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   setPrefs({ theme: 'light', language: 'en' });
   await pause(400);
   await lookInto(asked);
-  await sizeTo(520, 900);
+  await sizeAside(520, 900);
   await pause(400);
   const narrow = boxOf('.b-below').top;
   click(key(asked));
@@ -267,7 +280,7 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   press('Escape');
   await until(() => field() === null, 2000);
   setPrefs({ theme: 'dark', language: 'zh' });
-  await sizeTo(1440, 900);
+  await sizeAside(1440, 900);
   await actions.ask({ kind: 'keep-session', session: asked, archived: true });
   await until(() => !present(`.st-box[data-of="${asked}"]`), 5000);
   const one = await begin('stage: steps 核对三处配置说明');
@@ -418,7 +431,7 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   setPrefs({ theme: 'dark', language: 'zh' });
   await pause(300);
   for (const [name, width] of [['say-1000', 1000], ['say-520', 520]] as const) {
-    await sizeTo(width, 860);
+    await sizeAside(width, 860);
     await pause(400);
     if (field() === null) click(key(two));
     await until(() => field() !== null, 2000);
@@ -426,7 +439,7 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
     await pause(300);
     await step(name, [['say-keys', keysApart], ['say-inside', sayInside], ['say-lines', saysAll], ['all-in-line', () => aligned('.b-above')]]);
   }
-  await sizeTo(1440, 900);
+  await sizeAside(1440, 900);
   if (field() === null) click(key(two));
   await until(() => field() !== null, 2000);
   press('Enter');
@@ -493,18 +506,18 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await step('stage-16-light', [['dense-low', low], ['say-keys', keysApart]]);
   setPrefs({ theme: 'dark', language: 'zh' });
   for (const [name, width] of [['stage-16-1000', 1000], ['stage-16-520', 520]] as const) {
-    await sizeTo(width, 860);
+    await sizeAside(width, 860);
     await pause(400);
     await step(name, [['say-keys', keysApart], ['all-whole', () => whole('.b-above')]]);
   }
   // Written in a line of one row, which becomes one of two as the window is made narrow.
-  await sizeTo(1000, 860);
+  await sizeAside(1000, 860);
   const thin = lines().find((its) => its.dataset['state'] === 'busy')!.dataset['node']!;
   click(key(thin));
   await until(() => field() !== null, 2000);
   write('按这张截图核对首页，日志里的两处告警一起处理');
   await pause(300);
-  await sizeTo(520, 860);
+  await sizeAside(520, 860);
   field()?.scrollIntoView({ block: 'center' });
   await pause(400);
   await step('say-dense-520', [['say-lines', saysAll], ['say-inside', sayInside]]);
