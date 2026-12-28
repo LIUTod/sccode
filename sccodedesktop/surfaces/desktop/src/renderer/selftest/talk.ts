@@ -759,7 +759,7 @@ async function input({ step }: Walk): Promise<void> {
   const shown = (selector: string): boolean => present(selector);
   await sizeTo(570);
   await step('talk-560', [['talk-mode-said', () => all('.pick.mode > span').every((one) => one.getClientRects().length > 0)], ['talk-fits', () => fits()]]);
-  await sizeTo(480);
+  await sizeTo(470);
   await step('talk-460', [['talk-mode-shield', () => !shown('.pick.mode > span') && shown('.pick.mode svg')], ['talk-add-send', () => shown('.round.add') && shown('.round.go')], ['talk-fits', () => fits()]]);
   await sizeTo();
 }

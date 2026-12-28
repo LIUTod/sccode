@@ -72,12 +72,12 @@ function endGiven(one: Element, right: number): boolean {
   return true;
 }
 
-/** Scrolled out of what it scrolls in: it is there and nobody sees it. */
-function away(one: Element, top: number, bottom: number): boolean {
+/** Scrolled out of what it scrolls in, by its middle: it is there and nobody sees it. A tab that is half out at the side stands beside nothing. */
+function away(one: Element, { top, bottom, left, right }: DOMRect): boolean {
   for (let at = one.parentElement; at !== null; at = at.parentElement) {
     if (getComputedStyle(at).overflowY === 'visible') continue;
     const box = at.getBoundingClientRect();
-    if ((top + bottom) / 2 < box.top || (top + bottom) / 2 > box.bottom) return true;
+    if ((top + bottom) / 2 < box.top || (top + bottom) / 2 > box.bottom || (left + right) / 2 < box.left || (left + right) / 2 > box.right) return true;
   }
   return false;
 }
@@ -94,7 +94,7 @@ function pieces(root: Element): Piece[] {
     const range = document.createRange();
     range.selectNodeContents(node);
     const box = range.getClientRects()[0];
-    if (box === undefined || box.width < 2 || box.bottom < shown.top || box.top > shown.bottom || away(one, box.top, box.bottom)) continue;
+    if (box === undefined || box.width < 2 || box.bottom < shown.top || box.top > shown.bottom || away(one, box)) continue;
     // Drawn larger or smaller than it is laid out; `offsetHeight` is in whole pixels.
     const [seen, laid] = [one.getBoundingClientRect().height, (one as HTMLElement).offsetHeight || 0];
     const zoom = laid === 0 || Math.abs(seen - laid) <= 0.5 ? 1 : seen / laid;
@@ -218,7 +218,7 @@ export function nearMisses(within = 'body'): string[] {
   // A glyph and the words after it: at the middle of their line, or of their letters.
   for (const glyph of root.querySelectorAll('svg')) {
     const box = glyph.getBoundingClientRect();
-    if (box.width < 8 || box.width > 24 || !glyph.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || away(glyph, box.top, box.bottom)) continue;
+    if (box.width < 8 || box.width > 24 || !glyph.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || away(glyph, box)) continue;
     const middle = (box.top + box.bottom) / 2;
     // Not a number on its corner.
     const beside = all.find((one) => one.left >= box.right - 1 && one.left - box.right < 16 && Math.abs(one.middle - middle) < 8 && !((ground(one.one)?.left ?? box.right) < box.right - 1));

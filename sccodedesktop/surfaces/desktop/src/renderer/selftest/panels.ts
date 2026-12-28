@@ -126,8 +126,9 @@ async function beside(step: Walk['step']): Promise<void> {
   const clear = (): boolean => {
     const [panel, input, words] = [box('.panel'), box('.capsule'), box('.chat .col')];
     const side = panel.left > input.left ? [panel.left - input.right, panel.left - words.right] : [input.left - panel.right, words.left - panel.right];
-    if (side.some((room) => room < 12)) console.warn(`panels: ${side.join(' and ')} between the window and the conversation`);
-    return side.every((room) => room >= 12);
+    const least = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--beside'));
+    if (side.some((room) => room < least)) console.warn(`panels: ${side.join(' and ')} between the window and the conversation`);
+    return least > 0 && side.every((room) => room >= least);
   };
   await none();
   const corner = getState().corner;

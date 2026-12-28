@@ -39,7 +39,7 @@
   --bad: #c9291d;
   --on-strong: #ffffff;
   /* What is chosen: a bright thumb on a sunk track, the same in both themes. */
-  --thumb: #ffffff;
+  --thumb: #ffffff; --knob: #ffffff;
   --on-thumb: #12151c;
   /* 圓角：外面的減去中間的距離就是裡面的：小窗 16 − 8 = 行 8；輸入框 20 − 8 = 凹槽 12；凹槽 12 − 6 = 小塊 6 */
   --r-hair: 2px;
@@ -68,8 +68,8 @@
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace;
   /* 一條邊距：標籤、工具、工作台、對話都從這裡起；窄窗 16 */
   --gutter: 24px;
-  /* One width from top to bottom: the input, the windows of the whole app, the workbench. The conversation's words start and end where the words in the input do. */
-  --wide: 800px; --line: 776px;
+  /* One width from top to bottom: the input, the windows of the whole app, the workbench. The conversation's words start and end where the words in the input do: 16 from its edge, which is `--beside` from the page's where there is less room. */
+  --line: 776px; --wide: 808px; --beside: 8px;
   --tools-h: 48px;
   /* 輸入框上方一直留著的一條：另一個會話在做什麼、「回到最新」站在這裡，下面沒有字；出現和消失都不推動別的 */
   --over-h: 34px;
@@ -101,7 +101,7 @@
     --on-strong: #1a1205;
     --ok: #46d27f;
     --bad: #ff7a6e;
-    --thumb: #edeff4;
+    --thumb: #444957; --on-thumb: #edeff4; --knob: #edeff4;
     color-scheme: dark;
   }
 }
@@ -294,6 +294,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .tab:not(.on):hover .name, .tab:not(.on):has(.x:focus-visible) .name { -webkit-mask-image: linear-gradient(to left, transparent 14px, #000 34px); mask-image: linear-gradient(to left, transparent 14px, #000 34px); }
 .tab .x { position: absolute; right: 8px; top: 7px; border: 0; background: transparent; padding: 4px; border-radius: var(--r-pill); display: flex; opacity: 0; color: var(--fg-3); transition: opacity var(--t-press) linear; }
 .tab .x svg { width: 12px; height: 12px; }
+.tab .x::before { content: ""; position: absolute; inset: -4px; }
 .tab:hover .x, .tab.on .x, .tab .x:focus-visible { opacity: 1; }
 .tab .x:hover { background: var(--hover-strong); color: var(--fg); }
 /* How many there are: a quiet number; orange when they wait for the person. */
@@ -312,12 +313,13 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .tab-add.more { width: 20px; margin-left: -4px; color: var(--fg-3); }
 .tab-add.more svg { width: 12px; height: 12px; }
 .tab-add.more:is(:hover, [aria-expanded="true"]) { background: var(--hover-strong); color: var(--fg); }
-/* A tab's state: an arc that turns while it works, a dot that breathes while it waits for you, a still dot when done unseen */
+/* A tab's state: an arc that turns while it works, a dot that breathes while it waits for you, a still dot when done unseen.
+   Of the one in front its own page says that it works: there a dot in the same place, which is still. */
 .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; display: inline-block; position: relative; }
 .dot.running { width: 11px; height: 11px; border: 1.75px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent); animation: turn 0.8s steps(16) infinite; }
+.tab.on > .dot.running { width: 7px; height: 7px; margin-inline: 2px; border: 0; background: var(--accent); animation: none; }
 .dot.waiting { background: var(--wait); }
 /* 批准是琥珀色，提問是強調色：同一種卡，看顏色就知道要做什麼 */
-.tab.on > .dot.running { width: 7px; height: 7px; margin-inline: 2px; border: 0; background: var(--accent); animation: none; }
 .dot.waiting.answer, .capsule.answer { --wait: var(--accent); }
 .dot.waiting::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--wait); animation: breathe 1.8s steps(12) infinite; }
 .dot.unread { background: var(--fg-3); }
@@ -414,7 +416,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
   -webkit-mask-image: linear-gradient(to bottom, transparent var(--tools-h), #000 calc(var(--tools-h) + 16px), #000 calc(100% - var(--composer-h) - 24px), transparent calc(100% - var(--composer-h)));
   mask-image: linear-gradient(to bottom, transparent var(--tools-h), #000 calc(var(--tools-h) + 16px), #000 calc(100% - var(--composer-h) - 24px), transparent calc(100% - var(--composer-h)));
 }
-.chat { padding: calc(var(--tools-h) + 18px) var(--gutter) calc(var(--composer-h) + var(--over-h) + 8px) calc(var(--gutter) + var(--strip, 0px)); }
+/* `--off`: what of the page is not the conversation's. Its column is measured by the page, not by what a scroll bar leaves, which is another width on every system: the words stand over those in the input. */
+.chat { --off: var(--strip, 0px); padding: calc(var(--tools-h) + 18px) var(--beside) calc(var(--composer-h) + var(--over-h) + 8px) calc(var(--beside) + var(--strip, 0px)); }
 /* 往上翻時，字在那一條的上沿之前淡完 */
 .stage:has(> .to-latest) .chat {
   -webkit-mask-image: linear-gradient(to bottom, transparent var(--tools-h), #000 calc(var(--tools-h) + 16px), #000 calc(100% - var(--composer-h) - var(--over-h) - 24px), transparent calc(100% - var(--composer-h) - var(--over-h)));
@@ -424,7 +427,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .to-latest { position: absolute; right: max(28px, calc(50% - var(--wide) / 2 + 16px)); bottom: calc(var(--composer-h) + 6px); z-index: 5; display: inline-flex; align-items: center; gap: 6px; height: var(--h-s); padding: 0 12px 0 8px; border: 0; border-radius: var(--r-pill); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); color: var(--fg); font-size: 13px; animation: pop-in var(--t-open) var(--ease-out); }
 .to-latest svg { width: 14px; height: 14px; }
 .to-latest.unseen { color: var(--accent); }
-.col { width: 100%; max-width: var(--line); margin-inline: auto; display: flex; flex-direction: column; gap: 16px; min-height: 100%; }
+.col { width: min(var(--line), calc(100cqi - var(--off, 0px) - 2 * var(--beside) - 32px)); margin-inline: auto; display: flex; flex-direction: column; gap: 16px; min-height: 100%; }
 /* 鋪滿的小窗蓋住整頁，到輸入框為止；對話在下面照常排版，還原時停在原處 */
 .stage.full .chat { position: absolute; inset: 0; visibility: hidden; }
 .stage.full .to-latest { display: none; }
@@ -754,7 +757,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 
 /* The input: a card floating over the page. Its words, its icons and the words in its menus stand on two lines: 16 and
    40 from its edge; a well in it stands 8 from the edge, its corner 8 less than the card's own. */
-.composer { position: absolute; left: var(--strip, 0px); right: 0; bottom: 0; z-index: 6; padding: 0 12px 12px; display: flex; justify-content: center; pointer-events: none; }
+.composer { position: absolute; left: var(--strip, 0px); right: 0; bottom: 0; z-index: 6; padding: 0 var(--beside) 12px; display: flex; justify-content: center; pointer-events: none; }
 .dock { container: dock / inline-size; width: 100%; max-width: var(--wide); position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 /* 待辦：輸入框上面一條，平時一行，點開是整張單子 */
 .todo { pointer-events: auto; justify-self: center; width: calc(100% - 32px); border-radius: var(--r-float); background: var(--mat-input); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-slide) var(--ease-out); user-select: none; }
@@ -1020,7 +1023,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 
 /* The knob of a slider, and what carries it along the track */
 .notch-carrier { position: absolute; inset: 0; transform: translateX(calc(var(--at) * 100%)); transition: transform var(--t-slide) var(--ease-out); }
-.notch-knob { position: absolute; top: 5px; left: -11px; width: 22px; height: 22px; border-radius: 50%; background: var(--thumb); box-shadow: 0 1px 4px var(--shadow), 0 0 0 0.5px var(--edge); transition: transform var(--t-press) var(--ease-out), opacity var(--t-open) linear; }
+.notch-knob { position: absolute; top: 5px; left: -11px; width: 22px; height: 22px; border-radius: 50%; background: var(--knob); box-shadow: 0 1px 4px var(--shadow), 0 0 0 0.5px var(--edge); transition: transform var(--t-press) var(--ease-out), opacity var(--t-open) linear; }
 
 /* A share along a track: the knob follows the hand, springs when clicked */
 .slider { display: flex; align-items: center; gap: 8px; width: 100%; }
@@ -1063,7 +1066,7 @@ kbd { font-family: var(--font); font-size: 12px; min-width: 64px; padding: 2px 8
 /* On is ink, as the main button: the accent stays with what runs, has the focus or leads somewhere */
 .switch { position: relative; width: 36px; height: 22px; flex: none; border-radius: var(--r-pill); border: 0; padding: 0; background: var(--hover-strong); transition: background var(--t-open) linear; }
 .switch::before { content: ""; position: absolute; inset: -3px 0; }
-.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--thumb); box-shadow: 0 1px 3px var(--shadow); transition: transform var(--t-slide) var(--ease-out); }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--knob); box-shadow: 0 1px 3px var(--shadow); transition: transform var(--t-slide) var(--ease-out); }
 /* On: ink, a step quieter than the main action. */
 .switch[aria-checked="true"] { background: color-mix(in srgb, var(--fg) 72%, var(--solid-window)); }
 .switch[aria-checked="true"]::after { transform: translateX(14px); background: var(--on-fg); }

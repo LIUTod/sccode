@@ -8,13 +8,13 @@
   .stage[data-beside], .stage[data-beside] ~ :is(.composer, .notices) {
     --window: clamp(380px, 100cqi - 520px, 480px);
     --its: calc(var(--window) + 10px);
-    --lead: clamp(0px, 100cqi + var(--strip, 0px) - var(--wide) - 24px - var(--its), var(--its) + var(--strip, 0px));
+    --lead: clamp(0px, 100cqi + var(--strip, 0px) - var(--wide) - 2 * var(--beside) - var(--its), var(--its) + var(--strip, 0px));
   }
   .stage[data-beside] > .panel { width: var(--window); height: calc(100% - var(--tools-h) - 22px); max-height: none; }
   .stage[data-beside] > .panel:is(.at-br, .at-bl) { bottom: 12px; }
 
-  .stage[data-beside="right"] > .chat { margin-right: var(--its); padding-left: calc(var(--gutter) + var(--lead)); }
-  .stage[data-beside="left"] > .chat { margin-left: var(--its); padding-left: var(--gutter); padding-right: calc(var(--gutter) + var(--lead)); }
+  .stage[data-beside="right"] > .chat { --off: calc(var(--lead) + var(--its)); margin-right: var(--its); padding-left: calc(var(--beside) + var(--lead)); }
+  .stage[data-beside="left"] > .chat { --off: calc(var(--lead) + var(--its)); margin-left: var(--its); padding-left: var(--beside); padding-right: calc(var(--beside) + var(--lead)); }
   .stage[data-beside="right"] > .talk-ground { --from: var(--lead); --to: var(--its); }
   .stage[data-beside="left"] > .talk-ground { --from: var(--its); --to: var(--lead); }
   .stage[data-beside="right"] ~ .composer { left: var(--lead); right: var(--its); }
