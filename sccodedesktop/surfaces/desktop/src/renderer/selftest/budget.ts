@@ -53,7 +53,7 @@ async function turn(text: string): Promise<void> {
 
 export const walk: AreaWalk = {
   titles: {
-    'budget-flows': '一輪正在進行：工具行的小液面和窗裡的液面都在動', 'level-moves': '小的兩層在轉，大的前沿兩道波在走', 'level-less': '電腦要求減少動態：沒有動畫', 'level-one-place': '小液面在百分比前面，尺寸沒有變',
+    'budget-flows': '一輪正在進行：窗裡的液面在動，工具行的小液面靜止', 'level-moves': '大的前沿兩道波在走，小的沒有動畫', 'level-less': '電腦要求減少動態：沒有動畫', 'level-one-place': '小液面在百分比前面，尺寸沒有變',
     'budget-rests': '這一輪結束：都停住', 'level-stands': '工具行和窗裡沒有任何動畫在跑', 'budget-whole': '小窗裡不用滾動就是全部', 'budget-columns': '五類的名字、說明、數字各在一條線上，下面三行也是；整個小窗沒有差一點點的', 'budget-sums': '五類加起來是全部',
     'budget-points': '指著一類：別的退後，那一行亮起', 'points-back': '另外四類退後',
     'budget-kinds': '五類都只有名字、說明和數字', 'kinds-kept': '給模型的說明不在窗裡，也沒有能按開它的地方',
@@ -84,7 +84,7 @@ export const walk: AreaWalk = {
     await pause(700);
     await step('budget-flows', [
       // A system that asks for less movement gets none.
-      reducedMotion() ? ['level-less', () => moving('.tools .level-dot, .panel .level-box').length === 0] : ['level-moves', () => moving('.tools .level-dot').filter((name) => name === 'level-turns').length === 2 && moving('.panel .level-box').filter((name) => name === 'level-rolls').length === 2],
+      reducedMotion() ? ['level-less', () => moving('.tools .level-dot, .panel .level-box').length === 0] : ['level-moves', () => moving('.tools .level-dot').length === 0 && moving('.panel .level-box').filter((name) => name === 'level-rolls').length === 2],
       ['level-one-place', () => size() === still && /^\d+%$/.test(words('.tools .meters .context'))],
     ]);
     await until(() => !running(), 30_000);

@@ -208,8 +208,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .rail-used i[data-ink="3"] { background: color-mix(in srgb, var(--fg) var(--used-3), transparent); }
 .rail-used i[data-ink="4"] { background: color-mix(in srgb, var(--fg) var(--used-4), transparent); }
 .rail-used i:hover { outline: 1.5px solid var(--fg); outline-offset: 1px; }
-.rail-used.running i.now { background: var(--accent); animation: used-now 1.8s steps(9) infinite; }
-@keyframes used-now { 50% { opacity: 0.45; } }
+.rail-used.running i.now { background: var(--accent); }
 .rail-used > b { display: block; color: var(--fg-2); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rail-used > small { display: block; font-size: 11px; line-height: 14px; color: var(--fg-3); }
 .rail-used .use-tip { left: calc(100% + 4px); z-index: 20; transform: translateY(-50%); text-align: left; }
@@ -318,6 +317,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .dot.running { width: 11px; height: 11px; border: 1.75px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent); animation: turn 0.8s steps(16) infinite; }
 .dot.waiting { background: var(--wait); }
 /* 批准是琥珀色，提問是強調色：同一種卡，看顏色就知道要做什麼 */
+.tab.on > .dot.running { width: 7px; height: 7px; margin-inline: 2px; border: 0; background: var(--accent); animation: none; }
 .dot.waiting.answer, .capsule.answer { --wait: var(--accent); }
 .dot.waiting::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--wait); animation: breathe 1.8s steps(12) infinite; }
 .dot.unread { background: var(--fg-3); }
@@ -388,9 +388,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .share-ring.warn .done { stroke: var(--wait); }
 .share-ring .done { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray var(--t-slide) var(--ease-out); }
 @media (prefers-reduced-motion: reduce) { .share-ring .done { transition: none; } }
-/* The session's readings: how full the context is, always, at the end; the others before it where there is room, bars in
-   front while it works. Background commands after them, by their number */
-.tool.meters :is(.m, .wave) { display: none; }
+/* The session's readings: how full the context is, always, at the end; the others before it where there is room. Background commands after them, by their number */
+.tool.meters .m { display: none; }
 .tool.meters .context { display: inherit; flex-direction: inherit; align-items: center; gap: inherit; }
 .tool.meters .context b { font-weight: 500; font-variant-numeric: tabular-nums; }
 .tool.meters .context.warn { color: var(--wait); }
@@ -942,10 +941,9 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .round:is(.go, .stop) { background: var(--fg); color: var(--on-fg); }
 .round:is(.go, .stop):hover { background: color-mix(in srgb, var(--fg) 88%, var(--accent)); color: var(--on-fg); }
 .round svg { width: 16px; height: 16px; }
-/* 停止：實心的方塊，和發送的箭頭一樣大；外面一道弧在這一輪進行時轉 */
-.round:is(.stop, .ghost-stop) { position: relative; padding: 0; }
+/* 停止：實心的方塊，和發送的箭頭一樣大。在跑由對話裡工作的那一行說，鍵自己不動 */
+.round:is(.stop, .ghost-stop) { padding: 0; }
 .round:is(.stop, .ghost-stop) svg { fill: currentColor; stroke: none; width: 24px; height: 24px; animation: stop-in var(--t-open) var(--ease-out); }
-.round:is(.stop, .ghost-stop)::before { content: ""; position: absolute; inset: 3px; border-radius: 50%; border: 1.5px solid transparent; border-top-color: currentColor; opacity: 0.55; animation: turn 1.6s steps(32) infinite; pointer-events: none; }
 @keyframes stop-in { from { opacity: 0; transform: scale(0.5); } }
 /* A choice opened: the control itself, grown out of its pill */
 .pop {
@@ -1134,7 +1132,7 @@ kbd { font-family: var(--font); font-size: 12px; min-width: 64px; padding: 2px 8
   .panel { width: min(480px, calc(100% - 20px)); }
 }
 /* The other readings when there is room after the six tools: the numbers, then with their names. */
-@container app (min-width: 780px) { .tool.meters { gap: 12px; } .tool.meters :is(.m, .wave) { display: inline-flex; } .meters .m small { display: none; } .meters .m small.unit { display: inline; } }
+@container app (min-width: 780px) { .tool.meters { gap: 12px; } .tool.meters .m { display: inline-flex; } .meters .m small { display: none; } .meters .m small.unit { display: inline; } }
 @container app (min-width: 900px) { .meters .m small { display: inline; } }
 /* What reaches past the row with all that stands in it gives way (`readingsroom.ts`): the names, the speed, how soon the last answer began, then all but the context. */
 .tool.meters[data-room] .m small:not(.unit) { display: none; }

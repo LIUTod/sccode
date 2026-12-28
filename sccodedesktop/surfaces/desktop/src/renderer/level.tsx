@@ -1,16 +1,15 @@
 /**
- * How full a thing is, as what fills it: solid, with an edge that moves while something flows in, and stands still
- * otherwise. `LevelDot`: small and round, beside its per cent (the tools). `Level`: the whole of it, from the left, each
- * kind as wide as its share. Both are moved by the compositor alone (`styles/level.css`): nothing here runs by a clock.
+ * How full a thing is, as what fills it. `LevelDot`: small and round, beside its per cent (the tools); it moves when the
+ * number does. `Level`: the whole of it, from the left, each kind as wide as its share, with an edge that moves while
+ * something flows in. Both are moved by the compositor alone (`styles/level.css`): nothing here runs by a clock.
  */
 
 import type { CSSProperties } from 'react';
 
 const set = (name: string, value: number): CSSProperties => ({ [name]: String(value) }) as CSSProperties;
 
-export const LevelDot = ({ share, flows, warn }: { readonly share: number; readonly flows: boolean; readonly warn: boolean }) => (
-  <span className={`level-dot${flows ? ' flows' : ''}${warn ? ' warn' : ''}`} style={set('--of', Math.min(1, share))} aria-hidden="true">
-    <i />
+export const LevelDot = ({ share, warn }: { readonly share: number; readonly warn: boolean }) => (
+  <span className={warn ? 'level-dot warn' : 'level-dot'} style={set('--of', Math.min(1, share))} aria-hidden="true">
     <i />
   </span>
 );

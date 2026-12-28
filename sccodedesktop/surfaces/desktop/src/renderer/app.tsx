@@ -13,7 +13,6 @@ import { bridge } from './bridge.ts';
 import { passOver } from './answercard.tsx';
 import { Caught } from './caught.tsx';
 import { cardShown, Composer } from './composer.tsx';
-import { Wave } from './controls.tsx';
 import { Conversation } from './conversation.tsx';
 import { Desk } from './desk.tsx';
 import { frame } from './frame.ts';
@@ -584,10 +583,9 @@ function Meters({ id, open, tools }: { readonly id: string; readonly open: boole
     t('预算：{value}', { value: purse.limit === undefined ? t('不限') : t('已用 {percent}%', { percent: percent(purse.spent / purse.limit) }) }),
   ].filter((line) => line !== undefined);
   const self = useRef<HTMLButtonElement>(null);
-  useReadingsRoom(self, [all, working, ...said].join('\n'), tools);
+  useReadingsRoom(self, [all, ...said].join('\n'), tools);
   return (
     <button ref={self} type="button" data-tool="budget" className={`tool meters${open ? ' on' : ''}`} aria-pressed={open} aria-label={context} title={said.join('\n')} onClick={() => toggleSmallWindow('budget')}>
-      {working ? <Wave /> : null}
       {!all || meters.firstMs === undefined ? null : (
         <span className="m" data-m="first">
           <small>{t('首字延迟')}</small>
@@ -619,7 +617,7 @@ function Meters({ id, open, tools }: { readonly id: string; readonly open: boole
         </span>
       )}
       <span className={share >= handoffAt(whole) ? 'context warn' : 'context'}>
-        <LevelDot share={share} flows={working} warn={share >= handoffAt(whole)} />
+        <LevelDot share={share} warn={share >= handoffAt(whole)} />
         <b>{setAside === true ? '—' : `${String(percent(share))}%`}</b>
       </span>
     </button>

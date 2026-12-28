@@ -7,14 +7,10 @@
 .of-known { --of: var(--fg-3); }
 .of-files { --of: color-mix(in srgb, var(--fg-3) 45%, var(--ground)); }
 
-/* 小而圓的一個，在工具行百分比前面。比圖標大一圈，上下各讓一點：字在它下面時，和別的工具的字同一行。水面高低只動 translate，流動時兩層各轉各的；一步一步地轉，合成器少畫幾幀 */
+/* 小而圓的一個，在工具行百分比前面。比圖標大一圈，上下各讓一點：字在它下面時，和別的工具的字同一行。水面高低只動 translate，數字變時才動 */
 .level-dot { position: relative; display: block; flex: none; width: 18px; height: 18px; margin-block: -1px; border-radius: 50%; overflow: hidden; background: color-mix(in srgb, var(--fg) 12%, transparent); contain: strict; }
 .level-dot i { position: absolute; left: -50%; top: 100%; width: 200%; height: 200%; background: color-mix(in srgb, var(--fg) 42%, transparent); translate: 0 calc(var(--of) * -50%); transition: translate 900ms var(--ease-out); }
-.level-dot i:first-child { opacity: 0; }
-.level-dot.flows i { background: var(--accent); border-radius: calc(84% / 2); animation: level-turns 4.2s steps(84) infinite; }
-.level-dot.flows i:first-child { opacity: 0.5; margin-top: -2px; border-radius: calc(76% / 2); animation-duration: 6.4s; animation-timing-function: steps(128); animation-direction: reverse; }
 .level-dot.warn i { background: var(--wait); }
-@keyframes level-turns { to { rotate: 360deg; } }
 
 /* 整個窗口：每類從左邊鋪到自己的末端，前面的在上；最後一類的前沿是兩道波，豎著走 */
 .level-whole { position: relative; height: 114px; }
@@ -32,8 +28,7 @@
 .level-said { position: absolute; left: 0; right: calc(100% - var(--mark) * 100% + 8px); bottom: 4px; font-size: 12px; line-height: 16px; color: var(--fg-3); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .level-whole.warn .level-mark { background: var(--wait); }
 .level-whole.warn .level-said { color: var(--wait); }
-@media (prefers-reduced-motion: reduce) { .level-dot i, .level-box > i, .level-box > i::before { transition: none; } .level-dot.flows i { border-radius: 0; animation: none; } .level-box b { animation: none; } }
-:root[data-still] .level-dot.flows i { border-radius: 0; animation: none; }
+@media (prefers-reduced-motion: reduce) { .level-dot i, .level-box > i, .level-box > i::before { transition: none; } .level-box b { animation: none; } }
 @media (forced-colors: active) { :is(.level-dot, .level-box, .ctx-kinds .sw, .level-mark) { forced-color-adjust: none; } }
 
 /* ---------- 上下文和預算（windows/budget.tsx、windows/context.tsx） ---------- */
