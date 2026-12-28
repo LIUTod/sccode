@@ -110,7 +110,8 @@ export function SessionLook({ summary, waits, asking, children }: { readonly sum
           </header>
           <Stands summary={its} waits={waits.get(its.id)} asking={asking} />
           {person === undefined ? null : <Said {...person} />}
-          {said === '' ? <p className="look-none">{its.last === undefined ? t('暂无回复') : t('本轮没有文字回复')}</p> : <p className="look-said">{said}</p>}
+          {/* One at work is not over: that it has said nothing is no more than how it stands, which is said above. */}
+          {said !== '' ? <p className="look-said">{said}</p> : its.running ? null : <p className="look-none">{its.last === undefined ? t('暂无回复') : t('本轮没有文字回复')}</p>}
           {how?.files === undefined ? null : <Files files={how.files} project={its.project} />}
         </div>
       )}
