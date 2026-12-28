@@ -91,16 +91,21 @@ function partsOf(turn: TrackTurn, since: number, end: number): Part[] {
   return parts;
 }
 
-const both = (a: readonly TrackStep[], b: readonly TrackStep[]): readonly TrackStep[] => (a.length === 0 ? b : b.length === 0 ? a : [...a, ...b.filter((step) => !a.some((one) => one.id === step.id))]);
+/** The steps of all of these, each once, in the order they came. */
+function stepsOf(parts: readonly Part[]): readonly TrackStep[] {
+  const its = new Map<string, TrackStep>();
+  for (const { steps } of parts) for (const step of steps) if (!its.has(step.id)) its.set(step.id, step);
+  return [...its.values()];
+}
 /** Those of one ink that touch are one. */
 function joined(parts: readonly Part[]): Part[] {
-  const made: Part[] = [];
+  const runs: Part[][] = [];
   for (const part of parts) {
-    const last = made.at(-1);
-    if (last !== undefined && last.ink === part.ink && last.to === part.from) made[made.length - 1] = { ...last, to: part.to, steps: both(last.steps, part.steps) };
-    else made.push(part);
+    const last = runs.at(-1)?.at(-1);
+    if (last !== undefined && last.ink === part.ink && last.to === part.from) runs.at(-1)!.push(part);
+    else runs.push([part]);
   }
-  return made;
+  return runs.map((its) => (its.length === 1 ? its[0]! : { ink: its[0]!.ink, from: its[0]!.from, to: its.at(-1)!.to, steps: stepsOf(its) }));
 }
 /** Too short to be seen by themselves they are drawn together, in the ink of what took longest of them. */
 function gathered(parts: readonly Part[], least: number): Part[] {
@@ -111,7 +116,7 @@ function gathered(parts: readonly Part[], least: number): Part[] {
     const took = new Map<Ink, number>();
     for (const { ink, from, to } of heap) took.set(ink, (took.get(ink) ?? 0) + to - from);
     const [ink] = [...took].reduce((most, one) => (one[1] > most[1] ? one : most));
-    made.push({ ink, from: heap[0]!.from, to: heap.at(-1)!.to, steps: heap.reduce<readonly TrackStep[]>((all, one) => both(all, one.steps), []) });
+    made.push({ ink, from: heap[0]!.from, to: heap.at(-1)!.to, steps: stepsOf(heap) });
     heap = [];
   };
   for (const part of parts) {
