@@ -219,8 +219,10 @@ export function SmallWindow() {
       {aimed && page !== null
         ? createPortal(
             <div className="dock-aim" style={{ width: dockWidth(asked, page.offsetWidth) }} aria-hidden="true">
-              <Icon name="dock" />
-              {t('松开后在侧边打开')}
+              <span>
+                <Icon name="dock" />
+                {t('松开后在侧边打开')}
+              </span>
             </div>,
             page,
           )

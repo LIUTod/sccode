@@ -202,7 +202,7 @@ export const walk: AreaWalk = {
     'pan-closed-gone': '沒有瀏覽器那一格',
     'pan-aim': '拖到窗口右邊：亮出要停靠的位置',
     'pan-not-yet': '還沒到右邊時不亮',
-    'pan-aimed': '貼著右邊，寬度就是停靠後的寬度',
+    'pan-aimed': '貼著右邊，寬度就是停靠後的寬度', 'pan-aim-read': '提示的字有自己的實底，不落在壁紙或小窗的字上',
     'pan-dropped': '鬆手就停靠在右側',
     'pan-dropped-there': '停靠了，小窗和亮起的位置都不在了',
     'pan-all-worded': '瀏覽器、成員、文件頭上的鍵都在，沒有擠出去',
@@ -326,7 +326,8 @@ export const walk: AreaWalk = {
     await until(() => present('.dock-aim'), 2000);
     await pause(200);
     const aim = document.querySelector('.dock-aim')?.getBoundingClientRect();
-    await step('pan-aim', [['pan-not-yet', () => short], ['pan-aimed', () => aim !== undefined && Math.abs(aim.right - innerWidth) < 1 && aim.width === 440 && aim.height > 600]]);
+    const paper = getComputedStyle(document.querySelector('.dock-aim > span')!).backgroundColor;
+    await step('pan-aim', [['pan-not-yet', () => short], ['pan-aimed', () => aim !== undefined && Math.abs(aim.right - innerWidth) < 1 && aim.width === 440 && aim.height > 600], ['pan-aim-read', () => /^rgb\(/.test(paper)]]);
     await mouse('mouseUp', innerWidth - 6, y + 60);
     await until(() => present('.side-dock .panel-body'), 3000);
     await pause(400);
