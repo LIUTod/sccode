@@ -2408,8 +2408,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         pending: running === undefined ? [] : lines.flatMap((line) => (line.kind === 'call' && line.parent === undefined && !answered.has(line.id) ? [line.id] : [])),
         ...(fresh ? { shown: ((sections) => ({ system: systemText(sections), here: hereText(sections), tools: hands.map(declaration) }))(sectionsNow()) } : {}),
         request(read) {
-          const { system, here, tools, messages } = rebuildFor(read, to.speaking);
-          return { system, here, tools, messages: messages.map(located) };
+          const rebuilt = rebuildFor(read, to.speaking);
+          const { system, here, tools, messages } = rebuilt;
+          return { system, here, tools, messages: messages.map(located), ...countedOf(rebuilt) };
         },
         model: to.model,
         ...(to.speaking === undefined ? {} : { speaking: to.speaking }),

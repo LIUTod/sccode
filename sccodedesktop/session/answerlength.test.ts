@@ -13,6 +13,7 @@ import { openHome } from '@sccode/home/store';
 import { connect, forgetAnswered } from '@sccode/model';
 
 import { APP_SEED, openSession, type Session } from './session.ts';
+import { openSide } from './side.ts';
 import { posixShell } from './testing.ts';
 
 const made: string[] = [];
@@ -149,5 +150,30 @@ describe('how long an answer may be in a long conversation', () => {
     expect(second!.used + second!.most!).toBeLessThanOrEqual(WINDOW);
     expect(second!.cut).toBe(false);
     expect(rest).toEqual([]);
+  });
+
+  it('a side question has the room its conversation has, and one that follows it in the same line has what is left beside all said there', async () => {
+    for (const protocol of ['anthropic', 'openai'] as const) {
+      for (const part of [0.6, 0.7, 0.75]) {
+        forgetAnswered();
+        const asked = service(protocol);
+        const session = talk(protocol);
+        await session.send(filled(part, 'hanzi'));
+        await session.send('继续。');
+        const side = openSide(session.aside(), () => {});
+        // The second is so long itself that the window would not hold the answer were it left out of the count.
+        for (const words of ['做到哪了？', '字'.repeat(25_000)]) {
+          const from = asked.length;
+          expect.soft(await side.ask(words), `${protocol} at ${part}`).toEqual({ reason: 'done' });
+          expect.soft(asked.slice(from), `${protocol} at ${part}`).toHaveLength(1);
+          const { used, most = 65_536, cut } = asked[from]!;
+          expect.soft(cut, `${protocol} at ${part}`).toBe(false);
+          // What was thought before is counted, though it may not go back; what the service has not counted yet goes by its length, rather more than it is.
+          expect.soft(most, `${protocol} at ${part}`).toBeGreaterThan(Math.min(65_536, WINDOW - used - THINKS - words.length * (1 - HANZI)) * 0.75);
+          expect.soft(used + (asked[from]!.most ?? 0), `${protocol} at ${part}`).toBeLessThanOrEqual(WINDOW);
+        }
+        await side.close();
+      }
+    }
   });
 });
