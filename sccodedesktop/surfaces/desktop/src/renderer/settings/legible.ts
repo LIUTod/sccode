@@ -272,8 +272,10 @@ function everywhere(measured: Extremes, theme: Theme, dark: boolean, asked: Aske
 export function coversFor(measured: Extremes, picture: Size, placed: Placed, view: Size, themes: Themes, dark: boolean, asked: Asked): Covers {
   const its = coversOf(measured, picture, placed, view, themes[dark ? 'dark' : 'light'], dark, asked);
   if (dark || luminance(under(measured.middle, themes.light, asked)) >= LIGHT_ABOVE) return its;
-  const clear = coverFor(everywhere(measured, themes.light, false, asked), { page: themes.light.page, close: { ...themes.light.close, share: 0 } }, false, LIGHT_WITH_EASE);
-  if (coverFor(everywhere(measured, themes.dark, true, asked), themes.dark, true) >= clear) return its;
+  // Of the papers alone: a shadow chosen for the words does not change which they are.
+  const bare = ({ page, close }: Theme): Pick<Theme, 'page' | 'close'> => ({ page, close: { ...close, share: 0 } });
+  const clear = coverFor(everywhere(measured, themes.light, false, asked), bare(themes.light), false, LIGHT_WITH_EASE);
+  if (coverFor(everywhere(measured, themes.dark, true, asked), bare(themes.dark), true) >= clear) return its;
   const other = coversOf(measured, picture, placed, view, themes.dark, true, asked);
   return asPaper(asked) >= clear ? { ...its, most: other.most } : other;
 }

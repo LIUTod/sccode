@@ -111,6 +111,20 @@ describe('words over a picture', () => {
     }
   });
 
+  it('which words it takes does not change with their shadow, and each layer shows more of any picture', () => {
+    // Hazy ones: no black, some light in them, darkish as a whole.
+    const hazy = [30, 60, 100].flatMap((low) => [150, 200, 255].map((high) => (x: number, y: number): Rgb => ((x + y) % 6 === 0 ? [high, high, high] : [low + (x % 4) * 14, low + (x % 4) * 14, low + (x % 4) * 14])));
+    for (const paint of [PAINTING, ...hazy, ...Object.values(PICTURES).filter((_, at) => at !== 2)]) {
+      for (const through of [0.4, 0.7, 0.9, 1]) {
+        for (const shares of [CLOSE.plain, CLOSE.sharp]) {
+          const its = shares.map((share) => over(paint, false, { ...ALL, through }, shaded(share)));
+          expect(new Set(its.map(({ dark }) => dark)).size, `${paint.toString()} ${String(through)}`).toBe(1);
+          for (const [layers, { window }] of its.entries()) if (layers > 0) expect(window).toBeLessThanOrEqual(its[layers - 1]!.window);
+        }
+      }
+    }
+  });
+
   it('which words it takes does not change with the size of the window', () => {
     for (const paint of [PAINTING, ...Object.values(PICTURES)]) {
       for (const through of [0.1, 0.25, 0.4, 0.7, 1]) {
