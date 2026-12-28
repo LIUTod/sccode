@@ -372,6 +372,14 @@ button.st-name:active { transform: none; }
 @media (forced-colors: active) {
   .st-box, .st-card, .st-lead { border: 1px solid CanvasText; }
   .st-bar > i { background: CanvasText; forced-color-adjust: none; }
+  /* The cells are told apart by their height, not by how dark they are: a line, half, whole. Hollow, it waits; a failure is cut into its end. */
+  .st-moves > :is(i, s) { forced-color-adjust: none; }
+  .st-moves > i[data-ink] { background: linear-gradient(CanvasText, CanvasText) 0 50% / 100% 2px no-repeat; }
+  .st-moves > i[data-ink="saw"] { background-size: 100% 4px; }
+  .st-moves > i[data-ink="ran"] { background-size: 100% 8px; }
+  .st-moves > i[data-now] { background: Highlight; }
+  .st-moves > i[data-ink="waits"] { border: 2px solid CanvasText; background: none; }
+  .st-moves > s { background: repeating-linear-gradient(CanvasText 0 2px, Canvas 2px 4px); box-shadow: -2px 0 Canvas; }
 }
 
 /* ---------- What today used (`today.tsx`) ---------- */
