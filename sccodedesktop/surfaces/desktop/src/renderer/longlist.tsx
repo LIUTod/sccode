@@ -34,7 +34,7 @@ export interface LongListProps<T> {
 const ALL_DRAWN = 80;
 
 /** Brings a row into the box that holds it, moving nothing else. */
-function within(box: HTMLElement, row: HTMLElement): void {
+export function within(box: HTMLElement, row: HTMLElement): void {
   const [holds, its] = [box.getBoundingClientRect(), row.getBoundingClientRect()];
   if (its.top < holds.top) box.scrollTop -= holds.top - its.top;
   else if (its.bottom > holds.bottom) box.scrollTop += its.bottom - holds.bottom;

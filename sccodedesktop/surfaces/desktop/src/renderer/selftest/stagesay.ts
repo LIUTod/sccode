@@ -84,7 +84,7 @@ const lookInto = async (session: string): Promise<void> => {
 
 export const titles: AreaWalk['titles'] = {
   'stage-1': '一個會話：一行，自己開着', 'only-open': '開着，上面寫它的名字和項目', 'stage-1-in': '按「详情」：它那一頁', 'stage-3': '三個會話', 'stage-4': '四個會話，一個已結束', 'stage-6': '六個會話', 'stage-16': '十六個會話',
-  'one-key': '「停止」旁邊有「发送指令」', 'one-say': '一個會話：按「发送指令」', 'one-inside': '在圖下面那一行寫，都在框裡', 'one-slash': '一個會話：/', 'one-sent': '發出去', 'one-said': '那句話寫在會話名字下面，那一行回來', 'one-over': '圖片拖到上面', 'over-marked': '那個會話標出來，沒有整個窗口的提示', 'one-drop': '放開', 'drop-in': '圖片在它的輸入裡', 'one-520': '一個會話：520 寬、淺色、英文', 'one-more': '寫着的時候又多一個會話', 'more-stays': '輸入還開着，字和圖都在', 'say-drop': '圖片放到一張卡片上', 'one-ends': '一個會話結束', 'never-empty': '換內容的時候沒有一幀是空的或變淡的',
+  'one-key': '「停止」旁邊有「发送指令」', 'one-say': '一個會話：按「发送指令」', 'one-inside': '在圖下面那一行寫，都在框裡', 'one-slash': '一個會話：/', 'one-slash-low': '頁面往下滾了一點，再打 /', 'page-stays': '頁面沒有動', 'one-sent': '發出去', 'one-said': '那句話寫在會話名字下面，那一行回來', 'one-over': '圖片拖到上面', 'over-marked': '那個會話標出來，沒有整個窗口的提示', 'one-drop': '放開', 'drop-in': '圖片在它的輸入裡', 'one-520': '一個會話：520 寬、淺色、英文', 'one-more': '寫着的時候又多一個會話', 'more-stays': '輸入還開着，字和圖都在', 'say-drop': '圖片放到一張卡片上', 'one-ends': '一個會話結束', 'never-empty': '換內容的時候沒有一幀是空的或變淡的',
   'say-keys': '每一行都有「发送指令」，不壓着別的字',
   'say-card': '按「发送指令」：在那一行裡寫', 'say-focus': '光標已經在裡面', 'say-high': '那一行不變高，下面的東西沒有動', 'say-hint': '空着時寫着會怎樣加入', 'say-inside': '輸入和它的鍵都在那一行裡', 'say-lines': '窗口變窄後，寫的字每一行都看得見',
   'say-plus': '卡片裡的加號', 'plus-rows': '圖片或文件、引用文件、目標、全部功能', 'list-seen': '單子整張在窗口裡，沒有被蓋住',
@@ -165,6 +165,23 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await until(() => rows().length > 3, 3000);
   await pause(250);
   await step('one-slash', [['list-seen', listSeen], ['hints-line', hintsLine]]);
+  // The page a little down: the list opens where there is room, and the page stays where it was.
+  write('');
+  await until(() => rows().length === 0, 2000);
+  const page = document.querySelector<HTMLElement>('.overview')!;
+  const wasAt = page.scrollTop;
+  await sizeTo(1440, 760);
+  page.scrollTop = 160;
+  await pause(100);
+  const stoodAt = page.scrollTop;
+  const lies = boxOf('.st-say').top;
+  write('/');
+  await until(() => rows().length > 3, 3000);
+  await pause(250);
+  await step('one-slash-low', [['page-stays', () => stoodAt > 100 && page.scrollTop === stoodAt && boxOf('.st-say').top === lies], ['list-seen', listSeen]]);
+  await sizeTo(1440, 900);
+  page.scrollTop = wasAt;
+  await pause(100);
   write('先看第二处');
   press('Escape');
   await until(() => field() === null, 2000);

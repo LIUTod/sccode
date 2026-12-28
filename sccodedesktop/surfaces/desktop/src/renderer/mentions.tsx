@@ -14,6 +14,7 @@ import { folderNames } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { draftOf, keepDraft, useDraft } from './inputs.ts';
+import { within } from './longlist.tsx';
 import { cut, filesFor, named, namingAt, partsOf, put, standing, takenBack, without, type Known, type Mention, type MentionRow, type Naming } from './mention.ts';
 import { askNames, namesIn } from './projectfiles.ts';
 import { actions, BENCH, getState } from './store.ts';
@@ -207,7 +208,8 @@ export function useMentions({ session, project, choosing, input, write, off }: {
 export function MentionList({ id, list }: { readonly id: string; readonly list: NonNullable<Mentions['list']> }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    box.current?.querySelector('.fn-item.on')?.scrollIntoView({ block: 'nearest' });
+    const on = box.current?.querySelector<HTMLElement>('.fn-item.on');
+    if (on != null) within(box.current!, on);
   }, [list.at]);
   const { rows } = list;
   const group = (row: MentionRow | undefined): string | undefined => (row === undefined ? undefined : (row.to?.under ?? (row.kind === 'folder' ? 'file' : row.kind)));

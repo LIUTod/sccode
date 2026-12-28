@@ -10,6 +10,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 
 import { phrase, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { within } from './longlist.tsx';
 import type { Fn, Menu } from './slash.ts';
 
 const GROUPS: Readonly<Record<Fn['group'], string>> = { session: phrase('会话'), skills: phrase('技能'), agent: phrase('交给 Agent'), choose: phrase('模型和权限'), look: phrase('打开'), add: '' };
@@ -36,9 +37,10 @@ const wants = (item: Fn): string => (item.takes === undefined ? '' : item.takes.
 /** `over`: it is open over words that stay, so nothing in them is completed. `whom`: which sessions what is chosen is for, where that is not the one session these words are kept by. */
 export function FnMenu({ id, items, view, over, whom, at, onPick, onHover }: { readonly id: string; readonly items: readonly Fn[]; readonly view: Menu | undefined; readonly over: boolean; readonly whom?: string | undefined; readonly at: number; readonly onPick: (item: Fn) => void; readonly onHover: (at: number) => void }) {
   const list = useRef<HTMLDivElement>(null);
-  // A block, not an expression: scrolling returns a promise in this engine, and an effect may return only its cleanup.
+  // In the list alone: a page it stands in is not scrolled, which would take the list from the place just found for it.
   useEffect(() => {
-    list.current?.querySelector('.fn-item.on')?.scrollIntoView({ block: 'nearest' });
+    const on = list.current?.querySelector<HTMLElement>('.fn-item.on');
+    if (on != null) within(list.current!, on);
   }, [at]);
   const query = view?.kind === 'commands' || view?.kind === 'values' ? view.query : '';
   const grouped = view?.kind === 'commands' && query === '';
