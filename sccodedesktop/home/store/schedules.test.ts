@@ -77,6 +77,11 @@ describe('a calendar rule, in the zone it was set in', () => {
     const spring = [utc('2027-03-14T05:30:00Z'), utc('2027-03-14T08:30:00Z')] as const;
     expect(between({ kind: 'hour', minute: 0 }, ...spring, 'America/New_York')).toEqual([utc('2027-03-14T06:00:00Z'), utc('2027-03-14T07:00:00Z'), utc('2027-03-14T08:00:00Z')]);
     expect(between(rule('FREQ=HOURLY;BYMINUTE=0,30'), ...spring, 'America/New_York', utc('2027-03-01T00:00:00Z')).map((at) => at.toISOString().slice(11, 16))).toEqual(['06:00', '06:30', '07:00', '07:30', '08:00', '08:30']);
+    // Nor does it count as a run of a rule that has only so many, asked for all at once or one after another.
+    const four = [rule('FREQ=HOURLY;BYMINUTE=0;COUNT=4'), 'America/New_York', spring[0]] as const;
+    const runs = [utc('2027-03-14T06:00:00Z'), utc('2027-03-14T07:00:00Z'), utc('2027-03-14T08:00:00Z'), utc('2027-03-14T09:00:00Z')];
+    expect(between(four[0], spring[0], utc('2027-03-15T05:30:00Z'), four[1], four[2])).toEqual(runs);
+    for (const [n, at] of [...runs, undefined].entries()) expect(next(four[0], runs[n - 1] ?? spring[0], four[1], four[2])).toEqual(at);
     const once = { kind: 'once', at: '2026-12-16T09:00' } as const;
     expect(between(once, made, utc('2026-12-16T01:00:00Z'), 'Asia/Shanghai')).toEqual([utc('2026-12-16T01:00:00Z')]);
     expect(between(once, made, utc('2026-12-16T00:59:00Z'), 'Asia/Shanghai')).toEqual([]);

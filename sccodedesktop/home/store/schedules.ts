@@ -260,10 +260,13 @@ function follow(rule: Rule, zone: string, start: number, from: number, to: numbe
     if (rule.byDay !== undefined && !rule.byDay.includes(weekday(day))) continue;
     if (rule.byMonthDay !== undefined && !rule.byMonthDay.includes(d)) continue;
     const hours = rule.byHour ?? Array.from({ length: 24 }, (_, hour) => hour);
+    // Where the clocks go forward, the hour that is left out falls on the one after it: a moment comes once, and counts once.
+    const had = new Set<number>();
     for (const h of [...hours].sort((a, b) => a - b)) {
       for (const mi of [...rule.byMinute].sort((a, b) => a - b)) {
         const at = instantOf({ y, m, d, h, mi }, zone);
-        if (at < start) continue;
+        if (at < start || had.has(at)) continue;
+        had.add(at);
         if (rule.freq === 'HOURLY' && Math.floor((at - Math.floor(start / 3_600_000) * 3_600_000) / 3_600_000) % rule.interval !== 0) continue;
         if (at > until) return;
         seen += 1;
@@ -373,8 +376,7 @@ export function between(every: Every, after: Date, until: Date, zone: string = l
     if (at > after.getTime()) times.push(new Date(at));
     return false;
   });
-  // Where the clocks go forward, the hour that is left out falls on the one after it.
-  return [...new Set(times.map(Number))].sort((a, b) => a - b).map((at) => new Date(at));
+  return times;
 }
 
 /** The moment its times count from: when they were last changed, or when it was made. */
