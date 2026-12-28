@@ -169,7 +169,7 @@ export function cellsOf(turns: readonly TrackTurn[], { since, least, now, over, 
       continue;
     }
     if (waits !== undefined) {
-      cells.push(...joined(gathered(parts, least)), { ink: 'waits', from: Math.max(waits, since), steps: turn.steps.filter((step) => step.to === undefined).slice(-1) });
+      cells.push(...joined(gathered(parts, least)), { ink: 'waits', from: Math.max(waits, since), steps: turn.steps.filter(undecided).slice(0, 1) });
       continue;
     }
     // What goes on is a cell of its own, from its first moment.

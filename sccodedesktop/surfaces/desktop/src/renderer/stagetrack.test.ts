@@ -84,6 +84,14 @@ describe('several steps in one answer', () => {
   it('the first waits for the person, and it alone', () => {
     expect(seen(trackOf(linesOf(...asked)), { waits: 10 * S })).toEqual([['thought', 0, 10, ''], ['waits', 10, undefined, 'a']]);
   });
+  it('of those that go on together the one that waits is named, whichever it is; of a member that asks, none of its own', () => {
+    const [start, call] = [asked[0], { kind: 'call', tool: 'shell', args: {} }] as const;
+    const two = [start, [10, { ...call, id: 'a' }], [10, { ...call, id: 'b' }]] as const;
+    const asks = (...more: readonly (readonly [number, object])[]) => seen(trackOf(linesOf(...two, ...more)), { waits: 11 * S }).at(-1);
+    expect(asks([10, { kind: 'gate', call: 'b', allow: true, by: 'rule' }])).toEqual(['waits', 11, undefined, 'a']);
+    expect(asks([10, { kind: 'gate', call: 'a', allow: true, by: 'rule' }])).toEqual(['waits', 11, undefined, 'b']);
+    expect(seen(trackOf(linesOf(start, [10, { ...call, id: 'a', tool: 'member' }])), { waits: 11 * S }).at(-1)).toEqual(['waits', 11, undefined, '']);
+  });
   it('and once they have answered it is at work since then, those after it are not', () => {
     const yes = [310, { kind: 'gate', call: 'a', allow: true, by: 'person' }] as const;
     expect(seen(trackOf(linesOf(...asked, yes)), { now: 315 * S })).toEqual([['thought', 0, 10, ''], ['ran', 310, undefined, 'a']]);
