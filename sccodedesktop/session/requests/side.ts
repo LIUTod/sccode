@@ -161,7 +161,8 @@ export function side(parts: HostParts): HostArea<Requests, Answers> {
     }
     // Its words before what follows them.
     flush(its);
-    if (event.kind === 'line' && (event.line.kind === 'turn-end' || (event.line.kind === 'said' && event.line.who === 'agent'))) lives.delete(its.id);
+    // In the record now, or broken off and asked for again from its start.
+    if (event.kind === 'live' ? event.live.kind === 'retry' : event.kind === 'line' && (event.line.kind === 'turn-end' || (event.line.kind === 'said' && event.line.who === 'agent'))) lives.delete(its.id);
     parts.tell({ notice: 'aside', session: its.session, aside: its.id, ...(event.kind === 'line' ? { line: event.line } : event.kind === 'live' ? { live: event.live } : { problem: event.why }) });
     if (event.kind === 'line' && event.line.kind === 'model') parts.spentBeside(its.session);
   };

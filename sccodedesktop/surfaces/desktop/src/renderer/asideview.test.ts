@@ -38,6 +38,14 @@ describe('a side question as its card shows it', () => {
     expect(done.questions).toHaveLength(1);
   });
 
+  it('broken off half way and asked again by itself: what came of it is gone, and only the new answer is shown', () => {
+    const live = (told: object): AsideNotice => ({ notice: 'aside', session: 's', aside: 'x', live: told as NonNullable<AsideNotice['live']> });
+    const half = [live({ kind: 'delta', part: { type: 'think', text: 'Let me see' } }), words('It is half')].reduce(heardAside, after(7));
+    const broken = heardAside(half, live({ kind: 'retry', attempt: 2, of: 3, inMs: 500, reason: 'cut' }));
+    expect([asideView(half).questions[0]!.answer, asideView(broken).questions[0], broken.thought]).toEqual(['It is half', expect.objectContaining({ answer: '', state: 'running' }), '']);
+    expect(asideView(heardAside(broken, words('It is so'))).questions[0]!.answer).toBe('It is so');
+  });
+
   it('a question that follows is under it at once', () => {
     const next = asideView({ ...after(ANSWERED.length), asked: ['and with a signal?'] });
     expect(next.questions.map((one) => one.text)).toEqual(['does it cancel the request?', 'and with a signal?']);

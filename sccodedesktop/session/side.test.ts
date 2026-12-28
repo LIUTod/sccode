@@ -384,6 +384,22 @@ describe('the side question', () => {
     expect(await read(aside, 'x')).toMatchObject({ ok: false, error: `there is no side question ${aside}` });
   });
 
+  it('read after its answer broke off and was asked for again: only what came since', async () => {
+    let go!: () => void;
+    const { askAside, answered, read } = await setup(() => said('Main.'), async (_, _request, live) => {
+      live({ kind: 'delta', part: { type: 'text', text: 'It is half' } });
+      live({ kind: 'retry', attempt: 2, of: 3, inMs: 0, reason: 'cut' });
+      live({ kind: 'delta', part: { type: 'text', text: 'It is ' } });
+      await new Promise<void>((done) => (go = done));
+      return said('It is so.');
+    });
+    const aside = await askAside('One?');
+    await until(() => go !== undefined);
+    expect((await read(aside)).soFar).toBe('It is ');
+    go();
+    await answered(aside);
+  });
+
   it('is there after sccode stopped and started again, each beside its own session, and goes on from its record', async () => {
     const before = await setup(() => said('Main.'), (n) => said(`Aside ${String(n)}.`));
     await before.send('Do it.');

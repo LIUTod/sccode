@@ -54,6 +54,8 @@ export function heardAside(talk: Talk, notice: AsideNotice): Talk {
     return { ...talk, lines: [...talk.lines, line], ...(spoken || line.kind === 'turn-end' ? { live: '', thought: '' } : {}), ...(line.kind === 'said' && line.who === 'person' ? { asked: notYet(talk.asked, line.text ?? '') } : {}), ...(line.kind === 'turn-start' ? { problem: undefined } : {}) };
   }
   if (notice.problem !== undefined) return { ...talk, problem: notice.problem };
+  // Broken off, it is asked for again from its start: what came of it is no part of the answer.
+  if (notice.live?.kind === 'retry') return { ...talk, live: '', thought: '' };
   if (notice.live?.kind !== 'delta') return talk;
   const { part } = notice.live;
   return part.type === 'text' ? { ...talk, live: talk.live + part.text } : part.type === 'think' ? { ...talk, thought: talk.thought + part.text } : talk;
