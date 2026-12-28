@@ -232,26 +232,31 @@ describe('several side questions of a session', () => {
     expect(rowsOf({ talks: [], told: [row('b', 5, 'Later?'), row('a', 1, 'Earlier?')] as never }).map((one) => one.key)).toEqual(['b', 'a']);
   });
 
-  it('/btw in a window opened anew is a new one, not under what was asked days ago; where the column is open, it is the one the column is at', async () => {
+  it('in a window opened anew, words go on from what is in sight, and are a new one where none is: /btw with words; alone, it brings the latest of before to the card', async () => {
     const before = [row('b', 5, 'Later?'), row('a', 1, 'Earlier?')];
     const asks = async (service: () => Promise<readonly Aside[]>): Promise<unknown> => (await service()).filter((one) => one.kind === 'aside').map((one) => [one.text, one.aside]);
     const anew = (): void => (vi.resetModules(), void Reflect.deleteProperty(globalThis, 'document'));
     const card = await window(before);
-    card.asides.show('s');
-    await card.service();
-    expect(card.state().asideCards['s']).toBeUndefined();
     void card.asides.ask('s', 'How far is it now?');
     expect(await asks(card.service)).toEqual([['How far is it now?', undefined]]);
     // Asked in this window, `/btw` brings it back, and what is written next follows it.
     card.asides.closeCard('s');
-    card.asides.show('s');
+    void card.asides.show('s');
     expect(card.state().asideCards['s']).toBe(true);
+
+    anew();
+    const alone = await window(before);
+    void alone.asides.show('s');
+    await alone.service();
+    expect([alone.state().asideCards['s'], alone.shown()]).toEqual([true, ['Asked in b / Said in b / done']]);
+    void alone.asides.ask('s', 'And today?');
+    expect(await asks(alone.service)).toEqual([['And today?', 'b']]);
 
     anew();
     const right = await window(before);
     right.actions.placeAside('s', 'right', true);
     right.actions.closeDock();
-    right.asides.show('s', true);
+    void right.asides.show('s', true);
     await right.service();
     // The column comes with a new one to be written, those of before in its list.
     expect([right.state().docks['s']?.open, right.shown()]).toEqual(['aside', []]);
@@ -263,7 +268,7 @@ describe('several side questions of a session', () => {
     open.actions.placeAside('s', 'right', true);
     void open.asides.look('s');
     await open.service();
-    open.asides.show('s', true);
+    void open.asides.show('s', true);
     await open.service();
     expect(open.shown()).toEqual(['Asked in b / Said in b / done']);
     void open.asides.ask('s', 'And then?');

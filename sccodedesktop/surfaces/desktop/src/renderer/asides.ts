@@ -269,19 +269,17 @@ export const asides = {
   },
   /**
    * `/btw` with nothing after it: opens them where they were last, at the one that has something new, else at the one
-   * looked at last. None was looked at since the window opened: the next words are a new one, as those after `/btw` are.
+   * looked at last. None was looked at since the window opened: the column begins at a new one, its list over it; the
+   * card, which has no list, brings the latest of before. Words go on from what is in sight, and are a new one where none is.
    */
-  show(session: string, keys = false): void {
+  async show(session: string, keys = false): Promise<void> {
+    if (!goesRight(session)) return asides.look(session);
     newest(session);
-    if (goesRight(session)) {
-      if (!inSight(session) && of(session).front === undefined) change(session, { front: null });
-      open(session);
-      return keys ? focusField() : undefined;
-    }
-    // A card with nothing to show stays away.
-    if (talkOf(session) !== undefined) open(session);
+    if (!inSight(session) && of(session).front === undefined) change(session, { front: null });
+    open(session);
+    if (keys) focusField();
   },
-  /** The mark at the edge: the same, and the latest of before where none was looked at yet. */
+  /** The mark at the edge: the same, and the latest of before where none was looked at yet. A card with nothing to show stays away. */
   async look(session: string): Promise<void> {
     newest(session);
     if (goesRight(session)) return open(session);
