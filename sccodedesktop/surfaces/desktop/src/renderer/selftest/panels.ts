@@ -53,10 +53,13 @@ const through = (element: Element): number => {
   const share = /\/ ([\d.]+)\)$/.exec(colour)?.[1] ?? alpha;
   return colour === 'transparent' ? 1 : 1 - Number(share);
 };
-/** Over a picture: the page and the frame show it, and a window with a terminal hides it, wherever that stands. */
-function solid(): boolean {
+/** Over a picture: the page and the frame show it, and a window with a terminal or a web page hides it, wherever that stands. */
+const solid = (): boolean => shows(0, 0);
+/** One beside the conversation, with nothing under it, shows it as the page does. */
+const clear = (): boolean => shows(0.9, 1);
+function shows(least: number, most: number): boolean {
   const [panel, page, rail] = ['.panel, .side-dock', '.page', '.rail'].map((one) => document.querySelector(one));
-  return panel != null && page != null && rail != null && through(panel) === 0 && through(page) > 0.02 && through(rail) > 0.02;
+  return panel != null && page != null && rail != null && through(panel) >= least && through(panel) <= most && through(page) > 0.02 && through(rail) > 0.02;
 }
 
 /** What is drawn of the terminal, as one number, when it is drawn twice with nothing in between: the same both times. */
@@ -234,7 +237,7 @@ export const walk: AreaWalk = {
     'pan-wall-full': '背景上鋪滿的終端',
     'pan-wall-docked': '背景上停靠的終端',
     'pan-wall-light': '背景上的終端，淺色主題',
-    'pan-solid': '頁面和外框透出背景，小窗是實的，後面的字不透上來',
+    'pan-solid': '頁面和外框透出背景，終端和網頁的窗口是實的', 'pan-seen': '下面沒有字的小窗和頁面一樣透',
     'pan-light': '淺色主題',
     'pan-narrow': '480 寬，英文界面：成員',
     'pan-narrow-turns': '480 寬，英文界面：回退點',
@@ -441,7 +444,7 @@ export const walk: AreaWalk = {
     for (const tool of tools) {
       await show(tool);
       await pause(300);
-      await step(`pan-wall-${tool}`, [['pan-solid', solid]]);
+      await step(`pan-wall-${tool}`, [tool === 'terminal' || tool === 'browser' ? ['pan-solid', solid] : ['pan-seen', clear]]);
     }
     await show('terminal');
     click('.panel [data-act="full"]');

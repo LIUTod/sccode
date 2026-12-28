@@ -511,6 +511,8 @@ export const walk: AreaWalk = {
     await pause(200);
     // What is not committed, beside it.
     $('.tools [data-tool="changes"]')?.click();
+    await until(() => present('.panel.is-changes [role="radio"]'), 8000);
+    all('.panel.is-changes [role="radio"]').find((one) => one.textContent?.includes('未提交') === true)?.click();
     await until(() => present('.panel.is-changes .file-row'), 8000);
     await step('first-new-beside', [['first-new-listed', () => present('.panel.is-changes .file-row')], ['first-new-lined', page]]);
     press('Escape');
