@@ -381,12 +381,14 @@ async function drawn(summaries: readonly object[], { models = ['main'], tabs = [
   /** The service tells of what was set in the record of a session. */
   const fact = (session: string, what: string, to: unknown): Promise<void> => tells({ notice: 'fact', session, line: { line: 9, at: '2026-12-26T02:00:00.000Z', kind: 'set', what, to, by: 'person' } });
   const told = (kind: string): Asked[] => asked.filter((one) => one.kind === kind);
+  /** How the page stands, for a check that is not met now and then: what is in the input, what the service was asked, what the page says. */
+  const stands = (): string => JSON.stringify({ input: root.querySelectorAll('textarea').map((one) => ({ value: one['value'], off: one['disabled'] })), asked: asked.map((one) => one.kind), says: root.textContent.slice(0, 400), drafts: inputs.draftOf(summaries.length === 0 ? '' : (summaries[0] as { id: string }).id) });
   /** The service went away and is there again, on a line of its own. */
   const back = async (): Promise<void> => {
     const next = attach();
     for (let round = 0; round < 4; round += 1) await act(async () => answers(next, { said: all, wrong }));
   };
-  return { ...store, ...inputs, ...bar, staged, draw, act, settled, press, hears, happens, type, tells, fact, told, back, $ };
+  return { ...store, ...inputs, ...bar, staged, draw, act, settled, press, hears, happens, type, tells, fact, told, stands, back, $ };
 }
 /** Drawing loads the whole input. */
 const LONG = atLeast(20_000);
@@ -590,7 +592,7 @@ describe('the arrow in an empty input brings back what was said', () => {
     const all = await drawn([summary('a', where)]);
     await all.draw('a');
     await all.type('go on');
-    expect(all.told('send')).toHaveLength(1);
+    expect(all.told('send'), all.stands()).toHaveLength(1);
     expect(await up(all)).toBe('go on');
   }, LONG);
 
