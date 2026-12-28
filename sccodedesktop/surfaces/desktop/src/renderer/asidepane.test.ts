@@ -94,6 +94,48 @@ describe('the column of the side question', () => {
     expect(asked.at(-1)?.text).toBe('One?');
   });
 
+  it('how long it has been answered counts from when it was asked, whichever is looked at meanwhile', async () => {
+    const { asides, talkOf } = app;
+    await at('clock');
+    const start = Date.now();
+    let now = start;
+    vi.useFakeTimers({ toFake: ['Date'], now });
+    const after = async (seconds: number, then: () => void = () => {}): Promise<string> => {
+      vi.setSystemTime((now += seconds * 1000));
+      await act(async () => then());
+      return all('.aside-doing').map((one) => one.textContent).join(' | ');
+    };
+    const look = (key: string) => (): void => asides.pick('clock', key);
+    try {
+      const first = await ask('clock', 'One?');
+      const one = talkOf('clock')!.key;
+      await tell('clock', first, ...begun(1, 'One?'));
+      await after(30, () => asides.fresh('clock'));
+      const second = await ask('clock', 'Two?');
+      const two = talkOf('clock')!.key;
+      await tell('clock', second, ...begun(1, 'Two?'));
+      expect([await after(2, look(one)), await after(60, look(two))]).toEqual(['正在回答32 秒', '正在回答62 秒']);
+
+      // Said while the one before is being answered, it waits, and is a turn of its own after that: its time goes on.
+      await ask('clock', 'More to it.');
+      await after(5);
+      await tell('clock', second, { kind: 'said', who: 'agent', text: 'Second.' }, { kind: 'turn-end', n: 1, reason: 'done' });
+      expect(await after(0)).toBe('正在回答5 秒');
+      await tell('clock', second, ...begun(2, 'More to it.'));
+      await after(0, look(one));
+      expect(await after(4, look(two))).toBe('正在回答9 秒');
+
+      // Asked again, from then on.
+      await tell('clock', second, { kind: 'turn-end', n: 2, reason: 'stopped' });
+      await after(20);
+      await ask('clock', 'More to it.');
+      await after(3, look(one));
+      expect(await after(0, look(two))).toBe('正在回答3 秒');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('without room for it any more, nothing written in it: it is on the card, and the input stays the conversation’s', async () => {
     const { getState, draftOf } = app;
     await at('narrow');

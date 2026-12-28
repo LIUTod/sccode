@@ -7,7 +7,7 @@
 
 import type { Notice } from '@sccode/session/protocol';
 
-import { asideView, heardAside, NO_TALK, readAside, type AsideNotice, type AsideView, type Talk } from './asideview.ts';
+import { asideView, heardAside, inOne, NO_TALK, readAside, type AsideNotice, type AsideView, type Talk } from './asideview.ts';
 import { failure } from './client.ts';
 import { roomToDock } from './dock.ts';
 import { t } from './i18n.ts';
@@ -229,22 +229,23 @@ export const asides = {
     const had = inSight(session) ? talkOf(session) : undefined;
     const goesOn = had !== undefined && had.gone !== true;
     // What its record did not take waits, and goes with this one; asked again, it is among that.
-    const again = goesOn && had.problem !== undefined && had.asked.includes(text);
+    const again = goesOn && had.problem !== undefined && had.asked.some((one) => one.text === text);
     // Where the service does not have it any more, they wait nowhere but here.
-    const asked = goesOn ? [text] : [...(had?.asked ?? []).filter((one) => one !== text), text];
+    const at = new Date().toISOString();
+    const asked = goesOn ? [{ text, at }] : [...(had?.asked ?? []).filter((one) => one.text !== text).map((one) => ({ ...one, at })), { text, at }];
     const key = goesOn ? had.key : `new ${String((made += 1))}`;
-    if (goesOn) changeTalk(session, key, (talk) => ({ ...talk, problem: undefined, asked: again ? talk.asked : [...talk.asked, text] }));
+    if (goesOn) changeTalk(session, key, (talk) => ({ ...talk, problem: undefined, asked: again ? talk.asked.map((one) => ({ ...one, at })) : [...talk.asked, ...asked] }));
     else change(session, { front: key, talks: [...of(session).talks.filter((one) => one !== had), { ...NO_TALK, key, asked }] });
     open(session);
     // Asked before the one it follows had its name: it goes once that is there. That could not be asked at all: this waits with it.
     const id = goesOn ? (had.id ?? (await naming.get(key))) : undefined;
     if (goesOn && id === undefined) return;
-    const asking = actions.askOf({ kind: 'aside', session, text: asked.join('\n\n'), ...(id === undefined ? {} : { aside: id }) });
+    const asking = actions.askOf({ kind: 'aside', session, text: inOne(asked), ...(id === undefined ? {} : { aside: id }) });
     if (!goesOn) naming.set(key, asking.then((answer) => ('aside' in answer ? answer.aside : undefined)));
     const answer = await asking;
     const problem = failure(answer);
     if (problem !== undefined) {
-      changeTalk(session, key, (talk) => (talk.asked.includes(text) ? { ...talk, problem, gone: true } : talk));
+      changeTalk(session, key, (talk) => (talk.asked.some((one) => one.text === text) ? { ...talk, problem, gone: true } : talk));
       return;
     }
     if (goesOn || !('aside' in answer)) return;
@@ -258,8 +259,8 @@ export const asides = {
   again(session: string, text: string): void {
     const asked = talkOf(session)?.asked ?? [];
     // Several its record did not take may be shown as one: they wait each by itself, and the last brings all of them.
-    const waits = asked.includes(text) || asked.join('\n\n') === text;
-    const words = waits ? asked.at(-1) : text;
+    const waits = asked.some((one) => one.text === text) || inOne(asked) === text;
+    const words = waits ? asked.at(-1)?.text : text;
     if (words !== undefined && words !== '') void asides.ask(session, words);
   },
   stop(session: string): void {

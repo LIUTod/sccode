@@ -6,7 +6,7 @@
  * stays the conversation's.
  */
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 
 import type { CallView } from '@sccode/session/transcript';
 import { stretch } from '@sccode/session/words';
@@ -30,11 +30,10 @@ import { useSeconds } from './still.ts';
 import { actions, getState, projectIn, useStore } from './store.ts';
 import { stamp } from './when.ts';
 
-/** Until its first word: what it is doing, and for how long, so it is not taken for stuck. */
-function Waiting({ calls, project, thinking }: { readonly calls: readonly CallView[]; readonly project: string; readonly thinking: boolean }) {
-  const [began] = useState(() => performance.now());
+/** Until its first word: what it is doing, and how long ago it was asked, so it is not taken for stuck. */
+function Waiting({ since, calls, project, thinking }: { readonly since: string; readonly calls: readonly CallView[]; readonly project: string; readonly thinking: boolean }) {
   useSeconds();
-  const seconds = Math.floor((performance.now() - began) / 1000);
+  const seconds = Math.floor((Date.now() - Date.parse(since)) / 1000);
   return (
     <p className="aside-doing">
       <i className="spin" />
@@ -50,7 +49,7 @@ const Question = memo(function Question({ one, project, thinking, session }: { r
     <section className="aside-one">
       <p className="aside-q">{one.text}</p>
       {one.calls.length > 0 && (one.answer !== '' || !running) ? <p className="aside-steps">{stretch(one.calls, project, getPrefs().language, false)}</p> : null}
-      {one.answer !== '' ? <AgentWords text={one.answer} streaming={running} /> : running ? <Waiting calls={one.calls} project={project} thinking={thinking} /> : null}
+      {one.answer !== '' ? <AgentWords text={one.answer} streaming={running} /> : running ? <Waiting since={one.at} calls={one.calls} project={project} thinking={thinking} /> : null}
       {running || one.state === 'done' ? null : (
         <p className="aside-end">
           <span>{one.state === 'stopped' ? t('已停止') : one.error === undefined ? t('未完成') : t('未完成：{error}', { error: causeOf(one.error) })}</span>

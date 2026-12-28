@@ -45,7 +45,8 @@ export const TITLES = {
   'side-right-waits': '後台挂起：右邊條上有它的標記', 'side-right-mark': '標記在', 'side-right-open': '按標記，問答都在',
   'side-right-english': '英文、淺色', 'side-right-fits': '每個字和鍵都放得下',
   'side-right-full': '放大到整頁', 'side-right-whole': '問答和輸入都在', 'side-right-small': '縮小，回到右側',
-  'side-right-narrow': '寬 640：放不下兩欄，暫時是卡片', 'side-right-card': '卡片在，移到右側的鍵在',
+  'side-right-narrow': '寬 640：放不下兩欄，暫時是卡片', 'side-right-card': '卡片在，移到右側的鍵在', 'side-right-unmarked': '沒有寫東西，主輸入框不加標記',
+  'side-right-retry': '停掉一問，再問一問，按停掉那一問下面的「重试」', 'side-right-retried': '重問的是它所在的那一句，並且答了', 'side-right-stopped': '停掉的一問寫着已停止',
   'side-right-card-back': '移回卡片：以後也在這裡打開', 'side-right-kept': '記住的是卡片', 'side-right-card-says': '問答都在卡片上', 'side-right-escaped': 'Esc 關掉卡片，輸入框裡的標記也去掉',
 } as const satisfies AreaWalk['titles'];
 
@@ -149,6 +150,26 @@ export async function walkRight(step: Parameters<AreaWalk['run']>[0]['step'], ot
   ]);
   click(`${PANE} .quote-in button`);
   typeIn('');
+  asides.pick(session, first);
+  await until(() => asked() === 2, 3000);
+
+  // Stopped, with another answered under it: the key under the first asks the first.
+  click(`${PANE} [data-act="new"]`);
+  await until(() => asked() === 0, 2000);
+  await ask('重试以后现在等多久？');
+  await until(() => document.querySelector<HTMLButtonElement>(`${PANE} .aside-say .round.stop`)?.disabled === false, 3000);
+  click(`${PANE} .aside-say .round.stop`);
+  const stopped = await until(() => present(`${PANE} .aside-end button`), 3000);
+  await ask('超时改成多少合适？');
+  await answered(2);
+  click(`${PANE} .aside-end button`);
+  await until(() => asked() === 3, 3000);
+  await answered(3);
+  await step('side-right-retry', [
+    ['side-right-stopped', () => stopped && all(`${PANE} .aside-end`).length === 1],
+    ['side-right-retried', () => all(`${PANE} .aside-q`).map((one) => one.textContent).join('|') === '重试以后现在等多久？|超时改成多少合适？|重试以后现在等多久？' && all(`${PANE} .aside-one`)[2]?.querySelector('.md li') !== null],
+    ['side-right-line', () => aligned('.side-dock')],
+  ]);
   asides.pick(session, first);
   await until(() => asked() === 2, 3000);
 
