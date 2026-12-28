@@ -321,8 +321,8 @@ export function NewHead({ id }: { readonly id: string }) {
   const project = projectOf(session);
   const name = folderNames([project]).get(project)!;
   return (
-    <div className="n-part n-head" title={tilde(project)}>
-      <Sentence heading label={t('工作项目')} text={t('在 {project} 中开始')} words={{ project: { label: t('工作项目'), shown: name, opens: (close) => <Projects id={id} project={project} close={close} /> } }} />
+    <div className="n-part n-head">
+      <Sentence heading label={t('工作项目')} text={t('在 {project} 中开始')} words={{ project: { label: t('工作项目'), shown: name, about: tilde(project), opens: (close) => <Projects id={id} project={project} close={close} /> } }} />
     </div>
   );
 }

@@ -40,6 +40,8 @@ interface Written extends Named {
 /** Something of its own that opens at the word, and counts each change by itself. */
 interface Own extends Named {
   readonly shown: string;
+  /** Said where the word is pointed at. */
+  readonly about?: string;
   readonly opens: (close: () => void) => ReactNode;
 }
 export type Word = OneOf | Written | Own;
@@ -163,7 +165,7 @@ function Pressed({ name, its }: { readonly name: string; readonly its: Written |
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`${its.label}: ${its.shown}${its.wrong === undefined ? '' : `, ${its.wrong}`}`}
-        title={its.wrong}
+        title={its.wrong ?? ('about' in its ? its.about : undefined)}
         onClick={() => setOpen(!open)}
         onKeyDown={(event) => {
           if (event.key !== 'ArrowDown') return;
