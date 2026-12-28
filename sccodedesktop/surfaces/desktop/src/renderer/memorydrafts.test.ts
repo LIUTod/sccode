@@ -86,7 +86,6 @@ beforeAll(async () => {
   Object.assign(document, { oninput: null });
   Object.assign(window, { CompositionEvent: class {}, addEventListener: (type: string, listener: (event: unknown) => void) => heard.set(type, (heard.get(type) ?? new Set()).add(listener)), removeEventListener: () => {} });
   vi.stubGlobal('getSelection', () => null);
-  Object.assign(document, { getElementById: () => null });
   Object.defineProperty(Kit.prototype, 'value', VALUE);
   Object.assign(Kit.prototype, { setSelectionRange: () => {}, checkVisibility: () => true });
   ({ act } = (await import('react')) as never);

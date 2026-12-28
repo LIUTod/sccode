@@ -71,7 +71,7 @@ export function Sectioned<T extends string>({ label, options = NO_SECTIONS, bene
   }, [value]);
   // What was pressed to come here is gone with its page: the keys go on in this one.
   useEffect(() => {
-    if (keysLost()) document.getElementById(id)?.focus({ preventScroll: true });
+    if (keysLost()) frame.current?.querySelector<HTMLElement>('.sectioned-page')?.focus({ preventScroll: true });
   }, [name]);
   return (
     <div
