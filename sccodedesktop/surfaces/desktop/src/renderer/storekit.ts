@@ -68,18 +68,22 @@ export const opening = (id: string) => (request: Asked): boolean => request.kind
 export function eachAlone(): void {
   /** A page's timers go with the page: none is left to run in the next one, or in none. */
   const timers = new Set<ReturnType<typeof setTimeout>>();
+  const later = setTimeout;
+  const begin = Object.assign((...given: Parameters<typeof setTimeout>) => {
+    const timer = later(...given);
+    timers.add(timer);
+    return timer;
+  }, later);
   beforeEach(() => {
     vi.resetModules();
     heard.clear();
     kept.clear();
+    // By either name: a draft left to be written down (`inputs.ts`) was found by a test that ran 400 ms later.
+    vi.stubGlobal('setTimeout', begin);
     vi.stubGlobal('window', {
       addEventListener: (type: string, listener: (event: unknown) => void) => heard.set(type, (heard.get(type) ?? new Set()).add(listener)),
       removeEventListener: (type: string, listener: (event: unknown) => void) => heard.get(type)?.delete(listener),
-      setTimeout: (...given: Parameters<typeof setTimeout>) => {
-        const timer = setTimeout(...given);
-        timers.add(timer);
-        return timer;
-      },
+      setTimeout: begin,
       clearTimeout: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
     });
     vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) });
