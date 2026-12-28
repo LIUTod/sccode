@@ -10,9 +10,10 @@ import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardE
 import type { CallView } from '@sccode/session/transcript';
 import { longWords, step, stretch } from '@sccode/session/words';
 
-import { failedIn, failuresOf, notWaitedFor, SQUARES, squaresOf, stretchesOf, type Chapter, type Square, type Tone } from './course.ts';
+import { failedIn, failuresOf, SQUARES, squaresOf, stretchesOf, type Chapter, type Square, type Tone } from './course.ts';
 import { branchName, CrewTree, crewName, wordsOfCrew } from './crewtree.tsx';
-import { endedFrom, endedSince, type Ended } from './crewview.ts';
+import { useReports } from './crewreports.ts';
+import { endedFrom, endedSince, notWaitedFor, type Ended } from './crewview.ts';
 import { drawnWords } from './drawnwords.ts';
 import { holding } from './find.ts';
 import { t } from './i18n.ts';
@@ -159,7 +160,8 @@ const Inside = ({ session, project, chapter }: { readonly session: string; reado
 /** How the members given a task in these steps and not waited for ended since. */
 function useEnded(session: string, calls: readonly CallView[]): Ended {
   const given = useMemo(() => notWaitedFor(calls), [calls]);
-  const since = useStore((state) => (given.length === 0 ? '' : endedSince(state.members[leadOf(session)]?.members, given)));
+  const told = useReports(session, calls);
+  const since = useStore((state) => (given.length === 0 ? '' : endedSince(state.members[leadOf(session)]?.members, given, told)));
   return useMemo(() => endedFrom(since), [since]);
 }
 
@@ -180,7 +182,7 @@ const ChapterRow = memo(function ChapterRow({ session, project, chapter }: { rea
           className="step-line"
           data-more=""
           aria-expanded={open}
-          ref={open ? undefined : holding(() => wordsOfChapter(chapter, project))}
+          ref={open ? undefined : holding(() => wordsOfChapter(chapter, project, session))}
           onClick={() => setOpen(!open)}
         >
           <span className="slot">
@@ -202,14 +204,14 @@ const ChapterRow = memo(function ChapterRow({ session, project, chapter }: { rea
 });
 
 /** What finding in the session looks through: everything that is in it when it is open. */
-const wordsOfChapter = (chapter: Chapter<ReactNode>, project: string): string => [drawnWords(chapter.text), ...stretchesOf(chapter).map(({ calls, crew }) => (crew ? wordsOfCrew(calls) : workWords(calls, project)))].join('\n');
-export const wordsOfCourse = (chapters: readonly Chapter<ReactNode>[], project: string): string => chapters.map((one) => wordsOfChapter(one, project)).join('\n');
+const wordsOfChapter = (chapter: Chapter<ReactNode>, project: string, session: string): string => [drawnWords(chapter.text), ...stretchesOf(chapter).map(({ calls, crew }) => (crew ? wordsOfCrew(calls, session) : workWords(calls, project)))].join('\n');
+export const wordsOfCourse = (chapters: readonly Chapter<ReactNode>[], project: string, session: string): string => chapters.map((one) => wordsOfChapter(one, project, session)).join('\n');
 
 /** What of a turn's line is open is kept by this name. */
 export const courseName = (session: string, name: string): string => `course:${session}:${name}`;
 /** Opens a course at the first of its chapters that says one of `words`; whether anything was closed over them. */
 export function openCourse(session: string, name: string, chapters: readonly Chapter<ReactNode>[], project: string, says: (text: string) => boolean): boolean {
-  const its = chapters.find((one) => says(wordsOfChapter(one, project)));
+  const its = chapters.find((one) => says(wordsOfChapter(one, project, session)));
   if (its === undefined) return false;
   const names = [courseName(session, name), nameOf(session, its.key)];
   const closed = names.filter((one) => keptAt(one) !== true);
@@ -275,7 +277,7 @@ export const Course = memo(function Course({ session, project, name, chapters, m
   return (
     <div ref={box} className={open ? 'stretch course open' : 'stretch course'}>
       <div className="step-row course-line">
-        <button type="button" className="stretch-line course-button" data-more="" aria-expanded={open} aria-labelledby={facts} ref={open ? undefined : holding(() => wordsOfCourse(chapters, project))} onClick={() => setOpen(!open)}>
+        <button type="button" className="stretch-line course-button" data-more="" aria-expanded={open} aria-labelledby={facts} ref={open ? undefined : holding(() => wordsOfCourse(chapters, project, session))} onClick={() => setOpen(!open)}>
           <Icon name="right" className="chev" />
         </button>
         <div className={calls.length > TOLD ? 'course-over' : 'course-over few'}>

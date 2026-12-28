@@ -138,8 +138,6 @@ export function stretchesOf({ calls, crews, thoughts }: Pick<Chapter<unknown>, '
 }
 
 const NONE_ENDED: Ended = new Map();
-/** Tasks given to members that were not waited for. */
-export const notWaitedFor = (calls: readonly CallView[]): readonly CallView[] => calls.filter((call) => call.tool === 'member' && branchOf(call, undefined, false, false).state === 'given');
 /** How a step of a turn that is over ended: one that gave a task, as its member did by what it came back with, or, not waited for, as it did since (`ended`). */
 function endOfStep(call: CallView, ended: Ended): StepState {
   if (call.tool !== 'member') return stateOf(call, false);

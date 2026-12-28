@@ -464,7 +464,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
       const { calls } = piece;
       const { id } = calls[0]!;
       const stays = on.split('\n').includes(id);
-      entries.push({ key, kind: stays ? CREW_ON : 'work', said: false, guess: LINE_HEIGHT + calls.length * 50, find: () => wordsOfCrew(calls), body: <CrewTree session={session} project={project} name={id} calls={calls} live={live} />, ...(stays ? {} : { part: { kind: 'crew', key, calls } }) });
+      entries.push({ key, kind: stays ? CREW_ON : 'work', said: false, guess: LINE_HEIGHT + calls.length * 50, find: () => wordsOfCrew(calls, session), body: <CrewTree session={session} project={project} name={id} calls={calls} live={live} />, ...(stays ? {} : { part: { kind: 'crew', key, calls } }) });
     } else {
       const { calls } = piece;
       entries.push({ key, kind: 'asked', said: true, guess: 24 + calls.length * 52, find: () => askedText(calls), body: <Asked calls={calls} live={live} session={session} /> });
@@ -584,7 +584,7 @@ function withCourses(turn: TurnView, rows: readonly Entry[], { session, project,
       kind: 'work course-row',
       said: false,
       guess: LINE_HEIGHT,
-      find: () => wordsOfCourse(chapters, project),
+      find: () => wordsOfCourse(chapters, project, session),
       open: (says) => openCourse(session, name, chapters, project, says),
       holds: one.rows.map(({ key }) => key),
       body: <Course session={session} project={project} name={name} chapters={chapters} ms={ms} />,

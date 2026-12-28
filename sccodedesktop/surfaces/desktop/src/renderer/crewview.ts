@@ -1,15 +1,17 @@
 /**
  * How a task given to a member stands, for its branch in the conversation (`crewtree.tsx`): from the member as the host
- * tells of it while that task is its last one, and afterwards from what the call itself came back with. Pure.
+ * tells of it while that task is its last one, and afterwards from what the call itself came back with, or, not waited
+ * for, from its report as the session's record has it. Pure.
  */
 
 import { LEFT_SAID } from '@sccode/session/cutoff';
 import type { MemberView } from '@sccode/session/protocol';
-import type { CallView } from '@sccode/session/transcript';
+import type { CallView, TurnView } from '@sccode/session/transcript';
 
 import type { TurnLeft } from './endwords.ts';
 import { phrase } from './i18n.ts';
 import { refusalWords, resultWords } from './resultwords.ts';
+import { ofTurn } from './steady.ts';
 import { textOfResult } from './stepview.ts';
 
 export type BranchState = 'running' | 'line' | 'waiting' | 'done' | 'stopped' | 'budget' | 'failed' | 'refused' | 'lost' | 'given';
@@ -57,11 +59,19 @@ const ENDED: Readonly<Record<string, BranchState>> = { done: 'done', cut: 'done'
 /** The first line of a member's report, as `session/crew.ts` words it for the lead. */
 const REPORT = /^Member .+?: (\w+)(?: \((.*)\))?, (\d+) steps?\./;
 
-/** `asking`: the member waits for the person; `live`: the turn that gave the task is under way. */
-export function branchOf(call: CallView, member: MemberView | undefined, asking: boolean, live: boolean): Branch {
+/** What a member that was not waited for reported; `since`: it was given something else after that. */
+export interface Report {
+  readonly text: string;
+  readonly since: boolean;
+}
+/** By the call that gave the task. */
+export type Reports = ReadonlyMap<string, Report>;
+
+/** `asking`: the member waits for the person; `live`: the turn that gave the task is under way; `report`: what came of it, where it was not waited for. */
+export function branchOf(call: CallView, member: MemberView | undefined, asking: boolean, live: boolean, report?: Report): Branch {
   const { name, to, task } = argsOf(call);
   const { result, gate } = call;
-  const text = textOfResult(result);
+  const text = report?.text ?? textOfResult(result);
   const session = member?.session ?? result?.session;
   const base = {
     name: member?.name ?? (typeof name === 'string' ? name : typeof to === 'string' ? to : ''),
@@ -71,19 +81,20 @@ export function branchOf(call: CallView, member: MemberView | undefined, asking:
   };
   if (gate?.allow === false) return { ...base, state: 'refused', ...(gate.note === undefined ? {} : { said: refusalWords(gate.note) }) };
   // Its last task is this one: the member itself says how it stands. Told more since, this task has its own end.
-  if (member !== undefined && member.task === task && (member.working || member.ended !== undefined)) {
+  if (report?.since !== true && member !== undefined && member.task === task && (member.working || member.ended !== undefined)) {
     const counts = { steps: member.steps, edited: member.edited.length };
     if (member.working) return { ...base, ...counts, state: asking ? 'waiting' : member.inLine === true ? 'line' : 'running', lately: member.lately, ...(member.began === undefined || member.inLine === true ? {} : { began: member.began }) };
     const took = member.began === undefined || member.over === undefined ? result?.ms : Date.parse(member.over) - Date.parse(member.began);
     return { ...base, ...counts, state: ENDED[member.ended!] ?? 'failed', ...(member.ended === 'cut' ? { left: 'limit' as const } : member.left === undefined ? {} : { left: member.left }), ...(member.last === undefined ? {} : { said: member.last }), ...(member.failure === undefined ? {} : { failure: member.failure }), ...(took === undefined ? {} : { took }) };
   }
   if (result === undefined) return { ...base, state: live ? 'running' : 'lost', ...(call.began === undefined ? {} : { began: call.began }) };
-  const took = result.ms === undefined ? {} : { took: result.ms };
-  const report = REPORT.exec(text);
-  if (report !== null) {
+  // Of one not waited for it is how long giving it the task took.
+  const took = result.ms === undefined || report !== undefined ? {} : { took: result.ms };
+  const told = REPORT.exec(text);
+  if (told !== null) {
     const said = text.slice(text.indexOf('\n\n') + 2).trim().split('\n')[0] ?? '';
-    const words = text.includes('\n\n') ? said : (report[2] ?? '');
-    return { ...base, ...took, state: ENDED[report[1]!] ?? 'failed', ...leftIn(text, report[1]!), steps: Number(report[3]), ...(words === '' ? {} : { said: words }) };
+    const words = text.includes('\n\n') ? said : (told[2] ?? '');
+    return { ...base, ...took, state: ENDED[told[1]!] ?? 'failed', ...leftIn(text, told[1]!), steps: Number(told[3]), ...(words === '' ? {} : { said: words }) };
   }
   // Not waited for: it was given, and what came of it is told apart.
   if (result.ok) return { ...base, state: 'given' };
@@ -107,16 +118,58 @@ export const goesOn = (crew: readonly CallView[]): boolean => crew.some((call) =
 /** Whether one of them is still at what it was given there. `tasks`: `tasksAtWork`. */
 export const stillAt = (crew: readonly CallView[], tasks: string): boolean => tasks !== '' && crew.some((call) => tasks.split('\0').includes(taskOf(call.result?.session, argsOf(call).task)));
 
+/** Tasks given to members that were not waited for. */
+export const notWaitedFor = (calls: readonly CallView[]): readonly CallView[] => calls.filter((call) => call.tool === 'member' && branchOf(call, undefined, false, false).state === 'given');
+
+/** What a call that gave a task and did not wait comes back with (`session/crew.ts`). */
+const GIVEN = /^Member (.+?) (?:is working on it|goes on with it|is told: it sees it before its next question); you are told when it ends\./;
+/** In a turn, in order: a task given to a member, or its report, told by the program or as what another call came back with. */
+const tellingsIn = ofTurn((turn): readonly { readonly of: string; readonly call?: string; readonly text: string }[] =>
+  turn.items.flatMap((item) => {
+    const texts = item.kind === 'work' ? item.calls.filter(({ tool }) => tool === 'member').map((call) => ({ call: call.id, text: textOfResult(call.result) })) : item.kind === 'words' && item.who === 'app' ? [{ text: item.parts.map((part) => (part.type === 'text' ? part.text : '')).join('') }] : [];
+    return texts.flatMap(({ text, ...rest }) => {
+      const given = 'call' in rest ? GIVEN.exec(text)?.[1] : undefined;
+      if (given !== undefined) return [{ of: given, text, ...rest }];
+      return REPORT.test(text) ? [{ of: /^Member (.+?): /.exec(text)![1]!, text }] : [];
+    });
+  }),
+);
+const reports = new WeakMap<readonly TurnView[], Reports>();
+/** The reports of members that were not waited for. Given more while it worked, one report is of all it was given; one that goes on by itself after a report has the last. */
+export function reportsIn(turns: readonly TurnView[]): Reports {
+  const known = reports.get(turns);
+  if (known !== undefined) return known;
+  const found = new Map<string, Report>();
+  /** What each is at: the calls its next report is of. */
+  const at = new Map<string, readonly string[]>();
+  for (const { of, call, text } of turns.flatMap((turn) => tellingsIn(turn))) {
+    const its = at.get(of) ?? [];
+    if (call === undefined) {
+      for (const one of its) found.set(one, { text, since: false });
+      continue;
+    }
+    const over = its.filter((one) => found.has(one));
+    for (const one of over) found.set(one, { ...found.get(one)!, since: true });
+    at.set(of, [...its.filter((one) => !found.has(one)), call]);
+  }
+  reports.set(turns, found);
+  return found;
+}
+/** How a member ended, by its report. */
+export const endIn = ({ text }: Report): Pick<MemberView, 'ended' | 'left'> => {
+  const ended = REPORT.exec(text)![1]! as NonNullable<MemberView['ended']>;
+  const { left } = leftIn(text, ended);
+  return { ended, ...(left === undefined || left === 'limit' ? {} : { left }) };
+};
+
 /** How those of them that were not waited for ended since, by the call that gave the task; as one string, the same until another ends. */
-export const endedSince = (members: readonly MemberView[] | undefined, given: readonly CallView[]): string =>
-  members === undefined
-    ? ''
-    : given
-        .flatMap((call) => {
-          const { state } = branchOf(call, memberOf(members, call), false, false);
-          return state === 'failed' || state === 'stopped' || state === 'budget' || state === 'lost' ? [`${call.id}\n${state}`] : [];
-        })
-        .join('\0');
+export const endedSince = (members: readonly MemberView[] | undefined, given: readonly CallView[], told: Reports): string =>
+  given
+    .flatMap((call) => {
+      const { state } = branchOf(call, memberOf(members, call), false, false, told.get(call.id));
+      return state === 'failed' || state === 'stopped' || state === 'budget' || state === 'lost' ? [`${call.id}\n${state}`] : [];
+    })
+    .join('\0');
 /** The same, to be looked up in. */
 export type Ended = ReadonlyMap<string, BranchState>;
 export const endedFrom = (since: string): Ended => new Map(since === '' ? [] : since.split('\0').map((one) => one.split('\n') as [string, BranchState]));

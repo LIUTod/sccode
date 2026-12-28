@@ -11,6 +11,7 @@ import type { CallView } from '@sccode/session/transcript';
 
 import { lookAt } from './approve.tsx';
 import { WAITING_TAGS } from './benchrows.ts';
+import { reportsOf, useReports } from './crewreports.ts';
 import { answerIn, branchOf, IN_LINE, memberOf, type Branch, type BranchState } from './crewview.ts';
 import { endWord } from './endwords.ts';
 import { FAILURES } from './failures.ts';
@@ -129,10 +130,10 @@ function Limb({ session, project, call, branch, member, question }: { readonly s
 }
 
 /** What finding looks through while they are not drawn, or closed: who was given what, and the line each came back with. */
-export const wordsOfCrew = (calls: readonly CallView[]): string =>
+export const wordsOfCrew = (calls: readonly CallView[], session: string): string =>
   calls
     .flatMap((call) => {
-      const { name, task, said } = branchOf(call, undefined, false, false);
+      const { name, task, said } = branchOf(call, undefined, false, false, reportsOf(session).get(call.id));
       return [name, task, said ?? ''];
     })
     .join('\n');
@@ -143,10 +144,11 @@ export const CrewTree = memo(function CrewTree({ session, project, name, calls, 
   const members = useStore((state) => state.members[lead]?.members) ?? NONE;
   const questions = useStore((state) => state.questions);
   const [shut, setShut] = useKept(crewName(session, name), false);
+  const reports = useReports(session, calls);
   const limbs = calls.map((call) => {
     const member = memberOf(members, call);
     const question = member?.working === true ? questions.find((one) => one.session === lead && one.member === member.name) : undefined;
-    const branch = branchOf(call, member, question !== undefined, live);
+    const branch = branchOf(call, member, question !== undefined, live, reports.get(call.id));
     return { call, member, branch, question: branch.state === 'waiting' ? question : undefined };
   });
   const count = (...states: readonly BranchState[]): number => limbs.filter(({ branch }) => states.includes(branch.state)).length;
@@ -155,7 +157,7 @@ export const CrewTree = memo(function CrewTree({ session, project, name, calls, 
   const longest = Math.max(0, ...limbs.map(({ branch }) => branch.took ?? 0));
   return (
     <div className="crew" data-crew={name} data-going={going ? '' : undefined}>
-      <button type="button" className="crew-head on-line" aria-expanded={!shut} ref={shut ? holding(() => wordsOfCrew(calls)) : undefined} onClick={() => setShut(!shut)}>
+      <button type="button" className="crew-head on-line" aria-expanded={!shut} ref={shut ? holding(() => wordsOfCrew(calls, session)) : undefined} onClick={() => setShut(!shut)}>
         <Icon name="right" className="crew-chev" />
         <span className="ell">{t('{n} 个成员', { n: calls.length })}</span>
         {running === 0 ? null : <Gives words={t('{n} 个运行中', { n: running })} />}

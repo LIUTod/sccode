@@ -716,5 +716,22 @@ describe('a turn that gave members their tasks', () => {
       expect(place.querySelector('.course-line')!.textContent).toContain('1 步失败');
       page.root.removeChild(place);
     });
+
+    it('says so from the record: opened again with nobody asked about the members, and when that one was given more since', async () => {
+      const given = [...begins(1), ...thinks('Three parts.', 'I give them out.'), ...calls, ...names.map(works), ...says('Given to three.'), ends(1)];
+      const reports = ['api: done', 'web: failed (401 Unauthorized)', 'docs: done'].map((one) => ({ kind: 'said', who: 'app', text: `Member ${one}, 4 steps. It took 2 min.\n\nWhat it came to` }));
+      const again = [{ kind: 'call', id: 'again', tool: 'member', args: { to: 'web', task: 'Look at web' } }, { kind: 'result', call: 'again', ok: true, text: 'Member web goes on with it; you are told when it ends.', ms: 5, session: 's-web' }];
+      const place = await beside('told', {}, ...given, { kind: 'turn-start', n: 2, after: 1, by: 'app' }, ...reports, ...says('Once more.'), ...again, ...says('Given again.'), ends(2), { kind: 'turn-start', n: 3, after: 2, by: 'app' }, { kind: 'said', who: 'app', text: 'Member web: done, 2 steps.' }, ...says('All done.'), ends(3));
+      const line = (): string => place.querySelector('.course-line')!.textContent;
+      expect(line()).toContain('1 步失败');
+      // The member as the service tells of it, which knows its last task only, in the same words.
+      await stand('told', 'done');
+      await settled();
+      expect(line()).toContain('1 步失败');
+      await press(place.querySelector('.course-button')!);
+      await settled();
+      expect(place.querySelectorAll('.limb').map((limb) => limb.getAttribute('data-state'))).toEqual(['done', 'failed', 'done']);
+      page.root.removeChild(place);
+    });
   });
 });

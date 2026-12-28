@@ -13,7 +13,8 @@ import { kindOfStep, meant, step, stretch } from '@sccode/session/words';
 
 import { settled } from './ansi.ts';
 import { hostOf } from './address.ts';
-import { answerIn, memberOf } from './crewview.ts';
+import { useReports } from './crewreports.ts';
+import { answerIn, endIn, memberOf, type Report } from './crewview.ts';
 import { Difference } from './difference.tsx';
 import { endWord } from './endwords.ts';
 import { StepFile, StepName } from './filelinks.tsx';
@@ -221,13 +222,17 @@ function WebHits({ call }: { readonly call: CallView }) {
   );
 }
 
-const standingOf = (member: MemberView | undefined, call: CallView): string =>
-  member?.inLine === true ? t('排队中') : member?.working === true || (member === undefined && call.result === undefined) ? t('运行中') : (member?.ended ?? 'done') === 'done' || member?.ended === 'cut' ? endWord({ state: member?.ended ?? 'done', left: member?.left }) : member?.ended === 'stopped' ? t('已停止') : member?.ended === 'budget' ? t('预算已用完') : t('未完成');
+/** `told`: its report, where it was not waited for: how that task ended, whatever the member has been given since. */
+const standingOf = (now: MemberView | undefined, call: CallView, told: Report | undefined): string => {
+  const member: Partial<Pick<MemberView, 'inLine' | 'working' | 'ended' | 'left'>> | undefined = told !== undefined && (now === undefined || told.since) ? endIn(told) : now;
+  return member?.inLine === true ? t('排队中') : member?.working === true || (member === undefined && call.result === undefined) ? t('运行中') : (member?.ended ?? 'done') === 'done' || member?.ended === 'cut' ? endWord({ state: member?.ended ?? 'done', left: member?.left }) : member?.ended === 'stopped' ? t('已停止') : member?.ended === 'budget' ? t('预算已用完') : t('未完成');
+};
 
 /** At the end of the row that gave a member its task: its model, its folder, how it stands. */
 function MemberWord({ session, call }: { readonly session: string; readonly call: CallView }) {
   const member = useStore((state) => memberOf(state.members[leadOf(session)]?.members, call));
-  return <span className="step-word">{[...(member?.model === undefined ? [] : [member.model]), ...(member?.folder === undefined ? [] : [member.folder]), standingOf(member, call)].join(' · ')}</span>;
+  const told = useReports(session, useMemo(() => [call], [call])).get(call.id);
+  return <span className="step-word">{[...(member?.model === undefined ? [] : [member.model]), ...(member?.folder === undefined ? [] : [member.folder]), standingOf(member, call, told)].join(' · ')}</span>;
 }
 
 function MemberCard({ session, call }: { readonly session: string; readonly call: CallView }) {
@@ -236,7 +241,7 @@ function MemberCard({ session, call }: { readonly session: string; readonly call
   const args = (call.args ?? {}) as { readonly name?: unknown; readonly to?: unknown; readonly task?: unknown };
   const name = member?.name ?? (typeof args.name === 'string' ? args.name : typeof args.to === 'string' ? args.to : '');
   const at = member?.session ?? call.result?.session;
-  const word = standingOf(member, call);
+  const word = standingOf(member, call, useReports(session, useMemo(() => [call], [call])).get(call.id));
   const text = answerIn(textOfResult(call.result));
   return (
     <>
