@@ -27,6 +27,7 @@ import { crowdedWords } from './failures.ts';
 import { FindBar } from './findbar.tsx';
 import { setByModel } from './goaldraft.ts';
 import { follows, stillFollowing, turnsUp } from './follow.ts';
+import { nothingSaid } from './fresh.ts';
 import { thoughtSeconds } from './thought.ts';
 import { WordsOf } from './filelinks.tsx';
 import { isCopy } from './handed.ts';
@@ -40,7 +41,6 @@ import { splitQuotes } from './inputs.ts';
 import { keptAt, useKept } from './kept.ts';
 import { Markdown } from './markdown.tsx';
 import { OUT, reducedMotion } from './motion.ts';
-import { NewPage } from './newpage.tsx';
 import { newsOf, Noted } from './noted.tsx';
 import { CommentsSent } from './notes.tsx';
 import { ahead, whileRead, type Ahead } from './opening.ts';
@@ -1112,6 +1112,10 @@ function Whole({ id }: { readonly id: string }) {
     }
   }, [entries]);
 
+  /** Nothing was said yet: what there is to begin with stands around the input (`newpage.tsx`). */
+  const empty = entries.length === 0;
+  useLayoutEffect(() => (empty ? nothingSaid(id) : undefined), [empty, id]);
+
   /** Where the rows stood before a turn was folded: those over it come down to where they are now. */
   const stood = useRef<ReadonlyMap<string, number> | undefined>(undefined);
   const [again, lookAgain] = useState(0);
@@ -1199,7 +1203,7 @@ function Whole({ id }: { readonly id: string }) {
 
   return (
     <WordsOf.Provider value={its}>
-    {entries.length === 0 ? null : <Ground />}
+    {empty ? null : <Ground />}
     <div
       className="chat"
       ref={chat}
@@ -1234,9 +1238,7 @@ function Whole({ id }: { readonly id: string }) {
       }}
     >
       <div className="col" ref={column}>
-        {entries.length === 0 ? (
-          <NewPage id={id} />
-        ) : (
+        {empty ? null : (
           <>
             {from > 0 ? <div className="undrawn" style={{ height: rooms.above }} /> : null}
             <Passing value={passes.current !== undefined}>

@@ -23,6 +23,7 @@ import { byPressing } from './benchrows.ts';
 import { forSession } from './commands.ts';
 import { Depth, Roll } from './depth.tsx';
 import { onFunction } from './finding.ts';
+import { fresh } from './fresh.ts';
 import { GOAL_WIDE, GoalPill, GoalPop } from './goalpop.tsx';
 import { handed } from './handed.ts';
 import { phrase, sentences, t } from './i18n.ts';
@@ -32,6 +33,8 @@ import { partsOf, useInputRoom } from './inputroom.ts';
 import { enterMeans, giveBack } from './inputs.ts';
 import { MODES, TIERS } from './modes.ts';
 import { DEPTHS, FIXED, LEVEL_NAMES, LEVEL_NOTES, levelsFor } from './levels.ts';
+import { OUT, reducedMotion } from './motion.ts';
+import { NewFoot, NewHead } from './newpage.tsx';
 import { PageCard } from './pagecard.tsx';
 import { Queue } from './queue.tsx';
 import { lacksKey } from './settings/models.tsx';
@@ -53,6 +56,9 @@ const rows = new Map<string, Row>();
 /** The card the input shows now, open: what a key pressed anywhere in the window answers (`app.tsx`). */
 let shown: Card | undefined;
 export const cardShown = (): Card | undefined => shown;
+
+/** How long the input takes from the middle of the page to its foot. */
+const GOES_DOWN_MS = 400;
 
 export function Composer() {
   const sendKeys = useSendKeys();
@@ -182,9 +188,25 @@ export function Composer() {
     wasOpen.current = pop !== undefined;
   }, [pop]);
 
+  /** Nothing was said here yet: it stands in the middle of the page, and goes down with the first words (`fresh.ts`). */
+  const middle = fresh.use((now) => now.session === active);
+  const goesFrom = fresh.use((now) => (now.begun?.session === active ? now.begun.top : undefined));
+  const dock = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (goesFrom === undefined) return;
+    const down = (capsule.current?.getBoundingClientRect().top ?? goesFrom) - goesFrom;
+    const over = (): void => void (fresh.get().begun?.session === active && fresh.set({ begun: undefined }));
+    if (dock.current === null || down === 0 || reducedMotion()) return over();
+    const goes = dock.current.animate([{ transform: `translateY(${String(-down)}px)` }, { transform: 'none' }], { duration: GOES_DOWN_MS, easing: OUT });
+    goes.onfinish = over;
+    // Left on its way, it is at the foot when one is back.
+    return () => (goes.cancel(), over());
+  }, [goesFrom, active]);
+
   return (
-    <footer className="composer">
-      <div className="dock">
+    <footer className={middle ? 'composer unsaid' : 'composer'}>
+      <div className={goesFrom === undefined ? 'dock' : 'dock begun'} ref={dock}>
+      {middle || goesFrom !== undefined ? <NewHead key={`head-${active}`} id={active} /> : null}
       {active === BENCH ? null : <AlongsideLine session={active} />}
       {active === BENCH ? null : <CopyLine key={`copy-${active}`} session={active} />}
       {active === BENCH ? null : <TodoStrip key={active} id={active} />}
@@ -379,6 +401,7 @@ export function Composer() {
           </div>
         )}
       </div>
+      {middle || goesFrom !== undefined ? <NewFoot key={`foot-${active}`} id={active} /> : null}
       </div>
     </footer>
   );

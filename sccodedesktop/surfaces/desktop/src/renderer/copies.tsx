@@ -144,8 +144,8 @@ const notBrought = ({ paths, more = 0, unsure }: OnlyHere): string[] => [
   ...(unsure === true ? [t('git 忽略的内容未能完整核对。')] : []),
 ];
 
-/** On a new session's page: where it writes, the project's folder or a copy of its own. `repository`: undefined while that is not known. */
-export function CopyChoice({ id, repository }: { readonly id: string; readonly repository: boolean | undefined }) {
+/** On a new session's page: where it writes, the project's folder or a copy of its own, which only a repository has. */
+export function CopyChoice({ id, repository }: { readonly id: string; readonly repository: boolean }) {
   const session = useStore((state) => state.sessions[id]);
   const project = session === undefined ? '' : projectOf(session);
   const doing = area.use((now) => now.doing[project] ?? (session === undefined ? undefined : now.doing[session.project]));
@@ -155,8 +155,8 @@ export function CopyChoice({ id, repository }: { readonly id: string; readonly r
     if (doing === undefined) void (on ? beginInCopy(project, id) : leaveCopy(session));
   };
   return (
-    <div className="copy-choice" data-on={copy !== undefined} aria-busy={doing !== undefined}>
-      {repository !== true && copy === undefined ? null : (
+    <div className="copy-choice" data-on={copy !== undefined} aria-busy={doing !== undefined} title={copy === undefined ? t('独立副本：在单独的文件夹和分支中修改，不影响项目文件；完成后可带回项目。') : undefined}>
+      {!repository && copy === undefined ? null : (
         <Segmented
           label={t('修改位置')}
           options={[
@@ -168,19 +168,23 @@ export function CopyChoice({ id, repository }: { readonly id: string; readonly r
         />
       )}
       {doing === 'make' ? (
-        <p>
-          <span className="spin" aria-hidden="true" />
-          {t('正在创建副本…')}
-        </p>
-      ) : copy === undefined ? (
-        <p>{repository === false ? t('此文件夹不是 git 仓库，无法创建副本。') : t('独立副本：在单独的文件夹和分支中修改，不影响项目文件；完成后可带回项目。')}</p>
-      ) : (
-        <>
-          <p>{t('从最近一次提交开始，位于分支 {branch}。', { branch: copy.branch })}</p>
-          {lacking(copy).map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </>
+        <div className="copy-said">
+          <div>
+            <p>
+              <span className="spin" aria-hidden="true" />
+              {t('正在创建副本…')}
+            </p>
+          </div>
+        </div>
+      ) : copy === undefined ? null : (
+        <div className="copy-said">
+          <div>
+            <p>{t('从最近一次提交开始，位于分支 {branch}。', { branch: copy.branch })}</p>
+            {lacking(copy).map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+        </div>
       )}
     </div>
   );

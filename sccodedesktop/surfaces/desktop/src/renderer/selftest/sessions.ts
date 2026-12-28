@@ -417,11 +417,13 @@ async function namesakes(step: Parameters<AreaWalk['run']>[0]['step']): Promise<
   actions.closePanel();
   await sizeTo();
   await actions.newSession(paths[0]!);
-  await until(() => present('.n-list'), 5000);
+  await until(() => present('.n-head [data-word="project"]'), 5000);
+  click('.n-head [data-word="project"]');
+  await until(() => present('.n-list'), 3000);
   click('.n-list ~ [data-act="project-all"]');
   await pause(200);
   const inNew = (): boolean => apart(paths.map((path) => ((one) => (one === null ? '' : seen(one)))(document.querySelector(`.n-list [data-project="${CSS.escape(path)}"] .n-name`))), 'a new session');
-  await step('sessions-namesakes-new', [['namesakes-rows', inNew], ['window-in-line', () => aligned('.new-page')]]);
+  await step('sessions-namesakes-new', [['namesakes-rows', inNew], ['window-in-line', () => aligned('.n-names')]]);
   await actions.newSession(`${bridge.selftestProject}/../a-portal-for-the-customers-of-every-region-we-work-in`);
   await until(() => /every-region/.test(words('.where [data-tool="projects"]')), 5000);
   click('.where [data-tool="projects"]');

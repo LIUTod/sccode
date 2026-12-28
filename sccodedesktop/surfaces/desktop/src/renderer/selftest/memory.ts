@@ -140,8 +140,8 @@ export const walk: AreaWalk = {
     };
     const autoRow = (): HTMLElement | undefined => seen('.auto-list li').find((row) => (row.textContent ?? '').includes('migrations/'));
     // Told in the first session opened since: the one the window began with, or this one.
-    for (const id of getState().tabs.toReversed()) if (!(await until(() => present('.new-page .auto-notes'), 1500))) actions.activate(id);
-    await step('memory-told', [['told-line', () => text('.new-page .auto-notes').includes('自动记录了 2 条 Agent 笔记') && !present('.auto-list')]]);
+    for (const id of getState().tabs.toReversed()) if (!(await until(() => present('.n-foot .auto-notes'), 1500))) actions.activate(id);
+    await step('memory-told', [['told-line', () => text('.n-foot .auto-notes').includes('自动记录了 2 条 Agent 笔记') && !present('.auto-list')]]);
     click('.auto-notes .link');
     await until(() => autoRow() !== undefined, 2000);
     autoRow()?.querySelector<HTMLElement>('.btn')?.click();

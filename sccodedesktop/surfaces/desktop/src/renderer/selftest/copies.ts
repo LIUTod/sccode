@@ -37,6 +37,7 @@ export const titles: Readonly<Record<string, string>> = {
   'made-place': '標籤頁數量沒變，標題列寫原來的項目名和「副本」',
   'made-lacks': '寫明 Git 忽略的內容和未提交的文件不在內',
   'made-draft': '已經輸入的字還在',
+  'made-under': '副本的說明在那排鍵下面，一句一行',
   'copy-works': '在副本裡工作：項目的文件沒動',
   'works-apart': '新文件只在副本裡',
   'works-files': '文件窗能看副本裡的文件',
@@ -76,13 +77,14 @@ export async function copied(step: Walk['step'], folder: string): Promise<void> 
   const own = now().project;
   await until(() => present('.copy-choice .segmented'), 8000);
   typeIn('先写下的话');
-  await step('copy-choice', [['choice-off', () => document.querySelector('.copy-choice [aria-checked="true"]')?.textContent === '项目文件夹' && words('.copy-choice').includes('不影响项目文件')]]);
+  await step('copy-choice', [['choice-off', () => document.querySelector('.copy-choice [aria-checked="true"]')?.textContent === '项目文件夹' && (document.querySelector<HTMLElement>('.copy-choice')?.title ?? '').includes('不影响项目文件')]]);
   const tabs = getState().tabs.length;
   click('.copy-choice [aria-checked="false"]');
   await until(() => now().copy !== undefined && present('.copy-choice[data-on="true"]:not([aria-busy="true"])'), 20_000);
   await step('copy-made', [
     ['made-place', () => getState().tabs.length === tabs && words('.where').startsWith('editing') && present('.where [data-act="copy"]')],
     ['made-lacks', () => /git 忽略的内容：.*\.env\.local.*node_modules/.test(words('.copy-choice')) && /不包含创建时项目中未提交的 \d+ 个文件/.test(words('.copy-choice'))],
+    ['made-under', () => { const keys = document.querySelector('.n-ways > .btn')!.getBoundingClientRect(); const said = [...document.querySelectorAll('.copy-said p')].map((one) => one.getBoundingClientRect()); return said.length === 3 && said.every((one, at) => one.top >= (at === 0 ? keys.bottom : said[at - 1]!.bottom) - 0.6); }],
     ['made-draft', () => box()?.value === '先写下的话'],
   ]);
   const { project } = now();

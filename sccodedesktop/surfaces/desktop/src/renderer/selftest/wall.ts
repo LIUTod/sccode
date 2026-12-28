@@ -117,7 +117,7 @@ export const walk: AreaWalk = {
     await until(() => getState().active !== BENCH);
     const reading = getState().active;
     await hang('dark');
-    await until(() => present('.new-page'), 4000);
+    await until(() => present('.n-head') && present('.n-ways button'), 4000);
     await step('wall-new', [words]);
     await hang('light');
     await step('wall-new-light', [words]);

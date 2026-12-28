@@ -201,11 +201,13 @@ interface Props {
   /** A string is a word that is only read. */
   readonly words: Readonly<Record<string, Word | string>>;
   readonly changes?: Changes;
+  /** It stands as a heading. */
+  readonly heading?: boolean;
   /** Under the sentence, before what was changed: what follows from it. */
   readonly children?: ReactNode;
 }
 
-export function Sentence({ label, text, words, changes, children }: Props) {
+export function Sentence({ label, text, words, changes, heading = false, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const last = changes?.steps.at(-1);
   const back = async (): Promise<void> => {
@@ -225,7 +227,7 @@ export function Sentence({ label, text, words, changes, children }: Props) {
     void back();
   };
   return (
-    <div className="sentence" role="group" aria-label={label} ref={box} onKeyDown={keys}>
+    <div className="sentence" data-heading={heading ? '' : undefined} role="group" aria-label={label} ref={box} onKeyDown={keys}>
       <div className="sentence-says">
         {piecesOf(text).map((piece, at, all) => {
           if ('text' in piece) {

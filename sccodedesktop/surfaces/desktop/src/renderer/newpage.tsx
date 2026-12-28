@@ -1,10 +1,9 @@
 /**
- * The page of a session nothing was said in yet: the project it works in, itself, on one sheet over the input and as
- * wide. At the left the projects there are, each with its branch, what is not committed and how its sessions stand; at
- * the right the one chosen: where it lies, its branch, whether the session works in a copy, and its latest sessions to
- * go on with, or tasks to begin with where nothing was asked before. Under it what else there is to begin from. Every
- * part has its room from the first moment: what is known later comes into it, and nothing moves. Before anything was
- * asked anywhere, one press leaves all of this out (`SkipGuide`): the project, and the input.
+ * What stands around the input of a session nothing was said in yet, in the middle of the page (`fresh.ts`): over it the
+ * project it works in, a word that is pressed for the others, with its branch and what is not committed; under it what
+ * else there is to begin from, one key each. The page behind is left as it is. Every part has its room from the first
+ * moment: what is known later comes into it, and nothing moves. Before anything was asked anywhere, one press leaves all
+ * of this out (`SkipGuide`): the project, and the input.
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -16,6 +15,7 @@ import { bridge } from './bridge.ts';
 import { hasNew } from './bringchoice.ts';
 import { apps } from './bringing.ts';
 import { CopyChoice, workIn } from './copies.tsx';
+import { Floating } from './floating.tsx';
 import { FoldersLine } from './folders.tsx';
 import { NEW_GOAL } from './goaldraft.ts';
 import { useGitState, useGitStates } from './gitstates.ts';
@@ -31,7 +31,8 @@ import { Noted } from './noted.tsx';
 import { setPrefs, usePrefs } from './prefs.ts';
 import { setView } from './review.ts';
 import { openSessions } from './sessionsview.ts';
-import { actions, BENCH, getState, useStore, type SessionState } from './store.ts';
+import { Sentence } from './sentence.tsx';
+import { actions, BENCH, getState, useStore } from './store.ts';
 import { called } from './tabwords.ts';
 import { stamp } from './when.ts';
 import { AppMarks } from './windows/appmarks.tsx';
@@ -101,8 +102,8 @@ const LAST = 5;
 /** The projects as they were listed last: chosen among, they stay where they are. */
 let stood: readonly string[] = [];
 
-/** The projects worked in last, one of them chosen. This session, in which nothing was said, gives its place to one there, with what is typed. */
-function Projects({ id, project }: { readonly id: string; readonly project: string }) {
+/** The projects worked in last, one of them chosen, as they open at the word that says it. This session, in which nothing was said, gives its place to one there, with what is typed. */
+function Projects({ id, project, close }: { readonly id: string; readonly project: string; readonly close: () => void }) {
   const views = useStore((state) => state.projectViews);
   const latest = useStore((state) => state.projects);
   const summaries = useStore((state) => state.summaries);
@@ -121,6 +122,11 @@ function Projects({ id, project }: { readonly id: string; readonly project: stri
   const names = useMemo(() => folderPieces(paths), [paths]);
   const stands = useMemo(() => projectsStand(summaries, askingOf(waiting), unread), [summaries, waiting, unread]);
   const git = useGitStates(few);
+  const go = async (path: string | undefined): Promise<void> => {
+    close();
+    if (path !== undefined && path !== project) await workIn(id, path);
+    focusInput();
+  };
   return (
     <div className="n-names">
       <div
@@ -141,7 +147,7 @@ function Projects({ id, project }: { readonly id: string; readonly project: stri
           const its = git[path];
           const now = stands.get(path);
           return (
-            <button key={path} type="button" role="radio" data-project={path} aria-checked={path === project} tabIndex={path === project ? 0 : -1} title={path} onClick={() => path !== project && void workIn(id, path)}>
+            <button key={path} type="button" role="radio" data-project={path} aria-checked={path === project} tabIndex={path === project ? 0 : -1} title={path} onClick={() => void go(path)}>
               <Named className="n-name" of={names.get(path)!} />
               {now === undefined ? null : <i className={`dot ${now.dot}`} role="img" aria-label={now.label} title={now.label} />}
               {/* Its room is there before what it says: where it is no repository, the folder it is in. */}
@@ -156,7 +162,7 @@ function Projects({ id, project }: { readonly id: string; readonly project: stri
           <span>{t('其余 {n} 个', { n: paths.length - few.length })}</span>
         </button>
       )}
-      <button type="button" className="n-more" data-act="project-open" onClick={() => void actions.addProject().then((path) => path !== undefined && path !== project && void workIn(id, path))}>
+      <button type="button" className="n-more" data-act="project-open" onClick={() => void actions.addProject().then(go)}>
         <Icon name="folder" />
         <span>{t('打开其他文件夹')}</span>
       </button>
@@ -188,93 +194,74 @@ function Line({ title, about, end, data, open }: { readonly title: string; reado
   );
 }
 
-/** The latest sessions of the project: one press goes on with one of them instead. */
-function Latest({ id, project, none }: { readonly id: string; readonly project: string; /** Where nothing was asked there yet. */ readonly none: ReactNode }) {
+/** The latest sessions of the project, to go on with one of them instead; where nothing was asked there yet, tasks to begin with. */
+function Before({ id, project }: { readonly id: string; readonly project: string }) {
   const summaries = useStore((state) => state.summaries);
   const doing = bench.use((now) => now.doing);
   const waiting = useWaiting();
   const unread = useUnread();
+  const kind = useKind(project);
+  const [at, setAt] = useState<Element | undefined>();
   const [asking, waits] = useMemo(() => [askingOf(waiting), waitsOf(waiting)] as const, [waiting]);
   const { last, all } = useMemo(() => lastOf({ id, project, summaries }), [id, project, summaries]);
-  if (last.length === 0) return none;
+  const name = last.length === 0 ? t('示例任务') : t('最近的会话');
+  const close = (): void => setAt(undefined);
+  /** How the first of them stands that waits, runs or was not read. */
+  const stands = last.map((one) => stateOf(one, asking, unread)).find((one) => one !== undefined);
   return (
-    <Lines
-      name={t('最近的会话')}
-      all={
-        <button type="button" className="link" data-act="project-sessions" onClick={() => openSessions({ project })}>
-          {t('全部 {n} 个会话', { n: all })}
-        </button>
-      }
-    >
-      {last.map((one) => {
-        const stands = stateOf(one, asking, unread);
-        return (
-          <Line
-            key={one.id}
-            data={one.id}
-            title={called(one)}
-            about={lineOf(one, waits.get(one.id), doing[one.id])}
-            end={
-              <>
-                {stands === undefined ? null : <i className={`dot ${stands.dot}`} role="img" aria-label={stands.label} title={stands.label} />}
-                {stamp(one.updated)}
-              </>
-            }
-            open={() => void actions.open(one.id)}
-          />
-        );
-      })}
-    </Lines>
-  );
-}
-function First({ project }: { readonly project: string }) {
-  const kind = useKind(project);
-  return (
-    <Lines name={t('示例任务')}>
-      {kind === undefined ? null : EXAMPLES[kind].map((example) => <Line key={example.name} title={t(example.name)} about={t(example.words)} end={t('填入')} open={() => void fill(t(example.words))} />)}
-    </Lines>
-  );
-}
-
-/** The project chosen: where it lies, its branch and whether the session works in a copy; then its sessions. */
-function There({ session, project, git }: { readonly session: SessionState; readonly project: string; readonly git: Git | null | undefined }) {
-  const { id } = session;
-  const names = folderNames([project]);
-  const [open, setOpen] = useState(false);
-  const head = useRef<HTMLHeadingElement>(null);
-  return (
-    <div className="n-there">
-      <header>
-        <h2 ref={head}>{names.get(project)}</h2>
-        <MidPath className="n-path" path={tilde(project)} title={project} />
-      </header>
-      {/* Its room is there until it is known that there is no repository. */}
-      {git === null ? null : (
-        <div className="n-git">
-          {git === undefined ? null : (
-            <>
-              <BranchPlace project={session.project} git={git} counted open={open} setOpen={setOpen} beside={head} />
-              {git.changed === 0 ? null : (
-                <button type="button" className="n-changed on-line" data-act="changes" title={t('查看未提交的改动')} onClick={() => (setView(id, { scope: 'head' }), actions.showTool(id, 'changes'))}>
-                  {t('{n} 处未提交', { n: git.changed })}
+    <>
+      <button type="button" className="btn quiet small" data-act="before" aria-haspopup="dialog" aria-expanded={at !== undefined} onClick={(event) => setAt(at === undefined ? event.currentTarget : undefined)}>
+        <Icon name={last.length === 0 ? 'doc' : 'clock'} />
+        {name}
+        {stands === undefined ? null : <i className={`dot ${stands.dot}`} role="img" aria-label={stands.label} title={stands.label} />}
+        <Icon name="down" className="chev" />
+      </button>
+      {at === undefined ? null : (
+        <Floating at={at} role="dialog" className="n-before" label={name} first=".n-rows li > button" onClose={close}>
+          {last.length === 0 ? (
+            <Lines name={name}>
+              {kind === undefined ? null : EXAMPLES[kind].map((example) => <Line key={example.name} title={t(example.name)} about={t(example.words)} end={t('填入')} open={() => (close(), void fill(t(example.words)))} />)}
+            </Lines>
+          ) : (
+            <Lines
+              name={name}
+              all={
+                <button type="button" className="link" data-act="project-sessions" onClick={() => (close(), openSessions({ project }))}>
+                  {t('全部 {n} 个会话', { n: all })}
                 </button>
-              )}
-            </>
+              }
+            >
+              {last.map((one) => {
+                const its = stateOf(one, asking, unread);
+                return (
+                  <Line
+                    key={one.id}
+                    data={one.id}
+                    title={called(one)}
+                    about={lineOf(one, waits.get(one.id), doing[one.id])}
+                    end={
+                      <>
+                        {its === undefined ? null : <i className={`dot ${its.dot}`} role="img" aria-label={its.label} title={its.label} />}
+                        {stamp(one.updated)}
+                      </>
+                    }
+                    open={() => (close(), void actions.open(one.id))}
+                  />
+                );
+              })}
+            </Lines>
           )}
-        </div>
+        </Floating>
       )}
-      <CopyChoice id={id} repository={git === undefined ? undefined : git !== null} />
-      <FoldersLine />
-      <Latest key={project} id={id} project={project} none={<First project={project} />} />
-    </div>
+    </>
   );
 }
 
 /** So many other apps have something to bring in: none once a session of theirs is here. */
 const appsElsewhere = async (): Promise<number> => (getState().summaries.some((one) => one.from !== undefined && 'imported' in one.from) ? 0 : (await apps()).filter(hasNew).length);
 
-/** What else there is to begin from. It comes when all of it is known, so that none of it moves. */
-function Ways({ id, git }: { readonly id: string; readonly git: Git | null | undefined }) {
+/** What else there is to begin from, and where the session writes. It comes when all of it is known, so that none of it moves. */
+function Ways({ id, project, git }: { readonly id: string; readonly project: string; readonly git: Git | null | undefined }) {
   const [others, setOthers] = useState<number | undefined>();
   const [late, setLate] = useState(false);
   useEffect(() => {
@@ -295,6 +282,8 @@ function Ways({ id, git }: { readonly id: string; readonly git: Git | null | und
     <div className="n-ways">
       {!ready ? null : (
         <>
+          <CopyChoice id={id} repository={git != null} />
+          <Before id={id} project={project} />
           {git == null || git.changed === 0 ? null : way('diff', 'look-through', t('检查未提交的改动'), t('检查未提交的改动，列出其中的错误和风险，暂不修改'), () => void fill(t('检查未提交的改动，列出其中的错误和风险，暂不修改')))}
           {way('target', 'goal', t('设定目标'), t('逐轮执行，直至完成、受阻或预算用完'), () => (keepDraft(id, { chip: { kind: 'goal', name: '', goal: NEW_GOAL } }), focusInput()))}
           {others === 0 ? null : way('download', 'bring-in', t('从其他平台导入'), t('会话、MCP 服务和技能'), () => openSessions({ page: {} }), <AppMarks bare />)}
@@ -327,32 +316,51 @@ export function SkipGuide({ project }: { readonly project?: string }) {
   );
 }
 
-export function NewPage({ id }: { readonly id: string }) {
+/** Over the input: the project, its branch and what is not committed there; where it is no repository, the folder. */
+export function NewHead({ id }: { readonly id: string }) {
   const session = useStore((state) => state.sessions[id]);
+  const git = useGitState(session?.project ?? '');
+  const [open, setOpen] = useState(false);
+  const head = useRef<HTMLDivElement>(null);
   if (session === undefined) return null;
-  return <Page session={session} />;
+  const project = projectOf(session);
+  const name = folderNames([project]).get(project)!;
+  return (
+    <div className="n-part n-head" ref={head}>
+      <Sentence heading label={t('工作项目')} text={t('在 {project} 中开始')} words={{ project: { label: t('工作项目'), shown: name, opens: (close) => <Projects id={id} project={project} close={close} /> } }} />
+      {/* Its room is there until it is known what stands in it. */}
+      <div className="n-git">
+        {git === undefined ? null : git === null ? (
+          <MidPath className="n-path" path={tilde(project)} title={project} />
+        ) : (
+          <>
+            <BranchPlace project={session.project} git={git} counted open={open} setOpen={setOpen} beside={head} />
+            {git.changed === 0 ? null : (
+              <button type="button" className="n-changed on-line" data-act="changes" title={t('查看未提交的改动')} onClick={() => (setView(id, { scope: 'head' }), actions.showTool(id, 'changes'))}>
+                {t('{n} 处未提交', { n: git.changed })}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      <FoldersLine />
+    </div>
+  );
 }
-function Page({ session }: { readonly session: SessionState }) {
-  const { id, project } = session;
-  const of = projectOf(session);
-  const git = useGitState(project);
+
+/** Under the input: what else there is to begin from, and what was noted since. */
+export function NewFoot({ id }: { readonly id: string }) {
+  const session = useStore((state) => state.sessions[id]);
+  const git = useGitState(session?.project ?? '');
   const { guide } = usePrefs();
   const unasked = useUnasked();
   const left = leaving.use((now) => now.now) || !guide;
-  const alone = unasked && left;
+  if (session === undefined) return null;
   return (
-    <div className="new-page">
+    <div className="n-part n-foot">
+      {unasked && left ? null : <Ways key={session.project} id={id} project={projectOf(session)} git={git} />}
+      {unasked && !left ? <SkipGuide /> : null}
       <Noted id={id} />
-      {session.member !== undefined || alone ? (
-        <MidPath className="n-path" path={tilde(project)} title={project} />
-      ) : (
-        <div className="n-sheet">
-          <Projects id={id} project={of} />
-          <There session={session} project={of} git={git} />
-        </div>
-      )}
-      {unasked && !left && session.member === undefined ? <SkipGuide /> : null}
-      {alone ? null : <Ways key={project} id={id} git={git} />}
     </div>
   );
 }

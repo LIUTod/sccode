@@ -85,7 +85,7 @@ export const walk: AreaWalk = {
     const front = `${bridge.selftestProject}/../beside/web`;
     await sizeTo();
     await actions.newSession(front);
-    await until(() => present('.new-page'), 5000);
+    await until(() => present('.n-head'), 5000);
     const { id, project } = now();
     await list();
     await step('folders-none', [['none-add', () => present('.folders-beside [data-act="folder-add"]') && !present('.folders-beside li')]]);
@@ -145,7 +145,7 @@ export const walk: AreaWalk = {
     actions.closeProblem();
     await closed();
     await actions.newSession(project);
-    await until(() => present('.new-page .w-folders'), 5000);
+    await until(() => present('.n-head .w-folders'), 5000);
     await step('folders-new', [['new-said', () => words('.w-folders').includes('api')]]);
     setPrefs({ theme: 'dark' });
     await sizeTo();

@@ -21,11 +21,32 @@ const lined = (): boolean => {
   const [page, input] = [$('.welcome'), $('.capsule')].map((one) => one?.getBoundingClientRect());
   return page !== undefined && input !== undefined && Math.abs(page.left - input.left) <= 1 && Math.abs(page.right - input.right) <= 1;
 };
-/** A new session's page: what stands in its rows, and whether it is as wide as the input and in line with it. A path is read from its beginning: it ends where its last whole letter does. */
+/** Around the input of a new session: what stands in the list opened there, and whether what is over it and under it have their middle where the input has its own, and nothing of them is wider. */
 const lines = (): readonly HTMLElement[] => all('.n-rows li > button');
 const page = (): boolean => {
-  const [sheet, input] = [$('.n-sheet'), $('.capsule')].map((one) => one?.getBoundingClientRect());
-  return sheet !== undefined && input !== undefined && Math.abs(sheet.left - input.left) < 0.6 && Math.abs(sheet.right - input.right) < 0.6 && aligned('.new-page', ['right: “/', 'from “/']);
+  const input = $('.composer .capsule')?.getBoundingClientRect();
+  const its = [...all('.n-head > *'), ...all('.n-ways')].filter((one) => one.childElementCount > 0 || one.textContent !== '').map((one) => one.getBoundingClientRect());
+  return input !== undefined && its.length > 1 && its.every(({ left, right }) => Math.abs((left + right) / 2 - (input.left + input.right) / 2) <= 1 && left >= input.left - 1 && right <= input.right + 1);
+};
+const word = (): string => text('.n-head [data-word="project"]');
+/** Opens the list of projects at the word, or what was asked before at its key. */
+const openAt = async (selector: string, there: string): Promise<void> => {
+  if (!present(there)) $(selector)?.click();
+  await until(() => present(there), 3000);
+  await pause(200);
+};
+const projects = (): Promise<void> => openAt('.n-head [data-word="project"]', '.n-list [role="radio"]');
+const before = (): Promise<void> => openAt('.n-ways [data-act="before"]', '.n-rows li > button');
+const shut = async (): Promise<void> => {
+  if (!present('.floating:popover-open')) return;
+  $('.floating:popover-open :is(button, input)')?.focus();
+  press('Escape');
+  await until(() => !present('.floating:popover-open'), 2000);
+};
+/** How high the input stands in the page, from 0 at its top to 1 at its foot. */
+const stands = (): number => {
+  const [its, all_] = [$('.composer .capsule')!.getBoundingClientRect(), $('.page-main')!.getBoundingClientRect()];
+  return (its.top - all_.top) / (all_.height - its.height);
 };
 const drag = (kind: string, file?: File): void => {
   const data = new DataTransfer();
@@ -182,14 +203,14 @@ export const walk: AreaWalk = {
     'first-light': '淺色主題', 'first-narrow': '480 寬', 'first-fits': '沒有東西被切掉', 'first-low': '窗口很矮：三步都看得到', 'first-reachable': '下一步要點的都夠得著',
     'first-bad-key': '密鑰不對：就在這裡說明', 'first-bad-said': '寫著密鑰無效', 'first-one-thing': '只有這一件事：沒有第二顆主按鈕',
     'first-folder': '第二步：選擇項目文件夾', 'first-step-two': '自己到了第二步，第一步打勾，寫著模型的名字', 'first-over': '拖著文件夾經過', 'first-over-said': '寫著鬆開會做什麼', 'first-refused': '拖進來的不是文件夾', 'first-refused-said': '寫明原因',
-    'first-session': '選了文件夾就到了會話裡：項目、可以做什麼、示例', 'first-session-typing': '光標在輸入框裡', 'first-session-tasks': '兩三個示例，合這個代碼項目',
-    'first-project-menu': '項目在這裡直接選：最近的幾個和打開其他文件夾', 'first-project-listed': '兩個項目都在，一個選中', 'first-empty': '換到空文件夾：示例不同', 'first-empty-tasks': '創建網頁、編寫腳本，沒有「了解项目」', 'first-empty-kept': '輸入的字跟著過來', 'first-empty-still': '選了另一個，項目的順序沒有變', 'first-empty-arrow': '方向鍵從一個項目到下一個', 'first-empty-narrow': '同一頁，英文，淺色，400 寬',
+    'first-session-page': '選了文件夾就到了會話裡：項目、輸入框、底下的入口，一組站在中間', 'first-session-middle': '輸入框在頁面中間', 'first-session': '點開示例任務', 'first-session-typing': '光標在輸入框裡', 'first-session-tasks': '兩三個示例，合這個代碼項目',
+    'first-project-menu': '按項目的名字：最近的幾個和打開其他文件夾', 'first-project-listed': '兩個項目都在，一個選中', 'first-empty': '換到空文件夾：示例不同', 'first-empty-tasks': '創建網頁、編寫腳本，沒有「了解项目」', 'first-empty-kept': '輸入的字跟著過來', 'first-empty-still': '選了另一個，項目的順序沒有變', 'first-empty-arrow': '方向鍵從一個項目到下一個', 'first-empty-narrow': '同一頁，英文，淺色，400 寬',
     'first-tasks': '沒說話就回工作台：第三步，示例任務', 'first-step-three': '自己到了第三步', 'first-filled': '點一個示例：填進輸入框，還沒有發出去', 'first-focus': '字在輸入框裡，光標也在', 'first-not-sent': '沒有替人發出',
     'first-back': '回到第一步：可以再接別的模型', 'first-back-there': '第一步打開，後面的沒有丟', 'first-english': '英文',
-    'first-skip': '第三步：最顯眼的是「跳过引导，开启新会话」', 'first-skip-first': '橫跨整塊，是唯一的主按鈕', 'first-skipped': '按了以後：新會話只有輸入框', 'first-skipped-alone': '項目、示例、別的入口都收起，光標在輸入框裡', 'first-skipped-lined': '文件夾和輸入框裡的字從一條線開始', 'first-skipped-new': '是新的會話，連按兩下也只有一個，什麼都沒發出去', 'first-skipped-bench': '再回工作台：引導不再出現', 'first-skip-session': '選好文件夾後的新會話頁上也有同一顆', 'first-skip-under': '在那一塊下面，左右邊對齊', 'first-skip-session-done': '在這裡按：就在這個會話裡收起',
+    'first-skip': '第三步：最顯眼的是「跳过引导，开启新会话」', 'first-skip-first': '橫跨整塊，是唯一的主按鈕', 'first-skipped': '按了以後：新會話只有輸入框', 'first-skipped-alone': '項目、示例、別的入口都收起，光標在輸入框裡', 'first-skipped-middle': '輸入框在頁面中間', 'first-skipped-new': '是新的會話，連按兩下也只有一個，什麼都沒發出去', 'first-skipped-bench': '再回工作台：引導不再出現', 'first-skip-session': '選好文件夾後的新會話頁上也有同一顆', 'first-skip-under': '在輸入框下面，左右邊對齊', 'first-skip-session-done': '在這裡按：就在這個會話裡收起',
     'first-answer': '發出第一個任務：回答來了', 'first-answered': '有回答', 'first-bench': '之後工作台就是工作台：剛才那一輪在上面，下面是項目、示例任務和今天', 'first-gone': '歡迎頁不再出現', 'first-apps': '本機有別的平台時，左下疊著它們的圖標', 'first-bench-wide': '寬窗口，沒有等人的，也沒有在做的', 'first-bench-columns': '兩欄，沒有空著的一欄', 'first-bench-lined': '沒有差一點點沒對上的', 'first-bench-held': '在做的停下時', 'first-bench-came': '開始做的時候在上面，可以停', 'first-bench-stood': '指針在下面：下面的都沒有動', 'first-bench-keys': '鍵盤在項目裡時，來了一件等人處理的；再用鍵盤走到它的按鈕', 'first-bench-late': '它在上面，項目沒有挪', 'first-bench-kept': '指針從上面經過，焦點還在那顆按鈕上', 'first-bench-keys-gone': '焦點離開以後', 'first-bench-same': '還是同一張，沒有重新畫一遍', 'first-bench-light': '同一頁，英文，淺色，640 寬', 'first-bench-two': '只有三塊，沒有零，沒有空的分組', 'first-bench-once': '一個會話只在一處',
-    'first-new': '再開一個新會話：在哪裡做、有什麼可以開始', 'first-new-where': '選中的是這個會話的項目', 'first-new-changes': '有沒提交的改動：項目那一行、右邊、底下的按鈕都寫著，分支可以換', 'first-new-latest': '最近的會話有剛才那一個，寫著最後說的話', 'first-new-branches': '從項目這裡換分支', 'first-new-under': '分支的列表長在分支底下，左邊對齊', 'first-new-carried': '有沒提交的改動時，列表底下寫明會帶到目標分支；分支按鈕上不重複寫個數', 'first-new-moved': '新建一個分支並切換過去', 'first-new-moved-said': '右邊、左邊的一行和標題欄都寫著新的分支，沒提交的改動還在', 'first-new-beside': '按「N 处未提交」：改動在小窗裡，這一頁站到它旁邊', 'first-new-listed': '列著沒提交的文件', 'first-new-still': '後知道的出來時，別的都沒有動', 'first-new-short': '窗口矮，這一頁放不下', 'first-new-scrolls': '可以往下滾', 'first-new-lined': '和輸入框同寬，沒有差一點點沒對上的',
-    'first-new-filled': '點它：填進輸入框', 'first-new-goal': '底下的按鈕：設定目標', 'first-goal-form': '在輸入框裡寫，下面一行是預算', 'first-again': '上一個會話關掉以後', 'first-again-offered': '可以接著上次的', 'first-again-light': '淺色主題，640 寬', 'first-went-on': '點它：打開那個會話', 'first-went': '到了那個會話',
+    'first-goes': '發出第一句話：輸入框從中間滑到頁腳', 'goes-middle': '切走再切回來還在中間，沒有動畫', 'goes-down': '一路往下，沒有跳，也沒有往回', 'goes-foot': '到了頁腳，上下的東西都收起了', 'goes-typing': '光標一直在輸入框裡', 'first-new-page': '再開一個新會話', 'first-new-projects': '點開項目：每個寫著分支和未提交的個數', 'first-new-listed-there': '寫著未提交的個數', 'first-new': '點開最近的會話', 'first-new-where': '選中的是這個會話的項目', 'first-new-changes': '有沒提交的改動：標題下面和輸入框底下都寫著，分支可以換', 'first-new-inside': '小框的標題和每一行的字從一條線開始', 'first-new-latest': '最近的會話有剛才那一個，寫著最後說的話', 'first-new-branches': '從項目這裡換分支', 'first-new-under': '分支的列表長在分支底下，左邊對齊', 'first-new-carried': '有沒提交的改動時，列表底下寫明會帶到目標分支；分支按鈕上不重複寫個數', 'first-new-moved': '新建一個分支並切換過去', 'first-new-moved-said': '標題下面和標題欄都寫著新的分支，沒提交的改動還在', 'first-new-beside': '按「N 处未提交」：改動在小窗裡，這一頁站到它旁邊', 'first-new-listed': '列著沒提交的文件', 'first-new-still': '後知道的出來時，別的都沒有動', 'first-new-short': '窗口矮：三樣都站在頁腳', 'first-new-foot': '沒有一樣被切掉', 'first-new-lined': '上面、輸入框、下面的中線是同一條，都不比輸入框寬',
+    'first-new-filled': '點它：填進輸入框', 'first-new-goal': '底下的按鈕：設定目標', 'first-goal-form': '在輸入框裡寫，下面一行是預算', 'first-again': '上一個會話關掉以後', 'first-again-offered': '可以接著上次的', 'first-again-light': '淺色主題，640 寬', 'first-went-on': '點它：打開那個會話', 'first-went': '到了那個會話', 'went-foot': '輸入框從第一幀就在頁腳，沒有從中間滑下來',
   },
   async run({ step }) {
     await opens(step).finally(() => bridge.call('side.test-still', false));
@@ -289,44 +310,50 @@ export const walk: AreaWalk = {
     await step('first-refused', [['first-refused-said', () => text('.w-drop [role="alert"]') === '拖入的不是文件夹']]);
     // The system's own window to choose in cannot be walked through: what it gives back is given.
     await actions.addProject(bridge.selftestProject);
-    await until(() => lines().length > 0 && all('.n-ways button').length > 0, 5000);
-    await pause(300);
+    await until(() => all('.n-ways button').length > 0, 5000);
+    const typing = getState().active !== BENCH && document.activeElement === box();
+    await step('first-session-page', [['first-new-lined', page], ['first-session-middle', () => stands() > 0.25 && stands() < 0.6]]);
+    await before();
     const tasks = (): string => lines().map((one) => one.firstElementChild?.textContent).join();
     await step('first-session', [
-      ['first-session-typing', () => getState().active !== BENCH && document.activeElement === box()],
+      ['first-session-typing', () => typing],
       ['first-session-tasks', () => /了解项目/.test(tasks()) && lines().length <= 3 && text('.n-rows h3') === '示例任务'],
       ['first-new-lined', page],
     ]);
+    await shut();
     // Another folder, chosen here: what is typed comes along, and what is offered fits it.
     const empty = (await bridge.call('changes.test-folder', bridge.selftestProject, 'empty-folder')) as string;
     await actions.addProject(empty);
     setField('.capsule textarea', '写一个计时器');
-    const places = (): string => all('.new-page [data-project]').map((one) => one.dataset['project']).join();
-    await until(() => all('.new-page [data-project]').length === 2, 3000);
+    const places = (): string => all('.n-list [data-project]').map((one) => one.dataset['project']).join();
+    await projects();
+    await until(() => all('.n-list [data-project]').length === 2, 3000);
     const stood = places();
-    await step('first-project-menu', [['first-project-listed', () => all('.n-list [role="radio"]').length === 2 && all('.n-list [aria-checked="true"]').length === 1 && present('.new-page [data-act="project-open"]')]]);
+    await step('first-project-menu', [['first-project-listed', () => all('.n-list [role="radio"]').length === 2 && all('.n-list [aria-checked="true"]').length === 1 && present('.n-names [data-act="project-open"]')]]);
     $('.n-list [aria-checked="true"]')?.focus();
     press('ArrowDown');
     const other = document.activeElement === $('.n-list [aria-checked="false"]');
     $('.n-list [aria-checked="false"]')?.click();
-    await until(() => text('.n-list [aria-checked="true"] .n-name') === 'empty-folder' && lines().length > 0, 5000);
-    await pause(300);
+    await until(() => word() === 'empty-folder' && all('.n-ways button').length > 0, 5000);
+    await projects();
+    const still = places() === stood;
+    await shut();
+    await before();
     await step('first-empty', [
       ['first-empty-tasks', () => /创建网页,编写脚本/.test(tasks()) && !/了解项目/.test(tasks())],
       ['first-empty-kept', () => box()?.value === '写一个计时器' && getState().tabs.length === 1],
-      ['first-empty-still', () => places() === stood],
+      ['first-empty-still', () => still],
       ['first-empty-arrow', () => other],
     ]);
     setPrefs({ theme: 'light', language: 'en' });
+    await shut();
     await sizeTo(400, 860);
-    await until(() => lines().length > 0, 3000);
+    await until(() => all('.n-ways button').length > 0, 3000);
     await pause(300);
     await step('first-empty-narrow', [['first-fits', () => document.documentElement.scrollWidth <= window.innerWidth], ['first-new-lined', page]]);
     await sizeTo(640, 600);
-    const over = document.querySelector('.chat');
-    over?.scrollTo(0, 1e6);
-    await pause(200);
-    await step('first-new-short', [['first-new-scrolls', () => (over?.scrollTop ?? 0) > 0], ['first-new-lined', page]]);
+    await pause(300);
+    await step('first-new-short', [['first-new-foot', () => all('.n-head, .capsule, .n-foot').every((one) => one.getBoundingClientRect().top >= ($('.tools')?.getBoundingClientRect().bottom ?? 0) && one.getBoundingClientRect().bottom <= window.innerHeight)], ['first-new-lined', page]]);
     setPrefs({ theme: 'dark', language: 'zh' });
     await sizeTo();
     setField('.capsule textarea', '');
@@ -353,9 +380,7 @@ export const walk: AreaWalk = {
     await pause(200);
     const filled = getState().tabs.at(-1)!;
     // The steps left: from the workbench, whose third one has the key, and from the page of a new session.
-    /** Where the words in it begin, wherever its own edge is. */
-    const wordsAt = (one: Element | null): number => (one === null ? Number.NaN : one.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(one).paddingLeft));
-    const alone = (): boolean => getState().active !== BENCH && !present('.n-sheet, .n-ways, .n-skip') && document.activeElement === box();
+    const alone = (): boolean => getState().active !== BENCH && present('.n-head') && !present('.n-ways, .n-skip') && document.activeElement === box();
     await step('first-skip', [['first-skip-first', () => ((its) => its !== undefined && its.offsetWidth > 300 && text('.w-page .btn.primary') === '跳过引导，开启新会话')($('.w-page [data-act="skip-guide"]') ?? undefined)], ['first-lined', lined]]);
     const [tabs, skip] = [getState().tabs.length, $('.w-page [data-act="skip-guide"]')];
     skip?.click();
@@ -363,15 +388,15 @@ export const walk: AreaWalk = {
     await until(alone, 4000);
     await pause(300);
     const skipped = getState().active;
-    await step('first-skipped', [['first-skipped-alone', alone], ['first-skipped-lined', () => Math.abs(wordsAt($('.new-page > .n-path')) - wordsAt(box())) < 0.6], ['first-skipped-new', () => skipped !== filled && getState().summaries.length === 0 && getState().tabs.length === tabs + 1]]);
+    await step('first-skipped', [['first-skipped-alone', alone], ['first-skipped-middle', () => stands() > 0.25 && stands() < 0.6], ['first-skipped-new', () => skipped !== filled && getState().summaries.length === 0 && getState().tabs.length === tabs + 1]]);
     actions.activate(BENCH);
     await until(() => present('.bench'), 4000);
     await step('first-skipped-bench', [['first-gone', () => !present('.welcome') && present('.bench')]]);
     setPrefs({ guide: true });
     actions.activate(skipped);
-    await until(() => present('.n-skip') && lines().length > 0, 4000);
+    await until(() => present('.n-skip') && all('.n-ways button').length > 0, 4000);
     await pause(300);
-    await step('first-skip-session', [['first-skip-under', () => ((key, sheet) => key !== undefined && sheet !== undefined && key.top > sheet.bottom && Math.abs(key.left - sheet.left) < 0.6 && Math.abs(key.right - sheet.right) < 0.6)($('.n-skip')?.getBoundingClientRect(), $('.n-sheet')?.getBoundingClientRect())], ['first-new-lined', page]]);
+    await step('first-skip-session', [['first-skip-under', () => ((key, sheet) => key !== undefined && sheet !== undefined && key.top > sheet.bottom && Math.abs(key.left - sheet.left) < 0.6 && Math.abs(key.right - sheet.right) < 0.6)($('.n-skip')?.getBoundingClientRect(), $('.composer .capsule')?.getBoundingClientRect())], ['first-new-lined', page]]);
     $('.n-skip')?.click();
     await until(alone, 2000);
     await step('first-skip-session-done', [['first-skipped-alone', alone]]);
@@ -380,8 +405,33 @@ export const walk: AreaWalk = {
     // What was filled in is in the session it was filled in for.
     actions.activate(filled);
     await until(() => (box()?.value ?? '').length > 5, 3000);
+    // Another tab and back: it stands in the middle at once, and nothing goes anywhere.
+    const goes = (): boolean => ($('.composer > .dock')?.getAnimations().length ?? 0) > 0;
+    actions.activate(BENCH);
+    await pause(100);
+    actions.activate(filled);
+    await until(() => present('.n-head'), 3000);
+    const [quiet, middle] = [!goes(), stands()];
     box()?.focus();
+    /** How low the input's lower edge is in each frame from the press on: what it says may make it higher, never lower. */
+    const way: number[] = [];
+    let looking = true;
+    const look = (): void => {
+      if (!looking) return;
+      way.push(Math.round($('.composer .capsule')!.getBoundingClientRect().bottom * 10) / 10);
+      requestAnimationFrame(look);
+    };
     box()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    requestAnimationFrame(look);
+    await until(() => !present('.n-head') && !goes(), 3000);
+    await pause(100);
+    looking = false;
+    await step('first-goes', [
+      ['goes-middle', () => quiet && middle > 0.25 && middle < 0.6],
+      ['goes-down', () => (way.every((one, at) => at === 0 || one >= way[at - 1]! - 0.6) && new Set(way).size > 8) || (console.warn(`the input went back at ${way.flatMap((one, at) => (at > 0 && one < way[at - 1]! - 0.6 ? [`${String(at)}: ${String(way[at - 1])} to ${String(one)}`] : [])).join(', ')}; ${String(new Set(way).size)} places in ${String(way.length)} frames`), false)],
+      ['goes-foot', () => Math.abs(window.innerHeight - 12 - (way.at(-1) ?? 0)) < 1 && !present('.n-part')],
+      ['goes-typing', () => document.activeElement === box()],
+    ]);
     await until(running, 8000);
     await until(() => (approveAll(), !running()), 60_000);
     await step('first-answer', [['first-answered', () => getState().active !== BENCH && present('.msg.agent .md')]]);
@@ -428,19 +478,27 @@ export const walk: AreaWalk = {
 
     // The next session in the project: what there is to begin with, and nothing that moves once it is there.
     const done = getState().tabs.at(-1)!;
-    const heading = (): string => ['.n-list [role="radio"]', '.n-rows h3', '.n-more', '.n-sheet'].map((one) => String($(one)?.getBoundingClientRect().top)).join();
+    const heading = (): string => ['.n-head', '.composer .capsule', '.n-foot'].map((one) => String($(one)?.getBoundingClientRect().top)).join();
     void actions.newSession(getState().sessions[done]?.project);
-    await until(() => present('.new-page'), 3000);
+    await until(() => present('.n-head'), 3000);
     const first = heading();
-    await until(() => all('.n-ways button').length > 1 && /处未提交/.test(text('.n-list [aria-checked="true"] small')), 3000);
+    await until(() => all('.n-ways button').length > 1 && /处未提交/.test(text('.n-changed')), 3000);
     await pause(300);
+    const kept = first === heading();
+    await step('first-new-page', [['first-new-still', () => kept], ['first-new-lined', page]]);
+    await projects();
+    const where = text('.n-list [aria-checked="true"] .n-name');
+    const said = text('.n-list [aria-checked="true"] small');
+    await step('first-new-projects', [['first-new-listed-there', () => /处未提交/.test(said)]]);
+    await shut();
+    await before();
     await step('first-new', [
-      ['first-new-where', () => text('.n-list [aria-checked="true"] .n-name') === (getState().sessions[getState().active]?.project.split(/[\\/]/).at(-1) ?? '?')],
+      ['first-new-where', () => where === word() && where === (getState().sessions[getState().active]?.project.split(/[\\/]/).at(-1) ?? '?')],
       ['first-new-changes', () => /处未提交/.test(text('.n-changed')) && text('.n-ways [data-act="look-through"]') === '检查未提交的改动' && present('.n-git [data-act="branches"]')],
+      ['first-new-inside', () => aligned('.n-before')],
       ['first-new-latest', () => text('.n-rows h3').startsWith('最近的会话') && lines().length === 1 && lines()[0]?.dataset['session'] === done && (lines()[0]?.querySelector('small')?.textContent ?? '') !== ''],
-      ['first-new-still', () => first === heading()],
-      ['first-new-lined', page],
     ]);
+    await shut();
     $('.n-ways [data-act="look-through"]')?.click();
     await pause(150);
     await step('first-new-filled', [['first-focus', () => /未提交/.test(box()?.value ?? '') && document.activeElement === box()]]);
@@ -460,7 +518,7 @@ export const walk: AreaWalk = {
     press('Escape');
     await until(() => !present('.branch-menu'), 3000);
     // To a new branch and back: every place that says the branch says the other one at once.
-    const branch = (): string => [text('.n-git code'), text('.n-list [aria-checked="true"] small').split(' · ')[0], text('.where .branch code')].join();
+    const branch = (): string => [text('.n-git code'), text('.where .branch code')].join();
     const to = async (other: string): Promise<boolean> => {
       $('.n-git [data-act="branches"]')?.click();
       await until(() => present('.branch-menu .choice'), 5000);
@@ -468,7 +526,7 @@ export const walk: AreaWalk = {
       await pause(100);
       $('.branch-menu input')?.focus();
       press('Enter');
-      return until(() => branch() === [other, other, other].join(), 5000);
+      return until(() => branch() === [other, other].join(), 5000);
     };
     const moved = await to('draft');
     await step('first-new-moved', [['first-new-moved-said', () => moved && /处未提交/.test(text('.n-changed'))]]);
@@ -483,15 +541,28 @@ export const walk: AreaWalk = {
     actions.close(done);
     await actions.newSession(getState().sessions[nothing]?.project);
     actions.close(nothing);
-    await until(() => lines().length > 0 && all('.n-ways button').length > 1, 3000);
+    await until(() => all('.n-ways button').length > 1, 3000);
+    await before();
     await step('first-again', [['first-again-offered', () => getState().summaries.some((one) => one.id === done && lines()[0]?.firstElementChild?.textContent === one.title)]]);
+    await shut();
     setPrefs({ theme: 'light' });
     await sizeTo(640, 860);
-    await step('first-again-light', [['first-fits', () => document.documentElement.scrollWidth <= window.innerWidth && all('.new-page button').every((one) => one.closest('.n-list') !== null || one.getBoundingClientRect().right <= window.innerWidth)], ['first-new-lined', page]]);
+    await step('first-again-light', [['first-fits', () => document.documentElement.scrollWidth <= window.innerWidth && all('.n-part button').every((one) => one.getBoundingClientRect().right <= window.innerWidth)], ['first-new-lined', page]]);
     setPrefs({ theme: 'dark' });
     await sizeTo();
+    await before();
     lines()[0]?.click();
+    const opened: string[] = [];
+    let looks = true;
+    const watch = (): void => {
+      if (!looks) return;
+      if (getState().active === done) opened.push(present('.composer.unsaid, .n-part') || goes() ? 'moved' : 'there');
+      requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
     await until(() => getState().active === done, 3000);
-    await step('first-went-on', [['first-went', () => getState().active === done && present('.msg.agent')]]);
+    await pause(500);
+    looks = false;
+    await step('first-went-on', [['first-went', () => getState().active === done && present('.msg.agent')], ['went-foot', () => opened.length > 5 && !opened.includes('moved')]]);
   },
 };

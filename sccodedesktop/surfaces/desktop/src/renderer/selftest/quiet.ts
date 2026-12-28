@@ -10,12 +10,12 @@ import { actions, getState, questionsIn } from '../store.ts';
 import { armed, box, pause, present, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
 import { keepNumbers } from './smooth.ts';
 
-/** Where each movement without end is, by the part of the window it is in; what is not drawn is left out. */
+/** Where each movement without end is, by the part of the window it is in; what is not drawn is left out, and so is the dot of another session that waits for the person, wherever one is told of. */
 function endless(): Readonly<Record<string, number>> {
   const found: Record<string, number> = {};
   for (const one of document.getAnimations()) {
     const { effect } = one;
-    if (!(effect instanceof KeyframeEffect) || one.playState !== 'running' || effect.getTiming().iterations !== Infinity || effect.target?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) !== true) continue;
+    if (!(effect instanceof KeyframeEffect) || one.playState !== 'running' || effect.getTiming().iterations !== Infinity || effect.target?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) !== true || effect.target.closest('.dot.waiting') !== null) continue;
     const place = ['turn-line', 'tab', 'tools', 'rail', 'capsule', 'st-row', 'st-lead', 'panel', 'side-dock', 'chat'].find((name) => effect.target!.closest(`.${name}`) !== null) ?? 'elsewhere';
     found[place] = (found[place] ?? 0) + 1;
   }
