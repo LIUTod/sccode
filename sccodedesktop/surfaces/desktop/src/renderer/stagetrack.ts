@@ -65,26 +65,40 @@ interface Part {
   readonly to: number;
   readonly steps: readonly TrackStep[];
 }
+/** Nothing is decided of it: it waits for the person, or for a word of the lock's that comes at once. */
+const undecided = ({ to, held }: TrackStep): boolean => to === undefined && held !== undefined && held.at(-1)![1] === undefined;
+/** When something was done of a step, up to `end`: at one moment, where nothing was. */
+function worksOf({ at, to = Infinity, held = [] }: TrackStep, end: number): (readonly [from: number, to: number])[] {
+  const works: [number, number][] = [];
+  let from = at;
+  for (const [asked, answered = Infinity] of held) {
+    if (asked > from) works.push([from, asked]);
+    from = Math.max(from, answered);
+  }
+  const over = Math.min(to, end);
+  if (over > from || (over === from && works.length === 0)) works.push([from, over]);
+  return works;
+}
 /** A turn from end to end; of steps side by side the one that stands out most. `end`: where what has no end is cut off. */
 function partsOf(turn: TrackTurn, since: number, end: number): Part[] {
   const [from, to] = [Math.max(turn.from, since), Math.min(turn.to ?? end, end)];
-  const its = turn.steps.map((step) => ({ step, from: step.at, to: Math.min(step.to ?? to, to), asked: step.asked })).filter((one) => one.to >= from);
-  const points = [...new Set([from, to, ...its.flatMap((one) => [one.asked ?? one.from, one.from, one.to])])].filter((at) => at >= from && at <= to).sort((a, b) => a - b);
+  const its = turn.steps.flatMap((step) => worksOf(step, to).map((one) => ({ step, from: one[0], to: Math.min(one[1], to) }))).filter((one) => one.to >= from);
+  const waits = turn.steps.flatMap(({ held = [] }) => held.flatMap(([asked, answered]) => (answered === undefined ? [] : [{ from: asked, to: answered }])));
+  const points = [...new Set([from, to, ...[...its, ...waits].flatMap((one) => [one.from, one.to])])].filter((at) => at >= from && at <= to).sort((a, b) => a - b);
   const parts: Part[] = [];
   let [next, on]: [number, typeof its] = [0, []];
   const begun = its.sort((a, b) => a.from - b.from);
-  const waits = its.filter((one) => one.asked !== undefined);
   for (let n = 0; n + 1 < points.length; n += 1) {
     const [a, b] = [points[n]!, points[n + 1]!];
     while (next < begun.length && begun[next]!.from <= a) on.push(begun[next++]!);
     on = on.filter((one) => one.to > a);
-    if (on.length === 0 && waits.some((one) => one.asked! <= a && one.from > a)) continue;
+    if (on.length === 0 && waits.some((one) => one.from <= a && one.to > a)) continue;
     const ink = on.reduce<Ink>((most, one) => (RANK[inkOf(one.step)] > RANK[most] ? inkOf(one.step) : most), 'thought');
     parts.push({ ink, from: a, to: b, steps: on.map((one) => one.step) });
   }
   // One that took no time at all is in what stands there.
   for (const one of begun)
-    if (one.step.to === one.step.at) {
+    if (one.from === one.to) {
       const at = parts.findIndex((part) => part.from <= one.from && part.to >= one.from);
       if (at >= 0) parts[at] = { ...parts[at]!, steps: [...parts[at]!.steps, one.step] };
     }
@@ -159,11 +173,11 @@ export function cellsOf(turns: readonly TrackTurn[], { since, least, now, over, 
       continue;
     }
     // What goes on is a cell of its own, from its first moment.
-    const running = turn.steps.filter((step) => step.to === undefined);
+    const running = turn.steps.filter((step) => step.to === undefined && !undecided(step));
     const last = parts.at(-1);
     const lies = last !== undefined && last.steps.length === running.length && running.every((step) => last.steps.includes(step)) ? last : undefined;
     const before = lies === undefined ? parts : parts.slice(0, -1);
-    const from = Math.max(since, lies?.from ?? last?.to ?? turn.from);
+    const from = Math.max(since, lies?.from ?? Math.max(last?.to ?? turn.from, ...turn.steps.flatMap(({ held = [] }) => held.map(([, answered = 0]) => answered))));
     cells.push(...joined(gathered(before, least)), { ink: running.reduce<Ink>((most, step) => (RANK[inkOf(step)] > RANK[most] ? inkOf(step) : most), 'thought'), from, steps: running });
   }
   return cells;

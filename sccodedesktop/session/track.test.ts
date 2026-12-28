@@ -37,13 +37,14 @@ describe('when a session did what', () => {
         steps: [
           { id: 'c1.1', tool: 'read', what: 'src/a.ts', at: at(4), to: at(5) },
           { id: 'c1.3', tool: 'shell', what: 'pnpm test', at: at(9), to: at(29), failed: true },
-          { id: 'c1.4', tool: 'edit', what: 'src/a.ts', at: at(33) },
+          // Nothing is decided of it yet.
+          { id: 'c1.4', tool: 'edit', what: 'src/a.ts', at: at(33), held: [[at(33)]] },
         ],
       },
     ]);
   });
 
-  it('one that waited for the person began with their yes; one they refused, or stopped, has not failed', () => {
+  it('one that waited for the person was held until their yes; one they refused, or stopped, has not failed', () => {
     const { lines, add } = record();
     add(0, { kind: 'turn-start', n: 1, after: 0, by: 'person' });
     add(1, { kind: 'call', id: 'c1.1', tool: 'shell', args: { command: 'pnpm publish' } });
@@ -58,8 +59,8 @@ describe('when a session did what', () => {
     const track = tracking('/p');
     track.read(lines);
     expect(track.since(0)[0]!.steps).toEqual([
-      { id: 'c1.1', tool: 'shell', what: 'pnpm publish', at: at(61), to: at(70), asked: at(1) },
-      { id: 'c1.2', tool: 'shell', what: 'git push', at: at(80), to: at(80), asked: at(71) },
+      { id: 'c1.1', tool: 'shell', what: 'pnpm publish', at: at(1), to: at(70), held: [[at(1), at(61)]] },
+      { id: 'c1.2', tool: 'shell', what: 'git push', at: at(71), to: at(80), held: [[at(71), at(80)]] },
       { id: 'c1.3', tool: 'shell', what: 'sleep 9', at: at(81), to: at(83) },
     ]);
   });
@@ -108,7 +109,7 @@ describe('when a session did what', () => {
     track.read(lines);
     expect(track.since(0)[0]!.steps).toMatchObject([
       { at: at(1), to: at(61) },
-      { asked: at(61), at: at(361), to: at(362) },
+      { at: at(61), to: at(362), held: [[at(61), at(361)]] },
       { at: at(362), to: at(363) },
     ]);
   });
@@ -139,10 +140,73 @@ describe('when a session did what', () => {
     const track = tracking('/p');
     track.read(lines);
     expect(track.since(0)[0]!.steps).toEqual([
-      { id: 'c1.1', tool: 'ask', what: 'Which?', asked: at(1), at: at(31), to: at(31) },
-      { id: 'c1.2', tool: 'shell', what: 'npm publish', asked: at(32), at: at(332), to: at(332) },
+      { id: 'c1.1', tool: 'ask', what: 'Which?', at: at(1), to: at(31), held: [[at(1), at(31)]] },
+      { id: 'c1.2', tool: 'shell', what: 'npm publish', at: at(32), to: at(332), held: [[at(32), at(332)]] },
       { id: 'c1.3', tool: 'read', what: 'a', at: at(332), to: at(332) },
     ]);
+  });
+
+  /** One call of the library, as a command makes it: written down once the command has begun. */
+  const fetching = (add: (second: number, fact: Draft) => void): void => {
+    add(0, { kind: 'turn-start', n: 1, after: 0, by: 'person' });
+    add(1, { kind: 'call', id: 'c1.1', tool: 'shell', args: { command: `sccode call web.fetch '{"url":"https://a.test/"}'` } });
+    add(1, { kind: 'gate', call: 'c1.1', allow: true, by: 'rule', rule: 'library' });
+    add(2, { kind: 'call', id: 'c1.1.1', parent: 'c1.1', tool: 'web.fetch', args: { url: 'https://a.test/' } });
+  };
+  const stepsOf = (lines: readonly Line[]) => {
+    const track = tracking('/p');
+    track.read(lines);
+    return track.since(0)[0]!.steps;
+  };
+
+  it('a command that only calls the library waits for the person as what it calls does', () => {
+    const { lines, add } = record();
+    fetching(add);
+    const step = { id: 'c1.1', tool: 'web.fetch', what: 'a.test/', at: at(1) };
+    expect(stepsOf(lines)).toEqual([{ ...step, held: [[at(1)]] }]);
+    add(301, { kind: 'gate', call: 'c1.1.1', allow: true, by: 'person' });
+    expect(stepsOf(lines)).toEqual([{ ...step, held: [[at(1), at(301)]] }]);
+    add(303, { kind: 'result', call: 'c1.1.1', ok: true, ms: 301_000 });
+    add(303, { kind: 'result', call: 'c1.1', ok: true, ms: 302_000 });
+    expect(stepsOf(lines)).toEqual([{ ...step, to: at(303), held: [[at(1), at(301)]] }]);
+  });
+
+  it('and is refused, or fails, as that is, whatever the command ends with', () => {
+    const refused = record();
+    fetching(refused.add);
+    refused.add(61, { kind: 'gate', call: 'c1.1.1', allow: false, by: 'person' });
+    refused.add(61, { kind: 'result', call: 'c1.1.1', ok: false, ms: 59_000 });
+    refused.add(61, { kind: 'result', call: 'c1.1', ok: false, ms: 60_000 });
+    expect(stepsOf(refused.lines)).toEqual([{ id: 'c1.1', tool: 'web.fetch', what: 'a.test/', at: at(1), to: at(61), held: [[at(1), at(61)]] }]);
+    // Stopped while it waited: nobody is asked any more, and the lock says no.
+    const stopped = record();
+    fetching(stopped.add);
+    stopped.add(61, { kind: 'gate', call: 'c1.1.1', allow: false, by: 'rule', rule: 'no-one-to-ask' });
+    stopped.add(61, { kind: 'result', call: 'c1.1.1', ok: false, ms: 59_000 });
+    stopped.add(61, { kind: 'result', call: 'c1.1', ok: false, ms: 60_000, stopped: 'person' });
+    expect(stepsOf(stopped.lines)).toEqual(stepsOf(refused.lines));
+    const failed = record();
+    fetching(failed.add);
+    failed.add(2, { kind: 'gate', call: 'c1.1.1', allow: true, by: 'rule' });
+    failed.add(9, { kind: 'result', call: 'c1.1.1', ok: false, ms: 7000 });
+    failed.add(9, { kind: 'result', call: 'c1.1', ok: false, ms: 8000 });
+    expect(stepsOf(failed.lines)).toEqual([{ id: 'c1.1', tool: 'web.fetch', what: 'a.test/', at: at(1), to: at(9), failed: true }]);
+  });
+
+  it('a script is held where a call it made waited for the person, and at work before and after', () => {
+    const { lines, add } = record();
+    add(0, { kind: 'turn-start', n: 1, after: 0, by: 'person' });
+    add(1, { kind: 'call', id: 'c1.1', tool: 'python', args: { code: '…' } });
+    add(1, { kind: 'gate', call: 'c1.1', allow: true, by: 'rule' });
+    add(5, { kind: 'call', id: 'c1.1.1', parent: 'c1.1', tool: 'web.fetch', args: {} });
+    add(5, { kind: 'gate', call: 'c1.1.1', allow: true, by: 'rule' });
+    add(6, { kind: 'result', call: 'c1.1.1', ok: true, ms: 1000 });
+    add(10, { kind: 'call', id: 'c1.1.2', parent: 'c1.1', tool: 'mcp.a.b', args: {} });
+    expect(stepsOf(lines)).toMatchObject([{ at: at(1), held: [[at(10)]] }]);
+    add(70, { kind: 'gate', call: 'c1.1.2', allow: false, by: 'person' });
+    add(70, { kind: 'result', call: 'c1.1.2', ok: false, ms: 60_000 });
+    add(80, { kind: 'result', call: 'c1.1', ok: true, ms: 79_000 });
+    expect(stepsOf(lines)).toEqual([{ id: 'c1.1', tool: 'python', at: at(1), to: at(80), held: [[at(10), at(70)]] }]);
   });
 
   it('a turn that is undone is no longer told, there again once the conversation goes back to it, and told in pieces likewise', () => {

@@ -664,6 +664,31 @@ describe('what is going on', () => {
     await host.close();
     expect(await asking(open())<Told>({ kind: 'track', session, since: 0 })).toMatchObject({ track });
   });
+
+  it('a command that calls the library: the wait for the person is told as one, and their no is no failure', async () => {
+    const call = { tool: 'shell', args: { command: `sccode call web.fetch '{"url":"https://x.example/"}'` } };
+    let n = 0;
+    const { ask, project, notices } = await setup(() => ((n += 1), n % 2 === 1 ? said('', [call]) : said('Done.')));
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'mode', session, mode: 'careful' });
+    const WAITED = 400;
+    const answered = async (value: boolean) => {
+      const before = notices.length;
+      await ask({ kind: 'send', session, text: 'Read the page' });
+      const questions = (): Extract<Notice, { notice: 'question' }>[] => notices.slice(before).flatMap((notice) => (notice.notice === 'question' ? [notice] : []));
+      await until(() => questions().length > 0);
+      await new Promise((done) => setTimeout(done, WAITED));
+      await ask({ kind: 'answer', question: questions()[0]!.question, value });
+      await until(() => notices.slice(before).some((notice) => notice.notice === 'turn' && !notice.running));
+      return (await ask<Extract<Response, { track: unknown }>>({ kind: 'track', session, since: 0 })).track.at(-1)!.steps[0]!;
+    };
+    for (const value of [false, true]) {
+      const step = await answered(value);
+      expect(step).toMatchObject({ tool: 'web.fetch', what: 'x.example/', held: [[step.at, expect.any(Number)]] });
+      expect(step.held![0]![1]! - step.at).toBeGreaterThanOrEqual(WAITED);
+      if (!value) expect(step).not.toHaveProperty('failed');
+    }
+  });
 });
 
 describe('what the person lets a session do', () => {

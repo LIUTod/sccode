@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import type { TrackStep, TrackTurn } from '@sccode/session/track';
+import { tracking, type TrackStep, type TrackTurn } from '@sccode/session/track';
+import { transcript } from '@sccode/session/transcript';
 
 import { cellsOf, failsOf, marksOf, MINUTE, spanOf } from './stagetrack.ts';
+import { seenAs, stateOf } from './stepview.ts';
+import type { Line } from './store.ts';
 
 const S = 1000;
 const step = (id: string, tool: string, at: number, to?: number, more: Partial<TrackStep> = {}): TrackStep => ({ id, tool, at: at * S, ...(to === undefined ? {} : { to: to * S }), ...more });
@@ -25,8 +28,18 @@ describe('the cells of a session', () => {
     expect(seen([turn(90, undefined, step('a', 'read', 92), step('b', 'shell', 96))])).toEqual([['thought', 90, 92, ''], ['saw', 92, 96, 'a'], ['ran', 96, undefined, 'ab']]);
   });
   it('waiting for the person now: from when it was asked; a wait that is over leaves its room', () => {
-    expect(seen([turn(0, undefined, step('a', 'read', 0, 10), step('b', 'shell', 20))], { waits: 20 * S })).toEqual([['saw', 0, 10, 'a'], ['thought', 10, 20, ''], ['waits', 20, undefined, 'b']]);
-    expect(seen([turn(0, 60, step('b', 'shell', 40, 60, { asked: 20 * S }))])).toEqual([['thought', 0, 20, ''], ['ran', 40, 60, 'b']]);
+    expect(seen([turn(0, undefined, step('a', 'read', 0, 10), step('b', 'shell', 20, undefined, { held: [[20 * S]] }))], { waits: 20 * S })).toEqual([['saw', 0, 10, 'a'], ['thought', 10, 20, ''], ['waits', 20, undefined, 'b']]);
+    expect(seen([turn(0, 60, step('b', 'shell', 20, 60, { held: [[20 * S, 40 * S]] }))])).toEqual([['thought', 0, 20, ''], ['ran', 40, 60, 'b']]);
+    // While it goes on, too, from the first moment it is known.
+    const on = turn(0, undefined, step('b', 'shell', 20, undefined, { held: [[20 * S, 40 * S]] }));
+    expect(seen([on])).toEqual([['thought', 0, 20, ''], ['ran', 40, undefined, 'b']]);
+    expect(seen([on], { now: 40 * S })).toEqual([['thought', 0, 20, ''], ['ran', 40, undefined, 'b']]);
+    // One that made several calls is at work around the wait; one that was refused never was.
+    expect(seen([turn(0, 60, step('b', 'shell', 20, 60, { held: [[30 * S, 40 * S], [35 * S, 50 * S]] }))])).toEqual([['thought', 0, 20, ''], ['ran', 20, 30, 'b'], ['ran', 50, 60, 'b']]);
+    expect(seen([turn(0, 60, step('b', 'shell', 20, 50, { held: [[20 * S, 50 * S]] }))])).toEqual([['thought', 0, 20, ''], ['thought', 50, 60, 'b']]);
+  });
+  it('one of which nothing is decided is not at work', () => {
+    expect(seen([turn(0, undefined, step('a', 'read', 0, 10), step('b', 'shell', 20, undefined, { held: [[20 * S]] }))])).toEqual([['saw', 0, 10, 'a'], ['thought', 10, undefined, '']]);
   });
   it('too short to be seen they are drawn together, as what took longest; nothing is joined over a wait, or from turn to turn', () => {
     const quick = turn(0, 50, step('a', 'read', 1, 3), step('b', 'shell', 4, 5), step('c', 'read', 5, 8), step('d', 'shell', 20, 50));
@@ -51,6 +64,32 @@ describe('the cells of a session', () => {
   it('failures by when they were, those too near each other told once', () => {
     const bad = { failed: true as const };
     expect(failsOf([turn(0, 90, step('a', 'shell', 1, 10, bad), step('b', 'shell', 11, 12, bad), step('c', 'shell', 20, 50, bad), step('d', 'shell', 50, 51))], 5 * S, 5 * S)).toEqual([10 * S, 50 * S]);
+  });
+});
+
+describe('a command that only calls the library', () => {
+  const at = (second: number): string => new Date(second * S).toISOString();
+  const no = { ok: false } as const;
+  const ways: Readonly<Record<string, readonly [state: string, ...facts: object[]]>> = {
+    'the person says no': ['refused', { kind: 'gate', call: 'c1.1.1', allow: false, by: 'person' }, { kind: 'result', call: 'c1.1.1', ...no }, { kind: 'result', call: 'c1.1', ...no }],
+    'stopped while they were asked': ['refused', { kind: 'gate', call: 'c1.1.1', allow: false, by: 'rule' }, { kind: 'result', call: 'c1.1.1', ...no }, { kind: 'result', call: 'c1.1', ...no, stopped: 'person' }],
+    'it fails': ['failed', { kind: 'gate', call: 'c1.1.1', allow: true, by: 'person' }, { kind: 'result', call: 'c1.1.1', ...no }, { kind: 'result', call: 'c1.1', ...no }],
+    'nothing is there by that name': ['failed', { kind: 'result', call: 'c1.1', ...no }],
+    'it is done, and the command ends with a fault all the same': ['done', { kind: 'gate', call: 'c1.1.1', allow: true, by: 'rule' }, { kind: 'result', call: 'c1.1.1', ok: true }, { kind: 'result', call: 'c1.1', ...no }],
+  };
+  it.each(Object.entries(ways))('%s: a failure only where the conversation says so', (_, [state, ...facts]) => {
+    const lines = [
+      { kind: 'turn-start', n: 1, after: 0, by: 'person' },
+      { kind: 'call', id: 'c1.1', tool: 'shell', args: { command: "sccode call web.fetch '{}'" } },
+      { kind: 'gate', call: 'c1.1', allow: true, by: 'rule' },
+      ...(facts.length === 1 ? [] : [{ kind: 'call', id: 'c1.1.1', parent: 'c1.1', tool: 'web.fetch', args: {} }]),
+      ...facts,
+    ].map((fact, line) => ({ ...fact, line, at: at(line) })) as unknown as Line[];
+    const track = tracking('/p');
+    track.read(lines);
+    const work = transcript(lines).turns[0]!.items.find((item) => item.kind === 'work');
+    expect(work?.kind === 'work' && stateOf(seenAs(work.calls[0]!), false)).toBe(state);
+    expect(track.since(0)[0]!.steps[0]!.failed === true).toBe(state === 'failed');
   });
 });
 

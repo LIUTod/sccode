@@ -1,14 +1,15 @@
 /**
  * When a session did what, for its line on the workbench: its turns from when to when, and in each the steps of the
  * agent with their begin and end. All times are the record's own: a step ends with its result, and began as long before
- * that as the result says it took, for the calls of one answer are written down together and run one after another; where
- * it waited for the person it began with their yes. What lies between two steps of a turn is the model at work. Only the
- * turns the conversation stands on are told. Read as the record grows; what is new since the last look is told alone
- * (`fresh`), and joined to what was told (`joinedTracks`).
+ * that as the result says it took, for the calls of one answer are written down together and run one after another. While
+ * it is not decided whether it may, by the person or the lock, nothing is done of it (`held`). A command that only calls
+ * one entry of the library is what that entry is, as in the conversation: it waits, is refused and fails as that. What
+ * lies between two steps of a turn is the model at work. Only the turns the conversation stands on are told. Read as the
+ * record grows; what is new since the last look is told alone (`fresh`), and joined to what was told (`joinedTracks`).
  * Pure: a page runs it too.
  */
 
-import { mends, type Line } from '@sccode/home/format';
+import { mends, type Line, type ResultFact } from '@sccode/home/format';
 
 import { backFrom } from './undo.ts';
 import { meant, step } from './words.ts';
@@ -24,9 +25,10 @@ export interface TrackStep {
   /** Absent while it is under way. */
   readonly to?: number;
   readonly failed?: true;
-  /** It waited for the person from then until it began. */
-  readonly asked?: number;
+  /** When nothing was done of it, for the person had not answered; in order. The last of them without an end: it is not decided now. */
+  readonly held?: readonly Held[];
 }
+export type Held = readonly [from: number, to?: number];
 export interface TrackTurn {
   readonly n: number;
   readonly from: number;
@@ -37,10 +39,38 @@ export interface TrackTurn {
   readonly gone?: true;
 }
 
-/** These write down that they may before they do anything: stopped without that, one was still waiting for the person. */
-const DECIDED: ReadonlySet<string> = new Set(['shell', 'python', 'read', 'write', 'edit', 'seed']);
+/** These write down that they may before they do anything, and a question is over with its answer: until then nothing is done. */
+const DECIDED: ReadonlySet<string> = new Set(['shell', 'python', 'read', 'write', 'edit', 'seed', 'ask']);
 const WHAT = 80;
 const cut = (text: string): string => (text.length > WHAT ? `${text.slice(0, WHAT - 1)}…` : text);
+
+/** A step as it is followed. */
+interface Own {
+  readonly id: string;
+  readonly tool: string;
+  readonly what?: string;
+  /** The hand that was called. */
+  readonly hand: string;
+  /** It only calls one entry of the library. */
+  readonly library: boolean;
+  /** When it was written down. */
+  readonly called: number;
+  at: number;
+  to?: number;
+  failed?: true;
+  /** When it waited for the person, till they answered. */
+  readonly held: (readonly [number, number])[];
+  /** What is not decided, since when: the call itself, or one made inside it. */
+  readonly open: Map<string, number>;
+  /** What was decided of it, and how it ended: of what a library command calls. Refused by the person or by a rule is no failure. */
+  allow?: boolean;
+  ended?: ResultFact;
+}
+const toldOf = ({ id, tool, what, at, to, failed, held, open }: Own): TrackStep => {
+  const all: Held[] = [...held].sort((a, b) => a[0] - b[0]);
+  if (open.size > 0) all.push([Math.min(...open.values())]);
+  return { id, tool, ...(what === undefined ? {} : { what }), at, ...(to === undefined ? {} : { to }), ...(failed === undefined ? {} : { failed }), ...(all.length === 0 ? {} : { held: all }) };
+};
 
 export interface Tracking {
   /** Those of the record's lines it has not read. */
@@ -55,22 +85,28 @@ export function tracking(project: string): Tracking {
   let taken = 0;
   /** The time of the last line the session wrote itself: what was mended as the record was opened again is of that time, not of when it was opened. */
   let seen = 0;
-  const turns: { readonly n: number; readonly from: number; to?: number; gone?: boolean; readonly steps: Map<string, TrackStep> }[] = [];
+  const turns: { readonly n: number; readonly from: number; to?: number; gone?: boolean; readonly steps: Map<string, Own> }[] = [];
   /** Which turn each goes on from. */
   const after = new Map<number, number>();
   /** By the turn's place, the steps of it that have changed. */
   const changed = new Map<number, Set<string>>();
-  const told = ({ n, from, to, gone }: (typeof turns)[number], steps: readonly TrackStep[]): TrackTurn => ({ n, from, ...(to === undefined ? {} : { to }), ...(gone === true ? { steps: [], gone } : { steps }) });
+  const told = ({ n, from, to, gone }: (typeof turns)[number], steps: Iterable<Own>): TrackTurn => ({ n, from, ...(to === undefined ? {} : { to }), ...(gone === true ? { steps: [], gone } : { steps: [...steps].map(toldOf) }) });
   const touch = (ids: Iterable<string> = [], place = turns.length - 1): void => void changed.set(place, new Set([...(changed.get(place) ?? []), ...ids]));
-  const set = (id: string, more: (had: TrackStep) => Partial<TrackStep>): void => {
-    const steps = turns.at(-1)?.steps;
-    const had = steps?.get(id);
-    if (had === undefined) return;
-    steps!.set(id, { ...had, ...more(had) });
-    touch([id]);
+  /** The step a call made inside another belongs to, by that call's name. */
+  const inside = new Map<string, Own>();
+  /** A step under way, by its own name or that of a call made inside it. */
+  const under = (call: string): Own | undefined => {
+    const one = inside.get(call) ?? turns.at(-1)?.steps.get(call);
+    return one?.to === undefined ? one : undefined;
   };
-  /** The calls of the turn: which tool, when it was written down, and what was decided of it. Refused by the person or by a rule is no failure. */
-  const calls = new Map<string, { readonly tool: string; readonly at: number; allow?: boolean }>();
+  /** It is decided, or it ended without: `waited`: nothing was done until then. */
+  const decided = (one: Own, call: string, at: number, waited: boolean): void => {
+    const from = one.open.get(call);
+    if (from === undefined) return;
+    one.open.delete(call);
+    if (waited && at > from) one.held.push([from, at]);
+    touch([one.id]);
+  };
   return {
     read(lines) {
       for (; taken < lines.length; taken += 1) {
@@ -80,7 +116,7 @@ export function tracking(project: string): Tracking {
         if (line.kind === 'turn-start') {
           turns.push({ n: line.n, from: at, steps: new Map() });
           after.set(line.n, line.after);
-          calls.clear();
+          inside.clear();
           touch();
         } else if (line.kind === 'undo') {
           const on = backFrom(after, line.to);
@@ -92,40 +128,60 @@ export function tracking(project: string): Tracking {
         } else if (line.kind === 'turn-end') {
           const turn = turns.at(-1);
           if (turn === undefined) continue;
-          for (const { id, to } of turn.steps.values()) if (to === undefined) set(id, () => ({ to: at }));
+          for (const one of turn.steps.values()) {
+            if (one.to !== undefined) continue;
+            one.to = at;
+            one.open.clear();
+            touch([one.id]);
+          }
           turn.to = at;
           touch();
+        } else if (line.kind === 'call' && line.parent !== undefined) {
+          const one = under(line.parent);
+          if (one === undefined) continue;
+          inside.set(line.id, one);
+          one.open.set(line.id, one.library ? one.at : at);
+          touch([one.id]);
         } else if (line.kind === 'call') {
           const turn = turns.at(-1);
-          if (turn === undefined || line.parent !== undefined || line.tool === 'todo') continue;
+          if (turn === undefined || line.tool === 'todo') continue;
           const call = { id: line.id, tool: line.tool, args: line.args, nested: [] };
           const what = cut(step(call, project, 'en').object);
-          turn.steps.set(line.id, { id: line.id, tool: meant(call)[0]!.tool, ...(what === '' ? {} : { what }), at });
-          calls.set(line.id, { tool: line.tool, at });
+          const [its] = meant(call);
+          turn.steps.set(line.id, { id: line.id, tool: its!.tool, ...(what === '' ? {} : { what }), hand: line.tool, library: its !== call, called: at, at, held: [], open: new Map(DECIDED.has(line.tool) ? [[line.id, at]] : []) });
           touch([line.id]);
         } else if (line.kind === 'gate') {
-          const call = calls.get(line.call);
-          if (call === undefined) continue;
-          call.allow = line.allow;
-          if (line.by === 'person') set(line.call, (had) => ({ at, asked: had.at }));
-          else if (DECIDED.has(call.tool)) set(line.call, () => ({ at }));
+          const one = under(line.call);
+          if (one === undefined) continue;
+          if (one.id === line.call || one.library) one.allow = line.allow;
+          const waited = line.by === 'person' || !line.allow;
+          if (one.id === line.call && !waited) one.at = at;
+          decided(one, line.call, at, waited);
         } else if (line.kind === 'result') {
-          const call = calls.get(line.call);
-          if (call === undefined) continue;
-          const failed = !line.ok && line.stopped === undefined && line.lost !== true && call.allow !== false;
+          const one = under(line.call);
+          if (one === undefined) continue;
+          if (one.id !== line.call) {
+            decided(one, line.call, at, false);
+            if (one.library) one.ended = line;
+            continue;
+          }
           // How long it was at work is not always known; stopped before its turn came, it was not at all.
           const ms = mends(line) ? undefined : (line.ms ?? (line.stopped === 'person' ? 0 : undefined));
-          const begun = ms === undefined ? undefined : Math.min(at, Math.max(call.at, at - ms));
-          const waited = call.tool === 'ask' || (line.stopped === 'person' && call.allow === undefined && DECIDED.has(call.tool));
-          set(line.call, (had) => ({
-            to: at,
-            ...(had.asked !== undefined ? { asked: begun ?? had.asked } : waited && begun !== at ? { asked: begun ?? had.at, at } : { at: begun ?? had.at }),
-            ...(failed ? { failed: true as const } : {}),
-          }));
+          const begun = ms === undefined ? one.at : Math.min(at, Math.max(one.called, at - ms));
+          // What it waited for first, it waited for from its begin.
+          for (const [n, [from, to]] of one.held.entries()) if (from === one.at) one.held[n] = [begun, to];
+          // Stopped, or answered, with nothing decided: it waited to the end.
+          for (const [call, from] of one.open) if (from === one.at) one.open.set(call, begun);
+          for (const call of [...one.open.keys()]) decided(one, call, at, line.stopped === 'person' || one.hand === 'ask');
+          const end = one.ended ?? line;
+          if (one.allow !== false && !end.ok && [end, line].every(({ stopped, lost }) => stopped === undefined && lost !== true)) one.failed = true;
+          one.at = begun;
+          one.to = at;
+          touch([one.id]);
         }
       }
     },
-    since: (time) => turns.filter(({ to, gone }) => gone !== true && (to === undefined || to >= time)).map((turn) => told(turn, [...turn.steps.values()])),
+    since: (time) => turns.filter(({ to, gone }) => gone !== true && (to === undefined || to >= time)).map((turn) => told(turn, turn.steps.values())),
     fresh() {
       const its = [...changed].map(([place, ids]) => told(turns[place]!, [...ids].map((id) => turns[place]!.steps.get(id)!)));
       changed.clear();
