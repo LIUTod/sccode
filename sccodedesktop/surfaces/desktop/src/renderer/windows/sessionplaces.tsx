@@ -22,6 +22,8 @@ export interface PlacesShown {
   readonly project: string | undefined;
   /** Something else is shown beside them: none is the one in front. */
   readonly away?: boolean;
+  /** One was pressed, the one in front too. */
+  readonly onGo?: () => void;
 }
 /** So many projects stand there before the others are asked for. */
 const PROJECTS = 8;
@@ -29,14 +31,18 @@ const PROJECTS = 8;
 const sometimes = ({ counts, filter, project }: PlacesShown): Filter[] => SOMETIMES.filter((one) => counts[one] > 0 || (project === undefined && filter === one));
 
 export function Places(shown: PlacesShown) {
-  const { counts, projects, filter, project, away = false } = shown;
+  const { counts, projects, filter, project, away = false, onGo } = shown;
   const [all, setAll] = useState(false);
   const box = useRef<HTMLElement>(null);
   const few = all || projects.length <= PROJECTS + 1 ? projects : projects.filter((one, at) => at < PROJECTS || one.path === project);
   const is = (one: Filter): boolean => project === undefined && filter === one;
   const front = (on: boolean): 'true' | undefined => (on && !away ? 'true' : undefined);
+  const go = (to: Parameters<typeof goTo>[0]): void => {
+    goTo(to);
+    onGo?.();
+  };
   const place = (one: Filter) => (
-    <button key={one} type="button" className="place on-line" data-place={one} aria-current={front(is(one))} tabIndex={is(one) ? 0 : -1} onClick={() => goTo({ filter: one })}>
+    <button key={one} type="button" className="place on-line" data-place={one} aria-current={front(is(one))} tabIndex={is(one) ? 0 : -1} onClick={() => go({ filter: one })}>
       <span className="ell">{t(FILTERS[one])}</span>
       {one === 'all' || counts[one] === 0 ? null : <span className="num">{counts[one]}</span>}
     </button>
@@ -62,7 +68,7 @@ export function Places(shown: PlacesShown) {
       {projects.length === 0 ? null : <h4>{t('项目')}</h4>}
       {few.map(({ path, name, pieces, count }) => (
         <div key={path} className="place-row">
-          <button type="button" className="place on-line" data-place={path} title={path} aria-current={front(path === project)} tabIndex={path === project ? 0 : -1} onClick={() => goTo({ project: path })}>
+          <button type="button" className="place on-line" data-place={path} title={path} aria-current={front(path === project)} tabIndex={path === project ? 0 : -1} onClick={() => go({ project: path })}>
             <Named of={pieces} />
             {count === 0 ? null : <span className="num">{count}</span>}
           </button>

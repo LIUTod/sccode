@@ -59,6 +59,12 @@ export function leave(): void {
   actions.closePanel();
 }
 
+/** Where there is no room for both, the glance stands in the place of the list: put away for what is asked of the list. Whether it was. */
+export function uncover(): boolean {
+  const covered = view.get().look && document.querySelector('.is-sessions .ses-list')?.checkVisibility({ visibilityProperty: true }) === false;
+  if (covered) change({ look: false });
+  return covered;
+}
 export const field = (): HTMLInputElement | null => document.querySelector<HTMLInputElement>('.is-sessions .ses-find input');
 const isOpen = (): boolean => getState().panels[getState().active]?.tool === 'sessions';
 export function toField(): void {
@@ -67,10 +73,13 @@ export function toField(): void {
 }
 /** Opens the window, with words to look for, at the sessions of one project, or at what can be brought in (`page: {}`). */
 export function openSessions(at: { readonly query?: string; readonly project?: string; readonly page?: View['page'] } = {}): void {
+  const covered = uncover();
   change({ ...CLEAR, ...at });
   stands = Date.now() + STANDS_MS;
-  if (isOpen()) toField();
-  else toggleSmallWindow('sessions');
+  if (!isOpen()) toggleSmallWindow('sessions');
+  // Out of sight until the list is drawn again.
+  else if (covered) requestAnimationFrame(toField);
+  else toField();
 }
 /** ⌘K / Ctrl+K: the window with its field ready; pressed there, it closes. */
 export function sessionsKey(): void {
@@ -78,6 +87,7 @@ export function sessionsKey(): void {
   if (there && document.activeElement === field()) return closeSmallWindow();
   // What other apps have is a page without the field, and may be what was left standing.
   if (view.get().page !== undefined) change({ page: undefined });
+  uncover();
   if (there) requestAnimationFrame(toField);
   else toggleSmallWindow('sessions');
 }

@@ -34,7 +34,7 @@ import { allOf, NONE_PICKED, pickOne, pickTo, stillThere, type Picked, type Prog
 import { remove, useAskedOf } from '../removing.tsx';
 import { carryOn, keep, restore } from '../sessionacts.ts';
 import { awayItems, ownItems } from '../sessionitems.ts';
-import { begin, change, clear, end, field, leave, toField, view } from '../sessionsview.ts';
+import { begin, change, clear, end, field, leave, toField, uncover, view } from '../sessionsview.ts';
 import { archiveSessions, exportSessions } from '../several.ts';
 import { commandsOf } from '../slash.ts';
 import { actions, BENCH, getState, useStore } from '../store.ts';
@@ -241,6 +241,7 @@ export function Sessions() {
       if (front.current.away || event.isComposing || event.repeat || document.querySelector('.floating, .choices:popover-open') !== null || from?.classList.contains('rename') === true) return;
       const { covers, look, lookAway, picking } = front.current;
       if (event.key === 'Escape' && look && covers()) lookAway();
+      else if (event.key === 'ArrowLeft' && look && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey && from?.closest('.ses-look') != null) lookAway();
       else if (event.key === 'Escape' && picking) letGo();
       else if (event.key === 'Escape' && view.get().query !== '') {
         change({ query: '' });
@@ -466,7 +467,7 @@ export function Sessions() {
     );
   return (
     <div className={`ses${look ? ' look-on' : ''}${full ? ' look-full' : ''}`} ref={box}>
-      <Places {...places} />
+      <Places {...places} onGo={uncover} />
       <div className="ses-head">
         <PlaceChoice {...places} />
         <div className="ses-find">

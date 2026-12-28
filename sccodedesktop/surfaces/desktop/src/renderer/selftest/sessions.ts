@@ -99,6 +99,8 @@ export const walk: AreaWalk = {
     'look-files': '文件名和增減行數都在',
     'sessions-look-480': '480 寬：佔清單的位置',
     'look-covers': '有打开会话和收起，焦點在裡面；Esc 回到清單那一行',
+    'sessions-look-700': '700 寬：看一眼蓋著清單時，按左邊的分類',
+    'look-uncovers': '← 收起、⌘K 到搜索框、按左邊的分類（正在看的那一個也算）都回到清單，並換成那一類',
     'sessions-look-full': '放大：不用按就展開',
     'look-full': '三欄都在；沒有收起，也沒有眼睛鍵',
     'sessions-look-opened': '放大時按一行，再按一次',
@@ -896,8 +898,25 @@ async function looking(step: Parameters<AreaWalk['run']>[0]['step']): Promise<vo
   press('ArrowRight');
   await until(seen, 2000);
   const inIt = document.activeElement?.closest(LOOK) !== null;
-  press('Escape');
-  await until(() => !present(LOOK), 2000);
+  // Back to the list by the key that shuts it, by the window's own key, and by the places, seen beside it where there is a little more room.
+  const listed = (): boolean => !present(LOOK) && document.querySelector('.is-sessions .ses-list')?.checkVisibility({ visibilityProperty: true }) === true;
+  press('ArrowLeft');
+  const byKey = await until(() => listed() && document.activeElement?.getAttribute('data-row') === files, 2000);
+  press('ArrowRight');
+  await until(seen, 2000);
+  document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: bridge.platform === 'darwin', ctrlKey: bridge.platform !== 'darwin', bubbles: true, cancelable: true }));
+  const toWords = await until(() => listed() && document.activeElement?.matches('.is-sessions .ses-find input') === true, 2000);
+  await sizeTo(700);
+  taken(document.querySelector(`${LIST} [data-row="${files ?? ''}"]`)?.closest('.hist-row')?.querySelector<HTMLElement>('[data-act="look"]'));
+  await until(seen, 2000);
+  taken(document.querySelector<HTMLElement>('.is-sessions .place[data-place="all"]'));
+  const byOwn = await until(listed, 2000);
+  taken(document.querySelector(`${LIST} [data-row="${files ?? ''}"]`)?.closest('.hist-row')?.querySelector<HTMLElement>('[data-act="look"]'));
+  await until(seen, 2000);
+  taken(document.querySelector<HTMLElement>('.is-sessions .place[data-place="unread"]'));
+  const byPlace = (await until(listed, 2000)) && document.querySelector('.is-sessions .place[aria-current="true"]')?.getAttribute('data-place') === 'unread';
+  await step('sessions-look-700', [['look-uncovers', () => byKey && toWords && byOwn && byPlace]]);
+  taken(document.querySelector<HTMLElement>('.is-sessions .place[data-place="all"]'));
   setPrefs({ theme: 'dark' });
   await sizeTo(1440, 900);
   actions.toggleFull();
