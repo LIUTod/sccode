@@ -58,7 +58,7 @@ describe('members given tasks together, in the line of their turn', () => {
   it('are a square each, by how each ended', () => {
     const came = (id: string, ok: boolean, text: string): CallView => ({ ...call(id, 'member', { args: { name: id } }), result: { ok, text, ms: 5 } });
     const its = [came('a', true, 'Member a: done, 3 steps.\n\nFine.'), came('b', false, 'Member b: failed (no key), 0 steps.'), came('c', false, 'Member c: stopped, 2 steps.'), came('d', true, 'Member d is working on it; you are told when it ends.')];
-    expect(its.map(toneOf)).toEqual(['ran', 'bad', 'not', 'ran']);
+    expect(its.map((one) => toneOf(one))).toEqual(['ran', 'bad', 'not', 'ran']);
     expect(failuresOf([{ calls: its }])).toBe(1);
   });
 });

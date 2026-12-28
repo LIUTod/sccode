@@ -10,8 +10,9 @@ import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardE
 import type { CallView } from '@sccode/session/transcript';
 import { longWords, step, stretch } from '@sccode/session/words';
 
-import { failedIn, failuresOf, squaresOf, stretchesOf, type Chapter, type Square } from './course.ts';
+import { failedIn, failuresOf, notWaitedFor, SQUARES, squaresOf, stretchesOf, type Chapter, type Square, type Tone } from './course.ts';
 import { branchName, CrewTree, crewName, wordsOfCrew } from './crewtree.tsx';
+import { endedFrom, endedSince, type Ended } from './crewview.ts';
 import { drawnWords } from './drawnwords.ts';
 import { holding } from './find.ts';
 import { t } from './i18n.ts';
@@ -21,6 +22,8 @@ import { getPrefs } from './prefs.ts';
 import { Refused } from './stepanswer.tsx';
 import { Fold, StepRows, workWords } from './steps.tsx';
 import { seenAs, stateOf, TIMED_MS, tookOf, wordOf } from './stepview.ts';
+import { useStore } from './store.ts';
+import { leadOf } from './work.ts';
 
 /** With so few steps there is room beside their squares for what they did. */
 const TOLD = 12;
@@ -31,16 +34,17 @@ const did = (calls: readonly CallView[], project: string): string => stretch(cal
 const time = (ms: number): string => longWords(ms, getPrefs().language);
 
 /** A step in a few words, and what came of it. */
-function saidOf(made: CallView, project: string): { readonly what: string; readonly more: string; readonly bad: boolean } {
+function saidOf(made: CallView, project: string, tone: Tone): { readonly what: string; readonly more: string; readonly bad: boolean } {
   const call = seenAs(made);
-  const state = stateOf(call, false);
+  // A member that did not do its task: the step itself, giving it, was done.
+  const state = tone === 'bad' ? 'failed' : stateOf(call, false);
   const { verb, object } = step(call, project, getPrefs().language, true);
   const ms = call.result?.ms ?? 0;
   return { what: [verb, object].filter((one) => one !== '').join(' '), more: [wordOf(call, state)?.text, ms >= TIMED_MS ? tookOf(ms) : undefined].filter((one) => one !== undefined).join(' · '), bad: state === 'failed' };
 }
 /** A square of several steps says how many they are, and the one it is gone to by. */
-const labelOf = ({ calls, call }: Square, project: string): string => {
-  const { what, more } = saidOf(call, project);
+const labelOf = ({ calls, call, tone }: Square, project: string): string => {
+  const { what, more } = saidOf(call, project, tone);
   return [...(calls.length > 1 ? [t('{n} 步', { n: calls.length })] : []), what, more].filter((one) => one !== '').join(' · ');
 };
 
@@ -92,7 +96,7 @@ const Squares = memo(function Squares({ project, squares, go }: SquaresProps) {
     cellAt(to)?.focus();
   };
   const told = at === undefined ? undefined : all[at];
-  const its = told === undefined ? undefined : saidOf(told.call, project);
+  const its = told === undefined ? undefined : saidOf(told.call, project, told.tone);
   let n = -1;
   return (
     <>
@@ -152,12 +156,19 @@ const Inside = ({ session, project, chapter }: { readonly session: string; reado
   </div>
 );
 
+/** How the members given a task in these steps and not waited for ended since. */
+function useEnded(session: string, calls: readonly CallView[]): Ended {
+  const given = useMemo(() => notWaitedFor(calls), [calls]);
+  const since = useStore((state) => (given.length === 0 ? '' : endedSince(state.members[leadOf(session)]?.members, given)));
+  return useMemo(() => endedFrom(since), [since]);
+}
+
 /** One thing the model said and the steps after it: a line, opened to both as they were. */
 const ChapterRow = memo(function ChapterRow({ session, project, chapter }: { readonly session: string; readonly project: string; readonly chapter: Chapter<ReactNode> }) {
   const { calls, text, ms } = chapter;
   const [open, setOpen] = useKept(nameOf(session, chapter.key), false);
   const said = useMemo(() => lineOf(text), [text]);
-  const failures = failedIn(calls);
+  const failures = failedIn(calls, useEnded(session, calls));
   // Opened, its words are under it whole, and the line says what was done.
   const brief = said !== '' && !(open && calls.length > 0);
   const line = brief ? said : did(calls, project);
@@ -247,9 +258,10 @@ export const Course = memo(function Course({ session, project, name, chapters, m
   const facts = useId();
   const box = useRef<HTMLDivElement>(null);
   const goTo = useStep(box);
-  const squares = useMemo(() => squaresOf(chapters), [chapters]);
   const calls = useMemo(() => chapters.flatMap((one) => one.calls), [chapters]);
-  const failures = failuresOf(chapters);
+  const ended = useEnded(session, calls);
+  const squares = useMemo(() => squaresOf(chapters, SQUARES, ended), [chapters, ended]);
+  const failures = failuresOf(chapters, ended);
   const members = chapters.reduce((sum, { crews }) => sum + crews.reduce((all, one) => all + one.length, 0), 0);
   const go = ({ chapter, call, tone }: Square): void => {
     const { key, crews } = chapters[chapter]!;

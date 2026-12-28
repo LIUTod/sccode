@@ -7,7 +7,7 @@
 import type { CallView } from '@sccode/session/transcript';
 import { kindOfStep } from '@sccode/session/words';
 
-import { branchOf } from './crewview.ts';
+import { branchOf, type Ended } from './crewview.ts';
 import { stateOf, type StepState } from './stepview.ts';
 import { joined, type Thinking } from './stretches.ts';
 
@@ -137,14 +137,17 @@ export function stretchesOf({ calls, crews, thoughts }: Pick<Chapter<unknown>, '
   return found;
 }
 
-/** How a step of a turn that is over ended: one that gave a task, as its member did by what it came back with. */
-function endOfStep(call: CallView): StepState {
+const NONE_ENDED: Ended = new Map();
+/** Tasks given to members that were not waited for. */
+export const notWaitedFor = (calls: readonly CallView[]): readonly CallView[] => calls.filter((call) => call.tool === 'member' && branchOf(call, undefined, false, false).state === 'given');
+/** How a step of a turn that is over ended: one that gave a task, as its member did by what it came back with, or, not waited for, as it did since (`ended`). */
+function endOfStep(call: CallView, ended: Ended): StepState {
   if (call.tool !== 'member') return stateOf(call, false);
-  const { state } = branchOf(call, undefined, false, false);
+  const state = ended.get(call.id) ?? branchOf(call, undefined, false, false).state;
   return state === 'given' ? 'done' : state === 'budget' ? 'stopped' : state === 'line' ? 'waiting' : state;
 }
 /** How many of these steps failed, or members did not do what they were given. */
-export const failedIn = (calls: readonly CallView[]): number => calls.filter((call) => endOfStep(call) === 'failed').length;
+export const failedIn = (calls: readonly CallView[], ended: Ended = NONE_ENDED): number => calls.filter((call) => endOfStep(call, ended) === 'failed').length;
 
 /** What a step touched: `not` was not done, by the person's no or because the turn was over. The later ones stand out more. */
 export const TONES = ['not', 'saw', 'ran', 'did', 'bad'] as const;
@@ -153,8 +156,8 @@ export type Tone = (typeof TONES)[number];
 export const LOOKS: ReadonlySet<string> = new Set(['read', 'recall', 'fetch', 'search', 'watch', 'ask']);
 const CHANGES: ReadonlySet<string> = new Set(['write', 'edit']);
 
-export function toneOf(call: CallView): Tone {
-  const state = endOfStep(call);
+export function toneOf(call: CallView, ended: Ended = NONE_ENDED): Tone {
+  const state = endOfStep(call, ended);
   if (state === 'failed') return 'bad';
   if (state !== 'done') return 'not';
   // A script is as much as the most of what it called.
@@ -175,8 +178,8 @@ export interface Square {
 export const SQUARES = 160;
 
 /** The squares in the order of the steps, those of a chapter together; where each stands for several steps, all in one row. */
-export function squaresOf(chapters: readonly Pick<Chapter<unknown>, 'calls'>[], most = SQUARES): readonly (readonly Square[])[] {
-  const all = chapters.flatMap(({ calls }, chapter) => calls.map((call) => ({ call, chapter, tone: toneOf(call) })));
+export function squaresOf(chapters: readonly Pick<Chapter<unknown>, 'calls'>[], most = SQUARES, ended: Ended = NONE_ENDED): readonly (readonly Square[])[] {
+  const all = chapters.flatMap(({ calls }, chapter) => calls.map((call) => ({ call, chapter, tone: toneOf(call, ended) })));
   if (all.length <= most) return chapters.map((_, n) => all.filter(({ chapter }) => chapter === n).map((one) => ({ ...one, calls: [one.call] })));
   const each = Math.ceil(all.length / most);
   return [
@@ -188,7 +191,7 @@ export function squaresOf(chapters: readonly Pick<Chapter<unknown>, 'calls'>[], 
   ];
 }
 
-export const failuresOf = (chapters: readonly Pick<Chapter<unknown>, 'calls'>[]): number => chapters.reduce((sum, { calls }) => sum + failedIn(calls), 0);
+export const failuresOf = (chapters: readonly Pick<Chapter<unknown>, 'calls'>[], ended: Ended = NONE_ENDED): number => chapters.reduce((sum, { calls }) => sum + failedIn(calls, ended), 0);
 
 /** What of a list of rows makes one line: `line` stands for the rows of `parts`, any other row keeps its place. */
 export type Folded<R, B> = { readonly row: R } | { readonly line: readonly Part<B>[]; readonly rows: readonly R[]; readonly from: number };

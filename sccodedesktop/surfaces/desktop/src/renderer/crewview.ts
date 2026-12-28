@@ -107,6 +107,20 @@ export const goesOn = (crew: readonly CallView[]): boolean => crew.some((call) =
 /** Whether one of them is still at what it was given there. `tasks`: `tasksAtWork`. */
 export const stillAt = (crew: readonly CallView[], tasks: string): boolean => tasks !== '' && crew.some((call) => tasks.split('\0').includes(taskOf(call.result?.session, argsOf(call).task)));
 
+/** How those of them that were not waited for ended since, by the call that gave the task; as one string, the same until another ends. */
+export const endedSince = (members: readonly MemberView[] | undefined, given: readonly CallView[]): string =>
+  members === undefined
+    ? ''
+    : given
+        .flatMap((call) => {
+          const { state } = branchOf(call, memberOf(members, call), false, false);
+          return state === 'failed' || state === 'stopped' || state === 'budget' || state === 'lost' ? [`${call.id}\n${state}`] : [];
+        })
+        .join('\0');
+/** The same, to be looked up in. */
+export type Ended = ReadonlyMap<string, BranchState>;
+export const endedFrom = (since: string): Ended => new Map(since === '' ? [] : since.split('\0').map((one) => one.split('\n') as [string, BranchState]));
+
 const crews = new WeakMap<readonly CallView[], ReadonlyMap<CallView, readonly CallView[]>>();
 /** Two or more tasks given one after another in a stretch of steps, by the first of each: they are drawn as branches. */
 export function crewsIn(calls: readonly CallView[]): ReadonlyMap<CallView, readonly CallView[]> {
