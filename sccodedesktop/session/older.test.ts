@@ -40,7 +40,7 @@ const MEANT: readonly ((other: Other, version: string) => boolean)[] = [
   // The history is a repository, and holds the name a file had where the home was made.
   ({ at, was, now }) => /^(?:history\.|growth-steps\.)/.test(at) && [was, now].every((one) => /^notes\/projects\/shop-[0-9a-f]{8}\.md$/.test(String(one))),
   // Where the programs a preset needs are, and the folders it writes in, are of the computer.
-  ({ at }) => /^services\.serviceList\.presets\[\d+\]\.(?:needs\[\d+\]\.at|writes\[\d+\])$/.test(at),
+  ({ at }) => /^services\.serviceList\.presets\[\d+\]\.(?:program\.at|needs\[\d+\]\.at|writes\[\d+\])$/.test(at),
   // 1.0.1: one in which the person said nothing is called by its goal.
   ({ at, was, now }, version) => version === '1.0.0' && at.endsWith('.title') && was === '' && now === '把文档补全',
   // 1.0.1: a member's model goes by the name it has in the settings.

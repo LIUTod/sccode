@@ -72,6 +72,8 @@ if (part === undefined) {
   const list = (all) => `[\n${all.map((one) => JSON.stringify(one)).join(',\n')}\n]`;
   writeFileSync(join(out, 'home.json'), `{\n${Object.entries(files).map(([path, its]) => `${JSON.stringify(path)}: ${JSON.stringify(its)}`).join(',\n')}\n}\n`);
   const { now, asked } = read('answers.json');
+  // Which programs whoever runs this has installed is not said.
+  for (const { answer } of asked) for (const { program } of answer.serviceList?.presets ?? []) if (program !== undefined) delete program.at;
   const { working, told } = read('working.json');
   writeFileSync(join(out, 'answers.json'), `{\n"now": ${JSON.stringify(now)},\n"working": ${list(working)},\n"asked": ${list(asked)},\n"told": ${list(told)}\n}\n`);
 } else {
