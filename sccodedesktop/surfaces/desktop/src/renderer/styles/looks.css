@@ -70,6 +70,7 @@
 
 /* ---------- The wallpapers: as many in a row as there is room for ---------- */
 .walls { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 12px 8px; }
+.walls[inert] { opacity: 0.45; }
 .wall-pick { position: relative; min-width: 0; }
 .wall-pick > button:first-child { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 0; border: 0; background: transparent; text-align: center; font-size: 12px; line-height: 16px; color: var(--fg-3); outline: 0; }
 .wall-thumb { aspect-ratio: 8 / 5; display: grid; place-items: center; border-radius: var(--r-chip); background: var(--sunk) center / cover; box-shadow: inset 0 0 0 1px var(--edge); color: var(--fg-3); outline: 2px solid transparent; outline-offset: 2px; transition: box-shadow var(--t-press) linear; }

@@ -1,7 +1,7 @@
 /** Which wallpaper is being set (设置 → 外观): the one both themes have, or that of one of them; and one that is only being tried on. */
 
 import { live } from '../live.ts';
-import { getPrefs, setPrefs, usePrefs, type Backing } from '../prefs.ts';
+import { getPrefs, setBackings, usePrefs, type Backing } from '../prefs.ts';
 import { useDarkTheme } from './wall.ts';
 
 export type Side = 'light' | 'dark';
@@ -24,8 +24,8 @@ export function useBacking(): { readonly side: Side; readonly back: Backing; rea
 /** Puts what is chosen in the theme being set, or in both. */
 export function setBacking(side: Side, change: Partial<Backing>): void {
   const next = { ...backingOf(side), ...change };
-  if (!getPrefs().backApart) setPrefs({ backLight: next, backDark: next });
-  else setPrefs(side === 'dark' ? { backDark: next } : { backLight: next });
+  if (!getPrefs().backApart) setBackings({ backLight: next, backDark: next });
+  else setBackings(side === 'dark' ? { backDark: next } : { backLight: next });
 }
 
 /** So much larger than filling the window a picture can be, and by which steps it is made so. */

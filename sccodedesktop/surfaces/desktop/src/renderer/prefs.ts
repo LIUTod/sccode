@@ -8,7 +8,8 @@ import { useSyncExternalStore } from 'react';
 
 import { bridge } from './bridge.ts';
 
-export type Theme = 'system' | 'light' | 'dark';
+/** `wall`: as the person's own picture is, light or dark; with one sccode draws, with one for each theme or with none yet, the system's. */
+export type Theme = 'system' | 'light' | 'dark' | 'wall';
 export type Accent = 'blue' | 'violet' | 'cyan' | 'pink' | 'graphite';
 export type Language = 'zh' | 'en';
 export type Density = 'compact' | 'normal' | 'relaxed';
@@ -83,6 +84,15 @@ export interface Prefs {
   readonly wordShadow: number;
   /** The person's own pictures kept, the latest first. */
   readonly pictures: readonly string[];
+  /** The wallpaper as it was when a plain theme was chosen: there again with the theme 「壁纸」. */
+  readonly putAway: PutAway | null;
+}
+
+export interface PutAway {
+  readonly theme: Theme;
+  readonly apart: boolean;
+  readonly light: Backing;
+  readonly dark: Backing;
 }
 
 export const ACCENTS: readonly Accent[] = ['blue', 'violet', 'cyan', 'pink', 'graphite'];
@@ -102,7 +112,7 @@ export const NO_BACKING: Backing = { kind: 'none', id: '', x: 0.5, y: 0.5, zoom:
 const DEFAULTS: Prefs = {
   theme: 'system', accent: 'blue', zoom: 1, language: 'zh', tellKey: true, tellAnswer: true, tellDone: true,
   textSize: 14, codeSize: 13, density: 'normal', still: false, send: 'enter', readings: 'few', railUsage: true, guide: true, opening: false, trayCount: true, trayWork: true, trayNext: true, trayAsk: true, trayUsed: true, openWith: '', stay: false,
-  backApart: false, backLight: NO_BACKING, backDark: NO_BACKING, lightWords: false, wordShadow: 0, pictures: [],
+  backApart: false, backLight: NO_BACKING, backDark: NO_BACKING, lightWords: false, wordShadow: 0, pictures: [], putAway: null,
 };
 
 const share = (value: unknown, fallback: number): number => (typeof value === 'number' && value >= 0 && value <= 1 ? value : fallback);
@@ -132,10 +142,17 @@ function backing(value: unknown): Backing {
   };
 }
 
+const THEMES = ['system', 'light', 'dark', 'wall'] as const;
+function putAway(value: unknown): PutAway | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const kept = value as Record<string, unknown>;
+  return { theme: one(kept['theme'], THEMES, 'wall'), apart: flag(kept['apart'], false), light: backing(kept['light']), dark: backing(kept['dark']) };
+}
+
 /** What was kept, with anything missing or unusable as the default. */
 export function readPrefs(kept: Record<string, unknown>): Prefs {
   return {
-    theme: one(kept['theme'], ['system', 'light', 'dark'] as const, DEFAULTS.theme),
+    theme: one(kept['theme'], THEMES, DEFAULTS.theme),
     accent: one(kept['accent'], ACCENTS, DEFAULTS.accent),
     zoom: one(kept['zoom'], ZOOMS, DEFAULTS.zoom),
     language: one(kept['language'], ['zh', 'en'] as const, DEFAULTS.language),
@@ -165,6 +182,7 @@ export function readPrefs(kept: Record<string, unknown>): Prefs {
     lightWords: flag(kept['lightWords'], DEFAULTS.lightWords),
     wordShadow: one(kept['wordShadow'], SHADOWS, DEFAULTS.wordShadow),
     pictures: Array.isArray(kept['pictures']) ? kept['pictures'].filter((id): id is string => typeof id === 'string' && NAME.test(id)).slice(0, 6) : [],
+    putAway: putAway(kept['putAway']),
   };
 }
 
@@ -224,6 +242,27 @@ export function setPrefs(patch: Partial<Prefs>): void {
 }
 
 export const getPrefs = (): Prefs => prefs;
+
+/** The theme as the person chose it: with a wallpaper it is always that, whichever of the two themes lies under it. */
+export const themeChosen = ({ theme, backLight, backDark }: Prefs): Theme => (backLight.kind !== 'none' || backDark.kind !== 'none' ? 'wall' : theme);
+
+/** Hangs one, or takes it away: with the last of them gone the theme is still 「壁纸」, and what lies under it the system's. */
+export function setBackings(change: Partial<Pick<Prefs, 'backLight' | 'backDark' | 'pictures'>>): void {
+  const { backLight, backDark } = { ...prefs, ...change };
+  setPrefs({ ...change, ...(backLight.kind === 'none' && backDark.kind === 'none' && themeChosen(prefs) === 'wall' ? { theme: 'wall' } : {}) });
+}
+
+/** A plain theme has no wallpaper: the one there is put away, and is there again as it was with 「壁纸」. */
+export function setTheme(to: Theme): void {
+  const { theme, backApart, backLight, backDark, putAway: kept } = prefs;
+  const from = themeChosen(prefs);
+  if (to === from) return;
+  if (to !== 'wall') setPrefs({ theme: to, backApart: false, lightWords: false, ...(backLight.kind === 'none' && backDark.kind === 'none' ? {} : { putAway: { theme, apart: backApart, light: backLight, dark: backDark }, backLight: NO_BACKING, backDark: NO_BACKING }) });
+  else if (kept === null) setPrefs({ theme: to });
+  else setPrefs({ theme: !kept.apart && kept.light.kind === 'own' ? to : kept.theme, putAway: null, backApart: kept.apart, backLight: kept.light, backDark: kept.dark });
+  // The window turns with the page, not a moment after it.
+  keepNow();
+}
 /** Follows every change, for what is drawn outside React (`settings/wall.ts`); returns: stop. */
 export const onPrefs = (listener: () => void): (() => void) => {
   listeners.add(listener);

@@ -168,7 +168,9 @@ function readPrefs(): Prefs {
 function applyPrefs(window: BrowserWindow | undefined): void {
   // For pictures of the other theme while developing (`SCCODE_THEME=light|dark`); otherwise the person's, or the system's.
   const theme = process.env['SCCODE_THEME'] ?? prefs['theme'];
-  nativeTheme.themeSource = theme === 'light' || theme === 'dark' ? theme : 'system';
+  // By the person's own picture: the light one, over which the page puts light words where the picture is dark (`lightWords`).
+  const own = prefs['backApart'] !== true && (prefs['backLight'] as { readonly kind?: unknown } | null | undefined)?.kind === 'own';
+  nativeTheme.themeSource = theme === 'light' || theme === 'dark' ? theme : theme === 'wall' && own ? 'light' : 'system';
   const zoom = typeof prefs['zoom'] === 'number' && prefs['zoom'] >= 0.75 && prefs['zoom'] <= 1.5 ? prefs['zoom'] : 1;
   if (window !== undefined && !window.isDestroyed()) {
     window.webContents.setZoomFactor(zoom);

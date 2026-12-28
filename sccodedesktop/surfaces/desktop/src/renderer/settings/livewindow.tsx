@@ -93,7 +93,7 @@ export function LiveWindow() {
   const [held, setHeld] = useState(false);
   /** Where the pointer was last, and whose picture it moves. */
   const last = useRef({ x: 0, y: 0, side });
-  const whole = prefs.theme === 'system';
+  const whole = prefs.theme === 'system' || (prefs.theme === 'wall' && (prefs.backApart || prefs.backLight.kind !== 'own'));
   const [light, dark] = useMemo(() => {
     const worn = (one: Side): Backing => {
       const its = backingOf(one, prefs);

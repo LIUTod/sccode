@@ -34,7 +34,7 @@ const PLACED: Placed = { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' };
 const ALL: Asked = { through: 1, veil: 0, dim: 0 };
 const VIEW = { width: 1000, height: 860 };
 /** Dark land under a grey sky, as an old painting has them. */
-const PAINTING = (x: number, y: number): Rgb => (y < 24 ? [150 + (x % 8) * 7, 150 + (x % 8) * 7, 150 + (x % 8) * 6] : [40 + (x % 5) * 12, 34 + (x % 5) * 10, 20 + (x % 5) * 5]);
+const PAINTING = (x: number, y: number): Rgb => (y < 14 ? [150 + (x % 8) * 7, 150 + (x % 8) * 7, 150 + (x % 8) * 6] : [40 + (x % 5) * 12, 34 + (x % 5) * 10, 20 + (x % 5) * 5]);
 const over = (paint: (x: number, y: number) => Rgb, dark: boolean, asked: Asked = ALL, themes: Themes = THEMES, view = VIEW) => coversFor(extremesOf(picture(64, 40, paint), 64, 40), { width: 64, height: 40 }, PLACED, view, themes, dark, asked);
 /** As it was asked for, or with the paper the words need where that is more. */
 const withPaper = (at: (through: number) => Covers, through: number): Covers => {
@@ -138,6 +138,15 @@ describe('words over a picture', () => {
           expect(colour(its.marks[name]!), `${name}, drawn`).toBeGreaterThan(75);
         }
       }
+    }
+  });
+
+  it('past that the words are the ones that read better on the picture as a whole', () => {
+    for (let grey = 10; grey <= 245; grey += 5) {
+      const its = over(() => [grey, grey, grey], false);
+      const [light, dark] = [THEMES.dark, THEMES.light].map(({ strongest }) => contrast(strongest, [grey, grey, grey]));
+      expect(its.dark, String(grey)).toBe(light! > dark!);
+      expect(its.contrast, String(grey)).toBeGreaterThan(3.9);
     }
   });
 

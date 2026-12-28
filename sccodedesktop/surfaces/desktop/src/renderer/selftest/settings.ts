@@ -165,8 +165,11 @@ export const walk: AreaWalk = {
     await step('set-look', [['set-sections', () => all('.sections [role="tab"]').length === 7], ['set-panel-size', inside], ['set-nothing-native', () => drawnBySystem() === 0]]);
 
     // Those sccode draws: in the window, and measured in both themes.
+    all('[data-row="theme"] [role="radio"]').at(-1)?.click();
+    await until(() => !present('.walls[inert]'), 3000);
     all('.wall-pick [role="radio"]')[1]?.click();
     await until(() => wallState.get().shown, 5000);
+    setPrefs({ theme: 'dark' });
     unfold('调整壁纸');
     await pause(200);
     await step('set-drawn', [['set-wall-shown', () => present('.wall.there') && ['veil', 'blur', 'dim', 'saturation'].every((id) => present(row(id)))], ['set-legible-said', () => /\d\.\d : 1/.test($('[data-row="through"] .slider')?.title ?? '')], ['set-aligned', () => aligned('.is-settings')]]);

@@ -121,7 +121,7 @@ export const walk: AreaWalk = {
     'wall-alone': '單個會話的台子，電腦上沒有 git', 'wall-alone-light': '淺色', 'wall-alone-there': '返回鍵和沒有 git 的那一行都在',
     'wall-loading': '工作台還在載入', 'wall-loading-there': '寫着載入中', 'wall-first': '沒有可用的模型：首次打開的頁面', 'wall-first-light': '淺色', 'wall-first-narrow': '寬 640', 'wall-first-low': '高 680：字最多、最矮的時候',
     'wall-broken': '一頁畫不出來', 'wall-broken-light': '淺色', 'wall-broken-there': '寫明了，能重新顯示',
-    'wall-worn': '淺色主題，壁紙暗：文字用淺色', 'wall-worn-all': '樣式、存下的設置、系統的窗口框是同一種', 'wall-worn-much': '可見度 100%：兩種主題都沒有紙蓋在圖上', 'wall-all': '可見度 100%：圖是原樣', 'wall-all-bare': '圖上沒有紙、沒有遮罩', 'wall-worn-said': '設置裡寫明原因', 'wall-worn-small': '小窗口裡也是淺色的字', 'wall-worn-talk': '回到會話',
+    'wall-worn': '淺色主題，壁紙暗：文字用淺色', 'wall-worn-all': '樣式、存下的設置、系統的窗口框是同一種', 'wall-worn-much': '可見度 100%：兩種主題都沒有紙蓋在圖上', 'wall-mode': '主題選「壁紙」，圖亮：界面是淺色的，圖是原樣', 'wall-mode-dark': '圖暗：文字用淺色，圖是原樣', 'wall-mode-none': '沒有選壁紙：跟隨系統，寫明', 'wall-mode-follows': '界面跟着圖，圖上沒有紙', 'wall-mode-plain': '選純主題：沒有壁紙，下面的設置點不了', 'wall-mode-closed': '三個純主題都是：窗口跟着變，壁紙設置關着，寫明在哪開', 'wall-mode-again': '選回「壁紙」', 'wall-mode-back': '壁紙和它的設置原樣回來', 'wall-mode-said': '寫明跟隨系統', 'wall-all': '可見度 100%：圖是原樣', 'wall-all-bare': '圖上沒有紙、沒有遮罩', 'wall-worn-said': '設置裡寫明原因', 'wall-worn-small': '小窗口裡也是淺色的字', 'wall-worn-talk': '回到會話',
     'wall-worn-turned': '在兩種主題之間來回切換', 'wall-worn-still': '中間沒有一格是深色的字', 'wall-shadow-1': '文字陰影一層', 'wall-shadow-2': '兩層', 'wall-shadow-3': '三層', 'wall-shadow-4': '四層', 'wall-shadow-talk': '四層：對話', 'wall-shadow-bench': '四層：工作台', 'wall-shadow': '關掉陰影', 'wall-shadow-all': '默認沒有陰影；選幾層就是幾層，多一層壁紙多露一些；關掉就沒有', 'wall-worn-off': '可見度調低：淺色的紙，深色的字',
     'wall-none': '沒有壁紙：和原來一樣', 'wall-none-solid': '輸入框是實的，頁面有自己的底，對話沒有另外的底', 'wall-shown': '壁紙出來了',
   },
@@ -437,11 +437,56 @@ export const walk: AreaWalk = {
     const bare = (getComputedStyle(document.querySelector('.wall > i')!).backgroundImage.match(/rgba?\([^)]+\)/g) ?? []).every((colour) => covers(colour) === 0);
     await step('wall-all', [['wall-all-bare', () => bare && wallState.get().covers?.window === 0], ...talk]);
 
-    setPrefs({ backLight: NO_BACKING, backDark: NO_BACKING });
+    // The theme 「壁纸」: light or dark as the picture is. With a plain theme there is no wallpaper and nothing of it to press; back again it is as it was.
+    const source = async (): Promise<string> => ((await bridge.call('platform.theme')) as { source: string }).source;
     openSettings('look');
-    await until(() => present('.wall-x'), 5000);
+    await until(() => present('.wallpapers input[type="file"]'), 5000);
+    await pause(200);
+    await bridge.call('settings.choose', 'white.png');
+    const white: Backing = { ...hills, id: (await until(() => getPrefs().pictures[0] !== hills.id, 15_000)) ? getPrefs().pictures[0]! : '' };
+    closeSmallWindow();
+    setPrefs({ theme: 'wall', backApart: false, backLight: white, backDark: white });
+    await until(() => wallState.get().shown && wallState.get().covers?.dark === false, 6000);
+    await pause(400);
+    const bright = [await source(), await worn(false)];
+    await step('wall-mode', [['wall-mode-follows', () => bright.join() === 'light,true' && wallState.get().covers?.window === 0], ...talk]);
+    setPrefs({ backLight: hills, backDark: hills });
+    await until(() => wallState.get().covers?.dark === true, 6000);
+    await pause(400);
+    const dim = [await source(), await worn(true)];
+    await step('wall-mode-dark', [['wall-mode-follows', () => dim.join() === 'light,true' && wallState.get().covers?.window === 0], ...talk]);
+
+    openSettings('look');
+    await until(() => present('.looks-under'), 5000);
+    const themes = (name: string): void => [...document.querySelectorAll<HTMLElement>('[data-row="theme"] [role="radio"]')].find((one) => one.textContent === name)?.click();
+    const closedIn: string[] = [];
+    for (const [name, value] of [['深色', 'dark'], ['浅色', 'light'], ['跟随系统', 'system']] as const) {
+      themes(name);
+      await until(() => !wallState.get().shown, 4000);
+      await pause(200);
+      const closed = document.querySelector('.walls')?.hasAttribute('inert') === true && !present('[data-row="through"]') && !present('[data-row="blur"]') && document.querySelector('.looks-under')?.textContent === '主题选择「壁纸」后可以设置';
+      if ((await source()) === value && closed && document.querySelector('[data-row="theme"] [aria-checked="true"]')?.textContent === name) closedIn.push(value);
+    }
+    await step('wall-mode-plain', [['wall-mode-closed', () => closedIn.join() === 'dark,light,system']]);
+    themes('壁纸');
+    await until(() => wallState.get().covers?.dark === true, 6000);
+    await pause(300);
+    await step('wall-mode-again', [['wall-mode-back', () => getPrefs().backLight.id === hills.id && getPrefs().putAway === null && document.querySelector('.walls')?.hasAttribute('inert') === false && present('[data-row="through"]')]]);
+    setPrefs({ backLight: NO_BACKING, backDark: NO_BACKING });
+    await until(() => !wallState.get().shown, 5000);
+    await pause(300);
+    const without = await source();
+    await step('wall-mode-none', [['wall-mode-said', () => without === 'system' && document.querySelector('.looks-under')?.textContent === '尚未选择壁纸，当前跟随系统']]);
+    // A picture dropped, removed below, needs the theme that has one.
+    setPrefs({ theme: 'light' });
+    await until(() => !matchMedia('(prefers-color-scheme: dark)').matches, 4000);
+    setPrefs({ theme: 'wall' });
+    await until(() => present('.wall-x') && document.querySelector('.walls[inert]') === null, 5000);
+    click('.wall-x');
+    await until(() => getPrefs().pictures.length < pictures + 2, 4000);
     click('.wall-x');
     await until(() => getPrefs().pictures.length === pictures, 4000);
+    setPrefs({ theme: 'light' });
     closeSmallWindow();
     await until(() => !document.documentElement.hasAttribute('data-wall'), 4000);
     const undressed = await worn(false);

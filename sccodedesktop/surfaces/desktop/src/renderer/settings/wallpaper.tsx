@@ -10,7 +10,7 @@ import { bridge } from '../bridge.ts';
 import { Segmented, Slider, Switch } from '../controls.tsx';
 import { phrase, t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
-import { getPrefs, MOST_BLUR, MOST_DIM, MOST_SATURATION, MOST_VEIL, NO_BACKING, setPrefs, SHADOWS, usePref, usePrefs, type Backing, type Fit } from '../prefs.ts';
+import { getPrefs, MOST_BLUR, MOST_DIM, MOST_SATURATION, MOST_VEIL, NO_BACKING, setBackings, setPrefs, SHADOWS, themeChosen, usePref, usePrefs, type Backing, type Fit, type Theme } from '../prefs.ts';
 import { More } from '../sections.tsx';
 import { editing, larger, setBacking, smaller, useBacking, type Choice, type Side } from './backing.ts';
 import type { Control, Controls } from './controls.ts';
@@ -40,6 +40,8 @@ const HIDDEN: Readonly<Record<WallWhy, string>> = {
   forced: phrase('系统正在使用高对比度主题，不显示壁纸'),
   gone: phrase('壁纸图片已不在本机，需重新选择'),
 };
+/** With a plain theme there is no wallpaper, and nothing of it to set. */
+const CLOSED = phrase('主题选择「壁纸」后可以设置');
 /** At most this many of the person's own are kept. */
 const MOST = 6;
 /** So long a wallpaper is pointed at before it is tried on: passing over them loads nothing. */
@@ -127,12 +129,13 @@ function Under({ side, back, shown }: ReturnType<typeof useBacking>) {
   const light = wallState.use(({ covers }) => covers?.dark === true);
   const off = back.kind === 'none' ? undefined : shown ? why : hiddenBy();
   const movable = off === undefined && isMovable(back);
-  const elsewhere = shown || theme === 'system' ? undefined : side === 'dark' ? t('当前使用浅色主题，此处显示深色主题的效果') : t('当前使用深色主题，此处显示浅色主题的效果');
+  const elsewhere = shown || theme === 'system' || theme === 'wall' ? undefined : side === 'dark' ? t('当前使用浅色主题，此处显示深色主题的效果') : t('当前使用深色主题，此处显示浅色主题的效果');
+  const none = themeChosen(usePrefs()) !== 'wall' ? t(CLOSED) : back.kind === 'none' ? t('尚未选择壁纸，当前跟随系统') : (elsewhere ?? t(entryOf('background').note!));
   const [less, more] = [smaller(back.zoom), larger(back.zoom)];
   const zoom = (to: number | undefined) => (to === undefined ? undefined : () => setBacking(side, { zoom: to }));
   return (
     <div className="looks-under">
-      <p title={movable ? elsewhere : undefined}>{off !== undefined ? t(HIDDEN[off]) : movable ? shown && side === 'light' && light ? t('拖动图片选择显示的部分。壁纸较暗，文字显示为浅色。') : t('拖动图片选择显示的部分') : (elsewhere ?? t(entryOf('background').note!))}</p>
+      <p title={movable ? elsewhere : undefined}>{off !== undefined ? t(HIDDEN[off]) : movable ? shown && side === 'light' && light ? t('拖动图片选择显示的部分。壁纸较暗，文字显示为浅色。') : t('拖动图片选择显示的部分') : none}</p>
       {movable ? <Steps id="enlarge" name={t('放大')} shown={percent(back.zoom)} less={zoom(less)} more={zoom(more)} /> : null}
     </div>
   );
@@ -143,7 +146,9 @@ function Under({ side, back, shown }: ReturnType<typeof useBacking>) {
  * dropped anywhere on it, or pasted while the settings are open.
  */
 export function Wallpapers({ beside }: { readonly beside: ReactNode }) {
-  const { pictures, backApart: apart } = usePrefs();
+  const prefs = usePrefs();
+  const { pictures, backApart: apart } = prefs;
+  const closed = themeChosen(prefs) !== 'wall';
   const now = useBacking();
   const { side, back } = now;
   const [problem, setProblem] = useState<string | undefined>();
@@ -163,19 +168,21 @@ export function Wallpapers({ beside }: { readonly beside: ReactNode }) {
       const taken = await takePicture(file).catch(() => ({ why: 'unread' as const }));
       setBusy(false);
       if ('why' in taken) return setProblem(t(WHY_NOT[taken.why]));
-      const { pictures: kept, backLight, backDark } = getPrefs();
+      const { pictures: kept, backLight, backDark, putAway } = getPrefs();
       const all = [taken.id, ...kept];
       // The oldest beyond the most kept goes, unless it is in use.
-      const used = [backLight.id, backDark.id];
+      const used = [backLight.id, backDark.id, putAway?.light.id, putAway?.dark.id];
       const gone = all.slice(MOST).filter((id) => !used.includes(id));
       for (const id of gone) void bridge.call('settings.drop-picture', id);
       setPrefs({ pictures: all.filter((id) => !gone.includes(id)) });
-      if (latest[side] === mine) put({ kind: 'own', id: taken.id });
+      // Meanwhile a plain theme may have been chosen: then it is only kept.
+      if (latest[side] === mine && themeChosen(getPrefs()) === 'wall') put({ kind: 'own', id: taken.id });
     },
     [side],
   );
   // Pasted anywhere in the settings, unless it is words going into a field.
   useEffect(() => {
+    if (closed) return;
     const paste = (event: ClipboardEvent): void => {
       const files = [...(event.clipboardData?.files ?? [])];
       if (files.length === 0 || (event.target instanceof Element && event.target.closest('.capsule') !== null)) return;
@@ -184,7 +191,7 @@ export function Wallpapers({ beside }: { readonly beside: ReactNode }) {
     };
     window.addEventListener('paste', paste);
     return () => window.removeEventListener('paste', paste);
-  }, [take]);
+  }, [take, closed]);
   // Nothing goes on being tried on once the page is left.
   useEffect(() => () => editing.set({ tried: undefined }), []);
 
@@ -194,11 +201,13 @@ export function Wallpapers({ beside }: { readonly beside: ReactNode }) {
     editing.set({ tried: undefined });
     const { kind, id } = getPrefs()[side === 'dark' ? 'backDark' : 'backLight'];
     if (kind !== which.kind || id !== which.id) setBacking(side, { ...which, x: 0.5, y: 0.5, zoom: 1 });
+    // The person's own picture says by itself whether it is light or dark.
+    if (which.kind === 'own' && !getPrefs().backApart) setPrefs({ theme: 'wall' });
   }
   const remove = (id: string): void => {
     const { pictures: kept, backLight, backDark } = getPrefs();
     editing.set({ tried: undefined });
-    setPrefs({ pictures: kept.filter((one) => one !== id), ...(backLight.id === id ? { backLight: NO_BACKING } : {}), ...(backDark.id === id ? { backDark: NO_BACKING } : {}) });
+    setBackings({ pictures: kept.filter((one) => one !== id), ...(backLight.id === id ? { backLight: NO_BACKING } : {}), ...(backDark.id === id ? { backDark: NO_BACKING } : {}) });
     void bridge.call('settings.drop-picture', id);
     forgetPicture(id);
   };
@@ -224,14 +233,14 @@ export function Wallpapers({ beside }: { readonly beside: ReactNode }) {
       className={`wallpapers${over ? ' over' : ''}`}
       data-row="background"
       onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes('Files')) return;
+        if (closed || !event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
         setOver(true);
       }}
       onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setOver(false)}
       onDrop={(event) => {
         setOver(false);
-        if (event.dataTransfer.files.length === 0) return;
+        if (closed || event.dataTransfer.files.length === 0) return;
         event.preventDefault();
         event.stopPropagation();
         void take([...event.dataTransfer.files]);
@@ -254,7 +263,7 @@ export function Wallpapers({ beside }: { readonly beside: ReactNode }) {
         </div>
       </div>
       <Under {...now} />
-      {apart ? (
+      {apart && !closed ? (
         <Segmented<Side>
           label={t('正在设置的主题')}
           options={[
@@ -267,6 +276,7 @@ export function Wallpapers({ beside }: { readonly beside: ReactNode }) {
       ) : null}
       <div
         className="walls"
+        inert={closed}
         role="radiogroup"
         aria-label={t('壁纸')}
         onPointerLeave={() => editing.set({ tried: undefined })}
@@ -349,17 +359,38 @@ export const wallControls = {
     );
   },
   apart: ({ query }) => {
-    const { backApart } = usePrefs();
+    const prefs = usePrefs();
+    const { backApart } = prefs;
     const { back } = useBacking();
+    const closed = themeChosen(prefs) !== 'wall';
     return (
-      <Row id="apart" query={query ?? ''}>
+      <Row id="apart" query={query ?? ''} note={closed ? t(CLOSED) : undefined} off={closed}>
         <Switch
           label={t(entryOf('apart').name)}
           on={backApart}
           onChange={(next) => {
             editing.set({ side: undefined });
-            setPrefs(next ? { backApart: true } : { backApart: false, backLight: back, backDark: back });
+            setPrefs(next ? { theme: 'wall', backApart: true } : { theme: 'wall', backApart: false, backLight: back, backDark: back });
           }}
+        />
+      </Row>
+    );
+  },
+  tone: ({ query }) => {
+    const { theme, backApart, backLight, backDark } = usePrefs();
+    const { back } = useBacking();
+    const none = backLight.kind === 'none' && backDark.kind === 'none' ? t('选择壁纸后可以调整') : back.kind === 'drawn' || backApart ? undefined : t('用于内置壁纸');
+    return (
+      <Row id="tone" query={query ?? ''} note={none} off={none !== undefined}>
+        <Segmented<Theme>
+          label={t(entryOf('tone').name)}
+          options={[
+            { value: 'wall', name: t('跟随系统') },
+            { value: 'light', name: t('浅色') },
+            { value: 'dark', name: t('深色') },
+          ]}
+          value={theme === 'system' ? 'wall' : theme}
+          onChange={(next) => setPrefs({ theme: next })}
         />
       </Row>
     );
@@ -390,30 +421,33 @@ export const wallControls = {
 } satisfies Controls;
 
 /** What is set less often than which wallpaper it is. */
-const ADJUSTS: readonly EntryId[] = ['shadow', 'fit', 'veil', 'blur', 'dim', 'saturation', 'apart'];
+const ADJUSTS: readonly EntryId[] = ['tone', 'fit', 'blur', 'dim', 'saturation', 'veil', 'shadow', 'apart'];
 
 function Adjusts({ back }: ReturnType<typeof useBacking>) {
-  const { shadow: Shadow, apart: Apart, fit: Fits, veil: Veil, blur: Blur, dim: Dim, saturation: Saturation } = wallControls;
-  const apart = usePref('backApart');
+  const { tone: Tone, shadow: Shadow, apart: Apart, fit: Fits, veil: Veil, blur: Blur, dim: Dim, saturation: Saturation } = wallControls;
+  const prefs = usePrefs();
+  const apart = prefs.backApart;
   const shadow = usePref('wordShadow');
   const asked = nav.use((now) => ADJUSTS.includes(now.row as EntryId));
-  if (back.kind === 'none' && !apart) return null;
+  if (themeChosen(prefs) !== 'wall' || (back.kind === 'none' && !apart)) return null;
   const own = back.kind === 'own';
   // What was changed, read without opening it.
   const changed = [
-    shadow > 0 && back.kind !== 'none' ? `${t(entryOf('shadow').name)} ${layers(shadow)}` : undefined,
     own && back.fit !== NO_BACKING.fit ? t(FITS.find(({ value }) => value === back.fit)!.name) : undefined,
-    ...(['veil', 'blur', 'dim', 'saturation'] as const).map((id) => (back.kind === 'none' || back[id] === NO_BACKING[id] ? undefined : `${t(entryOf(id).name)} ${id === 'blur' ? points(back.blur) : percent(back[id])}`)),
+    ...(['blur', 'dim', 'saturation', 'veil'] as const).map((id) => (back.kind === 'none' || back[id] === NO_BACKING[id] ? undefined : `${t(entryOf(id).name)} ${id === 'blur' ? points(back.blur) : percent(back[id])}`)),
+    shadow > 0 && back.kind !== 'none' ? `${t(entryOf('shadow').name)} ${layers(shadow)}` : undefined,
   ].filter((one) => one !== undefined);
   return (
     <div className="part-body">
       <More name={t('调整壁纸')} {...(changed.length === 0 ? {} : { now: changed.join(' · ') })} open={asked}>
-        <Shadow />
+        {/* The picture; then what helps the words on it; then the two themes, where there are two. */}
+        {back.kind === 'drawn' || apart ? <Tone /> : null}
         {own ? <Fits /> : null}
-        <Veil />
         <Blur />
         <Dim />
         <Saturation />
+        <Veil />
+        <Shadow />
         <Apart />
       </More>
     </div>

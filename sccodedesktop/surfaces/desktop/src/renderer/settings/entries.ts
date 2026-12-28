@@ -50,10 +50,11 @@ export interface Entry {
 }
 
 export const ENTRIES = {
-  theme: { section: 'look', name: phrase('主题'), words: phrase('深色 浅色 夜间 跟随系统') },
+  theme: { section: 'look', name: phrase('主题'), words: phrase('深色 浅色 夜间 跟随系统 壁纸') },
   accent: { section: 'look', name: phrase('强调色'), note: phrase('用于运行状态、链接和焦点'), words: phrase('颜色 蓝 紫 青 粉 石墨') },
   background: { section: 'look', name: phrase('壁纸'), note: phrase('支持拖入、粘贴或选择图片'), words: phrase('背景 图片 皮肤') },
   apart: { section: 'look', name: phrase('两种主题分别设置'), note: phrase('浅色和深色主题各用一张壁纸'), words: phrase('壁纸 背景') },
+  tone: { section: 'look', name: phrase('明暗'), note: phrase('内置壁纸有浅色和深色两个版本'), words: phrase('壁纸 浅色 深色 跟随系统') },
   fit: { section: 'look', name: phrase('显示方式'), words: phrase('壁纸 铺法 铺满 适应 平铺 居中') },
   place: { section: 'look', name: phrase('位置'), note: phrase('拖动预览，选择图片显示的部分'), within: true },
   enlarge: { section: 'look', name: phrase('放大'), within: true },

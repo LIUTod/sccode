@@ -151,7 +151,7 @@ export function behind(measured: Extremes, picture: Size, view: Size, placed: Pl
 /** How light what is right beside the strokes must at least be under dark words, and at most under light ones. */
 const LIGHT_AT_LEAST = 0.42;
 const DARK_AT_MOST = 0.08;
-/** From here on light paper carries dark words with ease; a picture that is not light as a whole is not washed out further than that for them. */
+/** From here on light paper carries dark words with ease; a dark picture is not washed out further than that for them. */
 const LIGHT_WITH_EASE = 0.6;
 
 /** The least share of the theme's paper over these points that brings every one of them to the safe side; whole hundredths. */
@@ -222,7 +222,7 @@ export interface Covers {
   readonly least: number;
 }
 
-/** A picture lighter than this as a whole goes with dark words; what the eye takes for a middle tone does not. */
+/** From here on light words are lost on a picture that is as light as this as a whole. */
 const LIGHT_ABOVE = 0.4;
 const BLACK: Rgb = [0, 0, 0];
 const WHITE: Rgb = [255, 255, 255];
@@ -266,24 +266,22 @@ function coversOf(measured: Extremes, picture: Size, placed: Placed, view: Size,
   return { window, dark, inks, marks: set(states, far, SEEN), contrast: contrast(theme.strongest, worstOf(read, theme.strongest)), least };
 }
 
-/** The darkest or the lightest points of all of the picture, as they lie under the sheet. */
-function everywhere(measured: Extremes, theme: Theme, dark: boolean, asked: Asked): Rgb[] {
-  const from = dark ? measured.light : measured.dark;
+/** The darkest points of all of the picture, as they lie under the sheet. */
+function everywhere({ dark: from }: Extremes, theme: Theme, asked: Asked): Rgb[] {
   return Array.from({ length: from.length / 3 }, (_, at) => under([from[at * 3]!, from[at * 3 + 1]!, from[at * 3 + 2]!], theme, asked));
 }
 
 /**
  * The sheet and the words over a picture, in one of the themes. The dark one always has light words. In the light one
- * they are dark on light paper as long as that carries them with ease; past that a picture that is not light as a whole
- * takes light words, for dark ones would need it washed out, and a light picture keeps dark ones. Which of the two is
- * a matter of the picture and of what is asked, not of the window: it stays while the window's size changes.
+ * they are dark on light paper as long as that carries them with ease; past that they are the ones that read better on
+ * the picture. It is a matter of the picture and of what is asked, not of the window: it stays while the window's size
+ * changes, and whatever shadow is chosen for the words.
  */
 export function coversFor(measured: Extremes, picture: Size, placed: Placed, view: Size, themes: Themes, dark: boolean, asked: Asked): Covers {
   const its = coversOf(measured, picture, placed, view, themes[dark ? 'dark' : 'light'], dark, asked);
-  if (dark || luminance(under(measured.middle, themes.light, asked)) >= LIGHT_ABOVE) return its;
-  // Of the papers alone: a shadow chosen for the words does not change which they are.
-  const bare = ({ page, close }: Theme): Pick<Theme, 'page' | 'close'> => ({ page, close: { ...close, share: 0 } });
-  const clear = coverFor(everywhere(measured, themes.light, false, asked), bare(themes.light), false, LIGHT_WITH_EASE);
-  if (coverFor(everywhere(measured, themes.dark, true, asked), bare(themes.dark), true) >= clear) return its;
+  const middle = under(measured.middle, themes.light, asked);
+  if (dark || contrast(themes.light.strongest, middle) >= contrast(themes.dark.strongest, middle)) return its;
+  const bare = { page: themes.light.page, close: { ...themes.light.close, share: 0 } };
+  const clear = coverFor(everywhere(measured, themes.light, asked), bare, false, LIGHT_WITH_EASE);
   return asPaper(asked) >= clear ? its : coversOf(measured, picture, placed, view, themes.dark, true, asked);
 }

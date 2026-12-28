@@ -265,6 +265,8 @@ function undress(root: HTMLElement): void {
 }
 
 const FADE_MS = 200;
+/** The system has turned the theme by then. */
+const TURN_MS = 120;
 
 /** Puts the wallpaper under the page, and keeps it with the settings, the theme, the system's wishes and the window's size. */
 export function hangWall(): void {
@@ -276,6 +278,8 @@ export function hangWall(): void {
   const shade = document.createElement('i');
   layer.append(...sheets, shade);
   document.body.prepend(layer);
+  // Chosen before there was the theme 「壁纸」: the person's own picture says by itself whether it is light or dark.
+  if (!getPrefs().backApart && getPrefs().backLight.kind === 'own' && getPrefs().theme !== 'wall') setPrefs({ theme: 'wall' });
   /** As it was left: measured again the picture says the same, and neither a start nor a change of theme shows the other dress first. */
   const asLeft = (): void => wear(!darkNow.matches && getPrefs().lightWords && getPrefs().backLight.kind !== 'none' && hiddenBy() === undefined);
   asLeft();
@@ -296,6 +300,9 @@ export function hangWall(): void {
   let later: number | undefined;
   let rests: number | undefined;
   let gone: number | undefined;
+  /** The theme set while the wallpaper was last shown; and how long at most it stays when it goes together with that. */
+  let under: string | undefined;
+  let leaving: number | undefined;
 
   /** Shows an address, on the sheet in front when it is there already. */
   const put = (url: string, style: Record<string, string>, atOnce: boolean): void => {
@@ -342,12 +349,21 @@ export function hangWall(): void {
     if (mine !== turn || dark !== darkNow.matches) return;
     window.clearTimeout(rests);
     if (plain === undefined) {
+      // Another theme was chosen and is not in front yet: without the picture the one that was would be seen for a moment.
+      if (back.kind === 'none' && wallState.get().shown && under !== prefs.theme && leaving === undefined && dark === wasDark) {
+        leaving = window.setTimeout(soon, TURN_MS);
+        return;
+      }
+      window.clearTimeout(leaving);
+      leaving = undefined;
       layer.classList.remove('there');
       undress(root);
       say(dark, false);
       wallState.set({ shown: false, why: back.kind === 'none' ? undefined : (why ?? 'gone'), covers: undefined });
       return;
     }
+    window.clearTimeout(leaving);
+    leaving = undefined;
     hung = keyOf(back, dark);
     // While a slider moves the picture follows it at once, and is measured a few times a second.
     const key = treatment(back);
@@ -371,6 +387,7 @@ export function hangWall(): void {
     say(dark, covers.dark);
     layer.style.backgroundColor = cssOf(extremes.middle);
     shade.style.background = shadeOf(back, covers);
+    under = prefs.theme;
     const themeTurned = wasDark !== undefined && wasDark !== dark;
     wasDark = dark;
     if (copy !== undefined) put(copy, { filter: 'none', ...placedStyle(back) }, themeTurned || !wallState.get().shown);

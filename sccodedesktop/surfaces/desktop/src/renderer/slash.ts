@@ -85,7 +85,7 @@ const ROWS: readonly Row[] = [
   { id: 'model', group: 'choose', needs: 'any', command: 'model', also: ['models'], name: phrase('模型'), sound: 'moxing mx', hint: phrase('下一次请求起生效'), how: 'open', icon: 'chip', takes: { what: phrase('模型名称') }, list: 'models' },
   { id: 'thinking', group: 'choose', needs: 'any', command: 'think', also: ['thinking', 'effort', 'reasoning'], name: phrase('思考强度'), sound: 'sikaoqiangdu skqd sk', hint: phrase('下一次请求起生效'), how: 'open', icon: 'think', takes: { what: phrase('关、低、中、高、极高、最高') }, list: 'thinking' },
   { id: 'mode', group: 'choose', needs: 'any', command: 'permissions', also: ['permission', 'mode', 'approvals', 'allowed-tools', 'yolo'], name: phrase('权限'), sound: 'quanxian qx', hint: phrase('立即生效'), how: 'open', icon: 'shield', takes: { what: phrase('默认、自动、完全放行') }, list: 'modes' },
-  { id: 'theme', group: 'choose', needs: 'any', command: 'theme', also: ['color'], name: phrase('主题'), sound: 'zhuti zt', hint: phrase('浅色、深色或跟随系统'), how: 'open', icon: 'eye', takes: { what: phrase('浅色、深色、跟随系统') }, list: 'themes' },
+  { id: 'theme', group: 'choose', needs: 'any', command: 'theme', also: ['color'], name: phrase('主题'), sound: 'zhuti zt', hint: phrase('浅色、深色、跟随系统或跟随壁纸'), how: 'open', icon: 'eye', takes: { what: phrase('浅色、深色、跟随系统、壁纸') }, list: 'themes' },
 
   { id: 'context', group: 'look', needs: 'open', command: 'context', also: ['ctx', 'budget'], name: phrase('上下文和预算'), sound: 'shangxiawenheyusuan sxwhys sxw', hint: phrase('用量、构成和剩余预算'), how: 'open', icon: 'gauge' },
   { id: 'changes', group: 'look', needs: 'open', command: 'diff', also: ['changes', 'review'], name: phrase('本会话的改动'), sound: 'benhuihuadegaidong bhhdgd gd', hint: phrase('每个文件的改动'), how: 'open', icon: 'diff' },
