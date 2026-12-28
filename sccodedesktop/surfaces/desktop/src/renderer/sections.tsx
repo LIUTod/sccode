@@ -5,7 +5,7 @@
  * that it is seen where it begins and ends. `More`: what is seldom changed, under one line that says what it is.
  */
 
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ComponentPropsWithRef, type ReactNode, type Ref } from 'react';
 
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
@@ -39,12 +39,60 @@ export const HeadAdd = ({ name, act, on, busy = false, disabled = false, onPress
   </button>
 );
 
+/**
+ * Over a list, what looks through it: the same in every window. Escape takes away what was typed before it does
+ * anything else. `field`: what the list it stands over needs of it.
+ */
+export function FindField({ label, value, onChange, className, title, field = {} }: { readonly label: string; readonly value: string; readonly onChange: (value: string) => void; readonly className?: string; readonly title?: string; readonly field?: Omit<ComponentPropsWithRef<'input'>, 'value' | 'onChange'> }) {
+  return (
+    <div className={className === undefined ? 'find-field' : `find-field ${className}`} title={title}>
+      <Icon name="search" />
+      <input
+        type="text"
+        role="searchbox"
+        aria-label={label}
+        placeholder={label}
+        spellCheck={false}
+        {...field}
+        className="search"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || event.nativeEvent.isComposing || value === '') return field.onKeyDown?.(event);
+          event.preventDefault();
+          event.nativeEvent.stopImmediatePropagation();
+          event.stopPropagation();
+          onChange('');
+        }}
+      />
+      {value === '' ? null : (
+        <button
+          type="button"
+          className="icon"
+          data-act="clear"
+          aria-label={t('清除')}
+          title={t('清除')}
+          onClick={(event) => {
+            const input = event.currentTarget.parentElement?.querySelector('input');
+            onChange('');
+            input?.focus();
+          }}
+        >
+          <Icon name="x" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** What had the keys is off the page: taken away, or out of sight, which it is told of only once the page is drawn again. */
 export const keysLost = (): boolean => document.activeElement === null || document.activeElement === document.body || !document.activeElement.checkVisibility();
 
-export function Sectioned<T extends string>({ label, options = NO_SECTIONS, beneath = false, value, onChange, top, page, back, name, beside, side, foot, children }: {
+export function Sectioned<T extends string>({ label, options = NO_SECTIONS, find, beneath = false, value, onChange, top, page, back, name, beside, side, foot, children }: {
   readonly label: string;
   readonly options?: readonly SectionOf<T>[];
+  /** Over the sections: what looks through all of them. */
+  readonly find?: ReactNode;
   /** Without sections, but beside a list of its window: `back` leads there where the page has the window to itself, and is nothing where both are seen. */
   readonly beneath?: boolean;
   /** None: what is shown belongs to no section (what a search found). */
@@ -85,6 +133,46 @@ export function Sectioned<T extends string>({ label, options = NO_SECTIONS, bene
   useEffect(() => {
     if (keysLost()) frame.current?.querySelector<HTMLElement>('.sectioned-page')?.focus({ preventScroll: true });
   }, [name]);
+  const list = (
+    <div
+      className="sections"
+      role="tablist"
+      aria-label={label}
+      ref={box}
+      onKeyDown={(event) => {
+        const from = Math.max(at, 0);
+        const to = ['ArrowDown', 'ArrowRight'].includes(event.key) ? from + 1 : ['ArrowUp', 'ArrowLeft'].includes(event.key) ? from - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : undefined;
+        if (to === undefined) return;
+        event.preventDefault();
+        const next = (to + options.length) % options.length;
+        onChange?.(options[next]!.value);
+        box.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+      }}
+    >
+      {options.map((one, index) => (
+        <Fragment key={one.value}>
+          {one.cap === undefined ? null : (
+            <span className="sections-cap" role="presentation">
+              {one.cap}
+            </span>
+          )}
+          <button type="button" role="tab" data-section={one.value} data-low={one.low === undefined ? undefined : ''} aria-selected={index === at} aria-controls={id} tabIndex={index === Math.max(at, 0) ? 0 : -1} onClick={() => onChange?.(one.value)}>
+            {one.icon === undefined ? null : <Icon name={one.icon} />}
+            <span className="ell">{one.name}</span>
+            {one.fresh === true ? <i className="sections-new" role="img" aria-label={t('新增')} /> : null}
+            {one.said !== undefined ? <span className="num">{one.said}</span> : one.count === undefined || one.count === 0 ? null : <span className="num">{one.count}</span>}
+          </button>
+          {one.low === undefined || one.low.length === 0 ? null : (
+            <small className="sections-low" role="presentation">
+              {one.low.map((line) => (
+                <span key={line}>{line}</span>
+              ))}
+            </small>
+          )}
+        </Fragment>
+      ))}
+    </div>
+  );
   return (
     <div
       ref={frame}
@@ -97,44 +185,12 @@ export function Sectioned<T extends string>({ label, options = NO_SECTIONS, bene
         back.run();
       }}
     >
-      {alone || beneath ? null : (
-        <div
-          className="sections"
-          role="tablist"
-          aria-label={label}
-          ref={box}
-          onKeyDown={(event) => {
-            const from = Math.max(at, 0);
-            const to = ['ArrowDown', 'ArrowRight'].includes(event.key) ? from + 1 : ['ArrowUp', 'ArrowLeft'].includes(event.key) ? from - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : undefined;
-            if (to === undefined) return;
-            event.preventDefault();
-            const next = (to + options.length) % options.length;
-            onChange?.(options[next]!.value);
-            box.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
-          }}
-        >
-          {options.map((one, index) => (
-            <Fragment key={one.value}>
-              {one.cap === undefined ? null : (
-                <span className="sections-cap" role="presentation">
-                  {one.cap}
-                </span>
-              )}
-              <button type="button" role="tab" data-section={one.value} data-low={one.low === undefined ? undefined : ''} aria-selected={index === at} aria-controls={id} tabIndex={index === Math.max(at, 0) ? 0 : -1} onClick={() => onChange?.(one.value)}>
-                {one.icon === undefined ? null : <Icon name={one.icon} />}
-                <span className="ell">{one.name}</span>
-                {one.fresh === true ? <i className="sections-new" role="img" aria-label={t('新增')} /> : null}
-                {one.said !== undefined ? <span className="num">{one.said}</span> : one.count === undefined || one.count === 0 ? null : <span className="num">{one.count}</span>}
-              </button>
-              {one.low === undefined || one.low.length === 0 ? null : (
-                <small className="sections-low" role="presentation">
-                  {one.low.map((line) => (
-                    <span key={line}>{line}</span>
-                  ))}
-                </small>
-              )}
-            </Fragment>
-          ))}
+      {alone || beneath ? null : find === undefined ? (
+        list
+      ) : (
+        <div className="sections-side">
+          {find}
+          {list}
         </div>
       )}
       <div className="sectioned-main">

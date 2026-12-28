@@ -10,6 +10,7 @@ import { bench, type Schedules } from '../bench.ts';
 import { Waiting } from '../controls.tsx';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
+import { FindField } from '../sections.tsx';
 import { useMinute } from '../still.ts';
 import { ahead } from '../taskahead.ts';
 import { drafts, keepDraft } from '../taskdrafts.ts';
@@ -115,7 +116,7 @@ export function TaskList({ on, parts, goals, lasts }: { readonly on: string; rea
   const coming = ahead([...parts.needs, ...parts.on], now).length;
   return (
     <aside className="ext-side task-side">
-      {many < MANY ? null : <input className="search ext-search task-search" type="search" placeholder={t('搜索任务')} aria-label={t('搜索任务')} value={query} onChange={(event) => setQuery(event.target.value)} />}
+      {many < MANY ? null : <FindField className="ext-find" label={t('搜索任务')} value={query} onChange={setQuery} />}
       {lasts === undefined ? (
         <div className="ext-list late">
           <Waiting />

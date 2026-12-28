@@ -33,7 +33,7 @@ mark.told { background: transparent; color: inherit; font-weight: 700; }
    line, the names'. A note's own words at the left; where they are from in the margin at the right. */
 .mem-page:not([data-place="all"]) { gap: 16px; }
 .mem-find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.mem-find > .search { flex: 1 1 160px; min-width: 0; width: auto; font-size: 13px; }
+.mem-words { flex: 1 1 160px; }
 
 /* Nothing is kept by itself any more: over the notes, with the way out */
 .mem-failing { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border-radius: var(--r-well); background: var(--sunk); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

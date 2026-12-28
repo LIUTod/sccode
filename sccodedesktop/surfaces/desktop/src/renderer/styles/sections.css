@@ -11,6 +11,13 @@
 .head-acts svg { width: 16px; height: 16px; }
 .head-acts .spin { width: 12px; height: 12px; margin: 2px; }
 @container app (max-width: 799px) { .head-acts .btn { min-width: var(--h-s); padding: 0 4px; } .head-word { position: absolute; clip-path: inset(50%); } }
+/* Over a list, what looks through it: the same in every one of them. */
+.find-field { position: relative; flex: 1; display: flex; align-items: center; min-width: 0; height: var(--h-m); padding: 0 2px 0 36px; border-radius: var(--r-pill); background: var(--sunk); }
+.find-field:has(input:focus) { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.find-field > svg { position: absolute; left: 12px; width: 16px; height: 16px; color: var(--fg-3); pointer-events: none; }
+.find-field > .search { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; box-shadow: none; font-size: 13px; }
+.find-field > .search:focus { box-shadow: none; }
+.find-field > .icon { flex: none; }
 /* A choice of a few, in every one of these windows: as high as a field. */
 :is(.is-settings, .is-sessions, .is-tasks, .is-usage) .segmented { padding: 2px; }
 :is(.is-settings, .is-sessions, .is-tasks, .is-usage) .segmented .thumb { top: 2px; bottom: 2px; }
@@ -20,6 +27,10 @@
 .sectioned { height: 100%; display: grid; grid-template-columns: 160px minmax(0, 1fr); }
 .sectioned:is(.alone, .beneath) { grid-template-columns: minmax(0, 1fr); }
 .sections { display: flex; flex-direction: column; gap: 2px; padding: 16px 8px; overflow-y: auto; scrollbar-width: none; box-shadow: 1px 0 0 var(--edge); }
+/* What looks through all of them, over them. */
+.sections-side { min-height: 0; display: flex; flex-direction: column; box-shadow: 1px 0 0 var(--edge); }
+.sections-side > .find-field { flex: none; margin: 16px 8px 0; }
+.sections-side > .sections { flex: 1; min-height: 0; padding-top: 12px; box-shadow: none; }
 /* A name and its number on one baseline: the line is as high as the button. */
 .sections button { flex: none; display: flex; align-items: baseline; gap: 8px; height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-2); font-size: 13px; line-height: var(--h-m); text-align: left; transition: background var(--t-press) linear, color var(--t-press) linear; }
 .sections button:hover { background: var(--hover); color: var(--fg); }
@@ -101,6 +112,9 @@
 @container sectioned (max-width: 599px) {
   .sectioned { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .sections { flex-direction: row; gap: 2px; padding: 8px 12px; overflow: auto hidden; box-shadow: 0 1px 0 var(--edge); }
+  .sections-side { box-shadow: 0 1px 0 var(--edge); }
+  .sections-side > .find-field { margin: 12px 12px 0; }
+  .sections-side > .sections { flex: none; padding-top: 8px; }
   .sections button { height: var(--h-s); line-height: var(--h-s); padding: 0 12px; border-radius: var(--r-pill); }
   .sections :is(svg, .sections-cap, .sections-low) { display: none; }
   .sections button[data-low] { margin: 0; }

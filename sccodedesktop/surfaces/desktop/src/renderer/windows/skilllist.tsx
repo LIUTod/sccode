@@ -9,6 +9,7 @@ import { bringVersion, extending, useMending, type SkillList as List } from '../
 import { notKeptWords, skillLine } from '../extendwords.ts';
 import { Said } from '../growthparts.tsx';
 import { t } from '../i18n.ts';
+import { FindField } from '../sections.tsx';
 import { acted, firstOf } from '../skillorder.ts';
 import { stamp } from '../when.ts';
 import { folderName } from '../workbench.tsx';
@@ -53,7 +54,7 @@ export function SkillList() {
   const kept = notKeptWords(list);
   return (
     <>
-      {list.skills.length <= MANY && query === '' ? null : <input className="search ext-search" type="search" aria-label={t('搜索技能')} placeholder={t('搜索技能')} value={query} onChange={(event) => setQuery(event.target.value)} />}
+      {list.skills.length <= MANY && query === '' ? null : <FindField className="ext-find" label={t('搜索技能')} value={query} onChange={setQuery} />}
       <div className="ext-list" onKeyDown={byArrows}>
         {wanted !== '' && found.length === 0 ? <p className="ext-none">{t('没有匹配的技能。')}</p> : null}
         {list.skills.length === 0 ? <p className="ext-none">{t('暂无技能')}</p> : null}

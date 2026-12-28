@@ -26,7 +26,7 @@ const SECTIONS: readonly string[] = ['general', 'look', 'models', 'permissions',
 
 export interface Nav {
   readonly section: PageId;
-  /** The search is open, above the page; no section is chosen while it is. */
+  /** Something is looked for through all of them: no section is in front while it is. */
   readonly finding: boolean;
   readonly query: string;
   /** The row to bring into view and point out, once. */
@@ -46,8 +46,8 @@ export function goTo(section: PageId, row?: string): void {
   }
 }
 
-/** Opens the search, or closes it: the section left for it is in front again. */
-export const find = (open: boolean): void => nav.set({ finding: open, query: '' });
+/** Looks for these words through all sections; none, and the section left for it is in front again. */
+export const find = (query: string): void => nav.set({ finding: query !== '', query });
 
 /** Opens the settings, at a section and a row of it when they are given; open already, they go there. */
 export function openSettings(section?: PageId, row?: string): void {

@@ -6,7 +6,7 @@
  * their own.
  */
 
-import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { NoteAbout, NotesView } from '@sccode/session/protocol';
 
@@ -21,7 +21,7 @@ import { tokens } from '../meters.ts';
 import { noteDrafts, stoodIn, type KeptNote } from '../notedrafts.ts';
 import { notes, place, takeTidyBack, tidyNow, useFresh, useNotes, type MemoryPart } from '../notes.ts';
 import { failingWords, fileWords, keeps, rowsOf, tidyCounts, tidyWhy, type Kind, type NoteRow, type Section } from '../notesrows.ts';
-import { HeadAdd, Part, Sectioned, Way, type SectionOf } from '../sections.tsx';
+import { FindField, HeadAdd, Part, Sectioned, Way, type SectionOf } from '../sections.tsx';
 import { entryOf } from '../settings/entries.ts';
 import { UpkeepSwitch } from '../settings/growing.tsx';
 import { openSettings } from '../settings/nav.ts';
@@ -180,21 +180,7 @@ function Which({ project, projects, onChoose }: { readonly project: string; read
 function Find({ query, kind, many }: { readonly query: string; readonly kind: Kind; readonly many: number }) {
   return (
     <div className="mem-find">
-      <input
-        className="search"
-        type="search"
-        aria-label={t('搜索笔记')}
-        placeholder={t('搜索 {n} 条笔记', { n: many })}
-        value={query}
-        onChange={(event) => place.set({ query: event.target.value })}
-        onKeyDown={(event: KeyboardEvent) => {
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing || query === '') return;
-          // What was typed goes first, the window at the next press.
-          event.preventDefault();
-          event.nativeEvent.stopImmediatePropagation();
-          place.set({ query: '' });
-        }}
-      />
+      <FindField className="mem-words" label={t('搜索笔记')} value={query} onChange={(query) => place.set({ query })} field={{ placeholder: t('搜索 {n} 条笔记', { n: many }) }} />
       <Choose small label={t('种类|notes')} options={KINDS.map((value) => ({ value, name: nameOfKind(value) }))} value={kind} onChange={(to) => place.set({ kind: to as Kind })} />
     </div>
   );

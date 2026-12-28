@@ -514,9 +514,7 @@
 /* 行離窗口的邊 4，行裡 8：第一層的箭頭和窗口的名字在一條線上 */
 .fs-tree { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; padding: 12px 4px 4px; }
 .fs.wide .fs-tree { box-shadow: 1px 0 0 var(--edge); }
-.fs-find { position: relative; display: block; margin: 0 8px; }
-.fs-find svg { position: absolute; left: 12px; top: 9px; width: 14px; height: 14px; color: var(--fg-3); pointer-events: none; }
-.fs-find .search { padding-left: 32px; font-size: 13px; }
+.fs-find { margin: 0 8px; }
 .tree-row { --d: 0; display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 8px 0 calc(8px + var(--d) * 16px); border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; min-width: 0; }
 .tree-row:hover { background: var(--hover); color: var(--fg); }
 .tree-row[aria-selected="true"] { background: var(--hover-strong); color: var(--fg); font-weight: 500; }

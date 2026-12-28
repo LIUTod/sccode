@@ -2,12 +2,11 @@
 
 /* ---------- The list down the left: a task or a goal a row, its dot first (the frame and the rows: `extend.css`). */
 .task-rows { list-style: none; margin: 0; padding: 0; }
+[data-stand="off"] .task-lead { opacity: 0.6; }
 /* Those out of view are laid out when they come into it. */
 .task-rows > li { content-visibility: auto; contain-intrinsic-height: auto 48px; }
 .task-lead { width: 20px; display: grid; place-items: center; color: var(--fg-2); }
 .task-lead svg { width: 16px; height: 16px; }
-[data-stand="off"] .task-lead { opacity: 0.6; }
-.task-search { margin-top: 12px; }
 /* On the darker ground of the one that is shown, the quiet words are a step stronger. */
 .task-side [aria-current="true"] { --fg-3: var(--fg-2); }
 

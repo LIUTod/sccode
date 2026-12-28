@@ -19,6 +19,7 @@ import { useSource, Viewer } from '../pictures.tsx';
 import { askNames, fileKey, namesIn, openKey, partKey, useFolders } from '../projectfiles.ts';
 import { above, marksOf, rowsOf, type Mark, type Row } from '../projecttree.ts';
 import { nameIn, useWhole, useWidth } from '../review.ts';
+import { FindField } from '../sections.tsx';
 import { transcriptOf } from '../steady.ts';
 import { actions, useStore, type SessionState } from '../store.ts';
 import { OneFile } from './onefile.tsx';
@@ -140,30 +141,23 @@ function ProjectFiles({ session }: { readonly session: SessionState }) {
   const root = known('');
   const tree = (
     <div className="fs-tree" ref={list}>
-      <label className="fs-find">
-        <Icon name="search" />
-        <input
-          className="search"
-          type="search"
-          aria-label={t('按名称查找文件')}
-          placeholder={t('按名称查找文件')}
-          value={query}
-          spellCheck={false}
+      <FindField
+        className="fs-find"
+        label={t('按名称查找文件')}
+        value={query}
+        onChange={(query) => (setQuery(query), setStop(undefined))}
+        field={{
           // The names are on their way before the first letter is typed.
-          onFocus={() => void askNames(project)}
-          onChange={(event) => (setQuery(event.target.value), setStop(undefined))}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && query !== '') {
-              event.stopPropagation();
-              setQuery('');
-            } else if (event.key === 'Enter' && finding && rows[0] !== undefined) choose(rows[0]);
+          onFocus: () => void askNames(project),
+          onKeyDown: (event) => {
+            if (event.key === 'Enter' && finding && rows[0] !== undefined) choose(rows[0]);
             else if (event.key === 'ArrowDown') {
               event.preventDefault();
               list.current?.querySelector<HTMLElement>('.tree-row')?.focus();
             }
-          }}
-        />
-      </label>
+          },
+        }}
+      />
       {root === undefined && !finding ? (
         <Waiting />
       ) : rows.length === 0 ? (

@@ -77,11 +77,6 @@
 /* Everything beside the places stands on two lines: marks at 28, words at 52; the grounds begin at 16. The head keeps the room of a scroll bar as the list does, so both hold everywhere. */
 .ses-head { display: flex; align-items: center; gap: 4px; padding: 16px 16px 4px; overflow: hidden; scrollbar-gutter: stable both-edges; }
 .ses-head > .choose { display: none; }
-.ses-find { position: relative; flex: 1; display: flex; align-items: center; min-width: 0; height: var(--h-m); padding: 0 4px 0 36px; border-radius: var(--r-pill); background: var(--sunk); }
-.ses-find:has(input:focus) { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.ses-find > svg { position: absolute; left: 12px; width: 16px; height: 16px; color: var(--fg-3); pointer-events: none; }
-.ses-find .search { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; box-shadow: none; font-size: 13px; }
-.ses-find .search:focus { box-shadow: none; }
 .ses-choose { flex: none; height: var(--h-m); padding: 0 12px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font-size: 12px; font-weight: 500; transition: background var(--t-press) linear, color var(--t-press) linear; }
 .ses-choose:hover { background: var(--hover); color: var(--fg); }
 .ses-choose[aria-pressed="true"] { background: var(--thumb); color: var(--on-thumb); }

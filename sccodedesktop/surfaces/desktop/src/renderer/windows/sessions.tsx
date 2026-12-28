@@ -32,6 +32,7 @@ import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { allOf, NONE_PICKED, pickOne, pickTo, stillThere, type Picked, type Progress } from '../picking.ts';
 import { remove, useAskedOf } from '../removing.tsx';
+import { FindField } from '../sections.tsx';
 import { carryOn, keep, restore } from '../sessionacts.ts';
 import { awayItems, ownItems } from '../sessionitems.ts';
 import { begin, change, clear, end, field, leave, toField, uncover, view } from '../sessionsview.ts';
@@ -470,29 +471,7 @@ export function Sessions() {
       <Places {...places} onGo={uncover} />
       <div className="ses-head">
         <PlaceChoice {...places} />
-        <div className="ses-find">
-          <Icon name="search" />
-          <input
-            ref={input}
-            className="search"
-            type="text"
-            role="combobox"
-            aria-expanded="true"
-            aria-haspopup="grid"
-            aria-controls={id}
-            aria-label={looks}
-            placeholder={looks}
-            spellCheck={false}
-            value={query}
-            onChange={(event) => change({ query: event.target.value })}
-            onKeyDown={inField}
-          />
-          {query === '' ? null : (
-            <button type="button" className="icon" data-act="clear" aria-label={t('清除')} title={t('清除')} onClick={() => (change({ query: '' }), field()?.focus())}>
-              <Icon name="x" />
-            </button>
-          )}
-        </div>
+        <FindField className="ses-find" label={looks} value={query} onChange={(query) => change({ query })} field={{ ref: input, role: 'combobox', 'aria-expanded': true, 'aria-haspopup': 'grid', 'aria-controls': id, onKeyDown: inField }} />
         <button type="button" className="ses-choose" data-act="choose" aria-pressed={picking} onClick={() => (picking ? letGo() : setChoosing(true))}>
           {t('选择')}
         </button>

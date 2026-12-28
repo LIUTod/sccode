@@ -11,7 +11,7 @@ import { bridge } from './bridge.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { getPrefs, usePrefs } from './prefs.ts';
-import { Sectioned } from './sections.tsx';
+import { FindField, Sectioned } from './sections.tsx';
 import { About, aboutControls } from './settings/about.tsx';
 import { Computer } from './settings/computer.tsx';
 import { EMPTY_CONTROL, type Controls } from './settings/controls.ts';
@@ -101,49 +101,9 @@ function Lead({ id, query }: { readonly id: EntryId; readonly query: string }) {
   );
 }
 
-function Search({ query }: { readonly query: string }) {
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.focus(), []);
-  return (
-    <div className="set-search">
-      <Icon name="search" />
-      <input
-        ref={input}
-        type="search"
-        value={query}
-        placeholder={t('搜索设置')}
-        aria-label={t('搜索设置')}
-        spellCheck={false}
-        onChange={(event) => nav.set({ query: event.target.value })}
-        onKeyDown={(event) => {
-          // Escape closes the search before it closes the window.
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
-          event.stopPropagation();
-          event.preventDefault();
-          find(false);
-        }}
-      />
-      {query === '' ? null : (
-        <button type="button" aria-label={t('清空搜索')} onClick={() => (nav.set({ query: '' }), input.current?.focus())}>
-          <Icon name="x" />
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** Beside the window's name: the way into the search. */
-export function SettingsHead() {
-  const finding = nav.use((now) => now.finding);
-  const keys = bridge.platform === 'darwin' ? '⌘F' : 'Ctrl+F';
-  return (
-    <button type="button" className="set-find on-line" data-act="find" aria-pressed={finding} aria-label={finding ? t('关闭搜索') : t('搜索设置（{keys}）', { keys })} onClick={() => find(!finding)}>
-      <Icon name={finding ? 'x' : 'search'} />
-      <span>{finding ? t('关闭搜索') : t('搜索设置')}</span>
-      {finding ? null : <kbd>{keys}</kbd>}
-    </button>
-  );
-}
+/** Whose keys look through the settings, as they do through a conversation. */
+const KEYS = bridge.platform === 'darwin' ? '⌘F' : 'Ctrl+F';
+const field = (): HTMLInputElement | null => document.querySelector<HTMLInputElement>('.is-settings .sections-side input');
 
 export function Settings() {
   const { section, finding, query, inside } = nav.use((now) => now);
@@ -162,8 +122,8 @@ export function Settings() {
       if (document.activeElement?.closest('.is-settings') == null) return;
       event.preventDefault();
       event.stopPropagation();
-      if (!nav.get().finding) find(true);
-      else document.querySelector<HTMLInputElement>('.set-search input')?.select();
+      field()?.focus();
+      field()?.select();
     };
     window.addEventListener('keydown', keys, true);
     return () => window.removeEventListener('keydown', keys, true);
@@ -174,7 +134,7 @@ export function Settings() {
       options={SECTIONS.map((one) => ({ value: one.id, name: t(one.name), icon: one.icon }))}
       value={finding ? undefined : here.section.id}
       onChange={(next) => goTo(next)}
-      top={finding ? <Search query={query} /> : undefined}
+      find={<FindField label={t('搜索设置')} title={t('搜索设置（{keys}）', { keys: KEYS })} value={query} onChange={find} />}
       page={page}
       name={finding ? undefined : (inside?.name ?? t(here.name))}
       back={finding ? undefined : inside !== undefined ? { name: inside.back, run: inside.run } : here.own ? { name: t(here.section.name), run: () => goTo(here.section.id) } : undefined}

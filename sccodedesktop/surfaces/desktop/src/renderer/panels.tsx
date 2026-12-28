@@ -18,7 +18,7 @@ import { Members } from './members.tsx';
 import { OUT, morph, reducedMotion } from './motion.ts';
 import { place, type MemoryPart } from './notes.ts';
 import { useWaits } from './rightmarks.ts';
-import { Settings, SettingsHead } from './settings.tsx';
+import { Settings } from './settings.tsx';
 import { AsideNote, AsidePane } from './aside.tsx';
 import { actions, BENCH, getState, useStore, type Corner, type Panel, type SessionState, type Tool } from './store.ts';
 import { BrowserFollow, BrowserWindow } from './windows/browser.tsx';
@@ -120,7 +120,6 @@ function Held({ panel }: { readonly panel: Pick<Panel, 'tool' | 'turn'> }) {
 /** What a window's head has beside its name: whether what it shows follows the agent, or which part of it is shown. */
 export function HeadExtra({ tool }: { readonly tool: Tool }) {
   const session = useStore((state) => state.active);
-  if (tool === 'settings') return <SettingsHead />;
   if (tool === 'sessions') return <SessionsHead />;
   if (tool === 'tasks') return <TasksHead />;
   if (tool === 'memory' || tool === 'grown') return <MemoryHead />;

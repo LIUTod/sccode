@@ -11,7 +11,8 @@
 .ext-side > .segmented { flex: none; margin: 12px 12px 8px; }
 .ext-side .segmented button { height: 26px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
 .ext-side .segmented .num { margin-left: 6px; font-family: inherit; font-weight: 400; opacity: 0.8; }
-.ext-search { flex: none; width: calc(100% - 24px); margin: 0 12px 4px; }
+.ext-find { flex: none; margin: 0 12px 4px; }
+.ext-find:first-child { margin-top: 12px; }
 .ext-list { flex: 1; min-height: 0; overflow: auto; padding: 4px 8px 12px; scrollbar-gutter: stable; }
 .ext-foot { flex: none; padding: 8px 12px; box-shadow: 0 -1px 0 var(--edge); }
 .ext-cap { margin: 16px 8px 4px; font-size: 12px; line-height: 16px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
