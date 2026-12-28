@@ -12,7 +12,7 @@ import { step } from '@sccode/session/words';
 import { t } from './i18n.ts';
 import { reducedMotion } from './motion.ts';
 import { getPrefs, usePref } from './prefs.ts';
-import { cellsOf, failsOf, marksOf, MINUTE, spanOf, type Cell, type Span } from './stagetrack.ts';
+import { cellsOf, failsOf, marksOf, MINUTE, spanOf, waitingOf, type Cell, type Span, type Waiting } from './stagetrack.ts';
 import { goneOn, tookOf } from './stepview.ts';
 import { useEvery } from './still.ts';
 import { clock } from './when.ts';
@@ -63,6 +63,8 @@ function saidOf({ ink, from, to, steps }: Cell, project: string, asks: string | 
 /** Narrower than this by themselves they are drawn together; what parts two; what a failure is marked with. */
 const [LEAST, GAP, MARK] = [6, 2, 4];
 
+const timeOf = (time: string | undefined): number | undefined => (time === undefined ? undefined : Date.parse(time));
+
 interface CellsProps {
   readonly turns: readonly TrackTurn[] | undefined;
   readonly drawn: Drawn;
@@ -80,11 +82,13 @@ export const Cells = memo(function Cells({ turns, drawn, width, project, over, w
   const box = useRef<HTMLSpanElement>(null);
   const each = width / drawn.long;
   useMoves(box, drawn, each);
+  const waiting = useRef<Waiting | undefined>(undefined);
+  waiting.current = waitingOf(turns ?? [], timeOf(waits), waiting.current);
+  const asked = waiting.current?.since;
   const [cells, fails] = useMemo(() => {
     if (turns === undefined || each === 0) return [[], []];
-    const at = (time: string | undefined): number | undefined => (time === undefined ? undefined : Date.parse(time));
-    return [cellsOf(turns, { since: drawn.from, least: LEAST / each, now: Date.now(), over: at(over), waits: at(waits) }), failsOf(turns, drawn.from, (MARK + GAP) / each)];
-  }, [turns, drawn, each, over, waits]);
+    return [cellsOf(turns, { since: drawn.from, least: LEAST / each, now: Date.now(), over: timeOf(over), waits: asked }), failsOf(turns, drawn.from, (MARK + GAP) / each)];
+  }, [turns, drawn, each, over, asked]);
   const x = (time: number): number => (time - drawn.from) * each;
   /** Said only of the one that is pointed at. */
   const tell = ({ target }: PointerEvent): void => {

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { tracking, type TrackStep, type TrackTurn } from '@sccode/session/track';
 import { transcript } from '@sccode/session/transcript';
 
-import { cellsOf, failsOf, marksOf, MINUTE, spanOf } from './stagetrack.ts';
+import { cellsOf, failsOf, marksOf, MINUTE, spanOf, waitingOf } from './stagetrack.ts';
 import { seenAs, stateOf } from './stepview.ts';
 import type { Line } from './store.ts';
 
@@ -95,6 +95,25 @@ describe('several steps in one answer', () => {
   it('and once they have answered it is at work since then, those after it are not', () => {
     const yes = [310, { kind: 'gate', call: 'a', allow: true, by: 'person' }] as const;
     expect(seen(trackOf(linesOf(...asked, yes)), { now: 315 * S })).toEqual([['thought', 0, 10, ''], ['ran', 310, undefined, 'a']]);
+  });
+});
+
+describe('what waits for the person', () => {
+  const asks = [turn(0, undefined, step('a', 'shell', 10, undefined, { held: [[10 * S]] }))];
+  const yes = [turn(0, undefined, step('a', 'shell', 10, undefined, { held: [[10 * S, 70 * S]] }))];
+  it('answered, it stands as it did until what came of it is told: the wait is at no moment drawn as work', () => {
+    const since = waitingOf(asks, 11 * S, undefined);
+    expect(since).toEqual({ since: 11 * S, step: 'a' });
+    expect(waitingOf(asks, undefined, since)).toEqual(since);
+    expect(waitingOf(yes, undefined, since)).toBeUndefined();
+    expect(waitingOf([turn(0, 70)], undefined, since)).toBeUndefined();
+  });
+  it('known before its step is, it takes that on; one of a member, which has no step here, is over at once', () => {
+    const early = waitingOf([turn(0, undefined)], 11 * S, undefined);
+    expect(waitingOf(asks, 11 * S, early)).toEqual({ since: 11 * S, step: 'a' });
+    expect(waitingOf([turn(0, undefined)], undefined, early)).toBeUndefined();
+    // Another that is not decided yet was not what they were asked.
+    expect(waitingOf(asks, undefined, { since: 5 * S, step: 'b' })).toBeUndefined();
   });
 });
 

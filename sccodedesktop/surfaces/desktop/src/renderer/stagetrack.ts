@@ -146,6 +146,21 @@ function gathered(parts: readonly Part[], least: number): Part[] {
   return made;
 }
 
+export interface Waiting {
+  readonly since: number;
+  /** The step that waits, by its name; none that is known: a member's, say. */
+  readonly step?: string;
+}
+/**
+ * Since when it waits for the person: `since`, while they are asked. Their answer is known here at once, and what came of
+ * it a moment after: until then it stands as it did (`had`).
+ */
+export function waitingOf(turns: readonly TrackTurn[], since: number | undefined, had: Waiting | undefined): Waiting | undefined {
+  const step = turns.at(-1)?.steps.find(undecided)?.id;
+  if (since !== undefined) return { since, ...(step === undefined ? {} : { step }) };
+  return had?.step !== undefined && had.step === step ? had : undefined;
+}
+
 export interface Given {
   /** From when on they are drawn. */
   readonly since: number;
