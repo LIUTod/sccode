@@ -103,7 +103,7 @@ function useCovers({ side, back, shown }: ReturnType<typeof useBacking>): Covers
   return shown ? now : look?.covers;
 }
 
-/** How much of the wallpaper the window lets through. Its end is where the words can just be read: past it nothing would change. */
+/** How much of the wallpaper the window lets through, as a share of the most there is: at its end the words can just be read, past it nothing would change. */
 function Through() {
   const its = useBacking();
   const { side, back } = its;
@@ -115,7 +115,7 @@ function Through() {
     <Slider
       label={t(entryOf('through').name)}
       value={Math.min(1, back.through / most)}
-      shown={(share) => percent(share * most)}
+      shown={percent}
       says={covers === undefined ? undefined : t('正文对比度 {ratio} : 1，不低于 4.5 : 1', { ratio: covers.contrast.toFixed(1) })}
       onChange={set}
     />

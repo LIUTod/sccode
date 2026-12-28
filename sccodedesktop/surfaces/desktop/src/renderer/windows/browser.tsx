@@ -913,10 +913,7 @@ function standing(view: BrowserView, page: PageView, session: string): { readonl
         ) : doing === undefined ? (
           <span className="time">{t('点击画面或「接手」后由你操作，Agent 暂停')}</span>
         ) : (
-          <>
-            <span>{`${view.pages.length > 1 ? `${t('{n} 号页', { n: page.page })} · ` : ''}${t('正在{what}', { what: `${doing.what}${doing.name ?? ''}` })}`}</span>
-            {doing.ref === undefined ? null : <code className="c">{doing.ref}</code>}
-          </>
+          <span title={doing.ref}>{`${view.pages.length > 1 ? `${t('{n} 号页', { n: page.page })} · ` : ''}${t('正在{what}', { what: `${doing.what}${doing.name ?? ''}` })}`}</span>
         )}
       </span>
     ),
@@ -952,9 +949,8 @@ function Steps({ steps, held, several, deck }: { readonly steps: readonly StepVi
                   <i className={`dot ${step.what === 'held' && step.state === 'running' ? 'waiting still' : DOTS[step.state]}`} />
                 </span>
                 <span className="grow">
-                  <span>
+                  <span title={ref}>
                     {what}
-                    {ref === undefined ? null : <code className="c">{ref}</code>}
                     {name === undefined ? null : step.what === 'open' ? <code className="c">{name.trim()}</code> : name}
                   </span>
                   <span className="why">{[several && step.page !== undefined ? t('{n} 号页', { n: step.page }) : undefined, ...facts].filter((fact) => fact !== undefined && fact !== '').join(' · ')}</span>

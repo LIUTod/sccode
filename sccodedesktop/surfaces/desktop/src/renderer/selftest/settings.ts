@@ -441,7 +441,7 @@ export const walk: AreaWalk = {
       }
       await pause(100);
     }
-    await step('set-through', [['set-through-all', () => most[0] === 100 && most[1] === 1 && most[2] < 100 && papers.every((paper, n) => n === 0 || paper > papers[n - 1]!)]]);
+    await step('set-through', [['set-through-all', () => most[0] === 100 && most[1] === 1 && most[2] === 100 && papers.every((paper, n) => n === 0 || paper > papers[n - 1]!)]]);
 
     // One each for the two themes; a picture taken away; no transparency.
     setPrefs({ backApart: true, backLight: { ...none, kind: 'drawn', id: 'arc' }, backDark: { ...none, kind: 'own', id: hills ?? '' } });

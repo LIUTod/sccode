@@ -17,7 +17,7 @@ import { live } from '../live.ts';
 import { seconds } from '../meters.ts';
 import { causeOf } from '../problems.ts';
 import { openPage } from '../saved.ts';
-import { keyNote, useShutIn } from '../shutin.ts';
+import { useShutIn } from '../shutin.ts';
 import { actions, getState, useStore } from '../store.ts';
 import { keyPageFor } from './keypages.ts';
 import { familyOf, titleOf } from './known.ts';
@@ -315,7 +315,7 @@ function KeyField({ its, to, onChange, wrong, names, autoFocus, stands, page = t
         </div>
       )}
       {!fresh ? null : (
-        <Field label={its.saved.length === 0 ? t('密钥') : t('新的密钥')} aside={page} wrong={wrong} hint={stands !== undefined ? <><i className="dot ok" />{stands}</> : name === undefined ? t('只保存在本机，保存后不再显示') : t('只保存在本机，保存后不再显示。服务商处的名称通常是 {name}', { name })}>
+        <Field label={its.saved.length === 0 ? t('密钥') : t('新的密钥')} aside={page} wrong={wrong} hint={stands !== undefined ? <><i className="dot ok" />{stands}</> : name === undefined ? t('只保存在本机，保存后仅显示掩码') : t('只保存在本机，保存后仅显示掩码。服务商处的名称通常是 {name}', { name })}>
           <input ref={input} type="password" name="key" autoComplete="off" value={its.typed} placeholder={t('粘贴密钥')} onChange={(event) => (its.type(event.target.value), onChange())} />
         </Field>
       )}
@@ -357,7 +357,8 @@ function Service({ provider, query, first, onKept }: { readonly provider: Provid
   const passed = adding.passed(wanted, key.use);
   const wrong = key.fault ?? (adding.failed !== undefined && fieldOf(adding.failed.failed.why) === 'key' ? '' : undefined);
   const usual = left[0];
-  const page = keyPageFor(to) ?? provider.doc;
+  // Without a page of its own for keys, its documents are at the head of the form.
+  const page = keyPageFor(to);
   return (
     <form className="set-form plain" onSubmit={(event) => (event.preventDefault(), add(false))}>
       {!first ? null : (
@@ -365,7 +366,7 @@ function Service({ provider, query, first, onKept }: { readonly provider: Provid
           <p>{t('密钥由服务商提供，用于识别账号。模型的使用费用由服务商收取。')}</p>
           {page === undefined ? null : (
             <button type="button" className="btn quiet" data-page={page} title={page} onClick={() => void openPage(page)}>
-              {keyPageFor(to) === undefined ? t('服务文档') : t('获取密钥')}
+              {t('获取密钥')}
               <Icon name="external" />
             </button>
           )}
@@ -784,7 +785,7 @@ const Documents = ({ way }: { readonly way: Way }) => {
 function Said({ way }: { readonly way: Way }) {
   const shutIn = useShutIn();
   if (way.at === 'few' || way.at === 'services' || way.at === 'here' || (way.at === 'service' && shutIn)) return null;
-  return <p className="set-hint">{sentences(keyNote(shutIn), way.at === 'address' && t('测试会发送一条简短消息，使用几十个 token。'))}</p>;
+  return <p className="set-hint">{sentences(!shutIn && t('本机没有沙箱：命令可读取 sccode 的密钥文件。'), way.at === 'address' && t('测试会发送一条简短消息，使用几十个 token。'))}</p>;
 }
 
 /**

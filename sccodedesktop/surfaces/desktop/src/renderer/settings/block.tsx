@@ -69,7 +69,7 @@ function NewKey({ names, connection, uses, onDone }: { readonly names: readonly 
       label={connection.hasKey ? t('新的密钥') : t('密钥')}
       aside={isLocal(connection.baseUrl) ? undefined : <KeyPage to={connection} />}
       wrong={wrong}
-      hint={also.length === 0 ? t('只保存在本机，保存后不再显示') : t('与 {names} 共用，更换后一起生效', { names: also.join(t('、')) })}
+      hint={also.length === 0 ? t('只保存在本机，保存后仅显示掩码') : t('与 {names} 共用，更换后一起生效', { names: also.join(t('、')) })}
       side={
         <button type="button" className="btn primary" disabled={cleanKey(key) === ''} onClick={() => void save()}>
           {connection.hasKey ? t('更换') : t('保存')}
