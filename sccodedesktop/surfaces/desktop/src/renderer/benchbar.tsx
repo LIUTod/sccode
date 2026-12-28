@@ -5,7 +5,7 @@
  * chosen from a list, with `@`, or by pressing their cards. Sent, the words go up to the cards of those they are for.
  */
 
-import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 
 import { useWaiting } from './bench.ts';
@@ -15,6 +15,7 @@ import { askingOf, dotOf } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { AddKey, InputWords, useInput, useSendKeys } from './input.tsx';
+import { setBarHeight } from './inputheight.ts';
 import { filesOf, setFiles, useDraft, useFiles, useLeft } from './inputs.ts';
 import { letGo } from './attach.tsx';
 import type { MentionRow } from './mention.ts';
@@ -239,9 +240,21 @@ export function BenchBar() {
   }, [any, on]);
   // Files go to what is written here, as on a card; a line still, it opens as when it is pressed.
   const dropped = useDropped(FOOT, () => foot.get().on || raise(true), () => sharedBy(getState().summaries.filter((one) => foot.get().ids.includes(one.id))));
+  // The page makes room for it as it grows, as a conversation does for its input.
+  const its = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = its.current;
+    if (element === null) return;
+    const observer = new ResizeObserver(() => setBarHeight(element.offsetHeight));
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      setBarHeight(0);
+    };
+  }, [any]);
   if (!any) return null;
   return (
-    <div className="bench-bar" data-to={dropped.over ? '' : undefined} {...dropped.on}>
+    <div className="bench-bar" ref={its} data-to={dropped.over ? '' : undefined} {...dropped.on}>
       {on ? <Open /> : <Rest />}
     </div>
   );

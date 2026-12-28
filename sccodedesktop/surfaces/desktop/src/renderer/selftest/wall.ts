@@ -10,7 +10,7 @@ import { closeSmallWindow, toggleSmallWindow } from '../panels.tsx';
 import { NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState, setSettings } from '../store.ts';
-import { approveAll, armed, atEnd, chat, keyIn, pause, present, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
+import { approveAll, armed, atEnd, chat, keyIn, pause, present, press, running, setField, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const rect = (selector: string): DOMRect => document.querySelector<HTMLElement>(selector)?.getBoundingClientRect() ?? new DOMRect();
@@ -81,6 +81,9 @@ function withoutGit(): () => void {
   };
   return () => void (actions.ask = ask);
 }
+/** Where the words of the workbench have faded out, from the foot of the page; and how high the input there stands. */
+const gone = (): number => parseFloat(getComputedStyle(document.querySelector('.overview')!).getPropertyValue('--composer-h'));
+const barHeight = (): number => rect('.stage').bottom - rect('.capsule.bar').top;
 
 export const walk: AreaWalk = {
   titles: {
@@ -89,6 +92,7 @@ export const walk: AreaWalk = {
     'wall-new': '新會話的頁面', 'wall-new-light': '淺色', 'wall-beside': '小窗在旁邊：底跟著對話走，小窗是實的', 'wall-solid': '小窗是實的',
     'wall-docked': '停靠到右側', 'wall-dock-same': '側欄是同一個份量', 'wall-queue': '排隊的話從輸入框上沿長出來', 'wall-queue-same': '它和輸入框是同一個份量', 'wall-turns': '長會話，左邊是輪次', 'wall-bench': '工作台', 'wall-bench-light': '淺色', 'wall-boxes': '每塊和底部的輸入條是同一個份量',
     'wall-bench-waits': '工作台上等批准的危險命令', 'wall-one-layer': '展開的那一行在深色裡不再多鋪一層底，紅底不超過 8%', 'wall-bench-waits-light': '淺色',
+    'wall-bar': '工作台底部的輸入寫了六行', 'wall-bar-light': '淺色', 'wall-bar-line': '一行時頁面讓出的和收起時一樣', 'wall-bar-room': '頁面的字在它的上沿之前淡完', 'wall-bar-list': '從它打開的單子是實的',
     'wall-alone': '單個會話的台子，電腦上沒有 git', 'wall-alone-light': '淺色', 'wall-alone-there': '返回鍵和沒有 git 的那一行都在',
     'wall-loading': '工作台還在載入', 'wall-loading-there': '寫着載入中', 'wall-first': '沒有可用的模型：首次打開的頁面', 'wall-first-light': '淺色', 'wall-first-narrow': '寬 640', 'wall-first-low': '高 680：字最多、最矮的時候', 'wall-first-level': '左右兩塊一樣高、同一條上沿',
     'wall-broken': '一頁畫不出來', 'wall-broken-light': '淺色', 'wall-broken-there': '寫明了，能重新顯示',
@@ -174,6 +178,26 @@ export const walk: AreaWalk = {
     await step('wall-bench', bench);
     await hang('light');
     await step('wall-bench-light', bench);
+    // Written in at its foot, more than there is in sight above it.
+    await sizeTo(1280, 640);
+    // Where the page stands, and how much there is of it to scroll.
+    const stands = (): string => [gone(), document.querySelector('.overview')!.scrollHeight, ...all('.st-box, .b-box').map((one) => one.getBoundingClientRect().top)].join(' ');
+    const [resting, rested] = [gone(), stands()];
+    click('.bar-call');
+    await until(() => present('.capsule.bar') && present('.bar .fn'), 3000);
+    await pause(300);
+    const [opened, list] = [stands(), paperOf('.bar .fn')];
+    setField('.bar textarea', ['核对三处配置说明', '把两次重试的间隔改为 200 毫秒', '补一条测试', '跑完整套测试', '不要改动别的页面', '完成后写一句提交说明'].join('\n'));
+    await until(() => barHeight() > 120, 2000);
+    await pause(400);
+    const written = [['wall-bar-line', () => resting === 56 && opened === rested], ['wall-bar-room', () => barHeight() > 120 && close(gone(), barHeight())], ['wall-bar-list', () => list === 1]] as const;
+    await step('wall-bar-light', [words, ...written]);
+    await hang('dark');
+    await step('wall-bar', [words, ...written]);
+    setField('.bar textarea', '');
+    press('Escape');
+    await until(() => present('.bar-call') && gone() === resting, 3000);
+    await sizeTo(1280);
     // One layer less where a light one would lie on a light one: `themes.test.ts` has the contrast.
     await hang('dark', 'mist');
     await actions.open(reading);
