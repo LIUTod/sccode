@@ -73,6 +73,10 @@ describe('a calendar rule, in the zone it was set in', () => {
     for (const [n, at] of hours.entries()) expect(next({ kind: 'hour', minute: 0 }, hours[n - 1] ?? day[0], 'Europe/Berlin')).toEqual(at);
     const made = utc('2026-12-15T04:00:00Z');
     expect(between(rule('FREQ=DAILY;BYHOUR=9,21;BYMINUTE=0;COUNT=3'), made, utc('2026-12-20T00:00:00Z'), 'Asia/Shanghai', made)).toEqual([utc('2026-12-15T13:00:00Z'), utc('2026-12-16T01:00:00Z'), utc('2026-12-16T13:00:00Z')]);
+    // New York turns them on at two on 2027-03-14: the hour left out falls on the one after it, which comes once.
+    const spring = [utc('2027-03-14T05:30:00Z'), utc('2027-03-14T08:30:00Z')] as const;
+    expect(between({ kind: 'hour', minute: 0 }, ...spring, 'America/New_York')).toEqual([utc('2027-03-14T06:00:00Z'), utc('2027-03-14T07:00:00Z'), utc('2027-03-14T08:00:00Z')]);
+    expect(between(rule('FREQ=HOURLY;BYMINUTE=0,30'), ...spring, 'America/New_York', utc('2027-03-01T00:00:00Z')).map((at) => at.toISOString().slice(11, 16))).toEqual(['06:00', '06:30', '07:00', '07:30', '08:00', '08:30']);
     const once = { kind: 'once', at: '2026-12-16T09:00' } as const;
     expect(between(once, made, utc('2026-12-16T01:00:00Z'), 'Asia/Shanghai')).toEqual([utc('2026-12-16T01:00:00Z')]);
     expect(between(once, made, utc('2026-12-16T00:59:00Z'), 'Asia/Shanghai')).toEqual([]);

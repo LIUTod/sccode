@@ -373,7 +373,8 @@ export function between(every: Every, after: Date, until: Date, zone: string = l
     if (at > after.getTime()) times.push(new Date(at));
     return false;
   });
-  return times;
+  // Where the clocks go forward, the hour that is left out falls on the one after it.
+  return [...new Set(times.map(Number))].sort((a, b) => a - b).map((at) => new Date(at));
 }
 
 /** The moment its times count from: when they were last changed, or when it was made. */
