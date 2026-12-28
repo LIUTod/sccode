@@ -5,7 +5,6 @@
 
 import { useState, type ReactNode } from 'react';
 
-import { longWords } from '@sccode/session/words';
 
 import { AskRow } from './askrow.tsx';
 import type { WaitingRow, WorkRow } from './benchrows.ts';
@@ -13,7 +12,7 @@ import { projectOf } from './belongs.ts';
 import { folderName } from './foldername.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { getPrefs } from './prefs.ts';
+import { goneOn } from './stepview.ts';
 import { Ring } from './ring.tsx';
 import { useMinute, useSeconds, type Held } from './still.ts';
 import { actions, useStore } from './store.ts';
@@ -70,7 +69,7 @@ export function AtWork({ held, page, leave }: { readonly held: Held<WorkRow>; re
   const counts = held.rows.some((row) => row.since !== undefined);
   const minute = useMinute(counts && page === undefined);
   const second = useSeconds(counts && page !== undefined, page);
-  const long = (since: string): string => (page === undefined ? between(Math.max(0, minute.getTime() - Date.parse(since))) : longWords(second.getTime() - Date.parse(since), getPrefs().language));
+  const long = (since: string): string => (page === undefined ? between(Math.max(0, minute.getTime() - Date.parse(since))) : goneOn(second.getTime() - Date.parse(since)));
   const [stopping, setStopping] = useState<ReadonlySet<string>>(new Set());
   if (held.rows.length === 0) return null;
   const stop = (session: string, since: string): void => {

@@ -8,7 +8,7 @@
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 import type { CallView } from '@sccode/session/transcript';
-import { duration, step, stretch } from '@sccode/session/words';
+import { longWords, step, stretch } from '@sccode/session/words';
 
 import { failuresOf, squaresOf, type Chapter, type Square } from './course.ts';
 import { drawnWords } from './drawnwords.ts';
@@ -27,7 +27,7 @@ const TOLD = 12;
 /** What was said, on one line. */
 const lineOf = (text: string): string => drawnWords(text).replace(/\s+/g, ' ').trim();
 const did = (calls: readonly CallView[], project: string): string => stretch(calls, project, getPrefs().language, false);
-const time = (ms: number): string => (ms < 60_000 ? t('{n} 秒', { n: Math.max(1, Math.round(ms / 1000)) }) : duration(ms));
+const time = (ms: number): string => longWords(ms, getPrefs().language);
 
 /** A step in a few words, and what came of it. */
 function saidOf(made: CallView, project: string): { readonly what: string; readonly more: string; readonly bad: boolean } {

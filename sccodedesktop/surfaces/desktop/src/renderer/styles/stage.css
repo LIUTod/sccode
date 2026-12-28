@@ -35,7 +35,6 @@ button.st-name:active { transform: none; }
 .st-took { align-self: end; padding-bottom: 8px; text-align: right; font-size: 12px; line-height: 16px; color: var(--fg-3); }
 /* Of all the sessions the head is one key, as large as it is; what it says rolls in its place (`rolled.tsx`). */
 .st-in[data-all] .st-lead { column-gap: 12px; transition: background var(--t-press) linear, box-shadow var(--t-slide) linear; }
-.st-in[data-all] .st-lead[data-state="waiting"] { box-shadow: inset 0 0 0 1.5px var(--wait-fill, var(--wait)), 0 4px 12px -6px var(--shadow); }
 .st-in[data-all] .st-lead:hover:not([data-state="over"]) { background: color-mix(in srgb, var(--fg) 4%, var(--mat-card)); }
 .st-lead > button.st-name { grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
 .st-lead > button.st-name:hover > b { text-decoration: none; }
@@ -62,11 +61,11 @@ button.st-name:active { transform: none; }
 /* A number whose figures turn (`wheel.tsx`): each a column of ten, moved to its own. */
 .wheel { position: relative; display: inline-block; font-size: 13px; line-height: 20px; white-space: pre; font-variant-numeric: tabular-nums; }
 .wheel.big { font-size: var(--figure); font-weight: 600; line-height: 40px; letter-spacing: -0.02em; }
-.wheels { display: flex; }
+.wheels { display: flex; align-items: baseline; }
 .wheels > i { flex: none; width: 1ch; height: 1lh; overflow: hidden; font-style: normal; -webkit-mask: linear-gradient(transparent, #000 16%, #000 84%, transparent); mask: linear-gradient(transparent, #000 16%, #000 84%, transparent); }
 .wheels > i::before { content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9"; display: block; white-space: pre; transform: translateY(calc(var(--n) * -1lh)); transition: transform 620ms var(--ease-out); }
 .wheels > span::before { content: attr(data-said); }
-.wheel.big .wheels > span { font-size: 0.5em; font-weight: 500; letter-spacing: 0; color: var(--fg-2); }
+.wheel.big .wheels > span { font-size: 0.5em; font-weight: 500; line-height: 1; letter-spacing: 0; color: var(--fg-2); }
 .wheel.big .wheels > span[data-point] { font-size: 1em; font-weight: 600; color: inherit; }
 
 /* The cards */
@@ -95,7 +94,7 @@ button.st-name:active { transform: none; }
 .st-end > .icon { margin-right: -6px; color: var(--fg-3); opacity: 0; }
 .st-end > .icon:hover { color: var(--fg); }
 .st-card:hover .st-end > .icon, .st-end > .icon:focus-visible { opacity: 1; }
-.st-card:hover .st-end:has(> .icon) > .wheel, .st-end:has(> .icon:focus-visible) > .wheel { opacity: 0; }
+.st-card:hover .st-end:has(> .icon) > .st-n, .st-end:has(> .icon:focus-visible) > .st-n { opacity: 0; }
 .st-full > footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: baseline; gap: 8px; border-top: 1px solid var(--edge); font-size: 12px; color: var(--fg-3); }
 
 .st-steps { list-style: none; align-self: center; height: calc(3 * var(--row)); margin: 0 0 0 calc(28px / 2); padding: 0; overflow: hidden; }
@@ -259,7 +258,8 @@ button.st-name:active { transform: none; }
 .st-moves > i[data-ink="saw"] { background: color-mix(in srgb, var(--fg) 26%, transparent); }
 .st-moves > i[data-ink="ran"] { background: color-mix(in srgb, var(--fg) 52%, transparent); }
 .st-moves > i[data-now] { background: var(--accent); }
-.st-moves > i[data-ink="waits"] { background: var(--wait-fill, var(--wait)); }
+/* Nothing is done while it waits: only the edge of its time. */
+.st-moves > i[data-ink="waits"] { background: none; box-shadow: inset 0 0 0 1px var(--wait-fill, var(--wait)); }
 .st-moves > s { width: 4px; background: var(--bad); pointer-events: none; }
 .st-track:hover i { opacity: 0.55; }
 .st-track:hover i:hover { opacity: 1; }
@@ -273,11 +273,13 @@ button.st-name:active { transform: none; }
 .st-tools > [data-left] { color: var(--accent); }
 .st-tools > [data-act="stop"] { opacity: 0; transition: opacity var(--t-press) linear; }
 .st-card:is(:hover, :focus-within) .st-tools > [data-act="stop"] { opacity: 1; }
-.st-row > footer { position: relative; min-width: 0; display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; padding-bottom: 4px; font-size: 12px; line-height: 20px; color: var(--fg-3); }
-.st-row > footer > .wheel { flex: none; color: var(--fg); }
+/* How much it used: it changes at once, only the sum over the lines turns its figures. */
+.st-n { font-size: 13px; font-weight: 400; line-height: 20px; }
+/* On the line of the name, as what it is at. */
+.st-row > footer { min-width: 0; height: 36px; display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; font-size: 12px; line-height: 20px; color: var(--fg-3); }
+.st-row > footer::before { content: "\200b"; width: 0; margin-right: -8px; font-size: 14px; font-weight: 600; line-height: 20px; }
+.st-row > footer > .st-n { flex: none; color: var(--fg); }
 .st-far { flex: 1; min-width: 0; }
-.st-share { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; overflow: hidden; background: var(--edge); }
-.st-share > i { display: block; height: 100%; background: var(--fg-2); transform-origin: 0 0; transition: transform 620ms var(--ease-out); }
 
 /* What it opens to (`stageopen.tsx`), under its name and what it is at. */
 .st-open { min-width: 0; margin: 0 12px 0 52px; padding-bottom: 12px; animation: st-in var(--t-slide) linear; }
@@ -361,10 +363,10 @@ button.st-name:active { transform: none; }
   .st-open { margin-left: 12px; }
   .st-open[data-kind="works"]:has(> .st-beside) { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
-:root[data-still] :is(.wheels > i::before, .st-card, .st-bar > i, .st-share > i) { transition: none; }
+:root[data-still] :is(.wheels > i::before, .st-card, .st-bar > i) { transition: none; }
 :root[data-still] :is(.st-card, .st-result, .st-say::before, .st-say > *) { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  .wheels > i::before, .st-card, .st-bar > i, .st-share > i { transition: none; }
+  .wheels > i::before, .st-card, .st-bar > i { transition: none; }
   .st-card, .st-result, .st-say::before, .st-say > :not(.fn) { animation: none; }
 }
 @media (forced-colors: active) {

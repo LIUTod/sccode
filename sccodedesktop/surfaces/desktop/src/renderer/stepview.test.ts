@@ -140,7 +140,7 @@ describe('steps by their words', () => {
     expect([end('shell', {}, false, 5000), end('edit', {}, false), end('mcp.docs.find', {}, false, 5000)]).toEqual(['5.0 秒', '未修改', '未完成']);
     expect([end('shell', { gate: { allow: false, by: 'person' } }, false), end('shell', { result: { ok: false, stopped: true } })]).toEqual(['未获批准', '已停止']);
     expect(end('shell', { result: undefined, began: '2026-12-26T10:00:00.000Z' })).toBeUndefined();
-    expect([goneOn(400), goneOn(59_900), goneOn(84_000)]).toEqual(['0 秒', '59 秒', '1:24']);
+    expect([goneOn(400), goneOn(59_900), goneOn(84_000)]).toEqual(['0 秒', '59 秒', '1 分 24 秒']);
   });
 
   it('a step the person refused is not also said to be not approved; one that a rule or the lock refused is', () => {
@@ -244,6 +244,6 @@ describe('steps by their words', () => {
   });
 
   it('time taken', () => {
-    expect([240, 1240, 9960, 42_300, 84_000, 3_723_000].map(tookOf)).toEqual(['0.2 秒', '1.2 秒', '10 秒', '42 秒', '1:24', '1:02:03']);
+    expect([240, 1240, 9960, 42_300, 84_000, 3_723_000].map(tookOf)).toEqual(['0.2 秒', '1.2 秒', '10 秒', '42 秒', '1 分 24 秒', '1 小时 2 分']);
   });
 });

@@ -75,7 +75,7 @@ interface LineProps {
 const Line = memo(function Line({ session, rows, at, named, open, unread, drawn, width, point, fold, look, tell, writes, saying, out }: LineProps) {
   const work = useAtWork(session);
   const card = cardOf({ session, ...work, rows });
-  const { title, where, state, dot, word, slim, steps, rests, person, ask, crew, fact, share, since, before, over, at: stood, stops, said } = card;
+  const { title, where, state, dot, word, slim, steps, rests, person, ask, crew, fact, since, before, over, at: stood, stops, said } = card;
   const { summary, went } = work;
   const project = summary?.project ?? '';
   useEffect(() => tell(card));
@@ -180,10 +180,8 @@ const Line = memo(function Line({ session, rows, at, named, open, unread, drawn,
               {crew === undefined ? null : <span>{fact === undefined ? crew : ` · ${crew}`}</span>}
             </span>
           )}
-          {card.tokens === 0 ? null : <Wheel n={card.tokens} />}
-          <span className="st-share" aria-hidden="true">
-            {share === undefined ? null : <i style={{ transform: `scaleX(${String(share)})` }} />}
-          </span>
+          {/* Only the sum over the lines turns its figures: so many at once would be all that is seen. */}
+          {card.tokens === 0 ? null : <b className="num st-n">{counted(card.tokens)}</b>}
         </footer>
         {writes ? <Say key="say" session={session} asks={ask?.kind} leave={() => saying.leave(session)} back={() => saying.back(session)} /> : null}
       </div>

@@ -8,7 +8,6 @@ import { memo, type CSSProperties } from 'react';
 
 import type { MemberView } from '@sccode/session/protocol';
 import type { CallView } from '@sccode/session/transcript';
-import { duration } from '@sccode/session/words';
 
 import { lookAt } from './approve.tsx';
 import { WAITING_TAGS } from './benchrows.ts';
@@ -24,7 +23,7 @@ import { Markdown } from './markdown.tsx';
 import { Fold } from './steps.tsx';
 import { useSeconds } from './still.ts';
 import { actions, useStore, type Question } from './store.ts';
-import { textOfResult, tookOf } from './stepview.ts';
+import { goneOn, textOfResult, tookOf } from './stepview.ts';
 import { leadOf } from './work.ts';
 
 const DOTS: Readonly<Record<BranchState, string>> = { running: 'dot running', line: 'dot unread', waiting: 'dot waiting', done: 'dot ok', given: 'dot unread', stopped: 'dot unread', budget: 'dot unread', failed: 'dot bad', refused: 'dot unread', lost: 'dot unread' };
@@ -43,7 +42,7 @@ const wordOf = (state: BranchState): string | undefined => {
 /** How long it has run, a second at a time. */
 function Clock({ began }: { readonly began: string }) {
   useSeconds();
-  return <>{duration(Math.max(0, Date.now() - Date.parse(began)))}</>;
+  return <>{goneOn(Date.now() - Date.parse(began))}</>;
 }
 
 /** A count that is cut short first where its row has no room for all there is: its number stays. */

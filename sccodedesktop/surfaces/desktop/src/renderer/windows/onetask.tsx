@@ -5,8 +5,6 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 
-import { duration } from '@sccode/session/words';
-
 import { bench } from '../bench.ts';
 import { Switch, Waiting } from '../controls.tsx';
 import { Confirm, Floating, Menu, type At } from '../floating.tsx';
@@ -16,6 +14,7 @@ import { tokens } from '../meters.ts';
 import { Part } from '../sections.tsx';
 import { Sentence, Typing, useChanges } from '../sentence.tsx';
 import { useMinute } from '../still.ts';
+import { tookOf } from '../stepview.ts';
 import { actions } from '../store.ts';
 import { countWords, daysOf, dayWords } from '../taskdays.ts';
 import { budgetWords, changesIn, draftOf, drafts, keepDraft, unsavedOf, type Draft, type Schedule, type ScheduleForm } from '../taskdrafts.ts';
@@ -212,7 +211,7 @@ function Ran({ run, now }: { readonly run: Run; readonly now: Date }) {
         {run.due === undefined && run.session !== undefined ? <small>{t('手动')}</small> : null}
       </span>
       <span className="time r" role="cell">
-        {run.ms === undefined ? '—' : duration(run.ms)}
+        {run.ms === undefined ? '—' : tookOf(run.ms)}
       </span>
       <span className="time r" role="cell">
         {run.tokens === undefined ? '—' : tokens(run.tokens)}

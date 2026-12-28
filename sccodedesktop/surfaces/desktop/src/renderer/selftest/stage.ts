@@ -43,7 +43,7 @@ const lists = (): boolean => {
 const inside = (): boolean =>
   all('.st-card').every((one) => {
     const its = one.getBoundingClientRect();
-    return [...one.querySelectorAll<HTMLElement>('header, .st-steps, .b-acts, .st-acts, footer, .st-name, .btn, .wheel, .st-track, .st-files > li, .st-list > li')].every((part) => {
+    return [...one.querySelectorAll<HTMLElement>('header, .st-steps, .b-acts, .st-acts, footer, .st-name, .btn, .st-n, .st-track, .st-files > li, .st-list > li')].every((part) => {
       const at = part.getBoundingClientRect();
       return at.width === 0 || (at.left >= its.left - 0.5 && at.right <= its.right + 0.5 && at.top >= its.top - 0.5 && at.bottom <= its.bottom + 0.5);
     });
@@ -98,7 +98,7 @@ export const walk: AreaWalk = {
     'stage-head-over': '全部結束', 'head-over': '寫「全部结束」和最長的用時，沒有可去的卡片',
     'stage-all': '工作台：幾個會話同時在做，一行一個', 'all-there': '在做的、等批准的、後台命令、目標、有成員的都在，一個不少', 'all-order': '先開始的在前', 'all-count': '左邊的數字和行對得上', 'all-heads': '每行：名字、項目和時間、最近的一步',
     'all-goal': '目標：輪次和累計 token', 'all-behind': '只有後台命令的：寫着在運行多久，沒有零', 'all-asks': '等批准的自己開着，就在那一行回答，命令看得完整', 'all-one': '只開着一行', 'all-inside': '沒有一個字伸出那一行', 'all-lines': '線畫到了每一行', 'lines-back': '繪圖中斷時畫布不顯示，恢復後線重新畫上', 'all-whole': '名字和鍵沒有被別的蓋住', 'all-in-line': '沒有差一點點沒對上的', 'all-fonts': '換成別的系統的字體高度，也沒有', 'all-measured': '只給讀屏的字不算在內',
-    'stage-cells': '每行的格子：什麼時候做了什麼', 'cells-hours': '上面的時刻和格子同一個寬，至少兩個刻度', 'cells-now': '在做的那一格是藍的，到現在為止；等批准的是黃的', 'cells-moves': '自己往左走，不用重新畫', 'cells-told': '指着一格，寫着做了什麼、多久、幾點到幾點', 'cells-record': '格子說的步數和會話記錄裡做完的對得上', 'cells-from': '第一格在這一輪開始的時刻',
+    'stage-cells': '每行的格子：什麼時候做了什麼', 'cells-hours': '上面的時刻和格子同一個寬，至少兩個刻度', 'cells-now': '在做的那一格是藍的，到現在為止；等批准的是黃的空心格', 'cells-moves': '自己往左走，不用重新畫', 'cells-told': '指着一格，寫着做了什麼、多久、幾點到幾點', 'cells-record': '格子說的步數和會話記錄裡做完的對得上', 'cells-from': '第一格在這一輪開始的時刻',
     'stage-open': '按一行：展開看它在做什麼', 'open-one': '只有它開着', 'open-steps': '最近的幾步，連着清單和文件', 'open-keys': '打開會話、詳情都在，在步驟和清單下面', 'open-same': '別的行沒有變寬變窄，欄位沒有動', 'stage-shut': '再按一次：收起', 'shut-none': '沒有一行開着，自己不再打開',
     'stage-look': '按「详情」：看它裡面', 'look-its': '裡面是那個會話', 'look-others': '其他的在上面，等批准的標出來', 'look-back': '按「全部会话」回到全部', 'look-stays': '別的會話開始了新一步，看着的不變', 'stage-keys': '用鍵盤進出一個會話', 'keys-in': '進去以後焦點在裡面，不落在空處', 'keys-back': '回來以後焦點在原來那一行', 'stage-archived': '還在做的時候歸檔', 'archived-there': '做完之前一直在台上',
     'stage-over': '一個做完了', 'over-stays': '它還在原來的位置，寫着做成了什麼', 'over-others': '其他的沒有動位置',
@@ -150,8 +150,8 @@ export const walk: AreaWalk = {
       ['all-order', () => places().indexOf(steps) < places().indexOf(crew) && places().indexOf(crew) < places().indexOf(asks)],
       ['all-count', () => words('.st-what > b').replace(/\D/g, '') === String(places().length)],
       ['all-heads', () => mine.every((one) => named(one) !== '' && /\d/.test(words(`${card(one)} .st-name small`))) && all(`${card(steps)} .st-steps li`).length === 1],
-      ['all-goal', () => /1\/40/.test(words(`${card(goal)} footer`)) && present(`${card(goal)} .wheel`)],
-      ['all-behind', () => /后台命令/.test(words(`${card(behind)} footer`)) && !present(`${card(behind)} .wheel`) && !present(`${card(behind)} [data-act="stop"]`)],
+      ['all-goal', () => /1\/40/.test(words(`${card(goal)} footer`)) && present(`${card(goal)} .st-n`)],
+      ['all-behind', () => /后台命令/.test(words(`${card(behind)} footer`)) && !present(`${card(behind)} .st-n`) && !present(`${card(behind)} [data-act="stop"]`)],
       ['all-asks', () => present(`${card(asks)} .b-acts .btn`) && words(card(asks)).includes('--no-git-checks')],
       ['all-one', () => opened().join() === asks],
       ['rows-columns', columns],
@@ -175,7 +175,7 @@ export const walk: AreaWalk = {
     /** Its last cell ends where the lines do, or beyond, where it is cut off. */
     const upToNow = (session: string, ink: string): boolean => {
       const last = all(`${card(session)} .st-moves > i`).at(-1);
-      return last !== undefined && last.dataset['now'] !== undefined && last.dataset['ink'] !== undefined && getComputedStyle(last).backgroundColor === inkIn(ink) && last.getBoundingClientRect().right >= boxes(`${card(session)} .st-track`)[0]!.right - 1;
+      return last !== undefined && last.dataset['now'] !== undefined && last.dataset['ink'] !== undefined && (ink === '--wait-fill' ? getComputedStyle(last).boxShadow.startsWith(inkIn(ink)) && getComputedStyle(last).backgroundColor === 'rgba(0, 0, 0, 0)' : getComputedStyle(last).backgroundColor === inkIn(ink)) && last.getBoundingClientRect().right >= boxes(`${card(session)} .st-track`)[0]!.right - 1;
     };
     const lies = (): number => document.querySelector(`${card(steps)} .st-moves > i`)!.getBoundingClientRect().left;
     const from = [performance.now(), lies()] as const;
@@ -364,7 +364,7 @@ export const walk: AreaWalk = {
     const allOver = await until(() => headIs() === 'over' && headSays() === '全部结束', 10_000);
     await pause(700);
     await step('stage-head-over', [
-      ['head-over', () => allOver && /^\d+:\d\d$/.test(words('.st-took')) && present('.st-lead > button[aria-disabled="true"]') && litOnes().length === 0],
+      ['head-over', () => allOver && /^\d+ (?:秒|分)/.test(words('.st-took')) && present('.st-lead > button[aria-disabled="true"]') && litOnes().length === 0],
       ['rows-columns', columns],
       ['all-in-line', () => aligned('.b-above')],
     ]);

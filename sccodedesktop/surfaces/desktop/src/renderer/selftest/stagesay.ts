@@ -62,7 +62,7 @@ const sayInside = (): boolean => {
 export const keysApart = (): boolean =>
   all('.st-tools > [data-act="write"]').every((one) => {
     const sign = one.getBoundingClientRect();
-    return [...one.closest('.st-row')!.querySelectorAll('.wheel, .st-far, .st-got, .st-told > *, .st-says > .ell, .st-name b, .st-name small, em')].every((part) => {
+    return [...one.closest('.st-row')!.querySelectorAll('.st-n, .st-far, .st-got, .st-told > *, .st-says > .ell, .st-name b, .st-name small, em')].every((part) => {
       const at = part.getBoundingClientRect();
       const clear = at.width === 0 || at.right <= sign.left + 0.5 || at.left >= sign.right - 0.5 || at.bottom <= sign.top + 0.5 || at.top >= sign.bottom - 0.5;
       if (!clear) console.warn(`under the key: “${part.textContent ?? ''}” ${String(Math.round(at.right))} from ${String(Math.round(sign.left))}`);

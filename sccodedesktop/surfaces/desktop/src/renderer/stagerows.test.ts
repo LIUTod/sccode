@@ -69,13 +69,13 @@ describe('a session among all of them', () => {
   const turn = { turn: { n: 4, by: 'person', since: SINCE } };
   it('its latest steps in their order, its list as far as it is, the tokens of the turn', () => {
     const its = card({ ...turn, lately: [step('1', 'read', { path: '/work/app/a.ts' }, true), step('2', 'shell', { command: 'npm test' })], todo: { done: 3, all: 8 }, used: { read: 10, cached: 80, written: 10 } });
-    expect([its.state, its.where, its.steps.map((one) => one.call.id), its.fact, its.share, its.tokens, its.stops, its.since]).toEqual(['running', 'app', ['1', '2'], '待办 3/8', 0.375, 100, true, SINCE]);
+    expect([its.state, its.where, its.steps.map((one) => one.call.id), its.fact, its.tokens, its.stops, its.since]).toEqual(['running', 'app', ['1', '2'], '待办 3/8', 100, true, SINCE]);
     expect(its.sign.trim()).toBe('2');
   });
   it('a goal: its rounds, all it has used, and the time before this round', () => {
     const goal = { text: 'Cover it', state: 'active', budget: { turns: 40 }, used: { turns: 14, minutes: 372, tokens: 1_276_000 }, worked: 22_000 };
     const its = card({ ...turn, goal, used: { read: 1, cached: 0, written: 0 } });
-    expect([its.fact, its.share, its.tokens, its.before]).toEqual(['目标 · 14/40 轮', 0.35, 1_276_000, 22_000]);
+    expect([its.fact, its.tokens, its.before]).toEqual(['目标 · 14/40 轮', 1_276_000, 22_000]);
   });
   it('a command left running, with no turn: what it is and since when, no tokens, nothing to stop here', () => {
     const its = card({ jobs: 1, behind: { command: 'node sync.mjs --watch', began: SINCE } });
@@ -89,7 +89,7 @@ describe('a session among all of them', () => {
     // Beside a list or a goal as well: not each of them has a line on the card.
     const ten = Array.from({ length: 10 }, (_, n) => member(`T${String(n)}`, { lately: [step(`t${String(n)}`, 'shell', { command: 'date' })] as never }));
     const all = card({ ...turn, todo: { done: 1, all: 4 }, members: { working: 10, all: 10 } }, { crew: ten });
-    expect([all.steps.length, all.crew, all.fact, all.share]).toEqual([5, '10 个成员', '待办 1/4', 0.25]);
+    expect([all.steps.length, all.crew, all.fact]).toEqual([5, '10 个成员', '待办 1/4']);
     const goal = { text: 'Cover it', state: 'active', budget: { turns: 40 }, used: { turns: 14, minutes: 372, tokens: 1_276_000 }, worked: 22_000 };
     const pursued = card({ ...turn, goal, members: { working: 10, all: 10 } }, { crew: ten });
     expect([pursued.crew, pursued.fact]).toEqual(['10 个成员', '目标 · 14/40 轮']);
@@ -161,7 +161,7 @@ describe('the head of all of them', () => {
     expect(headOf([reading], [row('z', 1)])?.kind).toBe('busy');
   });
   it('all over: that, and how long the longest took', () => {
-    expect(headOf([over('a', 65), over('b', 240)], [])).toEqual({ kind: 'over', id: 'over', words: '全部结束', whole: '全部结束', lasted: { took: '4:00' } });
+    expect(headOf([over('a', 65), over('b', 240)], [])).toEqual({ kind: 'over', id: 'over', words: '全部结束', whole: '全部结束', lasted: { took: '4 分' } });
     expect(headOf([over('a', 65), reading], [])?.session).toBe('a');
     expect(headOf([], [])).toBeUndefined();
   });

@@ -361,16 +361,7 @@ const LEFT: Readonly<Record<Language, Readonly<Record<NonNullable<TurnView['left
 };
 export const leftLine = (left: NonNullable<TurnView['left']>, language: Language): string => LEFT[language][left];
 
-/** `1:24`, `12:03`, `1:02:03`. */
-export function duration(ms: number): string {
-  const total = Math.max(0, Math.round(ms / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = String(total % 60).padStart(2, '0');
-  return hours > 0 ? `${String(hours)}:${String(minutes).padStart(2, '0')}:${seconds}` : `${String(minutes)}:${seconds}`;
-}
-
-/** So long, in words: "1 分 24 秒". */
+/** So long, in words: "1 分 24 秒". Never `1:24`: that reads as a time of day. */
 export function longWords(ms: number, language: Language): string {
   const total = Math.max(1, Math.round(ms / 1000));
   const parts = [Math.floor(total / 3600), Math.floor((total % 3600) / 60), total % 60] as const;
@@ -379,7 +370,15 @@ export function longWords(ms: number, language: Language): string {
   return parts.flatMap((n, at) => (n === 0 || (at === 2 && parts[0] > 0) ? [] : [`${String(n)}${units[at]!}`])).join(' ');
 }
 
-/** How long it took: "用时 1 分 24 秒". Under an answer, `1:24` alone reads as a time of day. */
+/** How long something has gone on by now: each second another, and as wide as before while its minutes are the same ("5 分 04 秒"). */
+export function goingWords(ms: number, language: Language): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const seconds = String(total % 60);
+  if (total < 60 || total >= 3600) return total === 0 ? (language === 'zh' ? '0 秒' : '0s') : longWords(total * 1000, language);
+  return language === 'zh' ? `${String(Math.floor(total / 60))} 分 ${seconds.padStart(2, '0')} 秒` : `${String(Math.floor(total / 60))}m ${seconds.padStart(2, '0')}s`;
+}
+
+/** How long it took: "用时 1 分 24 秒". */
 export const tookWords = (ms: number, language: Language): string => `${language === 'zh' ? '用时' : 'Took'} ${longWords(ms, language)}`;
 
 /** The line a turn ends with: "已完成 · 用时 1 分 24 秒 · 9 步". */

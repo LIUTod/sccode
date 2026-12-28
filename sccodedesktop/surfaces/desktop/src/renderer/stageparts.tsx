@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
-import { duration, kindOfStep, step } from '@sccode/session/words';
+import { kindOfStep, longWords, step } from '@sccode/session/words';
 
 import { bench } from './bench.ts';
 import { t } from './i18n.ts';
@@ -131,7 +131,8 @@ export function Steps({ steps, live, project, most }: { readonly steps: readonly
 /** How long it has gone on, each second, or how long it took. `before`: seconds it had gone on earlier. */
 export function Clock({ since, over, before = 0 }: { readonly since: string; readonly over?: string | undefined; readonly before?: number }) {
   useSeconds(over === undefined);
-  return <time className="num">{duration(before * 1000 + Math.max(0, (over === undefined ? Date.now() : Date.parse(over)) - Date.parse(since)))}</time>;
+  const ms = before * 1000 + Math.max(0, (over === undefined ? Date.now() : Date.parse(over)) - Date.parse(since));
+  return <time className="num">{over === undefined ? goneOn(ms) : longWords(ms, getPrefs().language)}</time>;
 }
 
 /** Since when nothing is under way. */

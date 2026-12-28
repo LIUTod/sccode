@@ -11,7 +11,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { handoffFrom, type CallView, type TurnView } from '@sccode/session/transcript';
-import { duration, step } from '@sccode/session/words';
+import { step } from '@sccode/session/words';
 
 import { plainText } from './ansi.ts';
 import { Waiting } from './asked.tsx';
@@ -30,7 +30,7 @@ import { Rolled, Rolls, shapeOf, useTurned } from './rolled.tsx';
 import { ofTurn, transcriptOf, turnsNow } from './steady.ts';
 import { Refused } from './stepanswer.tsx';
 import { Acts, Fold, standsAt, StepsNow, useShared } from './steps.tsx';
-import { failuresIn, seenAs } from './stepview.ts';
+import { failuresIn, goneOn, seenAs } from './stepview.ts';
 import { useSeconds } from './still.ts';
 import { actions, getState, useStore, waitsForYes, type SessionState } from './store.ts';
 import { keysOf, liveKey } from './stream.ts';
@@ -124,8 +124,6 @@ function useMeanwhile(session: string, project: string, on: boolean, after: numb
   return before.current;
 }
 
-const time = (ms: number): string => (ms < 60_000 ? t('{n} 秒', { n: Math.max(0, Math.floor(ms / 1000)) }) : duration(ms));
-
 /** The line's clock, drawn each second by itself: for how long what is said goes on, once that is `timed` ms; or in how many seconds the service is asked again. */
 const Clock = memo(function Clock({ since, timed = 0, until }: { readonly since?: number; readonly timed?: number | undefined; readonly until?: number }) {
   useSeconds();
@@ -134,7 +132,7 @@ const Clock = memo(function Clock({ since, timed = 0, until }: { readonly since?
     return left === 0 ? null : <span className="step-time">{t('{n} 秒后', { n: left })}</span>;
   }
   const ms = Date.now() - (since ?? Infinity);
-  return ms < Math.max(1000, timed) ? null : <span className="step-time">{time(ms)}</span>;
+  return ms < Math.max(1000, timed) ? null : <span className="step-time">{goneOn(ms)}</span>;
 });
 
 /** How many characters the answer has so far, counted each second, and drawn by itself. */

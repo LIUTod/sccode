@@ -16,6 +16,7 @@ import { t } from './i18n.ts';
 import { useInputWords } from './inputroom.ts';
 import { tokens } from './meters.ts';
 import { getPrefs } from './prefs.ts';
+import { goneOn } from './stepview.ts';
 import { transcriptOf } from './steady.ts';
 import { useSeconds } from './still.ts';
 import { actions, useStore, type Line } from './store.ts';
@@ -80,7 +81,7 @@ export function GoalPill({ id, open, row, pickRef, onOpen }: { readonly id: stri
 /** How long a turn at work has gone on, counted each second and drawn by itself. */
 const Passing = memo(function Passing({ since }: { readonly since: string }) {
   useSeconds();
-  return <>{longWords(Date.now() - Date.parse(since), getPrefs().language)}</>;
+  return <>{goneOn(Date.now() - Date.parse(since))}</>;
 });
 
 /** How wide it is, where there is the room. */

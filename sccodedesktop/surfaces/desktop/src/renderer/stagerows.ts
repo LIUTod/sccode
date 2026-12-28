@@ -7,7 +7,7 @@
  */
 
 import type { MemberView, SessionSummary } from '@sccode/session/protocol';
-import { didWords, duration, kindOfStep, step } from '@sccode/session/words';
+import { didWords, kindOfStep, longWords, step } from '@sccode/session/words';
 
 import { askedFor } from './approving.ts';
 import { nowOf, WAITING_TAGS, type Doings, type WaitingRow } from './benchrows.ts';
@@ -250,7 +250,7 @@ export function stageOf({ summary, doing, live, went, crew = [], rows }: { reado
 
 /** Since when what is asked waits; an older service does not say. */
 const askedAt = ({ card }: WaitingRow): string | undefined => card?.questions[0].at;
-const betweenOf = (since: string, over: string): string => duration(Math.max(0, Date.parse(over) - Date.parse(since)));
+const betweenOf = (since: string, over: string): string => longWords(Date.parse(over) - Date.parse(since), getPrefs().language);
 
 /** One of its steps on a session's card; `who`: the member whose it is. */
 export interface CardStep {
@@ -291,8 +291,6 @@ export interface SessionCard {
   readonly crew?: string;
   /** What kind of work it is, or how far: a goal's rounds, its list, a scheduled task, a command in the background. */
   readonly fact?: string;
-  /** How far, as a share. */
-  readonly share?: number;
   /** Tokens of this turn; of a goal, all it has used. */
   readonly tokens: number;
   /** It has gone on since then, and for so many seconds before that. */
@@ -338,19 +336,18 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
   const newest = [...own, ...working.flatMap((one) => one.steps)].reduce<BriefStep | undefined>((last, one) => (last === undefined || (one.began ?? '') >= (last.began ?? '') ? one : last), undefined);
   const at = (kind: 'turn' | 'later', words: string): Now => ({ kind, id: kind, words, whole: words, began: '' });
   const now: Now | undefined = slim ? undefined : newest !== undefined ? { kind: 'step', ...stepNow(newest, project) } : live ? at('turn', rests) : doing?.behind !== undefined ? { kind: 'behind', ...stepNow(behindStep(doing.behind), project) } : at('later', stage.word);
-  const turns = goal?.budget.turns;
-  const [fact, share]: [string | undefined, number?] =
+  const fact =
     rows.length > 1
-      ? [t('另有 {n} 项待处理', { n: rows.length - 1 })]
+      ? t('另有 {n} 项待处理', { n: rows.length - 1 })
       : goal !== undefined
-        ? [goalPill({ text: goal.text, budget: goal.budget, state: goal.state, from: 0 }, goal.used), turns !== undefined ? goal.used.turns / turns : goal.budget.tokens !== undefined ? goal.used.tokens / goal.budget.tokens : goal.used.minutes / goal.budget.minutes!]
+        ? goalPill({ text: goal.text, budget: goal.budget, state: goal.state, from: 0 }, goal.used)
         : live && todo !== undefined
-          ? [t('待办 {done}/{all}', { done: todo.done, all: todo.all }), todo.done / todo.all]
+          ? t('待办 {done}/{all}', { done: todo.done, all: todo.all })
           : doing?.turn?.by === 'schedule'
-            ? [t('定时任务')]
+            ? t('定时任务')
             : !live && doing?.behind !== undefined
-              ? [doing.jobs! > 1 ? t('{n} 条后台命令', { n: doing.jobs! }) : t('后台命令')]
-              : [undefined];
+              ? doing.jobs! > 1 ? t('{n} 条后台命令', { n: doing.jobs! }) : t('后台命令')
+              : undefined;
   const ended = stage.over ?? summary?.last?.at;
   // Its time goes on while something does; of one that waits with nothing under way, when it came to that.
   const since = live ? stage.since : (doing?.behind?.began ?? (slim ? stage.since : undefined));
@@ -369,7 +366,6 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
     ...(steps.length > 0 ? {} : { rests }),
     ...(atWork === 0 ? {} : { crew: t('{n} 个成员', { n: all }) }),
     ...(fact === undefined ? {} : { fact }),
-    ...(share === undefined || !Number.isFinite(share) ? {} : { share: Math.min(1, share) }),
     tokens: goal?.used.tokens ?? (live || slim ? stage.total : 0),
     ...(since === undefined ? {} : { since }),
     // An older service still at work does not say it.
@@ -421,7 +417,7 @@ export function headOf(cards: readonly SessionCard[], waiting: readonly WaitingR
   if (at === undefined || now === undefined) {
     if (waits.length > 0 || cards.length === 0 || !cards.every((card) => card.slim)) return waitsFor(waits);
     const took = Math.max(...cards.map(({ since, over, before }) => (since === undefined || over === undefined ? 0 : before * 1000 + Date.parse(over) - Date.parse(since))));
-    return { kind: 'over', id: 'over', words: t('全部结束'), whole: t('全部结束'), ...(took <= 0 ? {} : { lasted: { took: duration(took) } }) };
+    return { kind: 'over', id: 'over', words: t('全部结束'), whole: t('全部结束'), ...(took <= 0 ? {} : { lasted: { took: longWords(took, getPrefs().language) } }) };
   }
   return { kind: 'busy', id: `${at.key} ${now.id}`, session: at.key, words: `${at.title} · ${now.words}`, whole: `${at.title} · ${now.whole}`, ...(now.lasted === undefined ? {} : { lasted: now.lasted }) };
 }

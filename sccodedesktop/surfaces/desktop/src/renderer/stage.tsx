@@ -99,7 +99,7 @@ const Card = memo(function Card({ node, stage, session, project, at, point, most
             {title(kind === 'behind' ? <><Clock since={node.since!} />{node.counts === undefined ? null : ` · ${node.counts}`}</> : member === undefined ? (node.counts ?? ask?.title) : <>{member.model === undefined ? null : `${member.model} · `}{member.inLine === true ? t('排队中') : <Took member={member} />}</>)}
             {member === undefined ? null : (
               <span className="st-end">
-                <Wheel n={node.tokens!} />
+                <b className="num st-n">{counted(node.tokens!)}</b>
                 {member.working ? (
                   <button type="button" className="icon" data-act="stop-member" aria-label={t('停止 {name}', { name })} title={t('停止')} onClick={() => stopMember(member)}>
                     <Icon name="stop" />
@@ -373,7 +373,7 @@ export function Stage({ session, rows, saying }: { readonly session: string; rea
                 {stage.now}
               </small>
             </span>
-            {stage.own === undefined ? <Lasts lasted={stage.lasted} /> : <Wheel n={stage.own} />}
+            {stage.own === undefined ? <Lasts lasted={stage.lasted} /> : <b className="num st-n">{counted(stage.own)}</b>}
           </div>
           <div className="st-sum">
             {stage.total === 0 ? null : (

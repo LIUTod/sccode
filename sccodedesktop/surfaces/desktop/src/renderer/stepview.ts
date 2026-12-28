@@ -8,11 +8,12 @@
 import { changedIn, foundIn, pageIn, placesIn, readIn, wordsOfResult } from '@sccode/session/stepcounts';
 import type { MemberView } from '@sccode/session/protocol';
 import type { CallView } from '@sccode/session/transcript';
-import { duration, kindOfStep, meant } from '@sccode/session/words';
+import { goingWords, kindOfStep, longWords, meant } from '@sccode/session/words';
 
 import { within } from './changed.ts';
 import { t } from './i18n.ts';
 import { tokens } from './meters.ts';
+import { getPrefs } from './prefs.ts';
 
 export type StepState = 'running' | 'waiting' | 'done' | 'failed' | 'stopped' | 'refused' | 'lost';
 
@@ -115,10 +116,10 @@ const args = (call: CallView): Record<string, unknown> => (typeof call.args === 
 /** Lines added and taken away, as far as the call itself says; nothing for a file replaced (its change says). */
 export const countsOf = (call: CallView): { readonly added: number; readonly removed: number } | undefined => (call.result?.ok !== true ? undefined : changedIn(kindOfStep(call), args(call), textOfResult(call.result)));
 
-/** `1.2 秒`, `12 秒`, then `1:24`. */
+/** How long it took: `1.2 秒`, `12 秒`, then `1 分 24 秒`. */
 export function tookOf(ms: number): string {
   if (ms < 9950) return t('{n} 秒', { n: (Math.max(ms, 0) / 1000).toFixed(1) });
-  return ms < 60_000 ? t('{n} 秒', { n: Math.round(ms / 1000) }) : duration(ms);
+  return longWords(ms, getPrefs().language);
 }
 
 /** Calls quicker than this show no time: it would be noise on every row. */
@@ -249,8 +250,8 @@ export function endOf(call: BriefStep, state: StepState): string | undefined {
   const ms = call.result?.ms;
   return ms === undefined || ms < TIMED_MS || kind === 'edit' || kind === 'write' || kind === 'remember' ? undefined : tookOf(ms);
 }
-/** How long something has gone on by now, in whole seconds, then `1:24`. */
-export const goneOn = (ms: number): string => (ms < 60_000 ? t('{n} 秒', { n: Math.max(0, Math.floor(ms / 1000)) }) : duration(ms));
+/** How long something has gone on by now, in whole seconds, then `1 分 04 秒`. */
+export const goneOn = (ms: number): string => goingWords(ms, getPrefs().language);
 
 /**
  * The person said yes to this step, for this once: told while its row is open. A yes that is kept, and a no, are told at

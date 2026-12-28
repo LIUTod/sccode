@@ -9,7 +9,7 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } 
 
 import type { MemberView } from '@sccode/session/protocol';
 import type { CallView } from '@sccode/session/transcript';
-import { duration, kindOfStep, meant, step, stretch } from '@sccode/session/words';
+import { kindOfStep, meant, step, stretch } from '@sccode/session/words';
 
 import { settled } from './ansi.ts';
 import { hostOf } from './address.ts';
@@ -36,7 +36,7 @@ import { KeptRule, Refused, StepAnswer } from './stepanswer.tsx';
 import { actions, useStore } from './store.ts';
 import { refusalWords, resultWords } from './resultwords.ts';
 import type { Thinking } from './stretches.ts';
-import { countsOf, failuresIn, foundOf, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, textOfResult, tookOf, TIMED_MS, wordOf, type StepState } from './stepview.ts';
+import { countsOf, failuresIn, foundOf, goneOn, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, textOfResult, tookOf, TIMED_MS, wordOf, type StepState } from './stepview.ts';
 import { lastThought, thoughtSeconds } from './thought.ts';
 import { leadOf, stopStep, toBackground, work } from './work.ts';
 
@@ -61,8 +61,7 @@ function useLong(began: string | undefined, going: boolean): boolean {
 export function Running({ began, said = false }: { readonly began: string | undefined; readonly said?: boolean }) {
   useSeconds();
   const ms = since(began);
-  if (said) return <span className="step-time">{t('已运行 {time}', { time: duration(ms) })}</span>;
-  return <span className="step-time">{ms < 60_000 ? t('{n} 秒', { n: Math.floor(ms / 1000) }) : duration(ms)}</span>;
+  return <span className="step-time">{said ? t('已运行 {time}', { time: goneOn(ms) }) : goneOn(ms)}</span>;
 }
 
 const LINES = 5;

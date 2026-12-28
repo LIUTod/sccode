@@ -9,7 +9,6 @@ import { useEffect, useMemo, useRef } from 'react';
 
 import type { MemberView } from '@sccode/session/protocol';
 import { plainLine } from '@sccode/session/titles';
-import { duration } from '@sccode/session/words';
 
 import { askedWords, cardsOf, type Card } from './answering.ts';
 import { lookAt } from './approve.tsx';
@@ -30,7 +29,7 @@ import { toggleSmallWindow } from './panels.tsx';
 import { usePurse } from './purse.ts';
 import { useWidth } from './review.ts';
 import { useInside, useSeconds, useStill } from './still.ts';
-import { tookOf } from './stepview.ts';
+import { goneOn, tookOf } from './stepview.ts';
 import { actions, useStore, type SessionState } from './store.ts';
 
 const NONE: readonly MemberView[] = [];
@@ -76,15 +75,14 @@ export function Took({ member }: { readonly member: MemberView }) {
   const { began, over, working, inLine } = member;
   const goes = working && inLine !== true && began !== undefined;
   useSeconds(goes);
-  if (goes) return <time>{duration(Math.max(0, Date.now() - Date.parse(began)))}</time>;
+  if (goes) return <time>{goneOn(Date.now() - Date.parse(began))}</time>;
   return began === undefined || over === undefined || working ? null : <time>{tookOf(Date.parse(over) - Date.parse(began))}</time>;
 }
 
 function For({ began }: { readonly began: string | undefined }) {
   useSeconds();
   if (began === undefined) return null;
-  const ms = Math.max(0, Date.now() - Date.parse(began));
-  return <span className="mb-for">{ms < 60_000 ? t('{n} 秒', { n: Math.floor(ms / 1000) }) : duration(ms)}</span>;
+  return <span className="mb-for">{goneOn(Date.now() - Date.parse(began))}</span>;
 }
 
 /** It waits for the person: to the card over the input. */

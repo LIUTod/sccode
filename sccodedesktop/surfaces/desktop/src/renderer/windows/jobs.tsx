@@ -6,14 +6,13 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
-import { duration } from '@sccode/session/words';
-
 import { settled } from '../ansi.ts';
 import { clock } from '../clock.ts';
 import { Empty, Hint, Segmented } from '../controls.tsx';
 import { t } from '../i18n.ts';
 import { useKept } from '../kept.ts';
 import { Inked, Output } from '../printed.tsx';
+import { goneOn, tookOf } from '../stepview.ts';
 import { useSeconds } from '../still.ts';
 import { actions, useStore } from '../store.ts';
 import { refreshJobs, stopJob, work, type Job } from '../work.ts';
@@ -24,7 +23,7 @@ const LONG_RUN_MS = 60_000;
 const ASK_MS = 5000;
 const NONE: readonly Job[] = [];
 
-const tookBy = (job: Job, now: number): string => duration((job.ended === undefined ? now : Date.parse(job.ended.at)) - Date.parse(job.began));
+const tookBy = ({ began, ended }: Job, now: number): string => (ended === undefined ? goneOn(now - Date.parse(began)) : tookOf(Date.parse(ended.at) - Date.parse(began)));
 
 /** How it ended, in a word, and whether that is a failure. */
 export function endingOf(job: Job): { readonly word: string; readonly bad: boolean } {

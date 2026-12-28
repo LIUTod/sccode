@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CallView, TurnView } from './transcript.ts';
-import { answersIn, answersSaid, duration, kindOfStep, reveal, step, stretch, tookWords, turnLine } from './words.ts';
+import { answersIn, answersSaid, goingWords, kindOfStep, reveal, step, stretch, tookWords, turnLine } from './words.ts';
 
 const call = (tool: string, args: unknown): CallView => ({ id: 'c1.1', tool, args, nested: [] });
 const project = '/work/shop';
@@ -138,9 +138,11 @@ describe('the line a turn ends with', () => {
     expect(turnLine({ ...turn('stopped', 0, '2026-12-17T09:00:02.000Z'), endedBy: 'app' }, 'zh')).toBe('已中断 · 用时 2 秒');
     expect(turnLine({ ...turn('done', 2, '2026-12-17T09:00:02.000Z'), left: 'named' }, 'zh')).toBe('最后的回复只说明了下一步，未执行 · 用时 2 秒 · 2 步');
     expect(turnLine(turn('running', 2), 'zh', new Date('2026-12-17T10:00:03.000Z'))).toBe('运行中 · 用时 1 小时 · 2 步');
-    expect(duration(59_600)).toBe('1:00');
     expect([200, 59_600, 192_000, 3_600_000 + 25 * 60_000 + 9000].map((ms) => tookWords(ms, 'zh'))).toEqual(['用时 1 秒', '用时 1 分', '用时 3 分 12 秒', '用时 1 小时 25 分']);
     expect(tookWords(192_000, 'en')).toBe('Took 3m 12s');
+    // While it goes on none is left out and none is ahead of its time: the words stay as wide.
+    expect([0, 59_900, 60_000, 304_000, 3_725_000].map((ms) => goingWords(ms, 'zh'))).toEqual(['0 秒', '59 秒', '1 分 00 秒', '5 分 04 秒', '1 小时 2 分']);
+    expect(goingWords(304_000, 'en')).toBe('5m 04s');
   });
 });
 

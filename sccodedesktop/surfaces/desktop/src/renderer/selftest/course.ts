@@ -78,7 +78,7 @@ async function read(walk: Walk): Promise<void> {
   await walk.step('course-folded', [
     ['folded-rows', () => kinds(1) === 'person course agent changes end' || (console.warn(`course: ${kinds(1)}`), false)],
     ['folded-cells', () => cells(first()).length === 38 && cells(first(), '.bad').length === 2 && cells(first(), '.did').length === 9],
-    ['folded-facts', () => /^2 步失败 \| 38 步 \| \d+:\d\d$/.test(facts(first())) || (console.warn(`course: ${facts(first())}`), false)],
+    ['folded-facts', () => /^2 步失败 \| 38 步 \| (?:\d+ 分 \d\d? 秒|\d+ 秒|\d+ 分)$/.test(facts(first())) || (console.warn(`course: ${facts(first())}`), false)],
     ['folded-end', () => rows(1).at(-1)?.querySelector('.foot-line')?.textContent === '' && rows(1).at(-1)?.querySelector('[data-act="copy"]') !== null],
     // The bars of the line that ran, its words and its clock stood on these edges.
     ['folded-edges', () => Math.abs((cells(first())[0]?.getBoundingClientRect().left ?? 0) + 2 - (first()?.getBoundingClientRect().left ?? 0) - 28) < 0.6],
