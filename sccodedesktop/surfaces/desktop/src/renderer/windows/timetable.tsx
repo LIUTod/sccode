@@ -6,32 +6,30 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { bench, type Schedules } from '../bench.ts';
+import { formOf } from '../every.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { Part } from '../sections.tsx';
 import { useMinute } from '../still.ts';
+import { ahead, DAY, HOUR, marksOf, type Ahead } from '../taskahead.ts';
 import { daysOf, dayWords } from '../taskdays.ts';
 import { runWords } from '../taskrows.ts';
 import type { Lasts } from '../taskruns.ts';
 import { openTasks } from '../taskview.ts';
 import { dayAndTime, soon } from '../when.ts';
+import { localZone } from '../zones.ts';
 import { Days } from './taskdots.tsx';
 import type { Parts } from './tasklist.tsx';
 import { DAYS, nameOf, TasksPage, useHeld } from './taskparts.tsx';
+import { whenWords } from './tasksays.tsx';
 import { DayCap, Held, PauseAll } from './taskstogether.tsx';
 
 type Schedule = Schedules[number];
 
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
 /** Every so many hours of the day has a mark over the axis. */
 const EVERY = 4;
 /** So many rows stand there at first: what holds for all of them, under them, stays near. */
 const FIRST = 12;
-
-/** Those that run within a day from now, the next one first; each has its next time, and no later one is known here. */
-export const ahead = (schedules: readonly Schedule[], now: Date): readonly (Schedule & { readonly next: string })[] =>
-  schedules.flatMap((one) => (one.next === undefined || Date.parse(one.next) - now.getTime() > DAY ? [] : [{ ...one, next: one.next }])).sort((a, b) => (a.next < b.next ? -1 : a.next > b.next ? 1 : 0));
 
 /** A list whose rows after the first few come on asking; one more is no longer than the line that would say so. */
 function Few({ rows, children }: { readonly rows: readonly ReactNode[]; readonly children: (shown: readonly ReactNode[]) => ReactNode }) {
@@ -50,14 +48,24 @@ function Few({ rows, children }: { readonly rows: readonly ReactNode[]; readonly
   );
 }
 
-const Name = ({ schedule }: { readonly schedule: Schedule }) => (
-  <button type="button" className="task-name" onClick={() => openTasks({ page: 'one', id: schedule.id })}>
-    <span className="ell">{nameOf(schedule)}</span>
-  </button>
-);
+/** Which it is, and how often it runs. */
+function Name({ schedule }: { readonly schedule: Schedule }) {
+  const often = schedule.every.kind === 'once' ? t('一次') : whenWords({ every: formOf(schedule.every), timeZone: schedule.timeZone ?? localZone() });
+  return (
+    <div className="task-who">
+      <button type="button" className="task-name" onClick={() => openTasks({ page: 'one', id: schedule.id })}>
+        <span className="ell">{nameOf(schedule)}</span>
+      </button>
+      <small className="task-often ell" title={often}>
+        {often}
+      </small>
+    </div>
+  );
+}
 
-function Ahead({ schedules, now }: { readonly schedules: readonly (Schedule & { readonly next: string })[]; readonly now: Date }) {
-  const at = (time: number): string => `${String(Math.max(0, Math.min(100, ((time - now.getTime()) / DAY) * 100)))}%`;
+function Next({ schedules, now }: { readonly schedules: readonly Ahead<Schedule>[]; readonly now: Date }) {
+  const share = (time: number): number => Math.max(0, Math.min(100, ((time - now.getTime()) / DAY) * 100));
+  const at = (time: number): string => `${String(share(time))}%`;
   const first = new Date(now);
   first.setHours(Math.floor(now.getHours() / EVERY) * EVERY, 0, 0, 0);
   const marks = Array.from({ length: DAY / HOUR / EVERY }, (_, n) => first.getTime() + (n + 1) * EVERY * HOUR);
@@ -69,13 +77,14 @@ function Ahead({ schedules, now }: { readonly schedules: readonly (Schedule & { 
         <Few
           rows={schedules.map((one) => {
             const next = soon(one.next, now);
+            const { as, at: drawn } = marksOf(one.runs);
             return (
               <li key={one.id} data-ahead={one.id}>
                 <Name schedule={one} />
-                <span className="task-axis" aria-hidden="true">
-                  <i style={{ left: at(Date.parse(one.next)) }} />
+                <span className={`task-axis ${as}`} aria-hidden="true">
+                  {drawn.map(({ from, to }) => (to === undefined ? <i key={from} style={{ left: at(from) }} /> : <b key={from} style={{ left: at(from), width: `${String(share(to) - share(from))}%` }} />))}
                 </span>
-                <span className="task-when-next" title={next.left}>
+                <span className="task-when-next" title={`${next.left} · ${t('24 小时内 {n} 次', { n: one.runs.length })}`}>
                   {next.at}
                 </span>
               </li>
@@ -169,7 +178,7 @@ export function Timetable({ parts, lasts }: { readonly parts: Parts; readonly la
         )
       ) : lasts === undefined ? null : (
         <>
-          {held ? null : <Ahead schedules={ahead([...parts.needs, ...parts.on], now)} now={now} />}
+          {held ? null : <Next schedules={ahead([...parts.needs, ...parts.on], now)} now={now} />}
           <Past parts={parts} lasts={lasts} now={now} />
           <DayCap />
         </>

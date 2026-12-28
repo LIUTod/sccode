@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { openHome } from './home.ts';
-import { addSchedule, badEvery, changeSchedule, due, lastRuns, latest, markRan, next, noteRun, noteRunEnds, readRuns, readSchedules, removeSchedule, settleAfterSleep, startOf, type Schedule } from './schedules.ts';
+import { addSchedule, badEvery, between, changeSchedule, due, lastRuns, latest, markRan, next, noteRun, noteRunEnds, readRuns, readSchedules, removeSchedule, settleAfterSleep, startOf, type Schedule } from './schedules.ts';
 
 const made: string[] = [];
 afterAll(() => {
@@ -61,6 +61,22 @@ describe('a calendar rule, in the zone it was set in', () => {
     const made = utc('2026-03-01T12:00:00Z');
     expect(latest(rule('FREQ=DAILY;BYHOUR=9;BYMINUTE=0'), utc('2026-03-07T15:00:00Z'), 'America/New_York', made)).toEqual(utc('2026-03-07T14:00:00Z'));
     expect(latest(rule('FREQ=DAILY;BYHOUR=9;BYMINUTE=0'), utc('2026-03-09T15:00:00Z'), 'America/New_York', made)).toEqual(utc('2026-03-09T13:00:00Z'));
+  });
+
+  it('all that come between two moments, the later one with them: through a change of the clock, up to COUNT, and once', () => {
+    // Berlin turns its clocks back on 2026-10-25: that day has 25 hours.
+    const day = [utc('2026-10-24T22:00:00Z'), utc('2026-10-25T23:00:00Z')] as const;
+    const hours = between({ kind: 'hour', minute: 0 }, ...day, 'Europe/Berlin');
+    expect(hours[0]).toEqual(utc('2026-10-24T23:00:00Z'));
+    expect(hours.at(-1)).toEqual(utc('2026-10-25T23:00:00Z'));
+    // Each is what `next` says of the one before.
+    for (const [n, at] of hours.entries()) expect(next({ kind: 'hour', minute: 0 }, hours[n - 1] ?? day[0], 'Europe/Berlin')).toEqual(at);
+    const made = utc('2026-12-15T04:00:00Z');
+    expect(between(rule('FREQ=DAILY;BYHOUR=9,21;BYMINUTE=0;COUNT=3'), made, utc('2026-12-20T00:00:00Z'), 'Asia/Shanghai', made)).toEqual([utc('2026-12-15T13:00:00Z'), utc('2026-12-16T01:00:00Z'), utc('2026-12-16T13:00:00Z')]);
+    const once = { kind: 'once', at: '2026-12-16T09:00' } as const;
+    expect(between(once, made, utc('2026-12-16T01:00:00Z'), 'Asia/Shanghai')).toEqual([utc('2026-12-16T01:00:00Z')]);
+    expect(between(once, made, utc('2026-12-16T00:59:00Z'), 'Asia/Shanghai')).toEqual([]);
+    expect(between({ kind: 'day', at: '9' }, made, utc('2026-12-20T00:00:00Z'))).toEqual([]);
   });
 
   it('the last time of a frequent one is looked for close by first: it is asked for at every beat', () => {

@@ -433,6 +433,15 @@ describe('schedules, from a face', () => {
     expect(saved).toMatchObject({ ok: true, schedule: { name: '夜间测试', when: 'every day at 03:00', next: '2026-12-17T19:00:00.000Z', timeZone: 'Asia/Shanghai' } });
     const { id } = saved.schedule;
     expect(await ask({ kind: 'save-schedule', schedule: id, set: { every: { kind: 'day', at: '09:00' }, lateHours: 3 } })).toMatchObject({ schedule: { id, name: '夜间测试', next: '2026-12-18T01:00:00.000Z', lateHours: 3 } });
+    // Every time of the next two days is told with it; of one that is off, or of all while they are paused, none.
+    expect((await ask<{ schedule: { soon: readonly string[] } }>({ kind: 'save-schedule', schedule: id, set: {} })).schedule.soon).toEqual(['2026-12-18T01:00:00.000Z', '2026-12-19T01:00:00.000Z']);
+    const often = (await ask<{ schedule: { id: string; next: string; soon: readonly string[] } }>({ kind: 'save-schedule', set: { task: 'Look.', project, every: { kind: 'hour', minute: 30 }, budget: 5000 } })).schedule;
+    expect([often.soon.length, often.soon[0], often.soon.at(-1)]).toEqual([48, often.next, '2026-12-19T09:30:00.000Z']);
+    expect((await ask<{ schedule: object }>({ kind: 'save-schedule', schedule: often.id, set: { paused: true } })).schedule).not.toHaveProperty('soon');
+    await ask({ kind: 'all-schedules', paused: true });
+    expect((await ask<{ schedules: readonly object[] }>({ kind: 'schedules' })).schedules.some((one) => 'soon' in one || 'next' in one)).toBe(false);
+    await ask({ kind: 'all-schedules', paused: false });
+    await ask({ kind: 'remove-schedule', schedule: often.id });
     // Read-only, or as every other: the one is kept, the other is nothing kept.
     expect(await ask({ kind: 'save-schedule', schedule: id, set: { mode: 'read-only' } })).toMatchObject({ schedule: { id, mode: 'read-only' } });
     expect((await ask<{ schedule: object }>({ kind: 'save-schedule', schedule: id, set: { mode: null } })).schedule).not.toHaveProperty('mode');

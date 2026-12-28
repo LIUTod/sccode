@@ -6,6 +6,7 @@ export const words: Readonly<Record<string, string>> = {
   '24 小时内没有运行': 'No runs in the next 24 hours',
   '24 小时内运行 {n} 个任务': '{n} {n|task|tasks} in the next 24 hours',
   '接下来 24 小时': 'Next 24 hours',
+  '24 小时内 {n} 次': '{n} {n|run|runs} in the next 24 hours',
   '过去 {n} 天': 'Past {n} days',
   按时运行: 'Run on schedule',
   进度: 'Progress',

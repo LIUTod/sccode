@@ -10,6 +10,7 @@ import { Waiting } from '../controls.tsx';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { useMinute } from '../still.ts';
+import { ahead } from '../taskahead.ts';
 import { drafts, keepDraft } from '../taskdrafts.ts';
 import { isOver, runWords, type GoalRow, type Stand } from '../taskrows.ts';
 import type { Lasts } from '../taskruns.ts';
@@ -19,7 +20,6 @@ import { folderName } from '../workbench.tsx';
 import { byArrows } from './byarrows.ts';
 import { Cap, Row } from './extendparts.tsx';
 import { again, nameOf, useHeld } from './taskparts.tsx';
-import { ahead } from './timetable.tsx';
 
 type Schedule = Schedules[number];
 export type Parts = Readonly<Record<Stand, readonly Schedule[]>>;

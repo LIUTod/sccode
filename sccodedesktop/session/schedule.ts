@@ -4,7 +4,7 @@
  * watching); taking one away, or letting it do less, does not.
  */
 
-import { addSchedule, badEvery, changeSchedule, DEFAULT_RUN_BUDGET, lastRuns, localZone, next, readSchedules, readSettings, removeSchedule, startOf, type Every, type Home, type RunEnd, type Schedule, type ScheduleRun } from '@sccode/home/store';
+import { addSchedule, badEvery, between, changeSchedule, DEFAULT_RUN_BUDGET, lastRuns, localZone, next, readSchedules, readSettings, removeSchedule, startOf, type Every, type Home, type RunEnd, type Schedule, type ScheduleRun } from '@sccode/home/store';
 import type { Decision, Lock } from '@sccode/hands';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
@@ -31,7 +31,11 @@ export interface ScheduleView extends Schedule {
   readonly when: string;
   /** None while it is set aside, all of them are, or when its rule has run out. */
   readonly next?: string;
+  /** Every time it will within `SOON_MS` from now; none when that is never. */
+  readonly soon?: readonly string[];
 }
+/** Two days: a face that shows the day ahead has all of it for a day without asking again. */
+const SOON_MS = 48 * 3_600_000;
 
 const NAME = 60;
 /** What a schedule is called: the person's name for it, or its task's first line, cut short. */
@@ -41,8 +45,12 @@ export function nameOf(schedule: Pick<Schedule, 'name' | 'task'>): string {
 }
 
 export function scheduleView(schedule: Schedule, now: Date, held = false): ScheduleView {
-  const at = schedule.paused === undefined && !held ? next(schedule.every, now, schedule.timeZone ?? localZone(), schedule.every.kind === 'rule' ? startOf(schedule) : new Date(0)) : undefined;
-  return { ...schedule, when: describeEvery(schedule.every), ...(at === undefined ? {} : { next: at.toISOString() }) };
+  const when = describeEvery(schedule.every);
+  if (schedule.paused !== undefined || held) return { ...schedule, when };
+  const [zone, start] = [schedule.timeZone ?? localZone(), schedule.every.kind === 'rule' ? startOf(schedule) : new Date(0)];
+  const soon = between(schedule.every, now, new Date(now.getTime() + SOON_MS), zone, start);
+  const at = soon[0] ?? next(schedule.every, now, zone, start);
+  return { ...schedule, when, ...(at === undefined ? {} : { next: at.toISOString() }), ...(soon.length === 0 ? {} : { soon: soon.map((one) => one.toISOString()) }) };
 }
 
 export interface ScheduleSetup {

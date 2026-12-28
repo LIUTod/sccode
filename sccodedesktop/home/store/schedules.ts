@@ -362,6 +362,20 @@ export function next(every: Every, after: Date, zone: string = localZone(), star
   return found === undefined ? undefined : new Date(found);
 }
 
+/** Every time it is due after `after`, up to and with `until`, in order. */
+export function between(every: Every, after: Date, until: Date, zone: string = localZone(), start: Date = new Date(0)): Date[] {
+  const rule = ruleOf(every);
+  if (rule === undefined) return [next(every, after, zone)].filter((at) => at !== undefined && at <= until) as Date[];
+  const times: Date[] = [];
+  const from = start.getTime() === 0 ? after.getTime() - 86_400_000 : start.getTime();
+  follow(rule, zone, from, after.getTime(), until.getTime(), (at) => {
+    if (at > until.getTime()) return true;
+    if (at > after.getTime()) times.push(new Date(at));
+    return false;
+  });
+  return times;
+}
+
 /** The moment its times count from: when they were last changed, or when it was made. */
 export const startOf = (schedule: Schedule): Date => new Date(schedule.changed ?? schedule.created);
 

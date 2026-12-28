@@ -120,6 +120,39 @@ async function shut(): Promise<void> {
 /** The tasks there are when it begins (`selftest-seed/sessions.mjs`). */
 const SEEDED: ReadonlySet<string> = new Set(['s-a1b2c3', 's-d4e5f6', 's-0718ab', 's-c0ffee']);
 
+/** Beside those that run once a day, one that runs every hour, and one every five minutes of two hours: none of it soon. */
+async function often(step: Walk['step']): Promise<void> {
+  const now = new Date();
+  const from = (now.getHours() + 6) % 24;
+  const made: string[] = [];
+  for (const [name, every] of [
+    ['检查服务状态', { kind: 'hour', minute: (now.getMinutes() + 45) % 60 }],
+    ['跟进发布进度', { kind: 'rule', rule: `FREQ=DAILY;BYHOUR=${String(from)},${String((from + 1) % 24)};BYMINUTE=${Array.from({ length: 12 }, (_, n) => n * 5).join(',')}` }],
+  ] as const) {
+    const answer = await actions.ask({ kind: 'save-schedule', set: { name, task: name, project: bridge.selftestProject, every, budget: 1000 } });
+    if ('schedule' in answer) made.push(answer.schedule.id);
+  }
+  const axis = (at: number): HTMLElement | null => document.querySelector<HTMLElement>(`[data-ahead="${made[at] ?? ''}"]`);
+  await until(() => axis(0) !== null && axis(1) !== null, 5000);
+  /** Neither one bar nor a row of dots that touch. */
+  const apart = (): boolean => ((marks) => marks.length >= 23 && marks.every((one, n) => n === 0 || one.left - marks[n - 1]!.right >= 2))([...(axis(0)?.querySelectorAll('.task-axis.lines i') ?? [])].map((one) => one.getBoundingClientRect()).toSorted((a, b) => a.left - b.left));
+  const runs: Parameters<Walk['step']>[1] = [
+    ['often-each', () => apart() && axis(1)?.querySelectorAll('.task-axis.lines b').length === 1 && /24 小时内 2[34] 次/.test(axis(0)?.querySelector<HTMLElement>('.task-when-next')?.title ?? '')],
+    ['often-said', () => /每小时第 \d+ 分/.test(axis(0)?.querySelector('.task-often')?.textContent ?? '') && all('.task-ahead .task-axis').every((one) => one.clientWidth >= 120)],
+    ['tasks-aligned', () => lined()],
+  ];
+  await step('tasks-often', runs);
+  document.querySelector<HTMLElement>('.ext-row')?.focus();
+  click('.ext-row');
+  await sizeTo(480);
+  await step('tasks-often-480', runs);
+  await sizeTo();
+  for (const id of made) await actions.ask({ kind: 'remove-schedule', schedule: id });
+  // As it was found: nothing pressed yet.
+  openTasks({ page: 'list' });
+  await until(() => axis(0) === null && axis(1) === null, 5000);
+}
+
 /** The window as it is found in the morning: what failed first, then what runs, then what does not; beside it all of them together. */
 async function listed(step: Walk['step']): Promise<void> {
   const nightly = named('夜间测试')?.dataset['schedule'];
@@ -130,11 +163,12 @@ async function listed(step: Walk['step']): Promise<void> {
     ['tasks-needs-said', () => /^失败 · .+ · /.test(named('同步文档')?.querySelector('small')?.textContent ?? '') && /^错过 · /.test(named('周报草稿')?.querySelector('small')?.textContent ?? '') && present('[data-stand="needs"] .dot.bad') && present('[data-stand="needs"] .dot.missed')],
     ['tasks-on-said', () => /\d\d:\d\d · /.test(named('夜间测试')?.querySelector('small')?.textContent ?? '') && document.querySelector(`[data-ahead="${nightly ?? ''}"] .task-axis i`) !== null && /后|即将/.test(document.querySelector<HTMLElement>(`[data-ahead="${nightly ?? ''}"] .task-when-next`)?.title ?? '')],
     ['tasks-days', () => same(lefts('.days')) && all('.days svg').every((one) => Math.round(one.getBoundingClientRect().width) === 191) && /5 次已完成|次已完成/.test(past(nightly)?.querySelector('.days')?.getAttribute('aria-label') ?? '')],
-    ['tasks-went', () => /已完成$/.test(past(nightly)?.querySelector('small')?.textContent ?? '')],
+    ['tasks-went', () => /已完成$/.test(past(nightly)?.querySelector(':scope > small')?.textContent ?? '')],
     ['tasks-aligned', () => lined()],
     // Each task is pressed in the list and in both of the tables.
     ['tasks-plain', () => plain('tasks, list', 30)],
   ]);
+  await often(step);
   // From row to row by the arrows; what is shown changes when one is pressed.
   document.querySelector<HTMLElement>('.ext-row')?.focus();
   press('ArrowDown');
@@ -165,19 +199,26 @@ async function listed(step: Walk['step']): Promise<void> {
   await until(() => document.querySelector('.ext-list')?.checkVisibility() === true, 3000);
   await pause(100);
   const row = present('.panel') && document.activeElement === all('.ext-row')[0];
+  escape();
+  await until(() => !present('.panel'), 3000);
+  const closes = !present('.panel');
+  openTasks({ page: 'list' });
+  await until(() => present('.ext-list'), 3000);
   await sizeTo(380);
   await step('tasks-list-380', [['tasks-narrow-back', () => row], ['tasks-narrow-shut', () => closes], ['tasks-380-in', () => whole480() && all('.ext-row b').every((one) => one.clientWidth >= 60)]]);
   setPrefs({ language: 'en' });
   openTasks({ page: 'all' });
   await pause(300);
-  await step('tasks-list-380-en', [['tasks-380-in', () => fits()]]);
+  /** The hours over the axis, each clear of the next. */
+  const hours = (): boolean => ((boxes) => boxes.length >= 2 && boxes.every((one, n) => n === 0 || one.left - boxes[n - 1]!.right >= 4))(all('.task-hours > span').filter((one) => one.checkVisibility()).map((one) => one.getBoundingClientRect()));
+  await step('tasks-list-380-en', [['tasks-380-in', () => fits()], ['ahead-hours', hours]]);
   openTasks({ page: 'list' });
   await sizeTo();
   setPrefs({ theme: 'dark', backLight: dusk, backDark: dusk });
   await until(() => wallState.get().shown, 4000);
   await pause(300);
   await step('tasks-list-en', [
-    ['tasks-en-in', () => fits() && /2 need attention/.test(words('.sectioned-page'))],
+    ['tasks-en-in', () => fits() && /2 need attention/.test(words('.sectioned-page')) && hours()],
     ['tasks-aligned', () => lined()],
   ]);
   setPrefs({ language: 'zh', backLight: NO_BACKING, backDark: NO_BACKING });
@@ -209,11 +250,6 @@ async function listed(step: Walk['step']): Promise<void> {
 
   // A failed one again: it stays where it was pressed while it runs, and goes to the others once it is done.
   const failed = named('同步文档')?.dataset['schedule'] ?? '';
-  escape();
-  await until(() => !present('.panel'), 3000);
-  const closes = !present('.panel');
-  openTasks({ page: 'list' });
-  await until(() => present('.ext-list'), 3000);
   named('同步文档')?.click();
   await until(() => present('.task-call'), 3000);
   const plainGround = (): boolean => {
@@ -801,6 +837,8 @@ export const walk: AreaWalk = {
     'tasks-arrows': '方向鍵、Home、End 走清單，按了才換右邊',
     'tasks-all-480': '480 寬：時間表佔滿窗口，有返回',
     'tasks-narrow-back': '窄的時候 Esc 回到清單，焦點在那一行，窗口還在',
+    'tasks-narrow-keys': '按了一行以後，焦點在換上來的那一頁上',
+    'tasks-narrow-shut': '在清單上再按一次 Esc，窗口才關',
     'tasks-goal-480': '一個目標，480 寬，淺色',
     'task-failed': '上次失敗的一個：怎麼了、能做什麼在最上面',
     'task-failed-said': '寫著什麼時候、為什麼；重新運行和查看會話',
@@ -809,6 +847,10 @@ export const walk: AreaWalk = {
     'tasks-counts': '過去 14 天那一塊寫著各有幾個',
     'tasks-needs-said': '要處理的寫著怎麼了、下次什麼時候，點是紅的或空心的',
     'tasks-on-said': '啟用的寫著下次什麼時候；接下來 24 小時的軸上有它的點',
+    'tasks-often': '每小時一次的，和兩個小時裡每 5 分鐘一次的',
+    'tasks-often-480': '同樣的，480 寬',
+    'often-each': '每一次都在軸上：分得開的各是一條細線，分不開的是一段密的線，不是實心一條',
+    'often-said': '名字旁寫著多久一次；軸還夠寬',
     'tasks-days': '各任務的日子在同一列上，讀得出幾次怎樣',
     'tasks-aligned': '沒有差一點點沒對上的',
     'tasks-plain': '一眼看得過來',
@@ -823,6 +865,7 @@ export const walk: AreaWalk = {
     'tasks-380-in': '沒有超出窗口，名字還看得到',
     'tasks-list-en': '英文，壁紙上',
     'tasks-en-in': '沒有超出窗口',
+    'ahead-hours': '軸上的鐘點不疊在一起',
     'task-one': '一個任務：做什麼，一句話說什麼時候、在哪裡、能用多少，最近的運行',
     'says-holds': '180 到 640 寬每 2 量一次：逗號、句號都不落到行首，很長的詞也放得下；不綁在一起時量得出來',
     'task-one-said': '頻率、項目、權限、預算在一句裡；下次、無人時能做什麼在下面',
@@ -849,8 +892,6 @@ export const walk: AreaWalk = {
     'task-write': '任務內容在原處寫',
     'task-write-said': '焦點在裡面，還沒有草稿',
     'task-near': '預算從 200,000 改成 200,400',
-    'tasks-narrow-keys': '按了一行以後，焦點在換上來的那一頁上',
-    'tasks-narrow-shut': '在清單上再按一次 Esc，窗口才關',
     'task-near-said': '句子裡是完整的數；下面寫著原來是多少',
     'task-near-back': '撤銷這一次',
     'task-near-one': '撤的是預算，不是上一步的權限',
