@@ -64,7 +64,7 @@ const Card = memo(function Card({ node, stage, session, project, at, point, most
     else void actions.open(session);
   };
   const title = (sub: ReactNode): ReactNode => (
-    <button type="button" className="st-name" data-act="view" title={member?.task ?? node.counts ?? t('打开会话')} onClick={show}>
+    <button type="button" className="st-name" data-act="view" title={member?.first ?? member?.task ?? node.counts ?? t('打开会话')} onClick={show}>
       <b className="ell">{name}</b>
       <small className="ell">{sub}</small>
     </button>
@@ -338,7 +338,7 @@ export function Stage({ session, rows, saying }: { readonly session: string; rea
   const way = wayOf(width, [...shown.map((node) => shareOf(node)), ...(result ? [RESULT] : [])]);
   const wide = Math.max(0, width - 32);
 
-  useLines(root, [...stage.nodes.map((node) => ({ node: node.key, sign: node.slim ? OVER : (node.steps.at(-1)?.id ?? '') })), ...(result ? [{ node: 'result', sign: OVER, ahead: true }] : [])]);
+  useLines(root, [...stage.nodes.map((node) => ({ node: node.key, sign: node.slim ? OVER : `${node.steps.at(-1)?.id ?? ''} ${node.member?.latest?.text ?? ''}` })), ...(result ? [{ node: 'result', sign: OVER, ahead: true }] : [])]);
 
   const cards = shown.map((node) => <Card key={node.key} node={node} stage={stage} session={session} project={project} at={at} point={point} most={way === 'down' && shown.filter((one) => !one.slim).length > 4 ? 1 : 3} />);
   return (

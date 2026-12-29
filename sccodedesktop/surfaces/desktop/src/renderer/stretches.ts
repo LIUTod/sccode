@@ -53,7 +53,7 @@ export const stepsTold = ({ steps, items }: Pick<TurnView, 'steps' | 'items'>): 
 
 /** All the work of a turn, whatever was said, asked or noted between its steps: what the turn's one line tells (`turnline.tsx`). */
 export interface Work {
-  /** Its steps in order. Questions, and members given tasks together, have rows of their own. */
+  /** Its steps in order. Questions, and members given tasks, have rows of their own. */
   readonly calls: readonly CallView[];
   /** What was thought, by the call each came before; under `''`, what no step has followed. */
   readonly thoughts: ReadonlyMap<string, Thinking>;

@@ -69,20 +69,20 @@ export const walk: AreaWalk = {
     await pause(300);
     await step('ends-went-on', [['ends-answered', () => words('.msg.agent .md').includes('日志中没有错误') && !present(GOES) && !words('.foot').includes('未执行')]]);
     await ask('成员未完');
-    const given = (): HTMLElement | undefined => all('.step-row').findLast((row) => (row.textContent ?? '').includes('派给成员'));
-    // The turn's own line stays a moment after it ended; the row of its step comes in its place.
-    await until(() => given() !== undefined, 5000);
-    given()?.querySelector<HTMLElement>('.stretch-line')?.click();
-    await until(() => present('.member-card'), 3000);
+    await openCrew();
+    const given = (): HTMLElement | undefined => all('.crew-one .limb[data-member="日志"]').at(-1);
+    given()?.querySelector<HTMLElement>('.branch-line')?.click();
+    await until(() => present('.crew-one .branch-whole'), 3000);
     await pause(300);
     await step('ends-member', [
       ['ends-member-row', () => (given()?.textContent ?? '').includes('未执行下一步')],
-      ['ends-member-card', () => words('.member-card').includes('未执行下一步') && !present('.member-card .dot.ok')],
+      ['ends-member-card', () => words('.crew-one .branch-whole').includes('我来看一下登录接口的日志') && !present('.crew-one .dot.ok')],
     ]);
     await ask('成员未完，两个');
-    await openCrew();
-    const branches = (): string[] => all('.crew .branch-meta').map((one) => one.textContent ?? '');
-    await step('ends-branch', [['ends-branch-only', () => branches().length === 2 && branches()[0]!.includes('未执行下一步') && !branches()[1]!.includes('未执行') && all('.crew .branch-line > .slot .dot.ok').length <= 1]]);
+    await until(() => present('.crew:not(.crew-one) .limb'), 5000);
+    await openCrew('.crew:not(.crew-one)');
+    const branches = (): string[] => all('.crew:not(.crew-one) .branch-meta').map((one) => one.textContent ?? '');
+    await step('ends-branch', [['ends-branch-only', () => branches().length === 2 && branches()[0]!.includes('未执行下一步') && !branches()[1]!.includes('未执行') && all('.crew:not(.crew-one) .branch-line > .slot .dot.ok').length <= 1]]);
 
     // Left as it ended, for the lists.
     await actions.newSession(bridge.selftestProject);

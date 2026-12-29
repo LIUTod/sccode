@@ -26,12 +26,12 @@ export interface Step {
 
 export const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 /** The branches of members given tasks together are in the line of their turn once it is over: that is opened. */
-export async function openCrew(): Promise<void> {
+export async function openCrew(which = '.crew'): Promise<void> {
   // A turn that has just ended folds a moment later, on a slow computer a good while: they are there once they have stayed.
   const end = performance.now() + 10_000;
-  for (let stood = 0; stood < 8 && performance.now() < end; stood = present('.crew .limb') ? stood + 1 : 0) {
+  for (let stood = 0; stood < 8 && performance.now() < end; stood = present(`${which} .limb`) ? stood + 1 : 0) {
     await pause(100);
-    if (!present('.crew')) [...document.querySelectorAll<HTMLElement>('.course-button[aria-expanded="false"]')].at(-1)?.click();
+    if (!present(which)) [...document.querySelectorAll<HTMLElement>('.course-button[aria-expanded="false"]')].at(-1)?.click();
   }
 }
 /** On screen, not only in the page: an element hidden by a style does not count. */

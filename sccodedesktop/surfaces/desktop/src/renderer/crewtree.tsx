@@ -12,11 +12,11 @@ import type { CallView } from '@sccode/session/transcript';
 import { lookAt } from './approve.tsx';
 import { WAITING_TAGS } from './benchrows.ts';
 import { reportsOf, useReports } from './crewreports.ts';
-import { answerIn, branchOf, IN_LINE, memberOf, type Branch, type BranchState } from './crewview.ts';
+import { answerIn, branchOf, IN_LINE, isAt, memberOf, type Branch, type BranchState } from './crewview.ts';
 import { endWord } from './endwords.ts';
 import { FAILURES } from './failures.ts';
 import { holding } from './find.ts';
-import { t } from './i18n.ts';
+import { phrase, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { useKept } from './kept.ts';
 import { Lately } from './lately.tsx';
@@ -39,6 +39,9 @@ const wordOf = (state: BranchState): string | undefined => {
   if (state === 'line') return t('排队中');
   return undefined;
 };
+
+/** What words for one that has worked before are called. */
+export const AGAIN = { joins: phrase('补充|member'), goesOn: phrase('继续|member') } as const;
 
 /** How long it has run, a second at a time. */
 function Clock({ began }: { readonly began: string }) {
@@ -68,7 +71,7 @@ function Limb({ session, project, call, branch, member, question }: { readonly s
   const word = branch.left === undefined ? wordOf(state) : endWord(branch.left === 'limit' ? { state: 'cut' } : { left: branch.left });
   const task = (call.args as { readonly task?: unknown } | null)?.task;
   const answer = answerIn(textOfResult(call.result));
-  const files = member !== undefined && member.task === task ? member.edited : [];
+  const files = member !== undefined && isAt(member, task) ? member.edited : [];
   return (
     <li className="limb" data-member={branch.name} data-state={state}>
       <div className="branch-row" data-step={call.id}>
@@ -77,6 +80,7 @@ function Limb({ session, project, call, branch, member, question }: { readonly s
             <i className={state === 'waiting' && question?.kind === 'answer' ? 'dot waiting answer' : branch.left === undefined ? DOTS[state] : 'dot unread'} />
           </span>
           <b>{branch.name}</b>
+          {branch.again === undefined ? null : <span className="branch-again">{t(AGAIN[branch.again])}</span>}
           <span className="branch-task" title={branch.task}>
             {branch.task}
           </span>
@@ -155,6 +159,14 @@ export const CrewTree = memo(function CrewTree({ session, project, name, calls, 
   const [running, inLine, waiting, unfinished] = [count('running'), count('line'), count('waiting'), count('failed', 'lost', 'refused')];
   const going = running + inLine + waiting > 0;
   const longest = Math.max(0, ...limbs.map(({ branch }) => branch.took ?? 0));
+  const rows = limbs.map(({ call, member, branch, question }) => <Limb key={call.id} session={session} project={project} call={call} branch={branch} member={member} question={question} />);
+  // One alone has nothing to be counted or folded: its branch says all of it.
+  if (calls.length === 1)
+    return (
+      <div className="crew crew-one" data-crew={name} data-going={going ? '' : undefined}>
+        <ol className="branches">{rows}</ol>
+      </div>
+    );
   return (
     <div className="crew" data-crew={name} data-going={going ? '' : undefined}>
       <button type="button" className="crew-head on-line" aria-expanded={!shut} ref={shut ? holding(() => wordsOfCrew(calls, session)) : undefined} onClick={() => setShut(!shut)}>
@@ -169,9 +181,7 @@ export const CrewTree = memo(function CrewTree({ session, project, name, calls, 
       <Fold open={!shut}>
         {() => (
           <ol className="branches">
-            {limbs.map(({ call, member, branch, question }) => (
-              <Limb key={call.id} session={session} project={project} call={call} branch={branch} member={member} question={question} />
-            ))}
+            {rows}
           </ol>
         )}
       </Fold>

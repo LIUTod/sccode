@@ -19,6 +19,7 @@ import { Empty } from './controls.tsx';
 import { IN_LINE } from './crewview.ts';
 import { endedWell, endWord } from './endwords.ts';
 import { FAILURES } from './failures.ts';
+import { AGAIN } from './crewtree.tsx';
 import { t } from './i18n.ts';
 import { keep, keptAt, useKept } from './kept.ts';
 import { Lately } from './lately.tsx';
@@ -55,6 +56,20 @@ export function standing(member: MemberView, asking: Card | undefined): Standing
   if (member.ended === 'stopped') return { state: 'stopped', dot: 'unread', word: t('已停止') };
   if (member.ended === 'budget') return { state: 'budget', dot: 'unread', word: t('预算已用完') };
   return member.ended === undefined ? { state: 'new', dot: 'unread', word: t('未开始') } : { state: 'failed', dot: 'bad', word: t('未完成') };
+}
+
+/** What it was made for: what the row is of, whatever it was told since. */
+export const madeFor = (member: MemberView): string => member.first ?? member.task;
+/** What it was told last, after that, and by whom. */
+export function ToldLast({ member: { latest } }: { readonly member: MemberView }) {
+  if (latest === undefined) return null;
+  return (
+    <p className="mb-said" data-told={latest.who}>
+      <span title={latest.text}>
+        <b>{latest.who === 'lead' ? t('主会话') : t('你|said')}</b> {t(AGAIN[latest.joins ? 'joins' : 'goesOn'])}{t('：')}{latest.text.split('\n')[0]}
+      </span>
+    </p>
+  );
 }
 
 /** What it came to, in a line. */
@@ -192,8 +207,8 @@ function Row({ member, lead, project, asking, steps }: { readonly member: Member
       <button type="button" className="mb-name" data-act="view" title={t('查看过程')} onClick={() => void actions.open(member.session)}>
         {member.name}
       </button>
-      <span className="mb-task" title={member.task}>
-        {member.task.trim().split('\n')[0]}
+      <span className="mb-task" title={madeFor(member)}>
+        {madeFor(member).trim().split('\n')[0]}
       </span>
       <span className="mb-end">
         {word === undefined ? null : (
@@ -203,6 +218,7 @@ function Row({ member, lead, project, asking, steps }: { readonly member: Member
         )}
         <Took member={member} />
       </span>
+      <ToldLast member={member} />
       {member.working && last === undefined ? null : member.working ? (
         <Lately steps={member.lately.slice(-steps)} project={project} asking={asking !== undefined} after={(call) => (asking === undefined ? <For began={call.began} /> : <ToCard asking={asking} />)} />
       ) : said === undefined && files === 0 ? null : (

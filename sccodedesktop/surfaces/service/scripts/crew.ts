@@ -21,6 +21,11 @@ const WORK: Readonly<Record<string, { readonly steps: readonly Call[]; readonly 
   '并行：检查依赖的版本。': { steps: [{ tool: 'read', args: { path: 'README.md' } }] },
 };
 
+/** One, told more as it works, which comes back with a question and is sent on with the answer (`selftest/crew.ts`). */
+const ONE = '单个成员：补充后继续';
+const ONE_TASK = '单个成员：核对接口的超时设置。';
+const ANSWER = '以 10 秒为准，改完后列出文件。';
+
 /** Fifteen of them: the first fails at once, the next waits for the person, and more than any computer has places for work until they are stopped. */
 const MANY = '并行：十五件事';
 const PART = /^并行：第 (\d+) 件。$/;
@@ -37,6 +42,21 @@ export const script: Script = (request, kit) => {
       if (next !== undefined) return kit.call([next]);
       return work.says === undefined ? ({ failure: 'unavailable', kind: 'key', message: '401 Incorrect API key provided: sk-…a1f3.', cost: kit.cost(0) } as Outcome) : kit.say(work.says);
     });
+  }
+  if (task === ONE_TASK) {
+    const at = request.messages.filter((message) => message.role === 'assistant').length;
+    return kit.wait(1100).then(() => {
+      if (kit.signal.aborted) return { said: [], calls: [], cost: kit.cost(0), finish: 'stopped' } satisfies Outcome;
+      if (at < 5) return kit.call([{ tool: 'read', args: { path: 'README.md' } }]);
+      if (at === 5) return kit.say('接口写的是 5 秒，文档写的是 10 秒。以哪一个为准？');
+      return at < 8 ? kit.call([{ tool: 'write', args: { path: 'crew/one.md', content: `# 超时\n\n- 登录：10 秒\n- 第 ${String(at)} 次核对\n` } }]) : kit.say('已统一为 10 秒，修改了 crew/one.md。');
+    });
+  }
+  if (kit.last.includes(ONE)) {
+    if (kit.step === 0) return kit.wait(300).then(() => kit.call([{ tool: 'member', args: { name: '接口', task: ONE_TASK, wait: false } }]));
+    if (kit.step === 1) return kit.wait(2600).then(() => kit.call([{ tool: 'member', args: { to: '接口', task: '重试的上限也一起核对。' } }]));
+    if (kit.step === 2) return kit.wait(600).then(() => kit.call([{ tool: 'member', args: { to: '接口', task: ANSWER } }]));
+    return kit.say('超时已统一为 10 秒。');
   }
   const part = task === undefined ? undefined : PART.exec(task)?.[1];
   if (part === '1') return kit.wait(300).then((): Outcome => ({ failure: 'unavailable', kind: 'key', message: '401 Incorrect API key provided: sk-…a1f3.', cost: kit.cost(0) }));

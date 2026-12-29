@@ -8,7 +8,7 @@
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 import type { CallView } from '@sccode/session/transcript';
-import { longWords, step, stretch } from '@sccode/session/words';
+import { longWords, membersOf, step, stretch } from '@sccode/session/words';
 
 import { failedIn, failuresOf, SQUARES, squaresOf, stretchesOf, type Chapter, type Square, type Tone } from './course.ts';
 import { branchName, CrewTree, crewName, wordsOfCrew } from './crewtree.tsx';
@@ -264,7 +264,7 @@ export const Course = memo(function Course({ session, project, name, chapters, m
   const ended = useEnded(session, calls);
   const squares = useMemo(() => squaresOf(chapters, SQUARES, ended), [chapters, ended]);
   const failures = failuresOf(chapters, ended);
-  const members = chapters.reduce((sum, { crews }) => sum + crews.reduce((all, one) => all + one.length, 0), 0);
+  const members = membersOf(chapters.flatMap(({ crews }) => crews.flat()));
   const go = ({ chapter, call, tone }: Square): void => {
     const { key, crews } = chapters[chapter]!;
     const crew = crews.find((one) => one.includes(call));

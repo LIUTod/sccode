@@ -11,7 +11,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { handoffFrom, type CallView, type TurnView } from '@sccode/session/transcript';
-import { step } from '@sccode/session/words';
+import { joined, step } from '@sccode/session/words';
 
 import { plainText } from './ansi.ts';
 import { Waiting } from './asked.tsx';
@@ -274,7 +274,7 @@ function TurnHead({ session, project, handoff, readying, over, latest, running, 
     if (handoff) return { as: 'waiting', verb: t('正在生成交接摘要'), ...(slow ? { more: t('模型服务响应较慢') } : {}), ...(went === undefined ? {} : { since: went, timed: TIMED_MS }) };
     if (still && yes > 1) return { as: 'running', verb: t('{n} 步', { n: yes }) };
     if (still) return { as: 'running', ...step(running.find((call) => yes === 0 || call.tool !== 'ask')!, project, getPrefs().language) };
-    if (running.length > 1 && members) return { as: 'running', verb: t('正在等待 {n} 个成员', { n: running.length }), ...since(latest[0]) };
+    if (running.length > 0 && members && running.every((call) => !joined(call))) return { as: 'running', verb: t('正在等待 {n} 个成员', { n: running.length }), ...since(latest[0]) };
     const language = getPrefs().language;
     // Of several, one that runs is named: another one each time one of them is over.
     if (running.length > 1) return { as: 'running', verb: t('同时运行 {n} 步', { n: running.length }), object: step(running[(latest.length - running.length) % running.length]!, project, language).object, ...since(latest[0]) };

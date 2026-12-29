@@ -23,6 +23,10 @@ export const walk: AreaWalk = {
     'crew-shut': '整組收成一行', 'crew-one-line': '只剩一行',
     'crew-narrow': '480 寬', 'crew-fits': '不出框', 'crew-light': '淺色', 'crew-line': '重新打開會話：成員和前後的思考合在一行，一個成員一格', 'crew-line-one': '只有一行，四格，沒做成的那格是紅的', 'crew-again': '點開那一行：還是同樣的結果', 'crew-kept': '四條都在', 'crew-by-square': '按沒做成的那一格：到它的分支，已展開', 'crew-square-there': '焦點在那條分支上',
     'crew-many': '十五個成員：運行、排隊、待處理、未完成同時都有', 'crew-many-480': '十五個成員，480 寬', 'crew-many-380': '十五個成員，380 寬', 'crew-many-480-en': '十五個成員，480 寬，英文', 'crew-many-380-en': '十五個成員，380 寬，英文',
+    'crew-one-told': '一個成員，做到一半收到補充', 'one-told-steps': '分支的步驟還在，仍在運行', 'one-told-row': '補充在它的位置上是一行，寫著「补充」', 'one-told-count': '沒有「2 个成员」',
+    'crew-one-back': '它帶著問題交回，答覆後繼續', 'one-back-asked': '第一條分支的結果是它的問題', 'one-back-tag': '新的一條寫著「继续」，步驟在走',
+    'crew-one-list': '成員窗口：原來的任務不變，下面是誰說的話', 'one-list-task': '標題還是最初的任務', 'one-list-told': '寫著主會話和繼續',
+    'crew-one-done': '全部做完', 'one-done-line': '重新打開：仍是一個成員',
     'crew-head-line': '總行只有一行，不出框；每條分支裡也沒有字疊著字', 'crew-head-says': '每個數都看得到，待處理和未完成寫得全', 'crew-head-aligned': '沒有差一點點沒對上的',
   },
   async run({ step }) {
@@ -123,6 +127,44 @@ export const walk: AreaWalk = {
     await until(() => present('.crew .limb'), 3000);
     await pause(400);
     await step('crew-by-square', [['crew-square-there', () => document.activeElement === $(`${limb('依赖')} .branch-line`) && $(`${limb('依赖')} .branch-line`)?.getAttribute('aria-expanded') === 'true']]);
+
+    // One alone: told more at work, back with a question, sent on.
+    await actions.newSession(bridge.selftestProject);
+    await actions.choose('mode', 'trust');
+    await actions.send('单个成员：补充后继续');
+    const rowOf = (state: string): string => `.crew-one .limb[data-member="接口"][data-state="${state}"]`;
+    const toldRow = (): HTMLElement | undefined => all('.step .step-line').find((one) => (one.textContent ?? '').startsWith('补充'));
+    // While a turn runs its steps are in its line: opened, they stand a row each.
+    await until(() => (text('.turn-line .turn-words') || '').includes('补充'), 15_000);
+    $('.turn-line .stretch-line')?.click();
+    await until(() => toldRow() !== undefined, 3000);
+    await pause(300);
+    await step('crew-one-told', [
+      ['one-told-steps', () => all(`${rowOf('running')} .lately li[data-state]`).length >= 2],
+      ['one-told-row', () => /接口/.test(toldRow()?.textContent ?? '') && /重试的上限/.test(toldRow()?.textContent ?? '')],
+      ['one-told-count', () => !present('.crew-head') && all('.crew-one').length === 1],
+    ]);
+    await until(() => all('.crew-one').length === 2 && all(`${rowOf('running')} .lately li[data-state]`).length >= 1, 15_000);
+    await step('crew-one-back', [
+      ['one-back-asked', () => text(`${rowOf('done')} .branch-said`).includes('以哪一个为准')],
+      ['one-back-tag', () => text(`${rowOf('running')} .branch-again`) === '继续' && present('.crew-one .lately')],
+    ]);
+    $('.tools [data-tool="members"]')?.click();
+    await until(() => present('.panel [data-member="接口"] .mb-said[data-told]'), 5000);
+    await pause(300);
+    await step('crew-one-list', [
+      ['one-list-task', () => text('.panel [data-member="接口"]').includes('核对接口的超时设置')],
+      ['one-list-told', () => /主会话 继续：以 10 秒为准/.test(text('.panel [data-member="接口"] .mb-said[data-told]'))],
+    ]);
+    $('.panel [aria-label="关闭"]')?.click();
+    await until(() => !running(), 30_000);
+    const one = getState().active;
+    await actions.close(one);
+    await until(() => getState().active !== one, 3000);
+    await actions.open(one);
+    await until(() => getState().active === one && present('.stretch-line'), 8000);
+    await pause(300);
+    await step('crew-one-done', [['one-done-line', () => !/[2-9] 个成员/.test(text('.page-main'))]]);
 
     // All it can say of them at once, at each width.
     await actions.newSession(bridge.selftestProject);

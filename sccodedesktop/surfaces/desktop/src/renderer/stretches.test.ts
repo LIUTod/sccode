@@ -92,8 +92,8 @@ describe('the work of a turn', () => {
     expect(worked(words(1, 'Done.')).thoughts.get('')).toMatchObject({ key: 'k0' });
   });
 
-  it('leaves out what has rows of its own: questions, and members given tasks together', () => {
-    expect(told(worked(work(1, call('q', 'ask'), call('a')), work(2, call('m1', 'member'), call('m2', 'member')), work(3, call('m3', 'member'))))).toBe('a m3');
+  it('leaves out what has rows of its own: questions, and members given tasks', () => {
+    expect(told(worked(work(1, call('q', 'ask'), call('a')), work(2, call('m1', 'member'), call('m2', 'member')), work(3, call('m3', 'member'))))).toBe('a');
   });
 
   it('is nothing where it only spoke', () => {

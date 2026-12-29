@@ -88,7 +88,7 @@ async function everyday({ step }: Walk): Promise<void> {
   await step('steps-other', [
     ['other-note', () => present('.stretch.open .step-kind') && words('.stretch.open .step .beyond') !== ''],
     ['other-inside', () => document.querySelectorAll('.stretch.open .steps-in > .step').length === 2],
-    ['other-member', () => [...document.querySelectorAll('.stretch.open .beyond')].some((one) => /查看过程|Open/.test(one.textContent ?? ''))],
+    ['other-member', () => [...document.querySelectorAll('.stretch.open .beyond, .stretch.open .crew-one [data-act="view"], .chat .crew-one [data-act="view"]')].some((one) => /查看过程|Open/.test(one.textContent ?? ''))],
     ['goal-turns', () => [...document.querySelectorAll('.msg.note')].filter((one) => /[12]\/2/.test(one.textContent ?? '')).length === 2],
     ['goal-its-own', () => [...document.querySelectorAll('.msg.person .bubble')].every((one) => !(one.textContent ?? '').includes('让测试在三个平台通过'))],
   ]);

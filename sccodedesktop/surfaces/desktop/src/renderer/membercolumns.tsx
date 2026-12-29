@@ -19,7 +19,7 @@ import { Icon } from './icons.tsx';
 import { useKept } from './kept.ts';
 import { useMemberRecord } from './memberrecord.ts';
 import { comingKey, placesOf, rowsOf } from './memberrows.ts';
-import { cameTo, factsOf, standing, stopMember, Tell, ToCard, Took } from './members.tsx';
+import { cameTo, factsOf, madeFor, standing, stopMember, Tell, ToCard, Took } from './members.tsx';
 import { causeOf } from './problems.ts';
 import { transcriptOf, turnsNow } from './steady.ts';
 import { StepRow } from './steps.tsx';
@@ -74,7 +74,7 @@ function Rows({ session, project, record, asks, answers }: { readonly session: s
           <Said key={row.key} text={row.text} streaming={false} />
         ) : (
           <li key={row.key} className={row.kind === 'note' ? `mc-note${row.bad ? ' bad' : ''}` : 'mc-told'} title={row.kind === 'told' ? row.text : undefined}>
-            {row.text}
+            {row.kind === 'told' ? <b>{row.who === 'lead' ? t('主会话') : t('你|said')}</b> : null} {row.text}
           </li>
         ),
       ),
@@ -127,8 +127,8 @@ function Column({ session, member, asking, onAway }: { readonly session: Session
             <Icon name="x" />
           </button>
         )}
-        <p className="mb-task" title={member.task}>
-          {member.task.trim().split('\n')[0]}
+        <p className="mb-task" title={madeFor(member)}>
+          {madeFor(member).trim().split('\n')[0]}
         </p>
         <p className="mc-facts" title={member.edited.join('\n')}>
           {[...factsOf(member, titled), ...(member.edited.length === 0 ? [] : [t('修改 {n} 个文件', { n: member.edited.length })])].join(' · ')}
@@ -165,7 +165,7 @@ function Others({ title, members, open, onPick }: { readonly title: string; read
                   {word === undefined || state === 'line' ? null : <span className={state === 'failed' ? 'bad' : undefined}>{word}</span>}
                   <Took member={member} />
                 </span>
-                <span className="mc-task">{member.task.trim().split('\n')[0]}</span>
+                <span className="mc-task">{madeFor(member).trim().split('\n')[0]}</span>
                 {said === undefined ? null : <span className="mc-said">{said}</span>}
                 {member.edited.slice(0, FILES).map((path) => (
                   <span key={path} className="mc-file">

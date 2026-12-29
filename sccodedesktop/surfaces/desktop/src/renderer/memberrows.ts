@@ -15,7 +15,8 @@ import { causeOf, whyOf } from './problems.ts';
 import { seenAs } from './stepview.ts';
 
 export type Told =
-  | { readonly key: string; readonly kind: 'told' | 'said'; readonly text: string }
+  | { readonly key: string; readonly kind: 'told'; readonly who: 'person' | 'lead'; readonly text: string }
+  | { readonly key: string; readonly kind: 'said'; readonly text: string }
   | { readonly key: string; readonly kind: 'note'; readonly text: string; readonly bad: boolean }
   | { readonly key: string; readonly kind: 'step'; readonly call: CallView; readonly live: boolean };
 
@@ -49,7 +50,7 @@ function stepOf(call: CallView, live: boolean): Told {
 function wordsOf(item: Extract<Item, { kind: 'words' }>, key: string, text: string): Told {
   const had = said.get(item);
   if (had?.key === key) return had;
-  const row = { key, kind: item.who === 'agent' ? 'said' : 'told', text } as const;
+  const row: Told = item.who === 'agent' ? { key, kind: 'said', text } : { key, kind: 'told', who: item.who === 'lead' ? 'lead' : 'person', text };
   said.set(item, row);
   return row;
 }

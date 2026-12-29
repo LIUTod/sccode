@@ -39,6 +39,12 @@ button:is(.crew-head, .branch-line):active:not(:disabled) { transform: none; }
 .branch-whole { display: grid; gap: 8px; justify-items: start; margin: 4px 12px 8px 24px; color: var(--fg); user-select: text; }
 .branch-given { margin: 0; color: var(--fg-3); font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* 只有一個：沒有主幹，和別的行一樣從左邊開始 */
+.crew.crew-one > .branches { padding: 4px 0; }
+.crew.crew-one .limb { padding-left: 4px; }
+.crew.crew-one .limb::before { content: none; }
+.branch-again { flex: none; color: var(--fg-2); font-size: 12px; }
+
 /* 在做的幾步：最多三行，只往下長，第四步起整列上移一行；亮著的只有正在做的那一步 */
 .lately { max-height: 66px; margin: 0 12px 8px 24px; overflow: hidden; }
 .lately ol { list-style: none; margin: 0; padding: 0; }

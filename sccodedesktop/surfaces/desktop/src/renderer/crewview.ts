@@ -7,6 +7,7 @@
 import { LEFT_SAID } from '@sccode/session/cutoff';
 import type { MemberView } from '@sccode/session/protocol';
 import type { CallView, TurnView } from '@sccode/session/transcript';
+import { joined } from '@sccode/session/words';
 
 import type { TurnLeft } from './endwords.ts';
 import { phrase } from './i18n.ts';
@@ -22,6 +23,8 @@ export const IN_LINE = phrase('同时运行的成员已达到本机上限，有�
 export interface Branch {
   readonly name: string;
   readonly task: string;
+  /** Not its first: words that joined what it was at, or a turn begun with them. */
+  readonly again?: 'joins' | 'goesOn';
   readonly state: BranchState;
   /** Its latest steps, while it works. */
   readonly lately: readonly CallView[];
@@ -47,6 +50,10 @@ export const memberOf = (members: readonly MemberView[] | undefined, call: CallV
   const { name, to } = argsOf(call);
   return members?.find((one) => one.session === call.result?.session || one.call === call.id) ?? members?.find((one) => (typeof name === 'string' || typeof to === 'string') && (one.name === name || one.name === to));
 };
+
+const same = (a: string | undefined, b: unknown): boolean => a !== undefined && typeof b === 'string' && a.trim() === b.trim();
+/** Whether what it was given there is what it is at, or was at last. */
+export const isAt = (member: MemberView, task: unknown): boolean => same(member.task, task) || (member.latest?.joins === true && same(member.latest.text, task));
 
 /** The same from that report: it says so after the line above. */
 const leftIn = (report: string, state: string): Pick<Branch, 'left'> => {
@@ -76,12 +83,13 @@ export function branchOf(call: CallView, member: MemberView | undefined, asking:
   const base = {
     name: member?.name ?? (typeof name === 'string' ? name : typeof to === 'string' ? to : ''),
     task: typeof task === 'string' ? (task.trim().split('\n')[0] ?? '') : '',
+    ...(typeof to !== 'string' || to === '' ? {} : { again: joined(call) ? ('joins' as const) : ('goesOn' as const) }),
     lately: [],
     ...(session === undefined ? {} : { session }),
   };
   if (gate?.allow === false) return { ...base, state: 'refused', ...(gate.note === undefined ? {} : { said: refusalWords(gate.note) }) };
   // Its last task is this one: the member itself says how it stands. Told more since, this task has its own end.
-  if (report?.since !== true && member !== undefined && member.task === task && (member.working || member.ended !== undefined)) {
+  if (report?.since !== true && member !== undefined && isAt(member, task) && (member.working || member.ended !== undefined)) {
     const counts = { steps: member.steps, edited: member.edited.length };
     if (member.working) return { ...base, ...counts, state: asking ? 'waiting' : member.inLine === true ? 'line' : 'running', lately: member.lately, ...(member.began === undefined || member.inLine === true ? {} : { began: member.began }) };
     const took = member.began === undefined || member.over === undefined ? result?.ms : Date.parse(member.over) - Date.parse(member.began);
@@ -106,10 +114,10 @@ export const answerIn = (text: string): string => (REPORT.test(text) ? (text.inc
 
 /** What the members at work are at, as one string: the same until one begins or ends. */
 const atWork = new WeakMap<readonly MemberView[], string>();
-const taskOf = (session: string | undefined, task: unknown): string => `${session ?? ''}\n${String(task)}`;
+const taskOf = (session: string | undefined, task: unknown): string => `${session ?? ''}\n${String(task).trim()}`;
 export function tasksAtWork(members: readonly MemberView[] | undefined): string {
   if (members === undefined) return '';
-  const known = atWork.get(members) ?? members.flatMap((one) => (one.working ? [taskOf(one.session, one.task)] : [])).join('\0');
+  const known = atWork.get(members) ?? members.flatMap((one) => (one.working ? [one.task, ...(one.latest?.joins === true ? [one.latest.text] : [])].map((task) => taskOf(one.session, task)) : [])).join('\0');
   atWork.set(members, known);
   return known;
 }
@@ -124,13 +132,13 @@ export const notWaitedFor = (calls: readonly CallView[]): readonly CallView[] =>
 /** What a call that gave a task and did not wait comes back with (`session/crew.ts`). */
 const GIVEN = /^Member (.+?) (?:is working on it|goes on with it|is told: it sees it before its next question); you are told when it ends\./;
 /** In a turn, in order: a task given to a member, or its report, told by the program or as what another call came back with. */
-const tellingsIn = ofTurn((turn): readonly { readonly of: string; readonly call?: string; readonly text: string }[] =>
+const tellingsIn = ofTurn((turn): readonly { readonly of: string; readonly call?: string; readonly own?: boolean; readonly text: string }[] =>
   turn.items.flatMap((item) => {
-    const texts = item.kind === 'work' ? item.calls.filter(({ tool }) => tool === 'member').map((call) => ({ call: call.id, text: textOfResult(call.result) })) : item.kind === 'words' && item.who === 'app' ? [{ text: item.parts.map((part) => (part.type === 'text' ? part.text : '')).join('') }] : [];
+    const texts = item.kind === 'work' ? item.calls.filter(({ tool }) => tool === 'member').map((call) => ({ call: call.id, own: !joined(call), text: textOfResult(call.result) })) : item.kind === 'words' && item.who === 'app' ? [{ text: item.parts.map((part) => (part.type === 'text' ? part.text : '')).join('') }] : [];
     return texts.flatMap(({ text, ...rest }) => {
       const given = 'call' in rest ? GIVEN.exec(text)?.[1] : undefined;
       if (given !== undefined) return [{ of: given, text, ...rest }];
-      return REPORT.test(text) ? [{ of: /^Member (.+?): /.exec(text)![1]!, text }] : [];
+      return REPORT.test(text) ? [{ of: /^Member (.+?): /.exec(text)![1]!, text, ...('own' in rest && rest.own ? { own: true } : {}) }] : [];
     });
   }),
 );
@@ -142,10 +150,13 @@ export function reportsIn(turns: readonly TurnView[]): Reports {
   const found = new Map<string, Report>();
   /** What each is at: the calls its next report is of. */
   const at = new Map<string, readonly string[]>();
-  for (const { of, call, text } of turns.flatMap((turn) => tellingsIn(turn))) {
+  for (const { of, call, own, text } of turns.flatMap((turn) => tellingsIn(turn))) {
     const its = at.get(of) ?? [];
     if (call === undefined) {
-      for (const one of its) found.set(one, { text, since: false });
+      // Of a turn begun by a later call: those that have their own report keep it.
+      const had = own === true ? its.filter((one) => found.has(one)) : [];
+      for (const one of its) found.set(one, had.includes(one) ? { ...found.get(one)!, since: true } : { text, since: false });
+      if (had.length > 0) at.set(of, its.filter((one) => !had.includes(one)));
       continue;
     }
     const over = its.filter((one) => found.has(one));
@@ -156,10 +167,17 @@ export function reportsIn(turns: readonly TurnView[]): Reports {
   return found;
 }
 /** How a member ended, by its report. */
-export const endIn = ({ text }: Report): Pick<MemberView, 'ended' | 'left'> => {
+export const endIn = ({ text }: Pick<Report, 'text'>): Pick<MemberView, 'ended' | 'left'> => {
   const ended = REPORT.exec(text)![1]! as NonNullable<MemberView['ended']>;
   const { left } = leftIn(text, ended);
   return { ended, ...(left === undefined || left === 'limit' ? {} : { left }) };
+};
+
+/** How a task stands where it was given: the member as it is while it is at that, and how that task ended once the member is at another. */
+export const taskStands = (call: CallView, member: MemberView | undefined, told: Report | undefined): Partial<MemberView> | undefined => {
+  if (told !== undefined && (member === undefined || told.since)) return endIn(told);
+  const text = told?.text ?? textOfResult(call.result);
+  return member !== undefined && !isAt(member, argsOf(call).task) && REPORT.test(text) ? endIn({ text }) : member;
 };
 
 /** How those of them that were not waited for ended since, by the call that gave the task; as one string, the same until another ends. */
@@ -174,20 +192,23 @@ export const endedSince = (members: readonly MemberView[] | undefined, given: re
 export type Ended = ReadonlyMap<string, BranchState>;
 export const endedFrom = (since: string): Ended => new Map(since === '' ? [] : since.split('\0').map((one) => one.split('\n') as [string, BranchState]));
 
+const isBack = (call: CallView): boolean => typeof argsOf(call).to === 'string' && argsOf(call).to !== '';
 const crews = new WeakMap<readonly CallView[], ReadonlyMap<CallView, readonly CallView[]>>();
-/** Two or more tasks given one after another in a stretch of steps, by the first of each: they are drawn as branches. */
+/** Tasks given one after another in a stretch of steps, by the first of each: they are drawn as branches. One sent back is not in the tree it was made in, or it would be counted twice. Words that join what a member is at are a step: its branch is where it was given that. */
 export function crewsIn(calls: readonly CallView[]): ReadonlyMap<CallView, readonly CallView[]> {
   const known = crews.get(calls);
   if (known !== undefined) return known;
   const found = new Map<CallView, readonly CallView[]>();
   let run: CallView[] = [];
   const end = (): void => {
-    if (run.length > 1) found.set(run[0]!, run);
+    if (run.length > 0) found.set(run[0]!, run);
     run = [];
   };
   for (const call of calls) {
-    if (call.tool === 'member') run.push(call);
-    else end();
+    // Before the gate it is not known which it is.
+    const given = call.tool === 'member' && !(isBack(call) && (call.gate === undefined || joined(call)));
+    if (!given || (isBack(call) && run.some((one) => !isBack(one) || argsOf(one).to === argsOf(call).to))) end();
+    if (given) run.push(call);
   }
   end();
   crews.set(calls, found);
