@@ -8,11 +8,12 @@ import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
 
 import { bench } from './bench.ts';
 import { bridge } from './bridge.ts';
-import { DOTS, dotsOf, gaugesOf, paced, type Full } from './gauges.ts';
+import { ANSWERS, DOTS, dotsOf, gaugesOf, paced, type Full } from './gauges.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';
 import { nearly, percent, seconds, tokens } from './meters.ts';
 import { useEvery } from './still.ts';
+import { useModelTitle } from './modeltitle.ts';
 import { actions, onNotice, useStore } from './store.ts';
 import { called } from './tabwords.ts';
 
@@ -49,6 +50,8 @@ async function readComputer(): Promise<void> {
   }
 }
 const EVERY_MS = 2000;
+/** So many of one session's latest answers are told of (`session/doing.ts`). */
+const ROOM = 20;
 function useComputer(): Computer | undefined {
   const tick = useEvery(EVERY_MS);
   useEffect(() => void readComputer(), [tick]);
@@ -66,11 +69,14 @@ const Level = ({ of, line, over = false }: { readonly of: number; readonly line?
     {line === undefined ? null : <s style={{ '--line': line } as CSSProperties} />}
   </span>
 );
-/** The lower half of what a bar can be is room enough to tell them apart; `most`: the longest of all that stand together. */
-const Bars = ({ of, most }: { readonly of: readonly number[]; readonly most: number }) => (
+/** `most`: the longest of all that stand together; `room`: for so many there is a place, so that its edges stand still while they come. */
+const Bars = ({ of, most, room }: { readonly of: readonly number[]; readonly most: number; readonly room: number }) => (
   <span className="gg-bars" aria-hidden="true">
     {of.map((ms, n) => (
       <i key={n} style={{ '--of': Math.max(0.12, ms / Math.max(most, 1)) } as CSSProperties} />
+    ))}
+    {Array.from({ length: Math.max(0, room - of.length) }, (_, n) => (
+      <i key={of.length + n} className="none" />
     ))}
   </span>
 );
@@ -83,7 +89,7 @@ const Dots = ({ of }: { readonly of: readonly number[] }) => (
 );
 
 const Cell = ({ name, title, rows = false, children }: { readonly name: string; readonly title?: string | undefined; /** Names of any length before one column of levels. */ readonly rows?: boolean; readonly children: ReactNode }) => (
-  <div className={rows ? 'gg-rows' : undefined} title={title}>
+  <div className={rows ? 'gg-cell gg-rows' : 'gg-cell'} title={title}>
     <h4>{name}</h4>
     {children}
   </div>
@@ -102,10 +108,13 @@ const Row = ({ name, value, late = false, children }: { readonly name: string; r
   </p>
 );
 
+/** One of the three parts of the box, each over one of the boxes under the stage. */
+const Part = ({ children }: { readonly children: ReactNode }) => <div className="gg-part">{children}</div>;
+
 function ComputerCells() {
   const now = useComputer();
   return (
-    <>
+    <Part>
       <Cell name={t('电脑')} rows title={t('每 2 秒更新，只在查看工作台时读取')}>
         <Row name="CPU" value={now === undefined ? NONE : share(now.cpu)}>
           <Level of={now?.cpu ?? 0} />
@@ -113,13 +122,13 @@ function ComputerCells() {
         <Row name={t('内存')} value={now === undefined ? NONE : share(now.memory.used / now.memory.all)}>
           <Level of={now === undefined ? 0 : now.memory.used / now.memory.all} />
         </Row>
-        <p className="gg-sub">{now === undefined ? NONE : t('sccode 占 {cpu} · {memory}', { cpu: share(now.own), memory: size(now.memory.own) })}</p>
+        <p className="gg-sub">{now === undefined ? NONE : t('sccode 占用 {cpu} · {memory}', { cpu: share(now.own), memory: size(now.memory.own) })}</p>
       </Cell>
       <Cell name="IP" title={t('本机在当前网络中的地址，在本机读取')}>
         <One value={now === undefined ? NONE : (now.ip ?? t('未连接网络'))} />
         <p className="gg-sub">{now === undefined ? NONE : now.proxy ? t('经系统代理') : t('未使用系统代理')}</p>
       </Cell>
-    </>
+    </Part>
   );
 }
 function ComputerLine() {
@@ -150,6 +159,7 @@ export function Gauges() {
   const doing = bench.use((all) => all.doing);
   const summaries = useStore((state) => state.summaries);
   const speeds = pace.use((all) => all.speeds);
+  const titled = useModelTitle();
   const gauges = useMemo(() => gaugesOf(doing), [doing]);
   if (gauges.kind === 'rest')
     return (
@@ -161,22 +171,26 @@ export function Gauges() {
     const { its, full } = gauges;
     return (
       <section className="gg-box gg-single" aria-label={t('仪表')}>
-        <Cell name={t('上下文')} title={handsOver(full)}>
-          <One value={said(full)} unit={its === undefined ? undefined : full.share === undefined ? t('已压缩，下一次请求后更新') : `${nearly(its.context.used, its.context.estimated)} / ${tokens(its.context.window)}`} />
-          <Level of={full.share ?? 0} line={full.line} over={full.over} />
-        </Cell>
-        <Cell name={t('速度')} title={t('最近几次请求的输出速度，不含首字等待')}>
-          <One value={its?.speed === undefined ? NONE : String(Math.round(its.speed))} unit="tok/s" />
-          <Dots of={its?.speeds ?? []} />
-        </Cell>
-        <Cell name={t('首字延迟')} title={t('最近一次请求；柱是最近 {n} 次', { n: its?.waits.length ?? 0 })}>
-          <One value={its?.firstMs === undefined ? NONE : seconds(its.firstMs)} unit={its === undefined || its.waits.length === 0 ? undefined : t('最近 {n} 次', { n: its.waits.length })} />
-          <Bars of={its?.waits.map(([, ms]) => ms) ?? []} most={Math.max(...(its?.waits.map(([, ms]) => ms) ?? [0]))} />
-        </Cell>
-        <Cell name={t('缓存命中')} title={t('本会话的输入中来自缓存的部分')}>
-          <One value={its?.hit === undefined ? NONE : share(its.hit)} unit={t('本会话|cache')} />
-          <Level of={its?.hit ?? 0} />
-        </Cell>
+        <Part>
+          <Cell name={t('上下文')} title={handsOver(full)}>
+            <One value={said(full)} unit={its === undefined ? undefined : full.share === undefined ? t('已压缩，下一次请求后更新') : `${nearly(its.context.used, its.context.estimated)} / ${tokens(its.context.window)}`} />
+            <Level of={full.share ?? 0} line={full.line} over={full.over} />
+          </Cell>
+          <Cell name={t('速度')} title={t('最近几次请求的输出速度，不含首字等待')}>
+            <One value={its?.speed === undefined ? NONE : String(Math.round(its.speed))} unit="tok/s" />
+            <Dots of={its?.speeds ?? []} />
+          </Cell>
+        </Part>
+        <Part>
+          <Cell name={t('首字延迟')} title={t('最近一次请求；柱形为最近 {n} 次', { n: its?.waits.length ?? 0 })}>
+            <One value={its?.firstMs === undefined ? NONE : seconds(its.firstMs)} unit={its === undefined || its.waits.length === 0 ? undefined : t('最近 {n} 次', { n: its.waits.length })} />
+            <Bars of={its?.waits.map(([, ms]) => ms) ?? []} most={Math.max(...(its?.waits.map(([, ms]) => ms) ?? [0]))} room={ROOM} />
+          </Cell>
+          <Cell name={t('缓存命中')} title={t('本会话的输入中来自缓存的部分')}>
+            <One value={its?.hit === undefined ? NONE : share(its.hit)} unit={t('本会话|cache')} />
+            <Level of={its?.hit ?? 0} />
+          </Cell>
+        </Part>
         <ComputerCells />
       </section>
     );
@@ -185,24 +199,28 @@ export function Gauges() {
   const most = Math.max(...models.flatMap(({ waits }) => waits), 1);
   return (
     <section className="gg-box gg-many" aria-label={t('仪表')}>
-      <Cell name={t('上下文')} title={t('占用最高的 {n} 个会话', { n: fullest.length })}>
-        {fullest.map((full) => (
-          <Row key={full.session} name={called(summaries.find((one) => one.id === full.session))} value={said(full)}>
-            <Level of={full.share ?? 0} line={full.line} over={full.over} />
-          </Row>
-        ))}
-      </Cell>
-      <Cell name={t('速度')} title={t('各会话最近几次请求的输出速度相加，不含首字等待')}>
-        <One value={speed === 0 ? NONE : String(Math.round(speed))} unit={`tok/s · ${t('{n} 个会话', { n: count })}`} />
-        <Dots of={speeds} />
-      </Cell>
-      <Cell name={t('模型首字延迟')} title={t('最近一次请求；柱是该模型最近的请求')}>
-        {models.length === 0 ? <One value={NONE} /> : models.map(({ model, waits, late }) => (
-          <Row key={model} name={model} value={seconds(waits.at(-1)!)} late={late}>
-            <Bars of={waits} most={most} />
-          </Row>
-        ))}
-      </Cell>
+      <Part>
+        <Cell name={t('上下文')} rows title={t('占用最高的 {n} 个会话', { n: fullest.length })}>
+          {fullest.map((full) => (
+            <Row key={full.session} name={called(summaries.find((one) => one.id === full.session))} value={said(full)}>
+              <Level of={full.share ?? 0} line={full.line} over={full.over} />
+            </Row>
+          ))}
+        </Cell>
+      </Part>
+      <Part>
+        <Cell name={t('速度')} title={t('各会话最近几次请求的输出速度相加，不含首字等待')}>
+          <One value={speed === 0 ? NONE : String(Math.round(speed))} unit={`tok/s · ${t('{n} 个会话', { n: count })}`} />
+          <Dots of={speeds} />
+        </Cell>
+        <Cell name={t('模型首字延迟')} rows title={t('最近一次请求；柱形为该模型最近的请求')}>
+          {models.length === 0 ? <One value={NONE} /> : models.map(({ model, waits, late }) => (
+            <Row key={model} name={titled(model)} value={seconds(waits.at(-1)!)} late={late}>
+              <Bars of={waits} most={most} room={ANSWERS} />
+            </Row>
+          ))}
+        </Cell>
+      </Part>
       <ComputerCells />
     </section>
   );

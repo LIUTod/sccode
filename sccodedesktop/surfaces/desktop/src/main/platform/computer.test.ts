@@ -10,10 +10,12 @@ const at = (address: string, more: Partial<NetworkInterfaceInfo> = {}): NetworkI
 const tunnel = (address: string): NetworkInterfaceInfo => at(address, { mac: '00:00:00:00:00:00' });
 
 describe('the computer', () => {
-  it('is as busy as it was between two readings, and the app by its processes, those gone and those begun since taken as they are', () => {
+  it('is as busy as it was between two readings, and the app by its processes, those told of in both', () => {
     const before: Reading = { at: 0, all: 80_000, idle: 60_000, cores: 8, parts: [{ pid: 1, cpu: 10, memory: 1 }, { pid: 2, cpu: 50, memory: 1 }] };
     const now: Reading = { at: 2000, all: 96_000, idle: 72_000, cores: 8, parts: [{ pid: 1, cpu: 10.6, memory: 1 }, { pid: 3, cpu: 0.2, memory: 1 }] };
-    expect(between(before, now)).toEqual({ cpu: 0.25, own: expect.closeTo(0.05, 5) as unknown });
+    expect(between(before, now)).toEqual({ cpu: 0.25, own: expect.closeTo(0.0375, 5) as unknown });
+    // One that has run for long, not told of the last time: what it used before is not of this moment.
+    expect(between({ ...before, parts: [] }, now).own).toBe(0);
     // Asked twice within one step of the clock.
     expect(between(now, now)).toEqual({ cpu: 0, own: 0 });
   });
@@ -28,6 +30,8 @@ describe('the computer', () => {
     expect(addressOf(home, '10.0.0.4')).toBe('10.0.0.4');
     expect(addressOf({ utun4: [tunnel('198.18.0.1')], ...home }, '198.18.0.1')).toBe('192.168.1.8');
     expect(addressOf({ docker0: [at('172.17.0.1')], 'vEthernet (WSL)': [at('172.28.0.1')], 'Wi-Fi': [at('192.168.1.9')] })).toBe('192.168.1.9');
+    // Windows says them by the program they are of, and lists them before the network's own.
+    expect(addressOf({ 'VMware Network Adapter VMnet8': [at('192.168.80.1')], 'VirtualBox Host-Only Network': [at('192.168.56.1')], WLAN: [at('192.168.1.9')], Meta: [tunnel('198.18.0.1')] }, '198.18.0.1')).toBe('192.168.1.9');
     expect(addressOf({ en0: [at('169.254.3.4')], utun4: [tunnel('10.8.0.2')] }, '10.8.0.2')).toBe('10.8.0.2');
     expect(addressOf({ lo: [at('127.0.0.1', { internal: true })] })).toBeUndefined();
   });

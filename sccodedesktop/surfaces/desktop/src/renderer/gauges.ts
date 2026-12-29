@@ -8,7 +8,8 @@ import type { Doings } from './benchrows.ts';
 import { handoffAt } from './meters.ts';
 
 /** So many of the fullest contexts, and of the models, are told; so many of a model's latest answers; so many columns of dots. */
-const [FULLEST, MODELS, ANSWERS] = [3, 3, 14];
+const [FULLEST, MODELS] = [3, 3];
+export const ANSWERS = 8;
 export const COLUMNS = 27;
 /** How high a column of dots is. */
 export const DOTS = 6;

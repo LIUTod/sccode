@@ -43,10 +43,10 @@ export function readingNow(parts: readonly Part[], now = Date.now()): Reading {
 }
 
 const within = (share: number): number => (Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 0);
-/** What was used between two readings. A process that began since counts from its beginning; one that is gone does not count. */
+/** What was used between two readings. A process told of in one of them only does not count: what it used before is not of this time. */
 export function between(before: Reading, now: Reading): { readonly cpu: number; readonly own: number } {
   const had = new Map(before.parts.map((one) => [one.pid, one.cpu]));
-  const own = now.parts.reduce((sum, one) => sum + Math.max(0, one.cpu - (had.get(one.pid) ?? 0)), 0);
+  const own = now.parts.reduce((sum, one) => sum + Math.max(0, one.cpu - (had.get(one.pid) ?? one.cpu)), 0);
   return { cpu: within(1 - (now.idle - before.idle) / (now.all - before.all)), own: within(own / (((now.at - before.at) / 1000) * now.cores)) };
 }
 
@@ -56,7 +56,7 @@ export const usedMemory = ({ total, free, available, fileBacked = 0, purgeable =
 export const memoryNow = (platform: NodeJS.Platform = process.platform): { readonly used: number; readonly all: number } => ({ used: platform === 'win32' ? totalmem() - freemem() : usedMemory(process.getSystemMemoryInfo()), all: totalmem() });
 
 /** Made by programs for themselves: containers, virtual machines, the system's own short ways between devices. */
-const MADE = /^(docker|br-|veth|virbr|vmnet|vboxnet|bridge|vethernet|awdl|llw|zt|tailscale|utun|tun|tap|wg|ppp)/i;
+const MADE = /^(docker|br-|veth|virbr|vmnet|vboxnet|bridge|vethernet|awdl|llw|zt|tailscale|utun|tun|tap|wg|ppp)|vmware|virtualbox/i;
 const NOWHERE = '00:00:00:00:00:00';
 /**
  * The computer's own address. `goes`: the one what it sends leaves by; where that is a tunnel's, the address of the

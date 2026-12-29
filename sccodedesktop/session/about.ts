@@ -76,7 +76,7 @@ export const TOPICS: readonly Topic[] = [
       'A session is named by itself, after the first thing asked in it that says what it is about; a name the person gives stays.',
       `「会话 / Sessions」 (/resume): every session, to open, rename, pin, archive or delete; a deleted one can be brought back for ${String(TRASH_DAYS)} days. Its field finds what was said in any of them, and notes, projects, functions and settings by name.`,
       '/fork begins another session with the conversation so far, /new an empty one, /clear one in the place of this; /export writes the conversation as Markdown.',
-      'Sessions work side by side, each in its tab. 「工作台 / Workbench」 shows every session at work with its steps and members as they go, what waits for the person, answered there, and what ended meanwhile.',
+      'Sessions work side by side, each in its tab. 「工作台 / Workbench」 shows every session at work with its steps and members as they go, what waits for the person, answered there, and what ended meanwhile. At its top are instruments: with one session at work its context, output speed, time to first token and cache hits; with several the fullest contexts, the speed of all together and the time to first token of each model; always the computer\'s processor and memory, with what sccode uses of them, and its IP address.',
     ],
   },
   {
@@ -211,7 +211,7 @@ const everything = (): string =>
   [
     'sccode is an app for this computer: an agent, you, that works in the person\'s projects with models they connect. By topic (`sccode call about \'{"topic":"memory"}\'` has all of one):',
     ...TOPICS.map((topic) => `- ${topic.name}: ${topic.says}`),
-    `${HEAD} At its side: 「工作台 / Workbench」, 「会话 / Sessions」, 「任务 / Tasks」, 「记忆 / Memory」, 「技能 / Skills」, 「设置 / Settings」. Above a session: 「改动 / Changes」, 「回退点 / Checkpoints」, 「成员 / Members」, 「浏览器 / Browser」, 「终端 / Terminal」, 「文件 / Files」. In the input: / lists the commands.`,
+    `${HEAD} At its side: 「工作台 / Workbench」, 「会话 / Sessions」, 「任务 / Tasks」, 「记忆 / Memory」, 「技能 / Skills」, 「模型 / Models」 (that part of the settings), 「设置 / Settings」. Above a session: 「改动 / Changes」, 「回退点 / Checkpoints」, 「成员 / Members」, 「浏览器 / Browser」, 「终端 / Terminal」, 「文件 / Files」. In the input: / lists the commands.`,
   ].join('\n');
 
 export function aboutHand(setup: AboutSetup): Hand {
