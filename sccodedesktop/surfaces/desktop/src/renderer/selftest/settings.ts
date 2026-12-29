@@ -269,10 +269,15 @@ export const walk: AreaWalk = {
       const sheet = $('.wall > .on')!.style;
       placed.push(`${sheet.backgroundSize} ${sheet.backgroundRepeat}`);
     }
+    // At its own size it is laid out by the picture's, for a copy with the blur in it is smaller.
+    const whole = new Image();
+    whole.src = /url\("(.+)"\)/.exec($('.wall > .on')!.style.backgroundImage)![1]!;
+    await whole.decode();
+    const itsOwn = `${String(whole.naturalWidth)}px ${String(whole.naturalHeight)}px`;
     all('[data-row="fit"] [role="radio"]')[2]?.click();
     await pause(400);
     $(row('fit'))?.scrollIntoView({ block: 'center' });
-    await step('set-fits', [['set-fits-all', () => placed.join() === 'cover no-repeat,contain no-repeat,auto repeat,auto no-repeat']]);
+    await step('set-fits', [['set-fits-all', () => placed.join() === `cover no-repeat,contain no-repeat,${itsOwn} repeat,${itsOwn} no-repeat`]]);
     all('[data-row="fit"] [role="radio"]')[0]?.click();
     setPrefs({ back: { ...getPrefs().back, fit: 'cover', blur: 12, dim: 0.2, saturation: 0.4 } });
     // The filter is there from when the page has drawn the change until the copy takes its place, `REST_MS` later at the least.
