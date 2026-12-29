@@ -57,7 +57,10 @@
 .ways { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .ways > .segmented { justify-self: start; max-width: 100%; }
 /* Each as wide as its own name where there is little room, in place of all as wide as the longest. */
-@container set (max-width: 479px) { .ways > .segmented { grid-auto-columns: auto; } }
+@container set (max-width: 479px) {
+  .ways > .segmented { grid-auto-columns: minmax(0, auto); }
+  .ways > .segmented button { padding-inline: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 /* An interface: what it is, and its own name beside it, chosen and in the list. */
 .iface { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .iface small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: inherit; font-size: 12px; color: var(--fg-3); }
