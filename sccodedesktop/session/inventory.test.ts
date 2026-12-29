@@ -192,6 +192,8 @@ const REQUESTS = [
   // The person's own instructions for every agent, read and changed in the settings (`personal.ts`): the window showed nothing of a file every session is told.
   'own-instructions',
   'presence',
+  // What the program that runs the sessions uses of the computer, for the workbench.
+  'program',
   'projects',
   'questions',
   // A long session's record a part at a time, while its last turns are shown already (`opening.ts`).

@@ -3,6 +3,7 @@
 import { words as benchbar } from './benchbar.ts';
 import { words as calls } from './calls.ts';
 import { words as memory } from './memory.ts';
+import { words as gauges } from './gauges.ts';
 import { words as growth } from './growth.ts';
 import { words as extend } from './extend.ts';
 import { words as terminal } from './terminal.ts';
@@ -30,4 +31,4 @@ import { words as usage } from './usage.ts';
 import { words as welcome } from './welcome.ts';
 import { words as tools } from './tools.ts';
 
-export const AREA_WORDS: Readonly<Record<string, string>> = { ...benchbar, ...calls, ...memory, ...growth, ...extend, ...terminal, ...browser, ...settings, ...sentence, ...models, ...tasks, ...looks, ...changes, ...edit, ...copies, ...folders, ...sessions, ...side, ...spine, ...goal, ...talk, ...work, ...notices, ...platform, ...usage, ...welcome, ...importing, ...tools, ...frame };
+export const AREA_WORDS: Readonly<Record<string, string>> = { ...benchbar, ...calls, ...memory, ...gauges, ...growth, ...extend, ...terminal, ...browser, ...settings, ...sentence, ...models, ...tasks, ...looks, ...changes, ...edit, ...copies, ...folders, ...sessions, ...side, ...spine, ...goal, ...talk, ...work, ...notices, ...platform, ...usage, ...welcome, ...importing, ...tools, ...frame };

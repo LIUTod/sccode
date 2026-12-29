@@ -1,0 +1,25 @@
+/** English of the instruments over the workbench (`gauges.tsx`). */
+
+export const words: Readonly<Record<string, string>> = {
+  仪表: 'Instruments',
+  速度: 'Speed',
+  电脑: 'Computer',
+  内存: 'Memory',
+  '每 2 秒更新，只在查看工作台时读取': 'Updated every 2 seconds, read only while the workbench is in view',
+  'sccode 占 {cpu} · {memory}': 'sccode: {cpu} · {memory}',
+  '本机在当前网络中的地址，在本机读取': 'This computer’s address in the current network, read on this computer',
+  未连接网络: 'No network',
+  经系统代理: 'Through the system proxy',
+  未使用系统代理: 'No system proxy',
+  '达到 {handoff}% 时先生成交接摘要': 'At {handoff}% a handoff summary is written first',
+  '已压缩，下一次请求后更新': 'Compacted; updated after the next request',
+  '最近几次请求的输出速度，不含首字等待': 'Output speed of the last requests, without the wait for the first token',
+  '各会话最近几次请求的输出速度相加，不含首字等待': 'Output speeds of the sessions’ last requests added up, without the wait for the first token',
+  '最近一次请求；柱是最近 {n} 次': 'The last request; the bars are the last {n}',
+  '最近一次请求；柱是该模型最近的请求': 'The last request; the bars are that model’s latest',
+  '最近 {n} 次': 'last {n}',
+  '本会话的输入中来自缓存的部分': 'How much of this session’s input came from the cache',
+  '本会话|cache': 'this session',
+  '占用最高的 {n} 个会话': 'The {n} fullest sessions',
+  模型首字延迟: 'First token by model',
+};

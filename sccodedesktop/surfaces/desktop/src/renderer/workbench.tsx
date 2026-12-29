@@ -26,6 +26,7 @@ import { everyWords } from './every.ts';
 import { folderName } from './foldername.ts';
 import { useGitStates } from './gitstates.ts';
 import { askingOf, folderNames, folderPieces, projectsStand } from './historyrows.ts';
+import { Gauges } from './gauges.tsx';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { live } from './live.ts';
@@ -444,6 +445,7 @@ function Bench() {
   const heading = its.length > 0 ? t('待处理') : goes(on) ? t('进行中') : t('已结束');
   return (
     <div className="bench">
+      <Gauges />
       {view === undefined ? null : (
         <div
           className="b-above"

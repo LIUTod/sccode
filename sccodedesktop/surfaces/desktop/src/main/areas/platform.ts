@@ -9,10 +9,11 @@ import { execFile } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { app, BrowserWindow, nativeTheme, Notification, powerMonitor, type BrowserWindowConstructorOptions } from 'electron';
+import { app, BrowserWindow, nativeTheme, Notification, powerMonitor, session, type BrowserWindowConstructorOptions } from 'electron';
 
 import { logLine, watchStrain } from '@sccode/service/client';
 
+import { watchComputer, type Part } from '../platform/computer.ts';
 import { tellOfPage, whileInFront } from '../platform/hung.ts';
 import { SmallWindow } from '../platform/smallwindow.ts';
 import { asksFirst, closing, standingFrom, trayTip, type Language } from '../platform/standing.ts';
@@ -219,6 +220,14 @@ export function platform(kit: MainKit): void {
     leave();
     app.quit();
   });
+
+  // Asked while the workbench is looked at (`gauges.ts`); `service`: that process's own part, which the page has from it.
+  const computer = watchComputer(
+    // Windows tells what of it no other process shares, which its own list of tasks says too.
+    () => app.getAppMetrics().map(({ pid, cpu, memory }): Part => ({ pid, cpu: cpu.cumulativeCPUUsage ?? 0, memory: (memory.privateBytes ?? memory.workingSetSize) * 1024 })),
+    () => session.defaultSession.resolveProxy('https://example.com'),
+  );
+  kit.answer('platform.computer', (service: unknown) => computer(((one) => (typeof one?.pid === 'number' && typeof one.cpu === 'number' && typeof one.memory === 'number' ? [one as Part] : []))(service as Partial<Part> | undefined)));
 
   void app.whenReady().then(async () => {
     // The computer is shutting down: no question holds it up.

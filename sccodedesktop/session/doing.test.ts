@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Fact, Line, Part } from '@sccode/home/format';
 
 import { membersIn } from './crew.ts';
+import { metersFrom } from './meters.ts';
 import { follow } from './doing.ts';
 import type { NextGoal } from './goal.ts';
 import type { PersonSaid } from './personsaid.ts';
@@ -26,13 +27,28 @@ describe('following a session', () => {
   it('its turn, since when, and the step it is at; a script\'s own calls are not steps; nothing once it ended', () => {
     const { lines, add, at } = record();
     const seen = follow();
-    expect(seen(lines)).toEqual({});
+    expect(seen(lines)).toEqual({ answers: expect.any(Object) as unknown });
     add({ kind: 'turn-start', n: 1, after: 0, by: 'schedule' }, { kind: 'call', id: 'c1.1', tool: 'read', args: { path: '/p/a.ts' } });
     expect(seen(lines)).toMatchObject({ turn: { n: 1, by: 'schedule', since: at(0) }, step: { tool: 'read', args: { path: '/p/a.ts' } } });
     add({ kind: 'result', call: 'c1.1', ok: true }, { kind: 'call', id: 'c1.2', tool: 'shell', args: { command: 'pnpm test' } }, { kind: 'call', id: 'c1.2.1', parent: 'c1.2', tool: 'web.fetch', args: {} });
     expect(seen(lines).step).toEqual({ tool: 'shell', args: { command: 'pnpm test' } });
     add({ kind: 'turn-end', n: 1, reason: 'done' });
-    expect(seen(lines)).toEqual({});
+    expect(seen(lines)).toEqual({ answers: expect.any(Object) as unknown });
+  });
+
+  it('its meters, with how soon and how fast its latest answers came, and by which model; one that waited longest ago goes first', () => {
+    const { lines, add, at } = record();
+    const seen = follow();
+    add({ kind: 'turn-start', n: 1, after: 0, by: 'person' });
+    expect(seen(lines)).not.toHaveProperty('told');
+    add({ kind: 'model', asked: 'main (big-1)', in: 1000, cacheRead: 9000, out: 100, firstMs: 500, ms: 2500 }, { kind: 'model', asked: 'main (big-1)', in: 500, cacheRead: 10_000, out: 300, firstMs: 700, ms: 2700 });
+    expect(seen(lines).told).toEqual({ model: 'main', waits: [[Date.parse(at(1)), 500], [Date.parse(at(2)), 700]], speeds: [50, 150] });
+    expect(metersFrom(seen(lines).answers, 20_000)).toMatchObject({ context: { used: 10_800, window: 20_000 }, firstMs: 700, speed: 100, hit: 19_000 / 20_500 });
+    // Another stood in for it: that one was waited for.
+    add({ kind: 'model', standIn: { by: 'side', of: 'main' }, out: 10, firstMs: 900, ms: 1000 });
+    expect(seen(lines).told?.model).toBe('side');
+    add(...Array.from({ length: 40 }, (): Draft => ({ kind: 'model', asked: 'main (big-1)', in: 1, out: 10, firstMs: 300, ms: 1300 })));
+    expect([seen(lines).told?.waits.length, seen(lines).told?.speeds.length]).toEqual([20, 27]);
   });
 
   it('the latest five of all it reached for, in the order they began, each with how it ended', () => {

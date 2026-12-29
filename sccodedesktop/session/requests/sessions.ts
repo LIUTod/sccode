@@ -72,6 +72,13 @@ type Went = Partial<Omit<RunEnd, 'session' | 'state'>> & Pick<RunView, 'state'>;
 /** How many runs came out how: by a schedule's id, and a day of the person's (`2026-12-23`). One not made is `missed`, one nothing is known of `unknown`, one done but for what its last answer left undone `left`. */
 export type RunDays = Readonly<Record<string, Readonly<Record<string, Readonly<Partial<Record<TurnReason | 'left' | 'running' | 'missed' | 'unknown', number>>>>>>>;
 
+/** The program that runs the sessions: its number in the system, the seconds of a processor it has used since it began, and its memory in bytes. */
+export interface Program {
+  readonly pid: number;
+  readonly cpu: number;
+  readonly memory: number;
+}
+
 export type Requests =
   /** What the person sets about a session: its name ('' for none of theirs), pinned, archived. */
   | { readonly kind: 'keep-session'; readonly session: string; readonly title?: string; readonly pinned?: boolean; readonly archived?: boolean }
@@ -86,6 +93,8 @@ export type Requests =
   | { readonly kind: 'keep-project'; readonly project: string; readonly added?: true; readonly pinned?: boolean; readonly removed?: true }
   /** Every session with something under way. */
   | { readonly kind: 'doing' }
+  /** What this program itself uses of the computer (`Program`). */
+  | { readonly kind: 'program' }
   /** How the last turn of one that is at nothing now went, open or not (`went.ts`). */
   | { readonly kind: 'went'; readonly session: string }
   /** When it did what, its turns that went on at that time (ms) or since, open or not (`track.ts`). From then on what comes to that is told with `doing`. */
@@ -111,6 +120,7 @@ export type Answers =
   /** `project`: the one just kept, by the folder's own name (a link to it is the same project). */
   | { readonly projects: readonly ProjectView[]; readonly project?: string }
   | { readonly doing: Readonly<Record<string, Doing>> }
+  | { readonly program: Program }
   /** None: it had no turn, or one is under way. */
   | { readonly went?: TurnWent }
   | { readonly track: readonly TrackTurn[] }
@@ -525,7 +535,7 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
   let purged = '';
   const scheduling = new Set<string>();
   return {
-    kinds: ['keep-session', 'delete-session', 'deleted-sessions', 'restore-session', 'projects', 'keep-project', 'doing', 'went', 'track', 'save-schedule', 'run-schedule', 'all-schedules', 'schedule-runs', 'when-next'],
+    kinds: ['keep-session', 'delete-session', 'deleted-sessions', 'restore-session', 'projects', 'keep-project', 'doing', 'program', 'went', 'track', 'save-schedule', 'run-schedule', 'all-schedules', 'schedule-runs', 'when-next'],
     async handle(request) {
       switch (request.kind) {
         case 'keep-session': {
@@ -566,6 +576,10 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
         }
         case 'doing':
           return { doing: Object.fromEntries(parts.sessions().flatMap((session) => ((its) => (its === undefined ? [] : [[session.id, its]]))(doing(session)))) };
+        case 'program': {
+          const { user, system } = process.cpuUsage();
+          return { program: { pid: process.pid, cpu: (user + system) / 1_000_000, memory: process.memoryUsage.rss() } };
+        }
         case 'went':
           return lastTurn(request.session);
         case 'track':

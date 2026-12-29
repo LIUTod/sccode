@@ -108,4 +108,6 @@ function useClock(on: boolean, every: number, page: Window = window): Date {
 }
 /** Something shown counts minutes, or seconds. */
 export const useMinute = (on: boolean, page?: Window): Date => useClock(on, 60_000, page);
+/** Something shown is read again every so many ms. */
+export const useEvery = (every: number): Date => useClock(true, every);
 export const useSeconds = (on = true, page?: Window): Date => useClock(on, 1000, page);

@@ -9,6 +9,7 @@ import { waitedFor, type JobView } from '@sccode/hands';
 import { paidFor, type Line, type TurnBy } from '@sccode/home/format';
 
 import { goesByItself, type Goal, type NextGoal } from './goal.ts';
+import { answered, metersFrom, noAnswers, type Answers, type Meters } from './meters.ts';
 import { personIn, saidOf, saying, type PersonSaid } from './personsaid.ts';
 import type { Session } from './session.ts';
 import { cameOf, wordsOfResult, type Came } from './stepcounts.ts';
@@ -57,6 +58,16 @@ export interface DoingTodo {
   readonly near?: readonly TodoItem[];
 }
 
+/** What its latest answers said of the model service. */
+export interface ToldOf {
+  /** The connection that answered last, by its name. */
+  readonly model: string;
+  /** When each of the latest answers came, and how long it was waited for, in ms; the newest last. */
+  readonly waits: readonly (readonly [at: number, ms: number])[];
+  /** Tokens per second each of the latest was written with. */
+  readonly speeds: readonly number[];
+}
+
 export interface Doing {
   /** The turn under way; none between turns. */
   readonly turn?: { readonly n: number; readonly by: TurnBy; readonly since: string };
@@ -71,6 +82,8 @@ export interface Doing {
   readonly lately?: readonly DoneStep[];
   /** Tokens of its own questions in this turn. */
   readonly used?: Uses;
+  /** How full its context is, how soon and how fast its model answers (`meters.ts`); there once a model has answered it. */
+  readonly meters?: Meters & ToldOf;
   /**
    * Files the hands changed in this turn, its members' at work included, at most `FILES`. Not from the snapshots: those
    * show the whole project, with what another session at work in it changed meanwhile.
@@ -95,6 +108,8 @@ const FILES = 200;
 const [LATELY, LATEST] = [3, 5];
 /** So many of the list are told, so many of them before the one it is at. */
 const [NEAR, BEFORE] = [6, 2];
+/** So many of its latest answers are told by how long they were waited for, and by how fast they were written. */
+const [WAITS, SPEEDS] = [20, 27];
 
 const cut = (text: string): string => (text.length > CHARACTERS ? `${text.slice(0, CHARACTERS - 1)}…` : text);
 
@@ -166,8 +181,23 @@ export function usedWith(had: Uses | undefined, line: Extract<Line, { kind: 'mod
   return { read: read + (all.in ?? 0) + (all.cacheWrite ?? 0), cached: cached + (all.cacheRead ?? 0), written: written + (all.out ?? 0) };
 }
 
+/** By its connection alone: `main (deep-1)` is `main`. */
+const named = ({ standIn, asked, model }: Extract<Line, { kind: 'model' }>): string | undefined => (standIn?.by ?? asked)?.replace(/ \([^()]*\)$/, '') ?? model;
+function toldWith(had: ToldOf | undefined, line: Extract<Line, { kind: 'model' }>): ToldOf | undefined {
+  const model = named(line) ?? had?.model;
+  if (model === undefined) return had;
+  const { firstMs = 0, ms = 0, out = 0 } = line;
+  const speed = line.estimated === true || ms - firstMs < 50 ? 0 : Math.round((out / (ms - firstMs)) * 1000);
+  const { waits, speeds } = had ?? { waits: [], speeds: [] };
+  return {
+    model,
+    waits: line.firstMs === undefined ? waits : [...waits, [Date.parse(line.at), Math.round(firstMs)] as const].slice(-WAITS),
+    speeds: speed === 0 ? speeds : [...speeds, speed].slice(-SPEEDS),
+  };
+}
+
 /** Follows one record: call it with the record's lines, whenever; it reads those it has not seen. `next`: the goal that waits for the turn at work, which the record does not have yet. */
-export function follow(): (lines: readonly Line[], next?: NextGoal) => Pick<Doing, 'turn' | 'person' | 'step' | 'did' | 'lately' | 'used' | 'files' | 'todo'> {
+export function follow(): (lines: readonly Line[], next?: NextGoal) => Pick<Doing, 'turn' | 'person' | 'step' | 'did' | 'lately' | 'used' | 'files' | 'todo'> & { readonly answers: Answers; readonly told?: ToldOf } {
   let taken = 0;
   let turn: Doing['turn'];
   let step: DoingStep | undefined;
@@ -177,12 +207,15 @@ export function follow(): (lines: readonly Line[], next?: NextGoal) => Pick<Doin
   let todo: DoingTodo | undefined;
   /** A list just given, until its call says it was shown. */
   let given: { readonly call: string; readonly items: NonNullable<ReturnType<typeof itemsOf>> } | undefined;
+  const answers = noAnswers();
+  let told: ToldOf | undefined;
   const said = saying();
   return (lines, next) => {
     for (; taken < lines.length; taken += 1) {
       const line = lines[taken]!;
       said.line(line);
       did.line(line);
+      answered(answers, line);
       if (line.kind === 'turn-start') {
         turn = { n: line.n, by: line.by, since: line.at };
         step = undefined;
@@ -196,6 +229,7 @@ export function follow(): (lines: readonly Line[], next?: NextGoal) => Pick<Doin
         step = undefined;
       } else if (line.kind === 'model') {
         used = usedWith(used, line);
+        told = toldWith(told, line);
       } else if (line.kind === 'call') {
         if (line.parent !== undefined) continue;
         const items = line.tool === 'todo' ? itemsOf(line.args) : undefined;
@@ -220,6 +254,8 @@ export function follow(): (lines: readonly Line[], next?: NextGoal) => Pick<Doin
     const person = said.now();
     const reached = did.now();
     return {
+      answers,
+      ...(told === undefined ? {} : { told }),
       ...(person === undefined ? {} : { person }),
       ...(turn === undefined
         ? {}
@@ -243,7 +279,7 @@ export function goesOn(session: Session, asked: ReadonlySet<string | undefined>)
 
 /** What an open session is doing; undefined when nothing is under way in it. */
 export function doingOf(session: Session, followed: ReturnType<typeof follow>): Doing | undefined {
-  const { turn, step, did, lately, used, files = [], todo, person } = followed(session.lines(), session.goalNext());
+  const { turn, step, did, lately, used, files = [], todo, person, answers, told } = followed(session.lines(), session.goalNext());
   const goal = session.goal();
   const waits = goesByItself(goal);
   const jobs = session.jobs();
@@ -267,6 +303,7 @@ export function doingOf(session: Session, followed: ReturnType<typeof follow>): 
     ...(did === undefined ? {} : { did }),
     ...(lately === undefined ? {} : { lately }),
     ...(used === undefined ? {} : { used }),
+    ...(told === undefined ? {} : { meters: { ...metersFrom(answers, session.window()), ...told } }),
     ...(changed.length === 0 ? {} : { files: changed }),
     ...(todo === undefined ? {} : { todo }),
     ...(goal === undefined || use === undefined || !waits ? {} : { goal: { text: goal.text, state: goal.state, budget: goal.budget, used: { turns: use.turns, minutes: use.minutes, tokens: use.tokens }, worked: Math.max(0, Math.round(use.minutes * 60 - (turn === undefined ? 0 : (Date.now() - Date.parse(turn.since)) / 1000))), ...(goal.resumeAt === undefined ? {} : { resumeAt: goal.resumeAt }) } }),
