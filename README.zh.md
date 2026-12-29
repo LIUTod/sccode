@@ -12,24 +12,21 @@
 <p align="center"><b>完全本地 · 企业级安全 · 无遥测</b><br/>sccode 没有服务器，不用注册账号；会话、笔记、密钥都存在本机，模型请求直接发往你选的服务。<br/>改文件、跑命令按你定的权限走，macOS 和 Linux 支持系统沙箱；不收集任何使用数据。</p>
 
 <p align="center">
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.4/SCCODE-V1.0.4-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="macOS 下载" height="44" /></picture></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.4/SCCODE-V1.0.4-WINDOWS.exe"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-windows-light.svg" /><img src="assets/readme/download-windows-dark.svg" alt="Windows 下载" height="44" /></picture></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.4/SCCODE-V1.0.4-LINUX.deb"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-linux-light.svg" /><img src="assets/readme/download-linux-dark.svg" alt="Linux 下载" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.5/SCCODE-V1.0.5-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="macOS 下载" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.5/SCCODE-V1.0.5-WINDOWS.exe"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-windows-light.svg" /><img src="assets/readme/download-windows-dark.svg" alt="Windows 下载" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.5/SCCODE-V1.0.5-LINUX.deb"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-linux-light.svg" /><img src="assets/readme/download-linux-dark.svg" alt="Linux 下载" height="44" /></picture></a>
   <a href="#命令行"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-cli-light.svg" /><img src="assets/readme/download-cli-dark.svg" alt="命令行安装" height="44" /></picture></a>
 </p>
 
 <p align="center">
-  桌面版 <a href="https://github.com/LIUTod/sccode/releases/tag/v1.0.4"><b>v1.0.4</b></a> ·
+  桌面版 <a href="https://github.com/LIUTod/sccode/releases/tag/v1.0.5"><b>v1.0.5</b></a> ·
   <a href="README.md">English</a> · 简体中文 ·
   <a href="https://scream.chat">scream.chat</a><br/>
   <sub>特别版: <a href="https://github.com/LIUTod/sccode/releases/tag/v0.22.4">v0.22.4</a></sub>
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="assets/readme/hero-zh-light.webp" />
-    <img src="assets/readme/hero-zh-dark.webp" width="920" alt="sccode 的工作台：四个会话同时进行，其中两个等待处理" />
-  </picture>
+  <img src="assets/readme/hero-zh.webp" width="920" alt="sccode 的工作台：四个会话同时进行，其中两个等待处理" />
 </p>
 
 <table>
@@ -41,17 +38,14 @@
 
 ## 它怎么干活
 
-几件事可以同时开工，都在工作台上：哪个做到哪一步、用了多少、谁在等你回话，一眼看完。要补一句，在工作台底下直接发给它，不用切过去。
+几件事可以同时开工，都在工作台上：哪个做到哪一步、用了多少、谁在等你回话，一眼看完。最上面一排仪表，写着上下文还剩多少、出字多快、电脑占用多少。要补一句，在工作台底下直接发给它，不用切过去。
 
 ### <img src="assets/readme/icon-talk.svg" width="20" height="20" alt="" />&nbsp; 你在的时候
 
-说一句要做什么，它自己翻代码、动手改、跑测试。要推送了，先停下来问你。改得不满意，整轮退回去。
+说一句要做什么，它自己翻代码、动手改、跑测试。要推送了，先停下来问你。改得不满意，整轮退回去。中间想起别的，开个“顺便问”，不打断它。
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="assets/readme/talk-zh-light.webp" />
-    <img src="assets/readme/talk-zh-dark.webp" width="920" alt="中间是对话，右侧浏览器里是 Agent 刚做好的网页" />
-  </picture>
+  <img src="assets/readme/talk-zh.webp" width="920" alt="中间是对话，右侧浏览器里是 Agent 刚做好的网页" />
 </p>
 
 ### <img src="assets/readme/icon-away.svg" width="20" height="20" alt="" />&nbsp; 你不在的时候
@@ -59,21 +53,15 @@
 给个目标和预算，或者定个时间，打开“关闭窗口后继续运行”，关了窗口它接着干。断电或崩溃，重新打开就从断的地方接上。回来看一眼工作台或状态栏的小窗，等你回话的都在上面，当场就能回。
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="assets/readme/away-zh-light.webp" />
-    <img src="assets/readme/away-zh-dark.webp" width="920" alt="一个有目标的会话，和状态栏的小窗：两件事等待处理，两件正在进行" />
-  </picture>
+  <img src="assets/readme/away-zh.webp" width="920" alt="一个有目标的会话，和状态栏的小窗：两件事等待处理，两件正在进行" />
 </p>
 
 ### <img src="assets/readme/icon-members.svg" width="20" height="20" alt="" />&nbsp; 活大的时候
 
-它会叫人。几个成员分头干，谁干到哪一步都看得见。要返工，再把人叫回来，之前做过什么它还记得。
+它会叫人。几个成员分头干，谁干到哪一步都看得见。干到一半能补一句，拿不准的可以带着问题回来问。要返工，再把人叫回来，之前做过什么它还记得。
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="assets/readme/crew-zh-light.webp" />
-    <img src="assets/readme/crew-zh-dark.webp" width="920" alt="三个成员同时检查接口、文档和测试" />
-  </picture>
+  <img src="assets/readme/crew-zh.webp" width="920" alt="三个成员同时检查接口、文档和测试" />
 </p>
 
 ### <img src="assets/readme/icon-grows.svg" width="20" height="20" alt="" />&nbsp; 用久了
@@ -81,11 +69,14 @@
 说过一次“用 pnpm”，它会记下来。同一个毛病又被你纠正，它就改自己的做事方式，先试 30 轮，变差了撤回。笔记过时了，它自己停用；你亲手写的，先问你。
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="assets/readme/memory-zh-light.webp" />
-    <img src="assets/readme/memory-zh-dark.webp" width="920" alt="记忆窗口：关于你、协作方式和项目的笔记" />
-  </picture>
+  <img src="assets/readme/memory-zh.webp" width="920" alt="记忆窗口：关于你、协作方式和项目的笔记" />
 </p>
+
+### 看着顺眼
+
+内置八张壁纸，也可以用你自己的图。整个窗口都透出来，字是深是浅跟着图走，遮罩多厚你来调。这一页的截图，换上去的是一张冬夜小镇。
+
+<sub>图中壁纸：VulcanSphere 的 <a href="https://commons.wikimedia.org/wiki/File:It%27s_Dark,_It%27s_Cold,_It%27s_Winter_Canal_Town_(Seedream_4.5).webp">Winter Canal Town</a>（<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>）。图片经裁切，叠加了界面，不随应用附带。</sub>
 
 ## 一双手，一个家，一道锁
 
@@ -100,10 +91,7 @@
 </table>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="assets/readme/asks-zh-light.webp" />
-    <img src="assets/readme/asks-zh-dark.webp" width="920" alt="批准卡片：推送到远端之前先询问" />
-  </picture>
+  <img src="assets/readme/asks-zh.webp" width="920" alt="批准卡片：推送到远端之前先询问" />
 </p>
 
 刚装好的 sccode 人人一样，几乎是空的。用上几个月，写游戏的、跑数据的、管服务器的，手里已经是三个不同的 sccode。
@@ -116,9 +104,9 @@
 
 | | 安装包 | 运行环境 |
 | --- | --- | --- |
-| <img src="assets/readme/icon-macos.svg" width="20" height="20" alt="" />&nbsp; **macOS** | [`SCCODE-V1.0.4-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.4/SCCODE-V1.0.4-MAC.dmg) | Apple 芯片 |
-| <img src="assets/readme/icon-windows.svg" width="20" height="20" alt="" />&nbsp; **Windows** | [`SCCODE-V1.0.4-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.4/SCCODE-V1.0.4-WINDOWS.exe) | Windows 10 / 11, x64 |
-| <img src="assets/readme/icon-linux.svg" width="20" height="20" alt="" />&nbsp; **Linux** | [`SCCODE-V1.0.4-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.4/SCCODE-V1.0.4-LINUX.deb) | Debian / Ubuntu, x64 |
+| <img src="assets/readme/icon-macos.svg" width="20" height="20" alt="" />&nbsp; **macOS** | [`SCCODE-V1.0.5-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.5/SCCODE-V1.0.5-MAC.dmg) | Apple 芯片 |
+| <img src="assets/readme/icon-windows.svg" width="20" height="20" alt="" />&nbsp; **Windows** | [`SCCODE-V1.0.5-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.5/SCCODE-V1.0.5-WINDOWS.exe) | Windows 10 / 11, x64 |
+| <img src="assets/readme/icon-linux.svg" width="20" height="20" alt="" />&nbsp; **Linux** | [`SCCODE-V1.0.5-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.5/SCCODE-V1.0.5-LINUX.deb) | Debian / Ubuntu, x64 |
 | <img src="assets/readme/icon-cli.svg" width="20" height="20" alt="" />&nbsp; **命令行** | [`npm install -g scream-code`](sccodecli/README.zh.md) | macOS、Windows、Linux，需要 Node.js 22.19 或更高版本 |
 
 macOS 用这一行命令安装，打开时不会被系统拦下：
@@ -127,7 +115,7 @@ macOS 用这一行命令安装，打开时不会被系统拦下：
 curl -fsSL https://github.com/LIUTod/sccode/releases/latest/download/install-mac.sh | bash
 ```
 
-装过旧版桌面端的，在应用里直接更新，原来的模型连接、MCP 服务、定时任务和会话到“设置 → 导入”里搬过来。更新内容见 [v1.0.4](https://github.com/LIUTod/sccode/releases/tag/v1.0.4)。
+装过旧版桌面端的，在应用里直接更新，原来的模型连接、MCP 服务、定时任务和会话到“设置 → 导入”里搬过来。更新内容见 [v1.0.5](https://github.com/LIUTod/sccode/releases/tag/v1.0.5)。
 
 > [!NOTE]
 > 安装包暂未经平台厂商签名，第一次打开时系统会拦一次，文件没有损坏。
@@ -147,7 +135,7 @@ scream
 
 ## 源码
 
-桌面版在 [`sccodedesktop`](sccodedesktop)，命令行版在 [`sccodecli`](sccodecli)。桌面版的检查在 macOS、Windows、Linux 上运行：类型、四千多项测试，再打开真实窗口逐步走一遍。
+桌面版在 [`sccodedesktop`](sccodedesktop)，命令行版在 [`sccodecli`](sccodecli)。桌面版的检查在 macOS、Windows、Linux 上运行：类型、六千多项测试，再打开真实窗口逐步走一遍。
 
 ## 写在最后
 
