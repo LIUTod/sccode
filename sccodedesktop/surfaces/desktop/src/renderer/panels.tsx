@@ -184,7 +184,9 @@ export function SmallWindow() {
       element.classList.remove('dragging');
       element.classList.add(`at-${next}`);
       const after = element.getBoundingClientRect();
-      if (!reducedMotion()) element.animate([{ transform: `translate(${String(before.left - after.left)}px, ${String(before.top - after.top)}px)` }, { transform: 'none' }], { duration: 200, easing: OUT });
+      // By its place, not by a transform: over a wallpaper the picture in it stays where it is in the window.
+      const at = ({ left, top }: DOMRect): Keyframe => ({ left: `${String(left - stage.left)}px`, top: `${String(top - stage.top)}px`, right: 'auto', bottom: 'auto' });
+      if (!reducedMotion()) element.animate([at(before), at(after)], { duration: 200, easing: OUT });
       // What stands beside it goes to the other side with it.
       morph(() => actions.setCorner(next));
     };

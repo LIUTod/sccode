@@ -143,3 +143,30 @@ export async function leastContrast(within: string, without = `${NOT_THESE}, .pa
   shares.sort((a, b) => a - b);
   return { least, of, close: shares.length === 0 ? undefined : [shares[0]!, shares[Math.floor(shares.length / 20)]!] };
 }
+
+/**
+ * What lies over words and shows the wallpaper: how much of its ground differs from the wallpaper itself in that place,
+ * under the same sheet and as light as the input. Nought: the picture goes on through it, and nothing under it is seen.
+ */
+export async function groundOff(selector: string): Promise<number> {
+  const over = document.querySelector<HTMLElement>(selector);
+  if (over === null) return 1;
+  const box = over.getBoundingClientRect();
+  over.dataset['looked'] = '';
+  const alone = '[data-looked]';
+  const bare = `${alone} *, ${alone}::before, ${alone}::after, ${alone} *::before, ${alone} *::after { visibility: hidden !important; } ${alone} { color: transparent !important; text-shadow: none !important; }`;
+  const [its, asked] = [await pointsWith(bare), await pointsWith(`body *, body *::before, body *::after { visibility: hidden !important; } .wall, .wall * { visibility: visible !important; } ${bare} ${alone} { visibility: visible !important; background: linear-gradient(var(--lift) 0 0) !important; box-shadow: none !important; } ::backdrop { background: none !important; }`)];
+  delete over.dataset['looked'];
+  const scale = Math.sqrt(its.length / 4 / (innerWidth * innerHeight));
+  const wide = Math.round(innerWidth * scale);
+  let [count, off] = [0, 0];
+  // Not its edge: the ring and the round corners are its own.
+  for (let y = Math.ceil(Math.max(0, box.top + 10) * scale); y < Math.floor(Math.min(innerHeight, box.bottom - 10) * scale); y += 1) {
+    for (let x = Math.ceil(Math.max(0, box.left + 10) * scale); x < Math.floor(Math.min(innerWidth, box.right - 10) * scale); x += 1) {
+      const at = (y * wide + x) * 4;
+      count += 1;
+      if (Math.abs(its[at]! - asked[at]!) + Math.abs(its[at + 1]! - asked[at + 1]!) + Math.abs(its[at + 2]! - asked[at + 2]!) > 12) off += 1;
+    }
+  }
+  return count === 0 ? 1 : off / count;
+}

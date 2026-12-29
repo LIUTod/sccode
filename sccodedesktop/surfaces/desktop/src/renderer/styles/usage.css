@@ -31,6 +31,9 @@
 .use-bars:has(.seen) > :not(.seen) i.now { background: color-mix(in srgb, var(--fg-3) 55%, transparent); }
 /* A day far above the others: past the end of the scale, broken near its top, its figure over it. */
 .use-bars i.cut { height: calc(100% + 8px); mask: linear-gradient(166deg, #000 18px, #0000 18.5px 21px, #000 21.5px); }
+/* What a day came to, over its column: the room left is shared out as the days before and after it, so it never leaves the chart. */
+.use-at { position: absolute; inset-inline: 0; z-index: 2; display: grid; pointer-events: none; }
+.use-at > .use-tip { position: relative; grid-column: 2; }
 .use-said { position: absolute; bottom: calc(100% + 10px); text-align: center; font-size: 11px; line-height: 14px; font-weight: 500; color: var(--fg); white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
 .use-said.high { bottom: calc(100% + 24px); }
 .use-days figcaption { position: relative; grid-column: 2; height: 14px; font-size: 11px; line-height: 14px; color: var(--fg-3); font-variant-numeric: tabular-nums; }

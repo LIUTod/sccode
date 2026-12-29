@@ -37,7 +37,6 @@
 .course-tip { position: absolute; left: 0; z-index: 5; max-width: min(520px, 100%); display: flex; gap: 8px; padding: 6px 10px; border-radius: var(--r-row); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); font-size: 12px; line-height: 16px; color: var(--fg-3); white-space: nowrap; pointer-events: none; }
 .course-tip b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-weight: 400; color: var(--fg); }
 .course-tip .bad { color: var(--bad); }
-:root[data-close] .course-tip { text-shadow: none; }
 /* Opened: a line for each thing said, its words under those of every other row of steps; what is in it, a step further in.
    One thing said is no line: what is in it stands there at once. */
 .course-in { margin-inline: 4px; }

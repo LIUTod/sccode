@@ -161,7 +161,7 @@
 .shown-pages + .changes-card { margin-top: 8px; }
 
 /* 停在一行上：差異的前幾行浮在旁邊，可滾動；點這一行在「改动」中打開 */
-.peek { position: fixed; z-index: 40; width: min(452px, calc(100vw - 24px)); display: grid; gap: 4px; padding: 8px 0; border-radius: var(--r-float); overflow: hidden; background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: peek var(--t-press) var(--ease-out); }
+.peek { position: fixed; z-index: 40; width: min(452px, calc(100vw - 24px)); display: grid; gap: 4px; padding: 8px 0; border-radius: var(--r-float); overflow: hidden; background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: var(--in-place, peek) var(--t-press) var(--ease-out); }
 @keyframes peek { from { opacity: 0; transform: scale(0.98); } }
 .peek p { margin: 0; }
 .peek-head { display: flex; align-items: baseline; gap: 8px; min-height: 24px; line-height: 24px; padding: 0 12px; }
@@ -199,7 +199,8 @@
 .msg.person:has(.rewrite) .acts { opacity: 1; }
 .acts:has(.rewrite) { height: auto; margin-bottom: 0; flex-wrap: wrap; justify-content: flex-end; }
 .rewrite { order: 9; flex: none; width: min(384px, 100%); margin-top: 8px; display: grid; gap: 12px; padding: 12px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); text-align: left; transform-origin: 80% 0; animation: grow-from var(--t-slide) var(--ease-out); }
-:root[data-close] .rewrite { text-shadow: none; }
+/* In the conversation itself, with nothing under them. */
+:root[data-wall] :is(.rewrite, .note-box textarea) { --mat-pop: var(--lift); }
 @keyframes grow-from { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
 .rewrite .pop-head { padding: 0; }
 .rewrite .undo-files { max-height: 180px; overflow: auto; }
@@ -310,7 +311,7 @@
 /* Over a wallpaper the head has a ground of its own only while the file goes under it. */
 :root[data-wall] :is(.diff-under, .diff-col) > .file-head { container-type: scroll-state; background: none; }
 :root[data-wall] :is(.diff-under, .diff-col) > .file-head::before { content: ""; position: absolute; inset: 0; z-index: -1; }
-@container scroll-state(stuck: top) { :root[data-wall] :is(.diff-under, .diff-col) > .file-head::before { background: var(--mat-sheet); } }
+@container scroll-state(stuck: top) { :root[data-wall] :is(.diff-under, .diff-col) > .file-head::before { background: var(--mat-over); } }
 .diff-col > .difference { overflow: visible; }
 .diff-col > .difference.nowrap { overflow: auto hidden; }
 /* 提交進哪些：一個方框，全進、不進、進一部分 */
@@ -479,7 +480,6 @@
 .note-box { display: grid; gap: 8px; padding: 12px; max-width: 720px; }
 .note-box textarea { display: block; width: 100%; min-height: var(--h-m); resize: none; border: 0; outline: none; padding: 6px 12px; border-radius: var(--r-row); background: var(--mat-pop); box-shadow: inset 0 0 0 1px var(--edge); font-size: 13px; line-height: 20px; color: var(--fg); }
 .note-box textarea:focus { box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
-:root[data-close] :is(.peek, .note-box textarea) { text-shadow: none; }
 .note-box .row { flex-wrap: nowrap; }
 .note-box .row .spacer, .note-kept .grow { flex: 1; min-width: 0; }
 .note-kept { display: flex; align-items: flex-start; gap: 8px; padding: 8px 8px 8px 12px; max-width: 720px; line-height: 1.5; }

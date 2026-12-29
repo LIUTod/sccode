@@ -1,7 +1,7 @@
 /* the side question, finding in a session, dangerous commands */
 
 /* ---------- The side question ---------- */
-.aside { pointer-events: auto; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); max-height: max(180px, min(40vh, 50vh - 200px)); border-radius: var(--r-float); overflow: hidden; background: var(--mat-input); box-shadow: var(--ring), var(--float-shadow); transform-origin: 50% 100%; animation: pop-in var(--t-slide) var(--ease-out); }
+.aside { pointer-events: auto; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); max-height: max(180px, min(40vh, 50vh - 200px)); border-radius: var(--r-float); overflow: hidden; background: var(--mat-input); box-shadow: var(--ring), var(--float-shadow); transform-origin: 50% 100%; animation: var(--in-place, pop-in) var(--t-slide) var(--ease-out); }
 /* 和待批准的一張卡在一起：兩張都要看得見對話 */
 .dock:has(.capsule.wait) .aside { max-height: 180px; }
 .aside-head { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 12px; font-size: 12px; color: var(--fg-3); white-space: nowrap; }
@@ -119,7 +119,7 @@
 .recall kbd { min-width: 0; padding: 0 4px; font-size: 11px; line-height: 16px; border-radius: var(--r-chip); }
 .recall ~ .words textarea { padding-top: 6px; min-height: 44px; }
 /* 引用只有左邊一條線，寫的時候和發出去之後一樣 */
-.quote-in { display: flex; gap: 8px; align-items: flex-start; position: relative; margin: 12px 8px 0 12px; padding: 0 0 0 12px; font-size: 13px; line-height: 1.55; color: var(--fg-2); animation: pop-in var(--t-open) var(--ease-out); }
+.quote-in { display: flex; gap: 8px; align-items: flex-start; position: relative; margin: 12px 8px 0 12px; padding: 0 0 0 12px; font-size: 13px; line-height: 1.55; color: var(--fg-2); animation: var(--in-place, pop-in) var(--t-open) var(--ease-out); }
 .quote-in::before { content: ""; position: absolute; left: 0; top: 2px; bottom: 2px; width: 2px; border-radius: var(--r-pill); background: var(--fg-3); }
 .quote-in + .quote-in { margin-top: 8px; }
 .quote-in .grow { flex: 1; min-width: 0; }
@@ -136,8 +136,7 @@
 .chip.paste-said { border: 0; padding: 4px 10px 4px 8px; color: var(--fg); white-space: nowrap; }
 .chip.paste-said:hover { background: var(--hover-strong); }
 .text-view { -webkit-app-region: no-drag; position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: calc(var(--sys-height) + 8px) 24px 24px; background: color-mix(in srgb, var(--solid-window) 55%, transparent); animation: fade var(--t-open) linear; }
-:root[data-close] .text-view { text-shadow: none; }
-.text-view section { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(760px, 100%); height: min(560px, 100%); border-radius: var(--r-float); overflow: hidden; background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-slide) var(--ease-out); }
+.text-view section { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(760px, 100%); height: min(560px, 100%); border-radius: var(--r-float); overflow: hidden; background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: var(--in-place, pop-in) var(--t-slide) var(--ease-out); }
 .text-view header { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 16px; font-size: 13px; font-weight: 600; }
 .text-view header small { font-size: 12px; font-weight: 400; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .text-view .spacer { flex: 1; }
@@ -154,16 +153,15 @@
 .selbar { display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--r-pill); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); white-space: nowrap; }
 .selbar button { display: inline-flex; align-items: center; gap: 6px; height: var(--h-s); padding: 0 10px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font-size: 12px; }
 .selbar button:hover { background: var(--hover-strong); color: var(--fg); }
-:root[data-close] :is(.selbar, .findbar) { text-shadow: none; }
 .selbar svg { width: 14px; height: 14px; color: var(--fg-3); }
-.selbar.over-words { position: absolute; z-index: 5; animation: pop-in var(--t-press) var(--ease-out); }
+.selbar.over-words { position: absolute; z-index: 5; animation: var(--in-place, pop-in) var(--t-press) var(--ease-out); }
 .msg.agent { position: relative; }
 /* 在回答最後一行的下面，挨着它：指針移過去時還在這條回答裡。鍵盤走進來也出現；用指針點過裡面的東西，指針離開就收起 */
 .answer-acts { position: absolute; inset: var(--acts-at, 100% auto auto -4px); z-index: 2; opacity: 0; pointer-events: none; transition: opacity var(--t-press) linear; }
 :is(.msg.agent, .reply):hover .answer-acts, :is(.msg.agent, .reply):has(:focus-visible) .answer-acts { opacity: 1; pointer-events: auto; transition: opacity var(--t-press) linear 180ms; }
 
 /* ---------- Finding in the session ---------- */
-.findbar { position: absolute; top: calc(var(--tools-h) + 8px); right: 12px; z-index: 6; display: flex; align-items: center; gap: 2px; width: min(420px, calc(100% - 24px)); height: 40px; padding: 0 6px 0 12px; border-radius: var(--r-pill); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-open) var(--ease-out); transform-origin: 100% 0; }
+.findbar { position: absolute; top: calc(var(--tools-h) + 8px); right: 12px; z-index: 6; display: flex; align-items: center; gap: 2px; width: min(420px, calc(100% - 24px)); height: 40px; padding: 0 6px 0 12px; border-radius: var(--r-pill); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: var(--in-place, pop-in) var(--t-open) var(--ease-out); transform-origin: 100% 0; }
 .findbar.left { right: auto; left: 12px; width: min(420px, calc(100% - 24px), max(260px, calc(100% - 520px))); }
 .findbar > svg { width: 14px; height: 14px; color: var(--fg-3); flex: none; }
 .findbar input { flex: 1; min-width: 0; margin-left: 8px; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; outline: none; }

@@ -221,8 +221,8 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 .set-finish { position: sticky; bottom: -16px; z-index: 2; display: grid; gap: 12px; margin: 0 0 -16px; padding: 12px 0; background: var(--sheet-solid); box-shadow: 0 -1px 0 var(--edge), 0 8px 0 var(--sheet-solid); }
 /* Over a wallpaper it has a ground of its own only while the form goes under it. */
 :root[data-wall] .set-finish { container-type: scroll-state; background: none; box-shadow: 0 -1px 0 var(--edge); }
-:root[data-wall] .set-finish::before { content: ""; position: absolute; inset: 0; z-index: -1; }
-@container scroll-state(stuck: bottom) { :root[data-wall] .set-finish::before { background: var(--sheet-solid); box-shadow: 0 8px 0 var(--sheet-solid); } }
+:root[data-wall] .set-finish::before { content: ""; position: absolute; inset: 0 0 -8px; z-index: -1; }
+@container scroll-state(stuck: bottom) { :root[data-wall] .set-finish::before { background: var(--mat-over); } }
 .connect .set-finish + .set-hint { margin-top: 12px; }
 /* A button that stays at the end is not faded with what goes on under it. */
 .soft-end:has(.set-finish) { -webkit-mask-image: none; mask-image: none; animation: none; }
@@ -312,11 +312,14 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 .wall > i { position: absolute; inset: 0; z-index: 2; }
 /* One sheet of the theme's paper lies over the picture, from edge to edge (`.wall > i`), and all of the window stands on
    it: its parts have no ground of their own, so there is no seam between them. What stands on the page (a box, the input,
-   a window with no words under it) is a little lighter. What lies over words is solid: a menu, a tip, a window that
-   floats over the conversation. */
+   a window with no words under it) is a little lighter. What lies over words (a menu, a tip, a window that floats over the
+   conversation) shows the same picture under the same sheet, as light as the input, and hides them (`--mat-over`). */
 :root[data-wall] {
   --mat-plate: var(--lift); --mat-input: var(--lift); --mat-inner: transparent; --mat-card: var(--lift); --mat-well: var(--sunk);
   --mat-window-on: linear-gradient(var(--lift) 0 0); --mat-dock: transparent;
+  --mat-over: linear-gradient(var(--lift) 0 0), var(--wall-seen); --mat-pop: var(--mat-over); --mat-small: var(--mat-over);
+  /* The picture stays in its place only in what is not moved or scaled as a whole: what opens comes into sight where it is. */
+  --in-place: fade;
 }
 /* Light on light would take from the words what the paper gave them. */
 @media (prefers-color-scheme: dark) { :root[data-wall] { --mat-card: transparent; } }
@@ -328,7 +331,8 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 :root[data-wall] .stage:is(.full, :has(> .panel.wide)) > .panel:not(.dragging) { background: var(--mat-window-on); }
 @container app (min-width: 890px) { :root[data-wall] .stage[data-beside] > .panel:not(.dragging) { background: var(--mat-window-on); } }
 /* Over a window that fills the page the input lies on its words. */
-:root[data-wall] .stage[data-fills] ~ .composer { --mat-input: var(--mat-float); }
+:root[data-wall] .stage[data-fills] ~ .composer { --mat-input: var(--mat-over); }
+:root[data-wall] .diagram-view { --mat-pop: var(--mat-float); }
 /* The tab in front and the tools under it are one surface, lifted by as much. */
 :root[data-wall] .lens { --mat-page: var(--lift); }
 :root[data-wall] .tools { background: var(--lift); }
@@ -347,9 +351,7 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 :root[data-close="4"] { --close: 0 0 2px rgb(var(--close-tone) / 1), 0 0 2px rgb(var(--close-tone) / 1), 0 0 4px rgb(var(--close-tone) / 0.8), 0 0 8px rgb(var(--close-tone) / 0.5); }
 :root[data-close] body { text-shadow: var(--close); }
 :root[data-close] ::selection { text-shadow: none; }
-:root[data-close] :is([popover], .pop, .diagram-view, .picture-view, .btn.primary, .segmented [aria-checked="true"], .tip, .count.wait, .rail-pop, .banner, .to-latest, .fn, .use-tip, .table-menu, .table-copied, .dock-aim span, .katex [style*="transparent"], .stage > .panel) { text-shadow: none; }
-:root[data-close] .stage:is(.full, :has(> .panel.wide)) > .panel:not(.dragging) { text-shadow: var(--close); }
-@container app (min-width: 890px) { :root[data-close] .stage[data-beside] > .panel:not(.dragging) { text-shadow: var(--close); } }
+:root[data-close] :is(.diagram-view, .picture-view, .btn.primary, .segmented [aria-checked="true"], .count.wait, .katex [style*="transparent"]) { text-shadow: none; }
 /* The greys come close to each other over a picture: what is quiet shows it by its icon. */
 :root[data-wall] .tool.idle:not(.on) svg { opacity: 0.6; }
 

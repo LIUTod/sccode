@@ -137,10 +137,12 @@ function Days({ days, day: seen }: { readonly days: readonly UsageDay[]; readonl
           </b>
         ))}
         {now === undefined ? null : (
-          <b className="use-tip" style={{ left: across(at!), transform: `translateX(-${across(at!)})`, bottom: `calc(${String(Math.min(82, (now.tokens / top) * 100))}% + 8px)` }}>
-            <span>{t('{n} token', { n: tokens(now.tokens) })}</span>
-            <small>{more.join(' · ')}</small>
-          </b>
+          <div className="use-at" style={{ gridTemplateColumns: `minmax(0, ${String(at! + 0.5)}fr) auto minmax(0, ${String(days.length - at! - 0.5)}fr)`, bottom: `calc(${String(Math.min(82, (now.tokens / top) * 100))}% + 8px)` }}>
+            <b className="use-tip">
+              <span>{t('{n} token', { n: tokens(now.tokens) })}</span>
+              <small>{more.join(' · ')}</small>
+            </b>
+          </div>
         )}
       </div>
       <figcaption aria-hidden="true">

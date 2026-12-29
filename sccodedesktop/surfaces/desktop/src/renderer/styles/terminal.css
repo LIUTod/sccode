@@ -139,23 +139,23 @@
 /* Words an input method is still composing. */
 .terminal .xterm .composition-view { background: var(--term-background); color: var(--fg); text-decoration: underline; }
 
-.sel-pop { position: absolute; z-index: 3; display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--r-pill); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-press) var(--ease-out); }
+.sel-pop { position: absolute; z-index: 3; display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--r-pill); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: var(--in-place, pop-in) var(--t-press) var(--ease-out); }
 .sel-pop button { display: inline-flex; align-items: center; gap: 6px; height: var(--h-s); padding: 0 10px; border: 0; border-radius: var(--r-pill); background: transparent; font-size: 12px; white-space: nowrap; }
 .sel-pop button:hover { background: var(--hover-strong); }
 .sel-pop svg { width: 14px; height: 14px; }
 
-.tfind { position: absolute; z-index: 4; top: 8px; right: 12px; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 24px); padding: 4px 4px 4px 12px; border-radius: var(--r-pill); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-press) var(--ease-out); }
+.tfind { position: absolute; z-index: 4; top: 8px; right: 12px; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 24px); padding: 4px 4px 4px 12px; border-radius: var(--r-pill); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: var(--in-place, pop-in) var(--t-press) var(--ease-out); }
 .tfind input { flex: 1 1 130px; width: 130px; min-width: 60px; height: 24px; padding: 0; border: 0; background: transparent; font-size: 13px; }
 .tfind input:focus { outline: none; }
 .tfind .num { min-width: 40px; margin-right: 4px; font-family: inherit; text-align: right; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tfind .icon { width: 24px; height: 24px; }
 
 .tveil { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 12px; border-radius: inherit; background: color-mix(in srgb, var(--term-background) 62%, transparent); overflow: auto; }
-.tconfirm { width: min(340px, 100%); display: grid; gap: 12px; padding: 16px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); font-size: 13px; animation: pop-in var(--t-open) var(--ease-out); }
+.tconfirm { width: min(340px, 100%); display: grid; gap: 12px; padding: 16px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); font-size: 13px; animation: var(--in-place, pop-in) var(--t-open) var(--ease-out); }
 .tconfirm p { margin: 0; color: var(--fg-2); line-height: 1.6; overflow-wrap: anywhere; }
 .tconfirm .row { display: flex; gap: 8px; justify-content: flex-end; }
 
-.tmenu { position: fixed; inset: auto; margin: 0; border: 0; color: var(--fg); width: 264px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 8px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); font-size: 13px; transform-origin: 100% 0; animation: pop-in var(--t-press) var(--ease-out); }
+.tmenu { position: fixed; inset: auto; margin: 0; border: 0; color: var(--fg); width: 264px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 8px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); font-size: 13px; transform-origin: 100% 0; animation: var(--in-place, pop-in) var(--t-press) var(--ease-out); }
 .tmenu button:active { transform: none; }
 .tmenu > button, .tmenu-line > button:first-child { display: flex; gap: 8px; width: 100%; min-height: var(--h-s); line-height: var(--h-s); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; text-align: left; }
 .tmenu-line { display: flex; align-items: center; gap: 2px; }
@@ -232,6 +232,6 @@
 @media (prefers-reduced-motion: reduce) {
   .sel-pop, .tfind, .tconfirm, .tmenu, :is(.terminal, .ttab) .dot.running { animation: none; }
 }
-/* Over a wallpaper: a terminal draws its own ground, and the window around it is of the same. */
-:root[data-wall] :is(.panel, .side-dock):has(.tscreens) { --mat-window-on: var(--mat-sheet); --mat-dock: var(--mat-sheet); }
-:root[data-close] .tscreens { text-shadow: none; }
+/* Over a wallpaper: a terminal draws its own ground, and the window around it, with what opens in it, is solid with it. */
+:root[data-wall] :is(.panel, .side-dock):has(.tscreens) { --mat-window-on: var(--mat-sheet); --mat-dock: var(--mat-sheet); --mat-small: var(--mat-sheet); --mat-pop: var(--mat-float); --in-place: initial; }
+:root[data-close] :is(.panel, .side-dock):has(.tscreens) { text-shadow: none; }

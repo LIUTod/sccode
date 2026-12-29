@@ -73,7 +73,7 @@
 .bpick .size b { margin-left: 4px; font-weight: 600; }
 .bbar .icon[aria-pressed="true"] { background: var(--hover-strong); color: var(--accent); }
 
-.bchoices { position: absolute; z-index: 3; max-width: 100%; max-height: 220px; overflow: auto; padding: 8px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: pop-in var(--t-press) var(--ease-out); }
+.bchoices { position: absolute; z-index: 3; max-width: 100%; max-height: 220px; overflow: auto; padding: 8px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: var(--in-place, pop-in) var(--t-press) var(--ease-out); }
 .bchoices button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; font-size: 13px; text-align: left; }
 .bchoices button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bchoices button:hover:not(:disabled) { background: var(--hover-strong); }
@@ -141,7 +141,7 @@
 .bstart .hint .lk:hover { color: var(--fg); }
 
 /* Every page, a line each; one opened from another stands under it. */
-.pages-pop { position: absolute; z-index: 6; top: 40px; right: 8px; width: min(440px, calc(100% - 16px)); max-height: calc(100% - 48px); overflow: auto; display: grid; gap: 1px; padding: 8px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); transform-origin: 100% 0; animation: pop-in var(--t-press) var(--ease-out); }
+.pages-pop { position: absolute; z-index: 6; top: 40px; right: 8px; width: min(440px, calc(100% - 16px)); max-height: calc(100% - 48px); overflow: auto; display: grid; gap: 1px; padding: 8px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); transform-origin: 100% 0; animation: var(--in-place, pop-in) var(--t-press) var(--ease-out); }
 .pages-pop .ph { display: flex; align-items: center; height: 24px; padding: 0 8px; font-size: 12px; color: var(--fg-3); }
 .pg-line { display: flex; align-items: center; gap: 2px; }
 .pg { flex: 1; min-width: 0; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; min-height: 44px; padding: 4px 8px; border: 0; border-radius: var(--r-row); background: transparent; text-align: left; }
@@ -177,7 +177,7 @@ button.pg:focus-visible { outline-offset: -2px; }
 .browser.fills .bstage:not(.own) { background: transparent; }
 .browser.fills .bstage:not(.own, .held)::after { box-shadow: none; }
 .browser.fills .pages-pop { top: 4px; }
-.bsteps.deck { position: absolute; z-index: 5; top: 44px; right: 8px; bottom: 48px; width: min(300px, calc(100% - 16px)); padding: 12px 8px 8px 12px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: deck-in var(--t-slide) var(--ease-out); }
+.bsteps.deck { position: absolute; z-index: 5; top: 44px; right: 8px; bottom: 48px; width: min(300px, calc(100% - 16px)); padding: 12px 8px 8px 12px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: var(--in-place, deck-in) var(--t-slide) var(--ease-out); }
 @keyframes deck-in { from { opacity: 0; transform: translateX(16px); } }
 /* The page in sight asks for the person at its foot already: the same is not said over it. */
 .stage[data-fills]:not([data-say]):has(.bsaid > .held-word) ~ .composer:has(.ask.of-page) { visibility: hidden; animation: none; }
@@ -204,6 +204,6 @@ button.pg:focus-visible { outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) {
   .pages-pop, .bchoices, .addr .dot.running, .bsteps.deck { animation: none; }
 }
-/* Over a wallpaper: a page has its own ground, and the window around it is solid with it. */
-:root[data-wall] :is(.panel, .side-dock):has(.browser) { --mat-window-on: var(--mat-sheet); --mat-dock: var(--mat-sheet); }
-:root[data-close] .browser { text-shadow: none; }
+/* Over a wallpaper: a page has its own ground, and the window around it, with what opens in it, is solid with it. */
+:root[data-wall] :is(.panel, .side-dock):has(.browser) { --mat-window-on: var(--mat-sheet); --mat-dock: var(--mat-sheet); --mat-small: var(--mat-sheet); --mat-pop: var(--mat-float); --in-place: initial; }
+:root[data-close] :is(.panel, .side-dock):has(.browser) { text-shadow: none; }

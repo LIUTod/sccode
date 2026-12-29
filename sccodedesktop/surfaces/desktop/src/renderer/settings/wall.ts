@@ -16,7 +16,7 @@ import { live } from '../live.ts';
 import { offPage } from '../offpage.ts';
 import { getPrefs, hungOf, keepNow, NO_BACKING, onPrefs, setPrefs, type Backing } from '../prefs.ts';
 import { DRAWN, drawnUrl, type DrawnId } from './drawn.ts';
-import { coversFor, cssOf, extremesOf, saturated, type Covers, type Extremes, type Size } from './legible.ts';
+import { coversFor, cssOf, extremesOf, laidOut, saturated, type Covers, type Extremes, type Size } from './legible.ts';
 import { ACCENT_INKS, CLOSE, THEMES } from './themes.ts';
 
 /** Why the window shows no wallpaper although one is chosen. */
@@ -244,6 +244,12 @@ export const shadeOf = ({ dim }: Pick<Backing, 'dim'>, { window, dark }: Pick<Co
   const over = ([r, g, b]: readonly number[], much: number): string => `linear-gradient(rgb(${String(r)} ${String(g)} ${String(b)} / ${share(much)}) 0 0)`;
   return `${over(THEMES[dark ? 'dark' : 'light'].page, window)}, ${over([0, 0, 0], dim)}`;
 };
+/** What the window shows as a ground (`--wall-seen`): the same picture under the same sheet, each point where it is in the window (`fixed`). What lies over words has it, and hides them. */
+export const seenAs = (url: string, picture: Size, view: Size, back: Backing, covers: Pick<Covers, 'window' | 'dark'>, tone: string): string => {
+  const { left, top, scale } = laidOut(picture, view, back);
+  const px = (value: number): string => `${share(value)}px`;
+  return `${shadeOf(back, covers)}, url("${url}") ${px(left)} ${px(top)} / ${px(picture.width * scale)} ${px(picture.height * scale)} ${back.fit === 'tile' ? 'repeat' : 'no-repeat'} fixed ${tone}`;
+};
 /** The blur and the colours as a filter, in a box `width` wide where the window would be `view` wide. */
 export const softStyle = (back: Backing, width: number, view: number): string => filterOf(back, width / Math.max(view, 1)) || 'none';
 
@@ -379,13 +385,15 @@ export function hangWall(): void {
     const its = coversOf(extremes, sizeOf(plain), back, viewNow());
     // A light picture while the dark theme is still in front: that goes in a moment, and until then its words are light.
     const covers = dark && !its.dark ? coversOf(extremes, sizeOf(plain), back, viewNow(), true) : its;
-    dress(root, variablesOf(covers));
+    // While the blur or the colours move, what lies over words keeps the picture it had: the filter is the window's alone.
+    const tone = cssOf(extremes.middle);
+    dress(root, { ...variablesOf(covers), '--wall-seen': seenAs(copy ?? [...plain.copies.values()].at(-1) ?? plain.url, sizeOf(plain), viewNow(), back, covers, tone) });
     root.setAttribute('data-wall', '');
     const { wordShadow } = getPrefs();
     if (wordShadow === 0) root.removeAttribute('data-close');
     else root.setAttribute('data-close', String(wordShadow));
     say(its.dark ? 'light' : 'dark');
-    layer.style.backgroundColor = cssOf(extremes.middle);
+    layer.style.backgroundColor = tone;
     shade.style.background = shadeOf(back, covers);
     under = prefs.theme;
     const themeTurned = wasDark !== undefined && wasDark !== dark;

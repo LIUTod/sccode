@@ -26,7 +26,7 @@
 
 /* ---------- Opened over a row: its menu, a question before it is removed (floating.tsx) ---------- */
 /* 可能蓋在標題欄或標籤上，那裡一按就拖動窗口 */
-.floating { -webkit-app-region: no-drag; position: fixed; inset: auto; margin: 0; border: 0; color: var(--fg); border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); transform-origin: var(--from-x, 0) var(--from-y, 0); animation: pop-in var(--t-press) var(--ease-out); }
+.floating { -webkit-app-region: no-drag; position: fixed; inset: auto; margin: 0; border: 0; color: var(--fg); border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); transform-origin: var(--from-x, 0) var(--from-y, 0); animation: var(--in-place, pop-in) var(--t-press) var(--ease-out); }
 .floating.menu { width: 216px; padding: 8px; font-size: 13px; }
 .menu-item { display: flex; gap: 8px; width: 100%; height: var(--h-m); line-height: var(--h-m); padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; text-align: left; white-space: nowrap; }
 .menu-item svg { width: 16px; height: 14px; color: var(--fg-3); }
@@ -133,6 +133,7 @@
 .hist-row .end > .time { line-height: 20px; font-size: 12px; white-space: nowrap; }
 .hist-row .end > .proj { justify-self: end; max-width: 100%; line-height: 16px; }
 .hist-row .more-acts { position: absolute; right: -6px; top: 50%; display: flex; gap: 0; transform: translateY(-50%); border-radius: var(--r-pill); background: var(--mat-float); opacity: 0; pointer-events: none; }
+:root[data-wall] .hist-row .more-acts { background: none; }
 .hist-row .more-acts .icon { width: 28px; height: 28px; }
 .hist-row .more-acts [aria-pressed="true"] { color: var(--fg); }
 .hist-row:is(:hover, .hot, :has(> .title:focus-visible)) .more-acts { opacity: 1; pointer-events: auto; }
@@ -207,7 +208,7 @@
 .tab:not(.on):is(:hover, :has(.x:focus-visible)) .beside { -webkit-mask-image: linear-gradient(to left, transparent 14px, #000 34px); mask-image: linear-gradient(to left, transparent 14px, #000 34px); }
 /* It stands in the row of tabs, where a press moves the window, and has that from it; so has the sheet as large as the
    window that the browser puts under what opens over the page. Neither may: every press would be the system's. */
-.tab-card { -webkit-app-region: no-drag; position: fixed; inset: auto; margin: 0; padding: 12px; border: 0; width: max-content; max-width: min(360px, calc(100vw - 16px)); display: none; gap: 4px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); color: var(--fg-2); font-size: 12px; pointer-events: none; animation: pop-in var(--t-press) var(--ease-out); }
+.tab-card { -webkit-app-region: no-drag; position: fixed; inset: auto; margin: 0; padding: 12px; border: 0; width: max-content; max-width: min(360px, calc(100vw - 16px)); display: none; gap: 4px; border-radius: var(--r-float); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); color: var(--fg-2); font-size: 12px; pointer-events: none; animation: var(--in-place, pop-in) var(--t-press) var(--ease-out); }
 .tab-card:popover-open { display: grid; }
 .tab-card::backdrop { display: none; }
 .tab-card b { font-size: 13px; font-weight: 600; line-height: 20px; color: var(--fg); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
@@ -217,7 +218,7 @@
 @media (prefers-reduced-motion: reduce) { .tab-card { animation: none; } }
 
 /* ---------- The tabs last used, while ⌃Tab is held ---------- */
-.switching { position: fixed; inset: 0; margin: auto; width: min(440px, calc(100vw - 32px)); height: fit-content; max-height: min(420px, calc(100vh - 96px)); padding: 0; border: 0; border-radius: var(--r-float); overflow: hidden; background: var(--mat-pop); box-shadow: var(--ring), 0 24px 56px -12px var(--shadow); color: var(--fg); font-size: 13px; animation: switch-in var(--t-press) var(--ease-out); }
+.switching { position: fixed; inset: 0; margin: auto; width: min(440px, calc(100vw - 32px)); height: fit-content; max-height: min(420px, calc(100vh - 96px)); padding: 0; border: 0; border-radius: var(--r-float); overflow: hidden; background: var(--mat-pop); box-shadow: var(--ring), 0 24px 56px -12px var(--shadow); color: var(--fg); font-size: 13px; animation: var(--in-place, switch-in) var(--t-press) var(--ease-out); }
 .switching:popover-open { display: flex; }
 @keyframes switch-in { from { opacity: 0; transform: scale(0.985); } }
 .switch-list { flex: 1; min-width: 0; padding: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
@@ -241,9 +242,8 @@
 .floating.menu:has([data-item^="open-"], [data-item^="project:"]) { width: max-content; min-width: 208px; max-width: min(380px, calc(100vw - 16px)); }
 
 /* ---------- Over the input: another session at work in this project ---------- */
-.alongside { position: absolute; left: 16px; bottom: calc(100% + 6px); pointer-events: auto; max-width: calc(100% - 32px); height: var(--h-s); line-height: var(--h-s); display: flex; gap: 8px; padding: 0 8px 0 10px; border: 0; border-radius: var(--r-pill); background: var(--mat-float); box-shadow: var(--ring); color: var(--fg-2); font-size: 12px; animation: pop-in var(--t-slide) var(--ease-out); transition: color var(--t-press) linear; }
+.alongside { position: absolute; left: 16px; bottom: calc(100% + 6px); pointer-events: auto; max-width: calc(100% - 32px); height: var(--h-s); line-height: var(--h-s); display: flex; gap: 8px; padding: 0 8px 0 10px; border: 0; border-radius: var(--r-pill); background: var(--mat-pop); box-shadow: var(--ring); color: var(--fg-2); font-size: 12px; animation: var(--in-place, pop-in) var(--t-slide) var(--ease-out); transition: color var(--t-press) linear; }
 .alongside:hover { color: var(--fg); }
-:root[data-close] .alongside { text-shadow: none; }
 /* 「回到最新」在同一條的右端：讓出它的寬 */
 .page-main:has(.to-latest) .alongside { max-width: calc(100% - 180px); }
 .alongside > svg { flex: none; width: 12px; height: 12px; color: var(--fg-3); }

@@ -12,6 +12,8 @@ import { flushSync } from 'react-dom';
 export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.hasAttribute('data-still');
 
 export const OUT = 'cubic-bezier(0.16, 1, 0.3, 1)';
+/** Over a wallpaper a window that lies on words shows the picture in its place (`styles/settings.css`), and only while it is neither moved nor scaled as a whole: it is uncovered instead. */
+const inPlace = (window: HTMLElement): boolean => !window.classList.contains('side-dock') && document.documentElement.hasAttribute('data-wall');
 const COMES_MS = 160;
 const GOES_MS = 100;
 const GIVES_WAY_MS = 160;
@@ -34,6 +36,13 @@ const nearest = (window: DOMRect, to: DOMRect): string => {
 function comes(window: HTMLElement, from: DOMRect | undefined): void {
   const docked = window.classList.contains('side-dock');
   const transformOrigin = from === undefined ? 'center' : nearest(window.getBoundingClientRect(), from);
+  if (inPlace(window)) {
+    const { left, top, right, bottom, width, height } = window.getBoundingClientRect();
+    const [x, y] = from === undefined ? [left + width / 2, top + height / 2] : [Math.min(right, Math.max(left, from.left + from.width / 2)), Math.min(bottom, Math.max(top, from.top + from.height / 2))];
+    const cut = [y - top, right - x, bottom - y, x - left].map((far) => `${String(Math.round(far * 0.12))}px`).join(' ');
+    window.animate([{ clipPath: `inset(${cut} round 12px)` }, { clipPath: 'inset(-64px round 12px)' }], { duration: COMES_MS, easing: OUT });
+    return;
+  }
   window.animate([{ transform: docked ? 'translateX(24px)' : 'scale(0.94)', transformOrigin }, { transform: 'none', transformOrigin }], { duration: COMES_MS, easing: OUT });
 }
 
@@ -47,7 +56,7 @@ function goes(window: HTMLElement, was: DOMRect, to: DOMRect | undefined): void 
   Object.assign(window.style, { position: 'absolute', inset: 'auto', left: `${String(was.left - around.left)}px`, top: `${String(was.top - around.top)}px`, width: `${String(was.width)}px`, height: `${String(was.height)}px`, maxHeight: 'none', margin: '0', pointerEvents: 'none' });
   page.append(window);
   const transformOrigin = to === undefined ? 'center' : nearest(was, to);
-  const going = window.animate([{ opacity: 0, transform: window.classList.contains('side-dock') ? 'translateX(24px)' : 'scale(0.96)', transformOrigin }], { duration: GOES_MS, easing: 'linear', fill: 'forwards' });
+  const going = window.animate([inPlace(window) ? { opacity: 0 } : { opacity: 0, transform: window.classList.contains('side-dock') ? 'translateX(24px)' : 'scale(0.96)', transformOrigin }], { duration: GOES_MS, easing: 'linear', fill: 'forwards' });
   void going.finished.catch(() => undefined).finally(() => window.remove());
 }
 

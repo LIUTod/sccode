@@ -1,7 +1,7 @@
 /**
  * The self-test's part of the wallpaper: one sheet lies over the picture, from edge to edge, and every page and the frame
  * stand on it without a ground of their own; what stands on a page (the input, the boxes of the workbench, a window with
- * no words under it) is a little lighter; what lies over words is solid; over a dark picture and a light one, wide and
+ * no words under it) is a little lighter; what lies over words hides them, with the same picture for its ground (`overs.ts`); over a dark picture and a light one, wide and
  * narrow, every word is read by the window's own points; the picture alone says whether the words are light, and a
  * change from one dark picture to another shows no other between; and without a wallpaper nothing of it is there.
  */
@@ -35,6 +35,8 @@ const paperOf = (selector: string, pseudo?: string): number => {
   const element = document.querySelector(selector);
   return element === null ? -1 : covers(getComputedStyle(element, pseudo).backgroundColor);
 };
+/** Nothing under it is seen: it has the picture itself for its ground. */
+const hides = (selector: string, pseudo?: string): boolean => ((its) => its.backgroundImage.includes('url(') && its.backgroundAttachment.includes('fixed') && covers(its.backgroundColor) === 1)(getComputedStyle(document.querySelector(selector) ?? document.body, pseudo));
 /** With the paper they need, every word in sight can be read where it stands, by the window's own points (`contrast.ts`). */
 const words = async (): Promise<readonly [string, () => boolean]> => {
   await withPaper();
@@ -60,8 +62,8 @@ export const noPatch = (): boolean => {
   if (found.length > 0) console.warn(`solid patches over the picture: ${found.slice(0, 12).join('; ')}`);
   return found.length === 0;
 };
-/** How far down the ground of what stays in place goes, with the shadow that lengthens it. */
-const reaches = (selector: string): number => rect(selector).bottom + Math.max(0, ...[undefined, '::before'].flatMap((part) => [...getComputedStyle(document.querySelector(selector)!, part).boxShadow.matchAll(/ 0px (\d+)px 0px 0px/g)].map((one) => Number(one[1]))));
+/** How far down the ground of what stays in place goes: past its own foot, to the edge of the page. */
+const reaches = (selector: string): number => rect(selector).bottom - Math.min(0, parseFloat(getComputedStyle(document.querySelector(selector)!, '::before').bottom));
 const close = (a: number, b: number, by = 1): boolean => Math.abs(a - b) <= by;
 /** Nothing of its own under it: what is seen there is the sheet over the picture. */
 const clear = (selector: string): boolean => {
@@ -115,11 +117,11 @@ export const walk: AreaWalk = {
   titles: {
     'wall-talk': '壁紙上的會話：整頁一層底，壁紙從邊到邊都透出來', 'wall-talk-light': '淺色', 'wall-talk-narrow': '寬 640', 'wall-words': '看得見的每個字，和它筆畫旁邊的底不低於 4.5 : 1',
     'wall-whole': '整張圖上只有一張紙，頂部、側邊、頁面、右側的欄都沒有自己的底', 'wall-input': '輸入框沒有自己的底，只亮一點',
-    'wall-new': '新會話的頁面', 'wall-new-light': '淺色', 'wall-new-list': '淺色，項目的單子打開着', 'wall-word-still': '項目的名字按開了還是白的，寬窄和位置不變', 'wall-list-plain': '單子裡的字沒有陰影', 'wall-list-said': '指着項目的名字說它在哪裡，指着「打开其他文件夹」不說', 'wall-new-folders': '會話另外用着一個文件夾', 'wall-folders-there': '輸入框下面寫着它', 'wall-new-bare': '頁面沒有底，壁紙整張露出來', 'wall-new-window': '新會話上打開會話窗口：窗口有底', 'wall-window-paper': '窗口的底和頁面平時的一樣', 'wall-beside': '小窗在對話旁邊：下面沒有字，跟著透', 'wall-clear': '窗口沒有自己的底，只亮一點', 'wall-over': '寬 800，小窗壓在字上', 'wall-solid': '壓在字上的是實的', 'wall-window': '會話窗口', 'wall-window-light': '淺色',
-    'wall-file': '改動窗口放大，看一個文件', 'wall-no-patch': '窗口裡沒有一塊是實的', 'wall-file-under': '往下滾', 'wall-under-solid': '有字從下面過時，留在原處的那一條是實的', 'wall-under-whole': '它一直蓋到頁面的邊', 'wall-connect': '接入模型的表單', 'wall-connect-under': '窗口矮，表單在鍵的下面滾',
+    'wall-new': '新會話的頁面', 'wall-new-light': '淺色', 'wall-new-list': '淺色，項目的單子打開着', 'wall-word-still': '項目的名字按開了還是白的，寬窄和位置不變', 'wall-list-plain': '單子裡的字沒有陰影', 'wall-list-said': '指着項目的名字說它在哪裡，指着「打开其他文件夹」不說', 'wall-new-folders': '會話另外用着一個文件夾', 'wall-folders-there': '輸入框下面寫着它', 'wall-new-bare': '頁面沒有底，壁紙整張露出來', 'wall-new-window': '新會話上打開會話窗口：窗口有底', 'wall-window-paper': '窗口的底和頁面平時的一樣', 'wall-beside': '小窗在對話旁邊：下面沒有字，跟著透', 'wall-clear': '窗口沒有自己的底，只亮一點', 'wall-over': '寬 800，小窗壓在字上', 'wall-solid': '壓在字上的擋得住下面的字', 'wall-window': '會話窗口', 'wall-window-light': '淺色',
+    'wall-file': '改動窗口放大，看一個文件', 'wall-no-patch': '窗口裡沒有一塊是實的', 'wall-file-under': '往下滾', 'wall-under-solid': '有字從下面過時，留在原處的那一條擋得住它', 'wall-under-whole': '它一直蓋到頁面的邊', 'wall-connect': '接入模型的表單', 'wall-connect-under': '窗口矮，表單在鍵的下面滾',
     'wall-docked': '停靠到右側', 'wall-queue': '排隊的話從輸入框上沿長出來', 'wall-queue-same': '它和輸入框一樣亮', 'wall-turns': '長會話，左邊是輪次', 'wall-bench': '工作台', 'wall-bench-light': '淺色', 'wall-boxes': '每塊和底部的輸入條都只亮一點',
     'wall-bench-waits': '工作台上等批准的危險命令', 'wall-one-layer': '展開的那一行在深色裡不再多鋪一層底，紅底不超過 7%', 'wall-bench-waits-light': '淺色',
-    'wall-bar': '工作台底部的輸入寫了六行', 'wall-bar-light': '淺色', 'wall-bar-line': '一行時頁面讓出的和收起時一樣', 'wall-bar-room': '頁面的字在它的上沿之前淡完', 'wall-bar-list': '從它打開的單子是實的',
+    'wall-bar': '工作台底部的輸入寫了六行', 'wall-bar-light': '淺色', 'wall-bar-line': '一行時頁面讓出的和收起時一樣', 'wall-bar-room': '頁面的字在它的上沿之前淡完', 'wall-bar-list': '從它打開的單子擋得住下面的字',
     'wall-alone': '單個會話的台子，電腦上沒有 git', 'wall-alone-light': '淺色', 'wall-alone-there': '返回鍵和沒有 git 的那一行都在',
     'wall-loading': '工作台還在載入', 'wall-loading-there': '寫着載入中', 'wall-first': '沒有可用的模型：首次打開的頁面', 'wall-first-light': '淺色', 'wall-first-narrow': '寬 640', 'wall-first-low': '高 680：字最多、最矮的時候',
     'wall-broken': '一頁畫不出來', 'wall-broken-light': '淺色', 'wall-broken-there': '寫明了，能重新顯示',
@@ -188,7 +190,7 @@ export const walk: AreaWalk = {
     await until(() => present('.panel'), 3000);
     await step('wall-beside', [await words(), ['wall-clear', () => lifted('.panel')], ...talk]);
     await sizeTo(800);
-    await step('wall-over', [await words(), ['wall-solid', () => paperOf('.panel') === 1]]);
+    await step('wall-over', [await words(), ['wall-solid', () => hides('.panel')]]);
     await sizeTo(1280);
     closeSmallWindow();
 
@@ -197,7 +199,9 @@ export const walk: AreaWalk = {
     await until(() => present('.panel'), 3000);
     [...document.querySelectorAll<HTMLElement>('.panel .segmented button')].find((one) => one.textContent?.includes('未提交') === true)?.click();
     await until(() => present('.review .file-row'), 5000);
-    [...document.querySelectorAll<HTMLElement>('.review .file-row')].find((one) => one.textContent?.includes('review.mjs') === true)?.click();
+    // The longest there is, whatever areas were walked before: it has to be scrolled.
+    const added = (row: HTMLElement): number => Number(/\+(\d+)/.exec(row.querySelector('.n-add')?.textContent ?? '')?.[1] ?? 0);
+    [...document.querySelectorAll<HTMLElement>('.review .file-row')].toSorted((a, b) => added(b) - added(a))[0]?.click();
     await until(() => present('.diff-under .dr'), 5000);
     click('.panel [data-act="full"]');
     await until(() => present('.diff-col .dr'), 5000);
@@ -206,7 +210,7 @@ export const walk: AreaWalk = {
     await step('wall-file', [await words(), ['wall-no-patch', noPatch]]);
     document.querySelector('.diff-col')?.scrollTo({ top: 120, behavior: 'instant' });
     await pause(300);
-    await step('wall-file-under', [await words(), ['wall-under-solid', () => paperOf('.diff-col > .file-head', '::before') === 1 && document.querySelector('.diff-col')!.scrollTop > 40]]);
+    await step('wall-file-under', [await words(), ['wall-under-solid', () => hides('.diff-col > .file-head', '::before') && document.querySelector('.diff-col')!.scrollTop > 40]]);
     await sizeTo(1280);
     closeSmallWindow();
     await until(() => !present('.panel'), 3000);
@@ -221,7 +225,7 @@ export const walk: AreaWalk = {
     await step('wall-connect', [await words(), ['wall-no-patch', () => under() || noPatch()]]);
     await sizeTo(1280, 560);
     await pause(400);
-    await step('wall-connect-under', [await words(), ['wall-under-solid', () => under() && paperOf('.set-finish', '::before') === 1], ['wall-under-whole', () => reaches('.set-finish') >= rect('.sectioned-page').bottom - 1]]);
+    await step('wall-connect-under', [await words(), ['wall-under-solid', () => under() && hides('.set-finish', '::before')], ['wall-under-whole', () => reaches('.set-finish') >= rect('.sectioned-page').bottom - 1]]);
     await sizeTo(1280);
     closeSmallWindow();
     await until(() => !present('.panel'), 3000);
@@ -281,11 +285,11 @@ export const walk: AreaWalk = {
     if (!present('.bar .fn')) click('.bar [data-act="who"]');
     await until(() => present('.bar .fn'), 3000);
     await pause(300);
-    const [opened, list] = [stands(), paperOf('.bar .fn')];
+    const [opened, list] = [stands(), hides('.bar .fn')];
     setField('.bar textarea', ['核对三处配置说明', '把两次重试的间隔改为 200 毫秒', '补一条测试', '跑完整套测试', '不要改动别的页面', '完成后写一句提交说明'].join('\n'));
     await until(() => barHeight() > 120, 2000);
     await pause(400);
-    const written = [['wall-bar-line', () => resting === 56 && opened === rested], ['wall-bar-room', () => barHeight() > 120 && close(gone(), barHeight())], ['wall-bar-list', () => list === 1]] as const;
+    const written = [['wall-bar-line', () => resting === 56 && opened === rested], ['wall-bar-room', () => barHeight() > 120 && close(gone(), barHeight())], ['wall-bar-list', () => list]] as const;
     await step('wall-bar-light', [await words(), ...written]);
     await over('dark');
     await step('wall-bar', [await words(), ...written]);

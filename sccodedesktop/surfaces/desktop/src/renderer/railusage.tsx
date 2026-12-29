@@ -4,7 +4,7 @@
  * button under it, one of the rail's own, folds it away and brings it back; how it was left is kept.
  */
 
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 
 import { bench } from './bench.ts';
 import { usedToday } from './benchrows.ts';
@@ -65,7 +65,7 @@ export function RailUsage({ on, focus, onFocus }: { readonly on: boolean; readon
             <b>{today}</b>
             <small>{t('今天')}</small>
             {day === undefined ? null : (
-              <span className="use-tip" aria-hidden="true" style={{ top: `${String(12 + Math.floor(at! / 3) * 16)}px` }}>
+              <span className="use-tip" aria-hidden="true" style={{ '--y': `${String(12 + Math.floor(at! / 3) * 16)}px` } as CSSProperties}>
                 <span>{day.tokens === 0 ? t('没有用量') : t('{n} token', { n: at === last ? today : tokens(day.tokens) })}</span>
                 <small>{`${at === last ? t('今天') : day.day.slice(5)} ${weekdayOf(new Date(`${day.day}T12:00`))}`}</small>
               </span>
