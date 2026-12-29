@@ -125,7 +125,7 @@ export const walk: AreaWalk = {
         const before = new Set(all(POPS));
         button.click();
         const come = (): HTMLElement | undefined => all(POPS).find((one) => !before.has(one) && one.getClientRects().length > 0);
-        if (!(await until(() => come() !== undefined, 700))) continue;
+        if (!(await until(() => come() !== undefined, 3000))) continue;
         await pause(260);
         const pop = come();
         if (pop === undefined) continue;
