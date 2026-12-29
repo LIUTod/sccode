@@ -19,7 +19,7 @@ afterEach(() => {
 });
 const places = { nowhere: [] };
 const setup = (script: string, allow = true) => {
-  const at = realpathSync(mkdtempSync(join(tmpdir(), 'sccode-drawing-')));
+  const at = realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-drawing-')));
   made.push(at);
   const project = join(at, 'project');
   mkdirSync(project);
