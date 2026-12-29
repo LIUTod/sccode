@@ -105,6 +105,9 @@ export async function readThrough(parts: string): Promise<{ readonly words: stri
     ['a window', tool('changes')], ['shut', tool('changes')], ['1000 again', () => sizeTo()],
     ['English', () => setPrefs({ language: 'en' })], ['back', () => setPrefs({ language: 'zh' })], ['light', () => setPrefs({ theme: 'light' })], ['dark', () => setPrefs({ theme: 'dark' })],
   ];
+  // On a slow computer the view is told where the new width has left it before it can put that right: here always.
+  const early = (): void => void (chat()!.scrollHeight > 0 && chat()!.dispatchEvent(new Event('scroll')));
+  window.addEventListener('resize', early);
   for (const [name, change] of changes) {
     await change();
     await pause(500);
@@ -112,6 +115,7 @@ export async function readThrough(parts: string): Promise<{ readonly words: stri
     const [by] = all().filter((one) => one.textContent === words).map((one) => under(one) - was).sort((a, b) => Math.abs(a) - Math.abs(b));
     if (by === undefined || Math.abs(by) > 2 || !present('.to-latest')) moved.push(`${name}: ${by === undefined ? 'gone' : String(Math.round(by))}`);
   }
+  window.removeEventListener('resize', early);
   if (moved.length > 0) console.warn(`what was read moved: ${moved.join(', ')}`);
   return { words, moved };
 }

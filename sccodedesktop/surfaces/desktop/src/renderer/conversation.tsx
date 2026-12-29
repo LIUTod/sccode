@@ -943,6 +943,8 @@ function Whole({ id }: { readonly id: string }) {
     else if (topmost.current?.part.isConnected !== true || Math.abs(topmost.current.at - box.scrollTop) >= 0.5) topmost.current = topmostIn(box, column.current);
   };
   const view = useRef(900);
+  /** How wide the rows were when the view was last put right for it (`keep`). */
+  const wide = useRef(0);
   /** When the wheel was last turned up under words that come. */
   const lifted = useRef(-Infinity);
   /** When its turn was over, or a line of its last words came since; endless while one is under way. */
@@ -1103,14 +1105,15 @@ function Whole({ id }: { readonly id: string }) {
     const box = chat.current;
     const content = column.current;
     if (box === null || content === null) return;
-    let [tall, wide] = [content.offsetHeight, content.offsetWidth];
+    let tall = content.offsetHeight;
+    wide.current = content.offsetWidth;
     const keep = (): void => {
       view.current = box.clientHeight;
-      if (!following.current && topmost.current !== undefined && content.offsetWidth !== wide) {
+      if (!following.current && topmost.current !== undefined && content.offsetWidth !== wide.current) {
         topmost.current = putBack(box, content, topmost.current);
         seenAt(box);
       }
-      wide = content.offsetWidth;
+      wide.current = content.offsetWidth;
       if (performance.now() - pressed.current < PRESSED_MS) {
         // Opened by hand under a view at its end: it opens downward, and what was pressed stays under the pointer.
         following.current = box.scrollHeight - box.scrollTop - box.clientHeight <= 1;
@@ -1272,6 +1275,9 @@ function Whole({ id }: { readonly id: string }) {
       }}
       onScroll={(event) => {
         const box = event.currentTarget;
+        // Laid out for another width, the rows are shorter or taller, and that has left the view elsewhere, at the end too:
+        // no one went there. What is read is put back in this same frame (`keep`).
+        if (!following.current && column.current?.offsetWidth !== wide.current) return;
         const now = performance.now() - lifted.current >= LIFTS_MS && stillFollowing(following.current, { before: lastTop.current, top: box.scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight, tall: lastTall.current }, shrunk);
         following.current = now;
         if (!now && Math.abs(box.scrollTop - lastTop.current) > box.clientHeight) {
