@@ -39,6 +39,7 @@
 .turn-row > .btn:hover { background: color-mix(in srgb, var(--fg) 14%, var(--mat-sheet)); }
 :root[data-wall] .turn-row > .btn { background: var(--mat-key); }
 :root[data-wall] .turn-row > .btn:hover { background: var(--mat-key-on); }
+:root[data-wall] .turn-row > .btn:active { transform: none; }
 @media (hover: none) { .turn-row > .btn { position: static; opacity: 1; } .turn-row time, .turns-sum { display: none; } }
 /* 線的末端 */
 .turns-now .turns-way::before { bottom: 50%; }

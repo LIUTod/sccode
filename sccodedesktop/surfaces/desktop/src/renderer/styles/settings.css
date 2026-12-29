@@ -337,6 +337,7 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 /* The ground of a key that stands on words. */
 :root[data-wall] { --mat-key: linear-gradient(var(--hover-strong) 0 0), var(--mat-over); --mat-key-on: linear-gradient(var(--hover-strong) 0 0), var(--mat-key); }
 :root[data-wall] .md .table-box.more .table-copy { background: var(--mat-key); box-shadow: none; }
+:root[data-wall] .md .table-box.more .table-copy:active { transform: none; }
 /* The tab in front and the tools under it are one surface, lifted by as much. */
 :root[data-wall] .lens { --mat-page: var(--lift); }
 :root[data-wall] .tools { background: var(--lift); }

@@ -100,6 +100,7 @@
 .ttab .x:hover { color: var(--fg); }
 :root[data-wall] .ttab .x { background: var(--mat-key); }
 :root[data-wall] .ttab .x:hover { background: var(--mat-key-on); }
+:root[data-wall] :is(.ttab .x, .tscreen .handback):active { transform: none; }
 .ttab-name { flex: none; width: 160px; height: var(--h-s); padding: 0 8px; border: 0; border-radius: var(--r-row); background: var(--sunk); box-shadow: inset 0 0 0 1.5px var(--accent-mark); font-size: 13px; }
 .ttab-name:focus { outline: none; }
 
@@ -236,4 +237,6 @@
 }
 /* Over a wallpaper the window shows it as every other does; only the screen in it has a ground of its own. */
 :root[data-close] .tscreen { text-shadow: none; }
+/* What floats over either shows the wallpaper again. */
+:root[data-close] :is(.tfind, .sel-pop, .tconfirm, .handback) { text-shadow: var(--close); }
 :root[data-wall] .tscreen .handback:hover { background: linear-gradient(var(--hover-strong) 0 0), var(--mat-pop); }

@@ -6,7 +6,6 @@ type Listener = (...args: unknown[]) => void;
 const system = vi.hoisted(() => ({ cursor: { x: 0, y: 0 } }));
 vi.mock('electron', () => ({
   app: { isHidden: () => false },
-  nativeTheme: { shouldUseDarkColors: true },
   screen: { getCursorScreenPoint: () => system.cursor, getDisplayMatching: () => ({ bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1032 } }) },
 }));
 
@@ -33,11 +32,13 @@ const icon = { x: 1700, y: 1044, width: 24, height: 24 };
 let asked: { readonly up: boolean }[];
 let instead: number;
 let loading: boolean;
+let dark = true;
 const made = (shows = true): SmallWindow =>
   new SmallWindow({
     page: () => ({ webContents: { isDestroyed: () => false, isCrashed: () => false, isLoading: () => loading } }) as never,
     icon: () => icon,
     zoom: () => 1,
+    dark: () => dark,
     shows,
     ask: (how) => void asked.push(how),
     instead: () => void (instead += 1),
@@ -55,6 +56,16 @@ describe('the small window', () => {
     vi.useFakeTimers();
     [asked, instead, loading] = [[], 0, false];
     system.cursor = { x: 0, y: 0 };
+  });
+
+  it.skipIf(process.platform === 'darwin')('has the ground its words ask for: dark under light words, in a light system too', () => {
+    for (const [now, ground] of [[true, '#262932'], [false, '#ffffff']] as const) {
+      dark = now;
+      const small = made();
+      small.open();
+      expect(small.allows('sccode-small', 'about:blank')).toMatchObject({ backgroundColor: ground });
+    }
+    dark = true;
   });
 
   it('is made by the page once it is asked, and shown when it has said how high it is, not before', () => {

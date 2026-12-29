@@ -244,11 +244,11 @@ export const shadeOf = ({ dim }: Pick<Backing, 'dim'>, { window, dark }: Pick<Co
   const over = ([r, g, b]: readonly number[], much: number): string => `linear-gradient(rgb(${String(r)} ${String(g)} ${String(b)} / ${share(much)}) 0 0)`;
   return `${over(THEMES[dark ? 'dark' : 'light'].page, window)}, ${over([0, 0, 0], dim)}`;
 };
-/** What the window shows as a ground (`--wall-seen`): the same picture under the same sheet, each point where it is in the window (`fixed`). What lies over words has it, and hides them. */
-export const seenAs = (url: string, picture: Size, view: Size, back: Backing, covers: Pick<Covers, 'window' | 'dark'>, tone: string): string => {
+/** What the window shows as a ground (`--wall-seen`): the same picture under the same sheet, each point where it is in the window (`fixed`). What lies over words has it, and hides them. `up`: the view grows upwards, and the picture stays with its foot. */
+export const seenAs = (url: string, picture: Size, view: Size, back: Backing, covers: Pick<Covers, 'window' | 'dark'>, tone: string, up = false): string => {
   const { left, top, scale } = laidOut(picture, view, back);
   const px = (value: number): string => `${share(value)}px`;
-  return `${shadeOf(back, covers)}, url("${url}") ${px(left)} ${px(top)} / ${px(picture.width * scale)} ${px(picture.height * scale)} ${back.fit === 'tile' ? 'repeat' : 'no-repeat'} fixed ${tone}`;
+  return `${shadeOf(back, covers)}, url("${url}") ${px(left)} ${up ? `calc(100vh - ${px(view.height - top)})` : px(top)} / ${px(picture.width * scale)} ${px(picture.height * scale)} ${back.fit === 'tile' ? 'repeat' : 'no-repeat'} fixed ${tone}`;
 };
 /** The blur and the colours as a filter, in a box `width` wide where the window would be `view` wide. */
 export const softStyle = (back: Backing, width: number, view: number): string => filterOf(back, width / Math.max(view, 1)) || 'none';
@@ -439,8 +439,8 @@ const given = new WeakMap<HTMLElement, readonly string[]>();
 const dressing = new WeakMap<HTMLElement, number>();
 /** As high as the small window gets: the picture is laid out for that, and stays where it is while the window grows. */
 const SMALL_HIGH = 640;
-/** Dresses a page of its own, the small window at the system's bar, as this window is now: the same picture, sheet and words, laid out for its size; or in none. */
-export async function wearWall(page: Window): Promise<void> {
+/** Dresses a page of its own, the small window at the system's bar, as this window is now: the same picture, sheet and words, laid out for its size; or in none. `up`: it grows upwards. */
+export async function wearWall(page: Window, up: boolean): Promise<void> {
   const root = page.document.documentElement;
   const mine = (dressing.get(root) ?? 0) + 1;
   dressing.set(root, mine);
@@ -460,7 +460,7 @@ export async function wearWall(page: Window): Promise<void> {
   const extremes = extremesFor(plain, back);
   const covers = coversOf(extremes, size, back, view);
   const url = plain.copies.get(treatment(back)) ?? [...plain.copies.values()].at(-1) ?? plain.url;
-  const variables = { ...variablesOf(covers), '--wall-seen': seenAs(url, size, view, back, covers, cssOf(extremes.middle)) };
+  const variables = { ...variablesOf(covers), '--wall-seen': seenAs(url, size, view, back, covers, cssOf(extremes.middle), up) };
   for (const [name, value] of Object.entries(variables)) root.style.setProperty(name, value);
   given.set(root, Object.keys(variables));
 }

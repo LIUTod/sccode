@@ -223,7 +223,7 @@ function Small({ page, up }: { readonly page: Window; readonly up: boolean }) {
 /** Drawn again from here in another language, as the app's own window is (`main.tsx`); the wallpaper follows that window's. */
 function Root(its: { readonly page: Window; readonly up: boolean }) {
   const covers = wallState.use((now) => now.covers);
-  useLayoutEffect(() => void wearWall(its.page), [covers, its.page]);
+  useLayoutEffect(() => void wearWall(its.page, its.up), [covers, its.page, its.up]);
   return <Small key={usePref('language')} {...its} />;
 }
 
@@ -243,7 +243,7 @@ export function openSmall(up: boolean): void {
   root.dataset['platform'] = bridge.platform;
   root.dataset['small'] = '';
   dress(root);
-  void wearWall(page);
+  void wearWall(page, up);
   its.title = 'sccode';
   keepInStep(its);
   leaveToMethod(page);

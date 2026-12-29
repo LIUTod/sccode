@@ -107,7 +107,7 @@ async function small({ step }: Walk, command: string, question: string, long: st
   await hang(painted('dusk'));
   await picture('wall');
   const worn = its('.s-win')!;
-  const hung = getComputedStyle(worn).backgroundImage.includes('url(') && noPatch([...worn.children]) && smallPage()?.document.documentElement.hasAttribute('data-wall') === true;
+  const hung = getComputedStyle(worn).backgroundImage.includes('url(') && noPatch([...worn.children]) && smallPage()?.document.documentElement.hasAttribute('data-wall') === true && getComputedStyle(worn).color === getComputedStyle(document.body).color;
   setPrefs({ theme: 'dark' });
   const off = await until(() => smallPage()?.document.documentElement.hasAttribute('data-wall') === false && getComputedStyle(worn).backgroundImage === 'none', 4000);
   await step('small-wall', [['small-wall-hung', () => hung], ['small-wall-off', () => off]]);

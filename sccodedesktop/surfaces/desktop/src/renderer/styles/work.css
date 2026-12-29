@@ -178,6 +178,7 @@
 .output > button { position: absolute; top: 4px; right: 4px; color: var(--fg-3); opacity: 0; transition: opacity var(--t-press) linear; }
 .stretch .output > button { top: -4px; right: 0; background: var(--solid-window); }
 :root[data-wall] .stretch .output > button { background: var(--mat-key); }
+:root[data-wall] .stretch .output > button:active { transform: none; }
 .output:hover > button, .output > button:focus-visible { opacity: 1; }
 .output .earlier { display: block; margin: 0 0 8px; font-family: var(--font); }
 .output-foot { display: flex; gap: 12px; align-items: center; margin-top: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }

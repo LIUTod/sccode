@@ -39,7 +39,6 @@
 :root[data-wall] .drop-box { background: var(--mat-over); }
 .drop-box svg { width: 16px; height: 16px; color: var(--accent); }
 .drop-box small { font-size: 12px; font-weight: 400; color: var(--fg-3); }
-:root[data-close] .drop-box { text-shadow: none; }
 body:has(> .drop-veil) webview { pointer-events: none; }
 
 /* 用鍵盤走到輸入框：外面一圈強調色；鼠標點進去只把邊加深 */

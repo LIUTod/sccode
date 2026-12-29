@@ -5,7 +5,7 @@
  * it takes memory or time in between. It has no script of its own, no bridge to this process, and leads nowhere.
  */
 
-import { app, nativeTheme, screen, type BrowserWindow, type BrowserWindowConstructorOptions, type Rectangle } from 'electron';
+import { app, screen, type BrowserWindow, type BrowserWindowConstructorOptions, type Rectangle } from 'electron';
 
 import { heightOn, pressDoes, smallAt, WIDTH, type Display } from './small.ts';
 
@@ -23,6 +23,8 @@ export interface SmallKit {
   /** Where the icon is; undefined where the system does not say. */
   readonly icon: () => Rectangle | undefined;
   readonly zoom: () => number;
+  /** Dark: the theme, or light words over a wallpaper. */
+  readonly dark: () => boolean;
   /** False: made and measured, never shown. */
   readonly shows: boolean;
   /** Asks the page to open it; `up`: it grows upwards, its lower edge stays. */
@@ -90,7 +92,7 @@ export class SmallWindow {
       alwaysOnTop: true,
       // On macOS it takes the keys without bringing the app to the front, over an app that fills the screen too, and has
       // corners of its own. Elsewhere corners and shadow are the system's, as every window has them there.
-      ...(mac ? { type: 'panel', transparent: true } : { backgroundColor: GROUND[nativeTheme.shouldUseDarkColors ? 'dark' : 'light'] }),
+      ...(mac ? { type: 'panel', transparent: true } : { backgroundColor: GROUND[this.#kit.dark() ? 'dark' : 'light'] }),
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, zoomFactor: this.#kit.zoom() },
     };
   }

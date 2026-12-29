@@ -94,6 +94,7 @@ export function platform(kit: MainKit): void {
       const { zoom } = kit.prefs();
       return typeof zoom === 'number' && zoom >= 0.75 && zoom <= 1.5 ? zoom : 1;
     },
+    dark: () => nativeTheme.shouldUseDarkColors || kit.prefs()['lightWords'] === true,
     shows: real,
     ask: (how) => kit.tell('platform.small', how),
     instead: () => kit.show(),

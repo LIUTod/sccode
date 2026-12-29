@@ -89,6 +89,7 @@
 .wall-pick:hover .wall-x, .wall-x:focus-visible, .wall-pick:focus-within .wall-x { opacity: 1; }
 /* A file held over it: where it will go, said over all of them. */
 .wall-drop { position: absolute; inset: 0; display: grid; place-items: center; border-radius: var(--r-well); background: color-mix(in srgb, var(--sheet-solid) 88%, transparent); box-shadow: inset 0 0 0 2px var(--accent-mark); font-size: 13px; font-weight: 500; visibility: hidden; opacity: 0; transition: opacity var(--t-press) linear, visibility var(--t-press); pointer-events: none; }
+:root[data-wall] .wall-drop { background: var(--mat-over); }
 .wallpapers.over .wall-drop { visibility: visible; opacity: 1; }
 
 /* ---------- The conversation's type, and under it what it is changed by ---------- */
