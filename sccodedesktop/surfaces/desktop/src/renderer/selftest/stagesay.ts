@@ -214,10 +214,12 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await until(() => present('.st-box[data-to]'), 1000);
   await step('one-over', [['sent-once', () => once], ['over-marked', () => present('.st-box[data-to]') && !present('.drop-veil')]]);
   window.clearInterval(held);
+  // Measured here: its turn may have ended since, and with it the instruments above are one line.
+  const justNow = boxOf('.b-below').top;
   drag('drop', [shot], document.querySelector('.st-box .st-lead')!);
   await until(() => all('.st-say .with-rail > *').length === 1, 4000);
   await pause(300);
-  await step('one-drop', [['drop-in', () => all('.st-say .with-rail > *').length === 1 && !present('.st-box[data-to]') && getState().active === BENCH], ['one-inside', inStage], ['say-high', () => boxOf('.b-below').top === under]]);
+  await step('one-drop', [['drop-in', () => all('.st-say .with-rail > *').length === 1 && !present('.st-box[data-to]') && getState().active === BENCH], ['one-inside', inStage], ['say-high', () => boxOf('.b-below').top === justNow]]);
   write('按这张图核对');
   // Another begins while it is written: the input stays, here and among all of them.
   const asked = await begin('stage: steps 核对图标');

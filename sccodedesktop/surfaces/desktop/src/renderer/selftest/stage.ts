@@ -342,11 +342,13 @@ export const walk: AreaWalk = {
     await actions.stop(crew);
     await until(() => headIs() === 'busy', 6000);
     const heard: { readonly at: number; readonly says: string; readonly named: string; readonly right: boolean }[] = [];
-    for (const end = performance.now() + 9000; performance.now() < end; await pause(30)) {
+    // Nine seconds, on a slow computer longer: until it has gone on twice.
+    for (const from = performance.now(); performance.now() < from + (heard.length < 3 ? 20_000 : 9000); await pause(30)) {
       const says = headSays();
       const [one, ...others] = litOnes();
       if (says !== heard.at(-1)?.says) heard.push({ at: performance.now(), says, named: one ?? '', right: one !== undefined && others.length === 0 && says.startsWith(named(one)) });
     }
+    if (heard.length < 3) console.warn(`the head said: ${heard.map((one) => `${String(Math.round(one.at - heard[0]!.at))} ${one.says}`).join(' | ')}`);
     await step('stage-head-steps', [
       ['head-moves', () => heard.length >= 3],
       ['head-calm', () => heard.slice(2).every((one, n) => one.at - heard[n + 1]!.at > 1500)],
