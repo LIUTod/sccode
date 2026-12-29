@@ -55,6 +55,7 @@ import { TabCard, useStands } from './tabcard.tsx';
 import { isReopen, railKeys, type RailKey } from './tabkeys.ts';
 import { KEYS as TAB_KEYS, TabMenu } from './tabmenu.tsx';
 import { RAIL_USAGE, RailUsage, useUsed } from './railusage.tsx';
+import { nav, openSettings, type Nav } from './settings/nav.ts';
 import { useTabName, useTabs } from './tabnames.ts';
 import { TabSwitch } from './tabswitch.tsx';
 import { useTerminals } from './terminals.ts';
@@ -367,12 +368,28 @@ const RAIL: readonly { readonly id: typeof BENCH | Tool; readonly icon: IconName
   { id: 'skills', icon: 'bolt', label: phrase('技能') },
 ];
 const SETTINGS = { id: 'settings', icon: 'sliders', label: phrase('设置') } as const;
+/** A way of its own to one section of the settings, over their button. */
+const MODELS = { id: 'models', icon: 'chip', label: phrase('模型|tool') } as const;
+type RailItem = (typeof RAIL)[number] | typeof SETTINGS | typeof MODELS;
+/** The settings are at the models, or at adding one. */
+const atModels = ({ section, finding }: Nav): boolean => !finding && (section === 'models' || section === 'connect');
+const pressRail = (id: RailItem['id']): void => {
+  if (id === BENCH) return actions.activate(BENCH);
+  if (id !== 'models' && id !== 'settings') return toggleSmallWindow(id);
+  const { panels, active } = getState();
+  const open = panels[active]?.tool === 'settings';
+  const there = atModels(nav.get());
+  // The lit one closes the window; the other one of the two goes to its own part of it.
+  if (open && there === (id === 'models')) return toggleSmallWindow('settings');
+  if (id === 'models') return openSettings('models');
+  return there ? openSettings('general') : openSettings();
+};
 const { bench: BENCH_KEY, sessions: SESSIONS_KEY, settings: SETTINGS_KEY } = railKeys(bridge.platform);
 const RAIL_KEYS: Readonly<Record<string, RailKey>> = { [BENCH]: BENCH_KEY, sessions: SESSIONS_KEY, settings: SETTINGS_KEY };
 
 /**
  * The rail: a narrow column of round buttons under the title bar. The workbench is a page; the
- * others open small windows. Over the settings, the tokens used of late (`railusage.tsx`), and a new version while there
+ * others open small windows. Over the settings, the models, a part of them (`MODELS`); the tokens used of late (`railusage.tsx`), and a new version while there
  * is something to do about one (`newversion.tsx`). Waiting work counts on the workbench. One Tab stop for the whole rail; arrow keys, Home and
  * End move along it. Each has its name under it, and says its key beside it after a moment, or at once under the keyboard.
  */
@@ -386,25 +403,25 @@ function Rail() {
   const [last, setFocus] = useState<string>(BENCH);
   // Its button gone, the rail keeps its Tab stop.
   const focus = last === RAIL_UPDATE && !fresh ? SETTINGS.id : last;
+  const models = nav.use(atModels);
   const all = [...RAIL, SETTINGS];
-  const press = (id: typeof BENCH | Tool): void => (id === BENCH ? actions.activate(BENCH) : toggleSmallWindow(id));
-  const button = (item: (typeof all)[number]) => {
+  const button = (item: RailItem) => {
     // One is lit: a window of the whole app over the workbench is where the person is, not the workbench under it.
-    const on = item.id === BENCH ? active === BENCH && !all.some((one) => one.id === open) : open === item.id || docked === item.id;
+    const on = item.id === BENCH ? active === BENCH && !all.some((one) => one.id === open) : item === MODELS || item === SETTINGS ? open === 'settings' && models === (item === MODELS) : open === item.id || docked === item.id;
     const said = item.id === BENCH && attention > 0 ? t('{name}，{n} 项待处理', { name: t(item.label), n: attention }) : t(item.label);
     return (
       <button
         key={item.id}
         type="button"
         className={`rail-btn${on ? ' on' : ''}${item.id === BENCH ? ' home' : ''}`}
-        data-tool={item.id === BENCH ? undefined : item.id}
+        data-tool={item.id === BENCH || item.id === 'models' ? undefined : item.id}
         data-rail={item.id}
         tabIndex={item.id === focus ? 0 : -1}
         aria-label={said}
         aria-keyshortcuts={RAIL_KEYS[item.id]?.said}
         {...(item.id === BENCH ? { 'aria-current': on ? ('page' as const) : undefined } : { 'aria-pressed': on })}
         onFocus={() => setFocus(item.id)}
-        onClick={() => press(item.id)}
+        onClick={() => pressRail(item.id)}
       >
         <span className="face">
           <Icon name={item.icon} />
@@ -438,6 +455,7 @@ function Rail() {
       <span className="grow" />
       {used ? <RailUsage on={open === RAIL_USAGE || docked === RAIL_USAGE} focus={focus} onFocus={setFocus} /> : null}
       <RailUpdate shown={fresh} stop={focus === RAIL_UPDATE} onFocus={() => setFocus(RAIL_UPDATE)} />
+      {button(MODELS)}
       {button(SETTINGS)}
     </nav>
   );
@@ -482,10 +500,10 @@ function RailMenu() {
       </button>
       {open ? (
         <div className="rail-pop" role="menu" aria-label={t('全局')}>
-          {[...RAIL, SETTINGS].map((item) => (
+          {[...RAIL, MODELS, SETTINGS].map((item) => (
             <Fragment key={item.id}>
-              {item === SETTINGS ? <span className="rail-sep" aria-hidden="true" /> : null}
-              {item === SETTINGS && fresh ? (
+              {item === MODELS ? <span className="rail-sep" aria-hidden="true" /> : null}
+              {item === MODELS && fresh ? (
                 <button
                   type="button"
                   role="menuitem"
@@ -507,8 +525,7 @@ function RailMenu() {
                 role="menuitem"
                 onClick={() => {
                   setOpen(false);
-                  if (item.id === BENCH) actions.activate(BENCH);
-                  else toggleSmallWindow(item.id);
+                  pressRail(item.id);
                 }}
               >
                 <Icon name={item.icon} />

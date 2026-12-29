@@ -496,7 +496,7 @@ export const walk: AreaWalk = {
     await pause(400);
     await step('platform-rail-new', [
       ['rail-new', () => seen('update') && rail('update')?.textContent === '更新'],
-      ['rail-still', () => rail('settings')?.getBoundingClientRect().top === before.at && Math.abs((rail('settings')?.getBoundingClientRect().top ?? 0) - (rail('update')?.getBoundingClientRect().bottom ?? 0) - 6) < 0.6],
+      ['rail-still', () => rail('settings')?.getBoundingClientRect().top === before.at && Math.abs((rail('models')?.getBoundingClientRect().top ?? 0) - (rail('update')?.getBoundingClientRect().bottom ?? 0) - 6) < 0.6],
     ]);
     rail('update')?.click();
     await until(() => card() !== undefined, 2000);
