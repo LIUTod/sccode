@@ -54,8 +54,6 @@ const through = (element: Element): number => {
   const share = /\/ ([\d.]+)\)$/.exec(colour)?.[1] ?? alpha;
   return colour === 'transparent' ? 1 : 1 - Number(share);
 };
-/** Over a picture: the page and the frame show it, and a window with a terminal or a web page hides it, wherever that stands. */
-const solid = (): boolean => shows(0, 0);
 /** One beside the conversation, with nothing under it, shows it as the page does. */
 const clear = (): boolean => shows(0.9, 1);
 function shows(least: number, most: number): boolean {
@@ -238,7 +236,7 @@ export const walk: AreaWalk = {
     'pan-wall-full': '背景上鋪滿的終端',
     'pan-wall-docked': '背景上停靠的終端',
     'pan-wall-light': '背景上的終端，淺色主題',
-    'pan-solid': '頁面和外框透出背景，終端和網頁的窗口是實的', 'pan-seen': '下面沒有字的小窗和頁面一樣透，裡面沒有一塊是實的',
+    'pan-seen': '下面沒有字的小窗和頁面一樣透，裡面沒有一塊是實的',
     'pan-wall-members-full': '背景上鋪滿的成員', 'pan-list-clear': '右邊的單子和窗口一樣透', 'pan-wall-members-narrow': '窄到有一欄從單子下面過', 'pan-list-solid': '這時它是實的',
     'pan-light': '淺色主題',
     'pan-narrow': '480 寬，英文界面：成員',
@@ -445,7 +443,7 @@ export const walk: AreaWalk = {
     for (const tool of tools) {
       await show(tool);
       await pause(300);
-      await step(`pan-wall-${tool}`, [tool === 'terminal' || tool === 'browser' ? ['pan-solid', solid] : ['pan-seen', () => clear() && noPatch()]]);
+      await step(`pan-wall-${tool}`, [['pan-seen', () => clear() && noPatch()]]);
     }
     // Over the whole page: the list beside the members' columns is solid while a column goes under it.
     await show('members');
@@ -465,16 +463,16 @@ export const walk: AreaWalk = {
     await show('terminal');
     click('.panel [data-act="full"]');
     await pause(600);
-    await step('pan-wall-full', [['pan-solid', solid]]);
+    await step('pan-wall-full', [['pan-seen', () => clear() && noPatch()]]);
     click('.panel [data-act="full"]');
     await pause(400);
     click('.panel [data-act="dock"]');
     await until(() => present('.side-dock .terminal'), 4000);
-    await step('pan-wall-docked', [['pan-solid', solid]]);
+    await step('pan-wall-docked', [['pan-seen', () => clear() && noPatch()]]);
     click('.side-dock [data-act="undock"]');
     await until(() => present('.panel') && !present('.side-dock'), 3000);
     await hang(await daylight());
-    await step('pan-wall-light', [['pan-solid', solid]]);
+    await step('pan-wall-light', [['pan-seen', () => clear() && noPatch()]]);
     setPrefs({ theme: 'light' });
     await until(() => !wallState.get().shown, 4000);
 

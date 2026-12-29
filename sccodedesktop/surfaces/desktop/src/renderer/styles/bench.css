@@ -121,6 +121,8 @@
 /* A page of its own, as wide as its window; what waits and what runs are the workbench's rows. */
 
 html[data-small] body { background: var(--mat-float); font-size: 13px; }
+/* Over a wallpaper it shows the same picture under the same sheet as the window does (`wearWall`). */
+html[data-small][data-wall]:not([data-platform="darwin"]) body, html[data-small][data-wall] .s-win { background: var(--wall-seen); }
 html[data-small] #root { display: flex; flex-direction: column; }
 .s-win { flex: none; width: 100%; max-height: 100vh; display: flex; flex-direction: column; background: var(--mat-float); }
 /* What stays in its place is the edge at the bar. */

@@ -10,7 +10,9 @@ import { updates } from '../settings/updates.tsx';
 import { smallPage } from '../small.tsx';
 import { aligned } from './aligned.ts';
 import { pause, present, until, whole, type AreaWalk, type Walk } from './kit.ts';
+import { hang, painted } from './hang.ts';
 import { slowed } from './smooth.ts';
+import { noPatch } from './wall.ts';
 
 interface Tray {
   readonly tip: string;
@@ -101,6 +103,14 @@ async function small({ step }: Walk, command: string, question: string, long: st
   await picture('dark-en');
   await step('small-looks', [['small-english', () => english.split('|').length === 3 && !/[\u4e00-\u9fff]/.test(english)], ['small-fits', fits]]);
   setPrefs({ language: 'zh' });
+  // The wallpaper is every window's: here too, with the words of the app's own window; gone with it.
+  await hang(painted('dusk'));
+  await picture('wall');
+  const worn = its('.s-win')!;
+  const hung = getComputedStyle(worn).backgroundImage.includes('url(') && noPatch([...worn.children]) && smallPage()?.document.documentElement.hasAttribute('data-wall') === true;
+  setPrefs({ theme: 'dark' });
+  const off = await until(() => smallPage()?.document.documentElement.hasAttribute('data-wall') === false && getComputedStyle(worn).backgroundImage === 'none', 4000);
+  await step('small-wall', [['small-wall-hung', () => hung], ['small-wall-off', () => off]]);
   // Its keys were just drawn anew: a press within half a second of that is not one for them.
   await pause(700);
 
@@ -191,6 +201,7 @@ export const walk: AreaWalk = {
     'small-open': '點圖標：小窗，從上到下是待處理、進行中、接下來、輸入框、用量和退出（圖在 small-*.png）',
     'small-groups': '待處理 2、進行中、接下來，依次排列', 'small-command': '等批准的寫明命令，有批准和拒絕', 'small-once': '沒有長期許可的按鈕', 'small-options': '等回答的，每個選項一個按鈕，另有「其他回答」',
     'small-running': '運行中的有用時和停止', 'small-input': '焦點在輸入框，旁邊選項目，最下面是退出', 'small-fits': '內容不超出小窗，小窗和內容一樣高', 'small-alone': '小窗沒有通到主進程的橋，也沒有自己的腳本', 'small-behind': '主窗口停在原來的會話',
+    'small-wall': '主題選「壁紙」（圖：small-wall.png）', 'small-wall-hung': '小窗透出同一張圖，裡面沒有一塊是實的', 'small-wall-off': '換回深色，小窗的壁紙也收起',
     'small-tall': '內容比小窗的上限高（圖：small-tall.png）', 'small-scrolls': '待處理和進行中在裡面滾動，輸入框和退出留在原處，高度不超過上限',
     'small-looks': '小窗：淺色、英文', 'small-english': '三組的標題都是英文',
     'small-answered': '在小窗裡拒絕、回答、停止', 'small-said': '每一行寫明已拒絕、已回答，留在原處', 'small-done': '拒絕和回答都送到了，運行的停了',

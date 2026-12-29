@@ -98,6 +98,8 @@
 .ttab .x svg { width: 12px; height: 12px; }
 .ttab:hover .x, .ttab .x:focus-visible { opacity: 1; pointer-events: auto; }
 .ttab .x:hover { color: var(--fg); }
+:root[data-wall] .ttab .x { background: var(--mat-key); }
+:root[data-wall] .ttab .x:hover { background: var(--mat-key-on); }
 .ttab-name { flex: none; width: 160px; height: var(--h-s); padding: 0 8px; border: 0; border-radius: var(--r-row); background: var(--sunk); box-shadow: inset 0 0 0 1.5px var(--accent-mark); font-size: 13px; }
 .ttab-name:focus { outline: none; }
 
@@ -232,6 +234,6 @@
 @media (prefers-reduced-motion: reduce) {
   .sel-pop, .tfind, .tconfirm, .tmenu, :is(.terminal, .ttab) .dot.running { animation: none; }
 }
-/* Over a wallpaper: a terminal draws its own ground, and the window around it, with what opens in it, is solid with it. */
-:root[data-wall] :is(.panel, .side-dock):has(.tscreens) { --mat-window-on: var(--mat-sheet); --mat-dock: var(--mat-sheet); --mat-small: var(--mat-sheet); --mat-pop: var(--mat-float); --in-place: initial; }
-:root[data-close] :is(.panel, .side-dock):has(.tscreens) { text-shadow: none; }
+/* Over a wallpaper the window shows it as every other does; only the screen in it has a ground of its own. */
+:root[data-close] .tscreen { text-shadow: none; }
+:root[data-wall] .tscreen .handback:hover { background: linear-gradient(var(--hover-strong) 0 0), var(--mat-pop); }

@@ -204,6 +204,6 @@ button.pg:focus-visible { outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) {
   .pages-pop, .bchoices, .addr .dot.running, .bsteps.deck { animation: none; }
 }
-/* Over a wallpaper: a page has its own ground, and the window around it, with what opens in it, is solid with it. */
-:root[data-wall] :is(.panel, .side-dock):has(.browser) { --mat-window-on: var(--mat-sheet); --mat-dock: var(--mat-sheet); --mat-small: var(--mat-sheet); --mat-pop: var(--mat-float); --in-place: initial; }
-:root[data-close] :is(.panel, .side-dock):has(.browser) { text-shadow: none; }
+/* Over a wallpaper the window shows it as every other does; only the page in it has a ground of its own. */
+:root[data-wall] .browser .tveil.whole { background: var(--mat-over); }
+:root[data-close] .bstage { text-shadow: none; }

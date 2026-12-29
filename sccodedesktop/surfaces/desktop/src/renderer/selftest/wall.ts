@@ -36,31 +36,33 @@ const paperOf = (selector: string, pseudo?: string): number => {
   return element === null ? -1 : covers(getComputedStyle(element, pseudo).backgroundColor);
 };
 /** Nothing under it is seen: it has the picture itself for its ground. */
-const hides = (selector: string, pseudo?: string): boolean => ((its) => its.backgroundImage.includes('url(') && its.backgroundAttachment.includes('fixed') && covers(its.backgroundColor) === 1)(getComputedStyle(document.querySelector(selector) ?? document.body, pseudo));
+export const hides = (selector: string, pseudo?: string): boolean => ((its) => its.backgroundImage.includes('url(') && its.backgroundAttachment.includes('fixed') && covers(its.backgroundColor) === 1)(getComputedStyle(document.querySelector(selector) ?? document.body, pseudo));
 /** With the paper they need, every word in sight can be read where it stands, by the window's own points (`contrast.ts`). */
-const words = async (): Promise<readonly [string, () => boolean]> => {
+const words = async (rests = 5000): Promise<readonly [string, () => boolean]> => {
   await withPaper();
   // What is still coming in is not read yet: on a slow computer that takes longer than any wait set beforehand.
-  await until(() => document.getAnimations().every((one) => one.playState !== 'running' || one.effect?.getTiming().iterations === Infinity), 5000);
+  await until(() => document.getAnimations().every((one) => one.playState !== 'running' || one.effect?.getTiming().iterations === Infinity), rests);
   const { least, of } = await leastContrast('body', NOT_THESE);
   if (least < READABLE - 0.02) console.warn(`words hard to read: ${least.toFixed(2)} ${of}`);
   return ['wall-words', () => least >= READABLE - 0.02];
 };
 /** Grounds of its own in what the picture shows through, as large as a line of words: a patch where the rest is clear. */
-export function patches(): string[] {
+export function patches(within: Iterable<Element> = document.querySelectorAll('.page')): string[] {
   const found: string[] = [];
   const through = (element: Element): void => {
-    if (element.matches('[popover], .tscreens, .browser, .btn.primary, .thumb, .mini-wall, .level-box > i, img, svg, canvas, video') || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return;
+    if (element.matches('[popover], .tscreen, .bstage, .btn.primary, .thumb, .mini-wall, .level-box > i, img, svg, canvas, video') || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return;
     const [box, its, before] = [element.getBoundingClientRect(), getComputedStyle(element), getComputedStyle(element, '::before')];
-    const solid = covers(its.backgroundColor) > 0.98 || (before.content !== 'none' && before.position === 'absolute' && Number(before.opacity) > 0 && covers(before.backgroundColor) > 0.98);
+    // What lies over words shows the same picture, and hides them: no patch.
+    const seen = its.backgroundImage.includes('url(') && its.backgroundAttachment.includes('fixed');
+    const solid = (covers(its.backgroundColor) > 0.98 && !seen) || (before.content !== 'none' && before.position === 'absolute' && Number(before.opacity) > 0 && covers(before.backgroundColor) > 0.98);
     if (solid && box.width >= 120 && box.height >= 20) return void found.push(`${element.tagName.toLowerCase()}.${[...element.classList].join('.')} ${String(Math.round(box.width))}×${String(Math.round(box.height))}`);
     if (!solid) for (const child of element.children) through(child);
   };
-  for (const element of document.querySelectorAll('.page')) through(element);
+  for (const element of within) through(element);
   return found;
 }
-export const noPatch = (): boolean => {
-  const found = patches();
+export const noPatch = (within?: Iterable<Element>): boolean => {
+  const found = patches(within);
   if (found.length > 0) console.warn(`solid patches over the picture: ${found.slice(0, 12).join('; ')}`);
   return found.length === 0;
 };
@@ -251,7 +253,8 @@ export const walk: AreaWalk = {
     keyIn('Enter');
     await until(() => present('.queue-ground'), 3000);
     await pause(500);
-    await step('wall-queue', [await words(), ['wall-queue-same', () => lifted('.queue-ground')], ...talk]);
+    // Read at once: what waits joins the turn before long, and is gone from here.
+    await step('wall-queue', [await words(500), ['wall-queue-same', () => lifted('.queue-ground')], ...talk]);
     await until(() => !running(), 60_000);
 
     await sizeTo(1440, 900);

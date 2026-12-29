@@ -177,6 +177,7 @@
 .output.folded pre { -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.35), #000 44px); mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.35), #000 44px); }
 .output > button { position: absolute; top: 4px; right: 4px; color: var(--fg-3); opacity: 0; transition: opacity var(--t-press) linear; }
 .stretch .output > button { top: -4px; right: 0; background: var(--solid-window); }
+:root[data-wall] .stretch .output > button { background: var(--mat-key); }
 .output:hover > button, .output > button:focus-visible { opacity: 1; }
 .output .earlier { display: block; margin: 0 0 8px; font-family: var(--font); }
 .output-foot { display: flex; gap: 12px; align-items: center; margin-top: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }

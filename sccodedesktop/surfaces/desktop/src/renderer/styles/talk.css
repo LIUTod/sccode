@@ -36,6 +36,7 @@
 /* 拖着文件經過窗口：整窗蓋一層，鬆開就加進輸入框。它自己不接指針，網頁也不接，事件都到窗口。中間的提示有實底：字不和對話的字疊在一起 */
 .drop-veil { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; pointer-events: none; background: color-mix(in srgb, var(--solid-window) 72%, transparent); animation: fade var(--t-press) linear; }
 .drop-box { width: 72%; height: 152px; border-radius: var(--r-float); background: var(--solid-window); border: 1.5px dashed color-mix(in srgb, var(--accent-mark) 70%, transparent); display: grid; place-items: center; align-content: center; gap: 8px; padding: 0 12px; text-align: center; color: var(--fg); font-size: 14px; font-weight: 500; }
+:root[data-wall] .drop-box { background: var(--mat-over); }
 .drop-box svg { width: 16px; height: 16px; color: var(--accent); }
 .drop-box small { font-size: 12px; font-weight: 400; color: var(--fg-3); }
 :root[data-close] .drop-box { text-shadow: none; }

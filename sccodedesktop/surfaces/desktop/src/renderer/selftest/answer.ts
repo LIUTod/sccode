@@ -1,9 +1,11 @@
 /** Answers as documents, and the view while one comes: what is sent from the input, followed, left and come back to. */
 
 import { bridge } from '../bridge.ts';
-import { setPrefs } from '../prefs.ts';
+import { getPrefs, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
+import { hang, painted } from './hang.ts';
 import { atEnd, box, chat, clearOfSystem, keyIn, ownClipboard, pause, present, press, readThrough, running, show, sizeTo, typeIn, until, whole, type AreaWalk, type Walk } from './kit.ts';
+import { hides } from './wall.ts';
 
 const all = <E extends HTMLElement>(selector: string): readonly E[] => [...document.querySelectorAll<E>(selector)];
 const one = <E extends HTMLElement = HTMLElement>(selector: string): E | null => document.querySelector<E>(selector);
@@ -86,6 +88,12 @@ async function documents({ step }: Walk): Promise<void> {
   };
   await enlarge();
   await step('answer-viewer', [['answer-viewer-reached', () => whole('.diagram-view') && clearOfSystem('.diagram-view-head > span')], ['answer-viewer-fits', () => { const [art, canvas] = [one('.diagram-view-art')?.getBoundingClientRect(), one('.diagram-view-canvas')?.getBoundingClientRect()]; return art !== undefined && canvas !== undefined && art.top >= canvas.top && art.bottom <= canvas.bottom; }]]);
+  // Over a wallpaper it shows the same picture, and hides the page.
+  const { theme } = getPrefs();
+  await hang(painted('dusk'));
+  await step('answer-viewer-wall', [['answer-viewer-seen', () => hides('.diagram-view')]]);
+  setPrefs({ theme });
+  await until(() => !document.documentElement.hasAttribute('data-wall'), 4000);
   const canvas = one('.diagram-view-canvas');
   const middle = canvas?.getBoundingClientRect() ?? new DOMRect();
   const art = (): DOMRect => one('.diagram-view-art')?.getBoundingClientRect() ?? new DOMRect();
@@ -543,7 +551,7 @@ export const walk: AreaWalk = {
     'answer-table-menu': '表格：複製為 Markdown、複製為 CSV、導出 CSV', 'answer-table-three': '三項', 'answer-menu-closed': 'Esc 關掉',
     'answer-code': '代碼塊：語言和文件名；diff 只有複製；折疊的內容打開', 'answer-fade-gone': '滾到頭不再漸隱', 'answer-diff-named': 'diff 寫著文件名，沒有換行按鈕', 'answer-details-open': '折疊的內容跨幾塊也在裡面',
     'answer-diagram': '流程圖：畫出來的和畫不出來的', 'answer-diagram-drawn': '畫出來了', 'answer-diagram-bad': '寫明原因，標出那一行',
-    'answer-viewer': '流程圖鋪滿窗口：先適合窗口', 'answer-viewer-reached': '標題和按鈕不被系統的按鈕壓住，點得到', 'answer-viewer-fits': '整張在畫布裡', 'answer-viewer-moved': '滾輪縮放、拖動平移', 'answer-wheel-zooms': '滾輪放大', 'answer-wheel-point': '指著的那一點不動', 'answer-drag-moves': '拖多少走多少',
+    'answer-viewer-wall': '有壁紙時的全屏圖表', 'answer-viewer-seen': '它透出同一張圖，擋得住下面的頁面', 'answer-viewer': '流程圖鋪滿窗口：先適合窗口', 'answer-viewer-reached': '標題和按鈕不被系統的按鈕壓住，點得到', 'answer-viewer-fits': '整張在畫布裡', 'answer-viewer-moved': '滾輪縮放、拖動平移', 'answer-wheel-zooms': '滾輪放大', 'answer-wheel-point': '指著的那一點不動', 'answer-drag-moves': '拖多少走多少',
     'answer-viewer-copied': '複製為圖片：剪貼板收下了一次，拒絕了一次', 'answer-picture-there': '頁面一直忙着也收得下：寫著已複製，那裡是一張圖片', 'answer-picture-refused': '拒絕時寫著未能複製', 'answer-picture-last': '圖片還在做時又複製了文字：剪貼板裡留著文字', 'answer-picture-closed': '按下後馬上關掉大圖：圖片照樣收到，再打開時按鈕是原來的字',
     'answer-copy-refused': '代碼的複製按鈕：剪貼板拒絕', 'answer-copy-said': '按鈕那裡寫著未能複製', 'answer-copy-taken': '代碼的複製按鈕：剪貼板收下', 'answer-copy-there': '寫著已複製，內容在剪貼板裡',
     'answer-exported': '導出 SVG 之後寫著導出到哪裡',

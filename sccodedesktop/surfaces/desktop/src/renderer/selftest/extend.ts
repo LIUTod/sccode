@@ -121,7 +121,7 @@ export const walk: AreaWalk = {
     'extend-wide': '放大：示例和信息並排', 'wide-beside': '兩樣在同一行', 'extend-wide-preset': '放大：預設的頁',
     'extend-allowed': '允許此服務的全部工具', 'allowed-shown': '標題是「已允许」，規則裡有它', 'allowed-back': '收回後又是「需要批准」',
     'extend-live': '正在調用：光沿著線走', 'live-shown': '寫著正在調用哪個工具', 'live-over': '停止後光也停了',
-    'extend-backed-light': '淺色，有壁紙：樹、鏈路、不可用的原因', 'extend-backed': '深色，有壁紙',
+    'extend-backed-light': '淺色，有壁紙：樹、鏈路、不可用的原因', 'extend-mark': '連接圖上 sccode 的圓標有自己的底', 'extend-backed': '深色，有壁紙',
     'extend-unread': 'mcp.json 讀不出來', 'unread-shown': '寫明原因，不能添加',
     'extend-sign-in': '遠程服務要求登錄',
     'sign-in-asked': '寫著需要登錄，行裡有「登录」',
@@ -509,7 +509,9 @@ export const walk: AreaWalk = {
     await hang(await daylight());
     await step('extend-backed-light', [['extend-fits', fits]]);
     await hang(painted('dusk'));
-    await step('extend-backed', [['extend-fits', fits]]);
+    // sccode's own mark keeps its ground of ink, which its sign is read on.
+    const mark = (): boolean => ((its) => its !== null && getComputedStyle(its).backgroundImage === 'none' && getComputedStyle(its).backgroundColor === getComputedStyle(document.body).color)(find('.ext-chain .node.mark'));
+    await step('extend-backed', [['extend-fits', fits], ['extend-mark', mark]]);
     setPrefs({ theme: 'light' });
     await until(() => matchMedia('(prefers-color-scheme: light)').matches, 5000);
     showPart('skills');

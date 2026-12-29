@@ -336,6 +336,7 @@ button.st-name:active { transform: none; }
 .st-last[data-write] > .st-foot { visibility: hidden; }
 .st-last > .st-say { position: absolute; z-index: 2; inset: auto 0 0; }
 .st-last > .st-say::before { background: linear-gradient(var(--sunk), var(--sunk)), var(--solid-window); }
+:root[data-wall] .st-last > .st-say::before { background: var(--mat-over); }
 .st-foot [data-act="write"][data-left] { color: var(--accent); }
 /* As wide with either word: the facts beside it do not wrap anew. */
 .st-foot [data-room]::after { content: attr(data-room); display: block; height: 0; overflow: hidden; visibility: hidden; }

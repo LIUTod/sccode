@@ -433,6 +433,38 @@ export function hangWall(): void {
   void show();
 }
 
+/** The variables a page of its own was given. */
+const given = new WeakMap<HTMLElement, readonly string[]>();
+/** Which dressing of it is the latest: a picture that took longer to load does not come over the one chosen after it. */
+const dressing = new WeakMap<HTMLElement, number>();
+/** As high as the small window gets: the picture is laid out for that, and stays where it is while the window grows. */
+const SMALL_HIGH = 640;
+/** Dresses a page of its own, the small window at the system's bar, as this window is now: the same picture, sheet and words, laid out for its size; or in none. */
+export async function wearWall(page: Window): Promise<void> {
+  const root = page.document.documentElement;
+  const mine = (dressing.get(root) ?? 0) + 1;
+  dressing.set(root, mine);
+  const back = hungOf(getPrefs());
+  const plain = wallState.get().shown ? await plainOf(back) : undefined;
+  if (page.closed || mine !== dressing.get(root)) return;
+  for (const name of given.get(root) ?? []) root.style.removeProperty(name);
+  given.delete(root);
+  root.toggleAttribute('data-worn', document.documentElement.hasAttribute('data-worn'));
+  const there = plain !== undefined && wallState.get().shown;
+  root.toggleAttribute('data-wall', there);
+  const { wordShadow } = getPrefs();
+  if (there && wordShadow > 0) root.setAttribute('data-close', String(wordShadow));
+  else root.removeAttribute('data-close');
+  if (!there) return;
+  const [size, view] = [sizeOf(plain), { width: page.innerWidth, height: Math.max(SMALL_HIGH, page.innerHeight) }];
+  const extremes = extremesFor(plain, back);
+  const covers = coversOf(extremes, size, back, view);
+  const url = plain.copies.get(treatment(back)) ?? [...plain.copies.values()].at(-1) ?? plain.url;
+  const variables = { ...variablesOf(covers), '--wall-seen': seenAs(url, size, view, back, covers, cssOf(extremes.middle)) };
+  for (const [name, value] of Object.entries(variables)) root.style.setProperty(name, value);
+  given.set(root, Object.keys(variables));
+}
+
 /** Whether the dark theme is in front; follows the system and the theme chosen, not what the window wears over a picture. */
 export const useDarkTheme = (): boolean => useSyncExternalStore(onTheme, () => darkNow.matches);
 const onTheme = (changed: () => void): (() => void) => {

@@ -327,12 +327,16 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 :root[data-wall] .page { border-radius: 0; }
 :root[data-wall] :is(.side-dock, .side-strip) { background: var(--mat-dock); }
 /* A window beside the conversation, and one so large that the page under it is not drawn, lie over nothing; while it is
-   dragged it does. What has a ground of its own, a terminal and a web page, says so in its own sheet. */
+   dragged it does. Only a web page and a terminal's screen, inside their windows, have a ground of their own. */
 :root[data-wall] .stage:is(.full, :has(> .panel.wide)) > .panel:not(.dragging) { background: var(--mat-window-on); }
 @container app (min-width: 890px) { :root[data-wall] .stage[data-beside] > .panel:not(.dragging) { background: var(--mat-window-on); } }
 /* Over a window that fills the page the input lies on its words. */
 :root[data-wall] .stage[data-fills] ~ .composer { --mat-input: var(--mat-over); }
-:root[data-wall] .diagram-view { --mat-pop: var(--mat-float); }
+/* Whatever else lies over words shows the picture and hides them; the parts of one area say so in its own sheet. */
+:root[data-wall] .diagram-view { background: var(--mat-over); }
+/* The ground of a key that stands on words. */
+:root[data-wall] { --mat-key: linear-gradient(var(--hover-strong) 0 0), var(--mat-over); --mat-key-on: linear-gradient(var(--hover-strong) 0 0), var(--mat-key); }
+:root[data-wall] .md .table-box.more .table-copy { background: var(--mat-key); box-shadow: none; }
 /* The tab in front and the tools under it are one surface, lifted by as much. */
 :root[data-wall] .lens { --mat-page: var(--lift); }
 :root[data-wall] .tools { background: var(--lift); }
@@ -351,7 +355,7 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 :root[data-close="4"] { --close: 0 0 2px rgb(var(--close-tone) / 1), 0 0 2px rgb(var(--close-tone) / 1), 0 0 4px rgb(var(--close-tone) / 0.8), 0 0 8px rgb(var(--close-tone) / 0.5); }
 :root[data-close] body { text-shadow: var(--close); }
 :root[data-close] ::selection { text-shadow: none; }
-:root[data-close] :is(.diagram-view, .picture-view, .btn.primary, .segmented [aria-checked="true"], .count.wait, .katex [style*="transparent"]) { text-shadow: none; }
+:root[data-close] :is(.picture-view, .btn.primary, .segmented [aria-checked="true"], .count.wait, .katex [style*="transparent"]) { text-shadow: none; }
 /* The greys come close to each other over a picture: what is quiet shows it by its icon. */
 :root[data-wall] .tool.idle:not(.on) svg { opacity: 0.6; }
 

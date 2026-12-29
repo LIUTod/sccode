@@ -44,7 +44,7 @@ function onTop({ left, top, right, bottom }: Box, parent: HTMLElement): Box[] {
 }
 
 /** Words that are not judged: drawn as pictures, a dot between two of them, off, or on a solid ground of their own that every theme has. */
-export const NOT_THESE = 'svg, .sep, .mini, [disabled], [aria-disabled="true"], .tip, .katex, .count.wait, .btn.primary, .tscreens, .browser';
+export const NOT_THESE = 'svg, .sep, .mini, [disabled], [aria-disabled="true"], .tip, .katex, .count.wait, .btn.primary, .tscreen, .bstage';
 interface Word {
   readonly boxes: readonly Box[];
   readonly ink: Rgb;

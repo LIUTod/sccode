@@ -8,7 +8,6 @@
 .turn-row, .turns-now, .turns-aside { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 8px; border-radius: var(--r-row); }
 .turn-row:is(:hover, :focus-within) { background: var(--hover); }
 .turns-list.held { cursor: grabbing; }
-:root[data-close] .turn-row > .btn { text-shadow: none; }
 .turns-list.held .turn-row { background: none; pointer-events: none; }
 .turns-way { position: relative; flex: none; align-self: stretch; width: 16px; display: grid; place-items: center; }
 .turns-way::before { content: ''; position: absolute; top: 0; bottom: 0; left: 7px; width: 2px; background: color-mix(in srgb, var(--fg-3) 45%, transparent); }
@@ -38,6 +37,8 @@
 .turn-row > .btn { position: absolute; right: 0; top: 4px; bottom: 4px; height: auto; padding: 0 8px; background: color-mix(in srgb, var(--fg) 8%, var(--mat-sheet)); color: var(--fg); font-weight: 400; opacity: 0; }
 .turn-row:is(:hover, :focus-within) > .btn { opacity: 1; }
 .turn-row > .btn:hover { background: color-mix(in srgb, var(--fg) 14%, var(--mat-sheet)); }
+:root[data-wall] .turn-row > .btn { background: var(--mat-key); }
+:root[data-wall] .turn-row > .btn:hover { background: var(--mat-key-on); }
 @media (hover: none) { .turn-row > .btn { position: static; opacity: 1; } .turn-row time, .turns-sum { display: none; } }
 /* 線的末端 */
 .turns-now .turns-way::before { bottom: 50%; }

@@ -21,6 +21,7 @@ import { keepInStep } from './marks.ts';
 import { tokens } from './meters.ts';
 import { dress, onPrefs, usePref, usePrefs } from './prefs.ts';
 import { openSettings } from './settings/nav.ts';
+import { wallState, wearWall } from './settings/wall.ts';
 import { useInside, useMinute, useStill } from './still.ts';
 import { actions, BENCH, getState, modelIn, useStore } from './store.ts';
 import { openTasks } from './taskview.ts';
@@ -219,8 +220,12 @@ function Small({ page, up }: { readonly page: Window; readonly up: boolean }) {
   );
 }
 
-/** Drawn again from here in another language, as the app's own window is (`main.tsx`). */
-const Root = (its: { readonly page: Window; readonly up: boolean }) => <Small key={usePref('language')} {...its} />;
+/** Drawn again from here in another language, as the app's own window is (`main.tsx`); the wallpaper follows that window's. */
+function Root(its: { readonly page: Window; readonly up: boolean }) {
+  const covers = wallState.use((now) => now.covers);
+  useLayoutEffect(() => void wearWall(its.page), [covers, its.page]);
+  return <Small key={usePref('language')} {...its} />;
+}
 
 let opened: Window | null = null;
 /** The self-test looks into it. */
@@ -238,6 +243,7 @@ export function openSmall(up: boolean): void {
   root.dataset['platform'] = bridge.platform;
   root.dataset['small'] = '';
   dress(root);
+  void wearWall(page);
   its.title = 'sccode';
   keepInStep(its);
   leaveToMethod(page);
