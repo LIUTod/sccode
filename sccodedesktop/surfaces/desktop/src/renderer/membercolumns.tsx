@@ -23,6 +23,7 @@ import { cameTo, factsOf, standing, stopMember, Tell, ToCard, Took } from './mem
 import { causeOf } from './problems.ts';
 import { transcriptOf, turnsNow } from './steady.ts';
 import { StepRow } from './steps.tsx';
+import { useModelTitle } from './modeltitle.ts';
 import { actions, type SessionState } from './store.ts';
 
 /** This many rows of a record are drawn at first, and as many more each time its beginning is scrolled to. */
@@ -97,6 +98,7 @@ function Rows({ session, project, record, asks, answers }: { readonly session: s
 }
 
 function Column({ session, member, asking, onAway }: { readonly session: SessionState; readonly member: MemberView; readonly asking: Card | undefined; /** It can be put away: it has ended. */ readonly onAway: (() => void) | undefined }) {
+  const titled = useModelTitle();
   const { state, dot, word, why } = standing(member, asking);
   return (
     <section className="mc" data-member={member.name} data-session={member.session} data-state={state} aria-label={member.name}>
@@ -129,7 +131,7 @@ function Column({ session, member, asking, onAway }: { readonly session: Session
           {member.task.trim().split('\n')[0]}
         </p>
         <p className="mc-facts" title={member.edited.join('\n')}>
-          {[...factsOf(member), ...(member.edited.length === 0 ? [] : [t('修改 {n} 个文件', { n: member.edited.length })])].join(' · ')}
+          {[...factsOf(member, titled), ...(member.edited.length === 0 ? [] : [t('修改 {n} 个文件', { n: member.edited.length })])].join(' · ')}
         </p>
       </header>
       <Recorded session={member.session} project={session.project} asking={asking} />
@@ -140,6 +142,7 @@ function Column({ session, member, asking, onAway }: { readonly session: Session
 
 /** Those without work in hand, one kind of them: a press gives one a column, or takes it away. */
 function Others({ title, members, open, onPick }: { readonly title: string; readonly members: readonly MemberView[]; readonly open: ReadonlySet<string>; readonly onPick: (session: string) => void }) {
+  const titled = useModelTitle();
   if (members.length === 0) return null;
   return (
     <section aria-label={title}>
@@ -170,7 +173,7 @@ function Others({ title, members, open, onPick }: { readonly title: string; read
                   </span>
                 ))}
                 {member.edited.length <= FILES ? null : <span className="mc-task">{t('还有 {n} 个', { n: member.edited.length - FILES })}</span>}
-                {state === 'line' ? null : <span className="mc-task">{factsOf(member).join(' · ')}</span>}
+                {state === 'line' ? null : <span className="mc-task">{factsOf(member, titled).join(' · ')}</span>}
               </button>
             </li>
           );

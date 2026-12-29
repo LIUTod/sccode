@@ -30,6 +30,7 @@ import { usePurse } from './purse.ts';
 import { useWidth } from './review.ts';
 import { useInside, useSeconds, useStill } from './still.ts';
 import { goneOn, tookOf } from './stepview.ts';
+import { useModelTitle } from './modeltitle.ts';
 import { actions, useStore, type SessionState } from './store.ts';
 
 const NONE: readonly MemberView[] = [];
@@ -60,9 +61,9 @@ export function standing(member: MemberView, asking: Card | undefined): Standing
 export const cameTo = (member: MemberView): string | undefined => (member.failure === undefined ? (member.last === undefined ? undefined : plainLine(member.last, 200) || undefined) : t(FAILURES[member.failure].title));
 
 /** By what it works, how far it is and what it spent. */
-export const factsOf = (member: MemberView): readonly string[] =>
+export const factsOf = (member: MemberView, titled: (name: string) => string): readonly string[] =>
   [
-    member.model,
+    member.model === undefined ? undefined : titled(member.model),
     member.folder === undefined ? undefined : t('文件夹 {folder}', { folder: member.folder }),
     t('{n} 步', { n: member.steps }),
     t('{n} token', { n: tokens(member.tokens) }),
@@ -176,6 +177,7 @@ export function Tell({ lead, member, always = false }: { readonly lead: string; 
 
 function Row({ member, lead, project, asking, steps }: { readonly member: MemberView; readonly lead: string; readonly project: string; readonly asking: Card | undefined; /** This many of its latest are shown. */ readonly steps: number }) {
   const [telling, setTelling] = useKept<string | undefined>(`tell:${member.session}`, undefined);
+  const titled = useModelTitle();
   const { state, dot, word, why } = standing(member, asking);
   const last = member.lately.at(-1);
   /** The step it waits at is among those shown. */
@@ -219,7 +221,7 @@ function Row({ member, lead, project, asking, steps }: { readonly member: Member
           <ToCard asking={asking} />
         </p>
       )}
-      <p className="mb-facts">{factsOf(member).join(' · ')}</p>
+      <p className="mb-facts">{factsOf(member, titled).join(' · ')}</p>
       <span className="mb-keys">
         <button type="button" className="btn quiet small" data-act="tell" aria-expanded={telling !== undefined} onClick={() => setTelling(telling === undefined ? '' : undefined)}>
           {t('补充')}

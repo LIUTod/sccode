@@ -60,11 +60,12 @@ import { ShownPages } from './shownpages.tsx';
 import { MEASURED, Spine } from './spine.tsx';
 import { ofTurn, transcriptOf, turnsNow } from './steady.ts';
 import { Steps, workWords } from './steps.tsx';
+import { useModelTitle } from './modeltitle.ts';
 import { actions, getState, modelIn, onEnd, subscribe, useStore, waitsForYes, type Line, type SessionState } from './store.ts';
 import { seenAs } from './stepview.ts';
 import { joined, runAt, stepsTold, workOf, type Piece, type Thinking, type Work } from './stretches.ts';
 import { firstShown, keysOf, nextShown, visibleText } from './stream.ts';
-import { standInsIn, standInWords } from './standin.ts';
+import { standInsIn, standInWords, type StandInLine } from './standin.ts';
 import { switchAhead, switchesIn, type Switch } from './switches.ts';
 import { unseenIn, unseenWords } from './unseen.ts';
 import { putBack, topmostIn, type Topmost } from './topmost.ts';
@@ -373,13 +374,19 @@ const GOAL = ' goal';
 const LINE_HEIGHT = 36;
 
 /** The model changed: which two. */
-const Switched = ({ from, to }: Switch): ReactNode => (
-  <span>
-    {t('已切换模型：{from} → {to}，下一次请求起生效')
-      .split(/\{(from|to)\}/)
-      .map((part, at) => (at % 2 === 0 ? part : <code key={at}>{part === 'from' ? from : to}</code>))}
-  </span>
-);
+function Switched({ from, to }: Switch): ReactNode {
+  const titled = useModelTitle();
+  return (
+    <span>
+      {t('已切换模型：{from} → {to}，下一次请求起生效')
+        .split(/\{(from|to)\}/)
+        .map((part, at) => (at % 2 === 0 ? part : <code key={at}>{titled(part === 'from' ? from : to)}</code>))}
+    </span>
+  );
+}
+
+/** Another model answered in the place of the one asked, or could not. */
+const StoodIn = ({ line }: { readonly line: StandInLine }): ReactNode => <span title={line.standIn?.error}>{standInWords(line, useModelTitle())}</span>;
 
 /** Something of the model said between the rows of a turn, before what came after `line`; `of` changes when it does. */
 interface Aside {
@@ -401,7 +408,7 @@ function asidesOf({ lines, id: session, project, model, running }: Shown): Reado
   const ahead = running ? undefined : switchAhead(lines, model);
   if (ahead !== undefined) switched(ahead.turn, ahead);
   for (const [turn, unseen] of unseenIn(lines)) for (const one of unseen) add(turn, { line: one.line, of: `unseen${String(one.line)}${one.why}`, body: unseenWords(one), during: true });
-  for (const [turn, answers] of standInsIn(lines)) for (const one of answers) add(turn, { line: one.line, of: `standin${String(one.line)}`, body: <span title={one.standIn?.error}>{standInWords(one)}</span>, during: true });
+  for (const [turn, answers] of standInsIn(lines)) for (const one of answers) add(turn, { line: one.line, of: `standin${String(one.line)}`, body: <StoodIn line={one} />, during: true });
   for (const one of commandsIn(lines)) {
     const { command, end } = one;
     const printed = Math.min(12, (end?.text ?? '').split('\n').length) * 18;
@@ -986,6 +993,9 @@ function Whole({ id }: { readonly id: string }) {
   const drawnOnce = useRef(false);
   useEffect(() => void (drawnOnce.current = true), []);
   standing.current = { rows, places };
+  // The next turn's line stands elsewhere, and nothing was scrolled.
+  const lineAt = places.get(DOING);
+  useLayoutEffect(pins, [lineAt]);
   /** The last two things said stay in view when a small window fills the page. */
   const tailFrom = useMemo(() => {
     let found = 0;
@@ -1180,11 +1190,13 @@ function Whole({ id }: { readonly id: string }) {
     /** The turn with all of that in its line: what goes for it, and how much shorter the turn is then; undefined where nothing of it is moved. */
     const put = (n: number): { readonly gone: ReadonlySet<string>; readonly less: number } | undefined => {
       const of = (all: readonly Entry[]): readonly Entry[] => all.filter((entry) => entry.of === n && entry.kind !== 'ended' && entry.key !== DOING);
+      // The line of the turn under way makes room for the one that stays.
+      const doing = n === last?.n ? entries.filter(({ key }) => key === DOING) : [];
       const [now, then] = [of(entries), of(entriesOf({ id, project, running, begun, member, carried, lines, spoken, unsaved, model, tasks, read: crews }, turns, undos, restores, undefined, asking, new Map([...its].filter(([one]) => one !== n))))];
       const without = (some: readonly Entry[], others: readonly Entry[]): readonly Entry[] => some.filter(({ key }) => !others.some((one) => one.key === key));
       const [gone, come] = [without(now, then), without(then, now)];
       const tall = (some: readonly Entry[]): number => some.reduce((sum, { key, guess }) => sum + (heights.get(key) ?? guess) + gap, 0);
-      return gone.length + come.length === 0 ? undefined : { gone: new Set(gone.map(({ key }) => key)), less: tall(gone) - tall(come) };
+      return gone.length + come.length === 0 ? undefined : { gone: new Set(gone.map(({ key }) => key)), less: tall([...gone, ...doing]) - tall(come) };
     };
     const next = new Map(its);
     for (const [n, how] of its) {

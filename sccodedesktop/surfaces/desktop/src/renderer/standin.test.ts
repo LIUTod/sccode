@@ -43,6 +43,6 @@ describe('another model in its place', () => {
       { kind: 'turn-start', n: 2, after: 1, by: 'person' },
       { kind: 'model', finish: 'other', noStandIn: { by: own.by, used: 151_200, window: 128_000 } },
     );
-    expect([...standInsIn(its).values()].flat().map(standInWords)).toEqual(['main 无法使用（密钥无效），备用模型 spare 也未能回复', '备用模型 spare 的上下文为 12.8 万，当前对话约 15.1 万，未能使用']);
+    expect([...standInsIn(its).values()].flat().map((one) => standInWords(one))).toEqual(['main 无法使用（密钥无效），备用模型 spare 也未能回复', '备用模型 spare 的上下文为 12.8 万，当前对话约 15.1 万，未能使用']);
   });
 });

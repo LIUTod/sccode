@@ -20,7 +20,7 @@ import { getPrefs, setTheme, type Theme } from './prefs.ts';
 import { exportOne } from './sessionacts.ts';
 import { openSettings } from './settings/nav.ts';
 import { chipWords, type Chip, type Fn, type Lists } from './slash.ts';
-import { aboutModel } from './settings/whose.ts';
+import { aboutModel, titleIn } from './settings/whose.ts';
 import { actions, getState, modelIn, projectIn, type Mode, type SessionState, type Tool } from './store.ts';
 
 export interface Input {
@@ -144,7 +144,7 @@ export function listsNow(active: string, names: { readonly modes: readonly { rea
   const others = summaries.filter((one) => one.id !== active).sort((a, b) => Number(projectOf(b) === project) - Number(projectOf(a) === project) || (a.updated < b.updated ? 1 : -1));
   return {
     ...(names.goal ? { goal: [{ value: 'pause', name: t('暂停') }, { value: 'resume', name: t('继续') }, { value: 'end', name: t('结束'), also: ['stop', 'clear'] }] } : {}),
-    models: Object.entries(settings?.models ?? {}).map(([name, entry]) => ({ value: name, name, hint: aboutModel(name, entry, settings?.default).join(' · '), also: [entry.model] })),
+    models: Object.entries(settings?.models ?? {}).map(([name, entry]) => ({ value: name, name: titleIn(name, entry, settings?.models), hint: aboutModel(name, entry, settings?.default).join(' · '), also: [name, entry.model] })),
     thinking: levelsFor(settings?.models[model], undefined).offered.map((value) => ({ value, name: t(LEVEL_NAMES[value]), also: [value] })),
     modes: names.modes.map(({ value, name }) => ({ value, name: t(name), also: value === 'careful' ? ['default'] : value === 'ask' ? ['auto'] : ['full', 'yolo'] })),
     themes: [

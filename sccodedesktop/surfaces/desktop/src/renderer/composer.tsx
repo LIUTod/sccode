@@ -38,7 +38,7 @@ import { NewFoot, NewHead } from './newpage.tsx';
 import { PageCard } from './pagecard.tsx';
 import { Queue } from './queue.tsx';
 import { lacksKey } from './settings/models.tsx';
-import { aboutModel, isLocal } from './settings/whose.ts';
+import { aboutModel, isLocal, modelTitle, titleIn, whereOf } from './settings/whose.ts';
 import { openConnect, openSettings } from './settings/nav.ts';
 import { TodoStrip } from './todo.tsx';
 import { modeShort, useShutIn } from './shutin.ts';
@@ -152,12 +152,13 @@ export function Composer() {
   const levels = levelsFor(settings?.models[model], thinking);
   /** The level in words, as its key says it. */
   const level = levels.now === undefined ? t('默认|thinking') : t(LEVEL_NAMES[levels.now]);
+  const titled = modelTitle(model, settings?.models);
   /** The model by its name, in the parts that give way apart where there is little room (`inputroom.ts`). */
-  const called = partsOf(gone && model === '' ? t('未选择模型') : model === '' ? t('模型') : model, Object.keys(settings?.models ?? {}));
+  const called = partsOf(gone && model === '' ? t('未选择模型') : model === '' ? t('模型') : titled, Object.keys(settings?.models ?? {}).map((name) => modelTitle(name, settings?.models)));
   const [bar, setBar] = useState<HTMLElement | null>(null);
   useInputRoom(bar, [t(MODES[mode].name), called.head, called.tail, called.whose, called.spare, gone, levels.fixed, level, running && something].join('\n'));
   /** What the key of the model says when it is pointed at or read out: all of it, whatever its row has room for. */
-  const modelSaid = gone ? (model === '' ? t('未选择模型') : t('{model} 已移除', { model })) : t('模型：{model}；思考强度：{level}', { model, level: levels.fixed !== undefined ? t(FIXED[levels.fixed].name) : levels.now === undefined ? t('由服务决定') : t(LEVEL_NAMES[levels.now]) });
+  const modelSaid = gone ? (model === '' ? t('未选择模型') : t('{model} 已移除', { model })) : t('模型：{model}；思考强度：{level}', { model: titled, level: levels.fixed !== undefined ? t(FIXED[levels.fixed].name) : levels.now === undefined ? t('由服务决定') : t(LEVEL_NAMES[levels.now]) });
   const scope = gone && pop === 'model' ? (model === '' ? t('未选择') : t('{model} 已移除', { model })) : pop === 'mode' ? t('立即生效') : t('下一次请求起生效');
 
   /** What the empty input says when words to the agent are all it takes. */
@@ -324,12 +325,16 @@ export function Composer() {
                 <div role="menu" aria-label={t('模型')} className="menu-list">
                   {Object.entries(settings?.models ?? {}).map(([name, entry]) => {
                     const missing = lacksKey(entry);
-                    const about = missing ? [t('未设置密钥')] : aboutModel(name, entry, settings?.default);
+                    const title = partsOf(titleIn(name, entry, settings?.models), []);
+                    const about = missing ? [whereOf(entry), t('未设置密钥')] : aboutModel(name, entry, settings?.default);
                     return (
-                      <button key={name} type="button" className={missing ? 'menu-row on-line off' : 'menu-row on-line'} role="menuitemradio" aria-checked={name === model} title={missing ? t('打开模型设置') : [name, about.join(' · ')].join('\n')} onClick={() => (missing ? (actions.setPop(undefined), openSettings('models')) : void actions.choose('model', name))}>
+                      <button key={name} type="button" className={missing ? 'menu-row on-line off' : 'menu-row on-line'} role="menuitemradio" aria-checked={name === model} title={missing ? t('打开模型设置') : [titleIn(name, entry, settings?.models), about.join(' · ')].join('\n')} onClick={() => (missing ? (actions.setPop(undefined), openSettings('models')) : void actions.choose('model', name))}>
                         <Icon name={isLocal(entry.baseUrl) ? 'monitor' : 'chip'} />
                         <span className="t">
-                          <span>{name}</span>
+                          <span className="model-name">
+                            {title.head === '' ? null : <span>{title.head}</span>}
+                            <b>{title.tail}</b>
+                          </span>
                           <small className="where-from">{about.join(' · ')}</small>
                         </span>
                         {name === model ? <Icon name="check" /> : null}

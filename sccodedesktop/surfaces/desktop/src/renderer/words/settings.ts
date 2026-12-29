@@ -53,7 +53,7 @@ export const words: Readonly<Record<string, string>> = {
   '壁纸 铺法 铺满 适应 平铺 居中': 'wallpaper fit cover contain tile center',
   '系统已降低透明度，不显示壁纸': 'The system reduces transparency: no wallpaper is shown',
   底色遮罩: 'Overlay',
-  '盖在壁纸上，提高文字对比度；0% 为原图': 'Over the wallpaper, for more text contrast; the image as it is at 0%',
+  '覆盖在壁纸上方，提高文字对比度；0% 显示原图': 'Over the wallpaper, for more text contrast; the image as it is at 0%',
   '壁纸可见度 壁纸透明度 通透度 对比度 背景': 'wallpaper visibility transparency opacity contrast background veil',
   文字阴影: 'Text shadow',
   '加在文字周围，提高文字对比度': 'Around the text, for more contrast',

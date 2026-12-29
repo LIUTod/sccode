@@ -56,7 +56,7 @@ export const ENTRIES = {
   fit: { section: 'look', name: phrase('显示方式'), words: phrase('壁纸 铺法 铺满 适应 平铺 居中') },
   place: { section: 'look', name: phrase('位置'), note: phrase('拖动预览，选择图片显示的部分'), within: true },
   enlarge: { section: 'look', name: phrase('放大'), within: true },
-  veil: { section: 'look', name: phrase('底色遮罩'), note: phrase('盖在壁纸上，提高文字对比度；0% 为原图'), words: phrase('壁纸可见度 壁纸透明度 通透度 对比度 背景') },
+  veil: { section: 'look', name: phrase('底色遮罩'), note: phrase('覆盖在壁纸上方，提高文字对比度；0% 显示原图'), words: phrase('壁纸可见度 壁纸透明度 通透度 对比度 背景') },
   shadow: { section: 'look', name: phrase('文字阴影'), note: phrase('加在文字周围，提高文字对比度'), words: phrase('壁纸 字体 阴影 描边') },
   blur: { section: 'look', name: phrase('模糊'), words: phrase('壁纸 虚化') },
   dim: { section: 'look', name: phrase('变暗'), words: phrase('壁纸 亮度 压暗') },

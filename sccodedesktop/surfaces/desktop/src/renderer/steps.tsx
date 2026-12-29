@@ -34,6 +34,7 @@ import { openPage } from './saved.ts';
 import { seePage } from './shownpages.tsx';
 import { useSeconds } from './still.ts';
 import { KeptRule, Refused, StepAnswer } from './stepanswer.tsx';
+import { useModelTitle } from './modeltitle.ts';
 import { actions, useStore } from './store.ts';
 import { refusalWords, resultWords } from './resultwords.ts';
 import type { Thinking } from './stretches.ts';
@@ -232,7 +233,8 @@ const standingOf = (now: MemberView | undefined, call: CallView, told: Report | 
 function MemberWord({ session, call }: { readonly session: string; readonly call: CallView }) {
   const member = useStore((state) => memberOf(state.members[leadOf(session)]?.members, call));
   const told = useReports(session, useMemo(() => [call], [call])).get(call.id);
-  return <span className="step-word">{[...(member?.model === undefined ? [] : [member.model]), ...(member?.folder === undefined ? [] : [member.folder]), standingOf(member, call, told)].join(' · ')}</span>;
+  const titled = useModelTitle();
+  return <span className="step-word">{[...(member?.model === undefined ? [] : [titled(member.model)]), ...(member?.folder === undefined ? [] : [member.folder]), standingOf(member, call, told)].join(' · ')}</span>;
 }
 
 function MemberCard({ session, call }: { readonly session: string; readonly call: CallView }) {

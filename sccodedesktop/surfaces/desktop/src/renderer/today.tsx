@@ -16,6 +16,7 @@ import { tokens } from './meters.ts';
 import { toggleSmallWindow } from './panels.tsx';
 import { openSessions } from './sessionsview.ts';
 import { inkOf } from './stagerows.ts';
+import { useModelTitle } from './modeltitle.ts';
 import { actions, useStore } from './store.ts';
 import { called } from './tabwords.ts';
 import { folded, paceOf } from './usageview.ts';
@@ -32,6 +33,7 @@ export function Today() {
   const more = bench.use((now) => grownBy(now.grown));
   const by = chosen.use((now) => now.by);
   const summaries = useStore((state) => state.summaries);
+  const titled = useModelTitle();
   const names = useMemo(() => folderNames((day?.projects ?? []).map((one) => one.project)), [day]);
   if (month === undefined || day === undefined) return null;
   const pace = paceOf(month.days);
@@ -40,7 +42,7 @@ export function Today() {
   if (total === 0 && pace.mean === undefined) return null;
   const most = Math.max(total, pace.mean ?? 0) * 1.04;
   const models = folded(day.models, 3, false);
-  const inks = [...models.shown.map((one) => ({ key: one.model, name: one.model, tokens: one.tokens })), ...(models.rest === undefined ? [] : [{ key: 'rest', name: t('其余 {n} 项', { n: models.rest.count }), tokens: models.rest.tokens }])];
+  const inks = [...models.shown.map((one) => ({ key: one.model, name: titled(one.model), tokens: one.tokens })), ...(models.rest === undefined ? [] : [{ key: 'rest', name: t('其余 {n} 项', { n: models.rest.count }), tokens: models.rest.tokens }])];
   const rows: Readonly<Record<By, () => readonly { readonly key: string; readonly name: string; readonly title: string; readonly tokens: number; readonly open?: () => void }[]>> = {
     project: () => day.projects.map((one) => ({ key: one.project, name: names.get(one.project) ?? folderName(one.project), title: one.project, tokens: one.tokens, ...(one.project === '' ? {} : { open: () => openSessions({ project: one.project }) }) })),
     session: () =>
@@ -48,7 +50,7 @@ export function Today() {
         const name = called(summaries.find((its) => its.id === one.id) ?? { title: one.title });
         return { key: one.id, name, title: name, tokens: one.tokens, open: () => void actions.open(one.id) };
       }),
-    model: () => day.models.map((one) => ({ key: one.model, name: one.model, title: one.model, tokens: one.tokens })),
+    model: () => day.models.map((one) => ({ key: one.model, name: titled(one.model), title: one.model, tokens: one.tokens })),
   };
   const { shown, rest } = folded(rows[by](), ROWS, false);
   const greatest = shown[0]?.tokens ?? 1;

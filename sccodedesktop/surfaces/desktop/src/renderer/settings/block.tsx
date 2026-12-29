@@ -17,11 +17,11 @@ import { seconds } from '../meters.ts';
 import { causeOf } from '../problems.ts';
 import { getState, useStore } from '../store.ts';
 import { rowsOf, saidOf, sizeIn, standOf, toTry, type Block, type Connection, type Stand } from './blocks.ts';
-import { change, changeConnections, factsOf, KeyPage, lacksKey, makeDefault, removeConnection, settingsOf, tries, Trouble, tryConnection } from './models.tsx';
+import { change, changeConnections, KeyPage, lacksKey, makeDefault, removeConnection, settingsOf, tries, Trouble, tryConnection } from './models.tsx';
 import { Field, Stands } from './parts.tsx';
 import { addressOf, keyFault } from './services.ts';
 import { faultOf, fieldOf, troubleOf } from './trouble.ts';
-import { isLocal, protocolName, whereOf } from './whose.ts';
+import { factsIn, isLocal, protocolName, titleIn, whereOf } from './whose.ts';
 
 /** What the models are used for besides being chosen by hand. */
 export interface Uses {
@@ -296,11 +296,12 @@ function Line({ name, connection, uses, stand, open, onOpen, onKey, only }: { re
   const said = saidOf(tries.use((now) => now.of[name]), stand);
   const added = tries.use((now) => now.added?.includes(name) === true);
   const its = usesOf(name, uses).join(' · ');
-  const facts = factsOf({ window: connection.window, pictures: connection.sees, thinks: (connection.levels?.length ?? 0) > 0 }).join(' · ');
+  const facts = factsIn(connection).join(' · ');
+  const title = titleIn(name, connection, useStore((state) => state.settings?.models));
   return (
     <li className={`conn${open ? ' open' : ''}${added ? ' pointed' : ''}`} data-connection={name}>
       <button type="button" className="conn-line" aria-expanded={open} title={t('{name} 的设置', { name })} onClick={() => onOpen(open ? undefined : name)}>
-        <span className="conn-name">{name}</span>
+        <span className="conn-name">{title}</span>
         {said !== undefined ? (
           <span className="conn-facts is-bad" role="alert">
             <i className="dot bad" />

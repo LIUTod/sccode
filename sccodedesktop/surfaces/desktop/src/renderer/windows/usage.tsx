@@ -21,6 +21,7 @@ import { balanceIn } from '../money.ts';
 import { More, Part, Sectioned } from '../sections.tsx';
 import { titleOf } from '../settings/known.ts';
 import { Stands } from '../settings/parts.tsx';
+import { modelTitle } from '../settings/whose.ts';
 import { actions, useStore } from '../store.ts';
 import { cacheShare, cutOf, folded, madeOf, paceOf, type Kind } from '../usageview.ts';
 import { clock, weekdayOf } from '../when.ts';
@@ -340,7 +341,7 @@ function Went({ all, day, name }: { readonly all: UsageView; readonly day: Usage
         return { key: row.id, name: row.title === '' ? t('新会话') : row.title, title: row.title, dot, note: [names.get(row.project) ?? folderName(row.project), ...(scheduled ? [t('定时|usage')] : [])].join(' · '), tokens: row.tokens, open: () => void actions.open(row.id) };
       }),
     project: () => usage.projects.map((row) => ({ key: row.project, name: names.get(row.project)!, title: row.project, tokens: row.tokens, ...(row.project === '' ? {} : { open: () => openSessions({ project: row.project }) }) })),
-    model: () => usage.models.map((row) => ({ key: row.model, name: row.model, title: models?.[row.model]?.model ?? row.model, tokens: row.tokens })),
+    model: () => usage.models.map((row) => ({ key: row.model, name: modelTitle(row.model, models), title: models?.[row.model]?.model ?? row.model, tokens: row.tokens })),
   };
   // What sccode asked on its own is in no session, and some of it in no project; every model's part has it already.
   const background = own.reduce((sum, one) => sum + one.tokens, 0);

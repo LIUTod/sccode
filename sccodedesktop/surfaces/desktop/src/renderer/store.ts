@@ -31,6 +31,7 @@ import { connectClient, cutOff, failure, type Asking } from './client.ts';
 import { failureWords } from './failures.ts';
 import { causeOf, whyOf } from './problems.ts';
 import { t } from './i18n.ts';
+import { modelTitle } from './settings/whose.ts';
 import { modelName } from './switches.ts';
 import { grouped, placedIn } from './tabgroups.ts';
 
@@ -358,7 +359,7 @@ const inSession = (what: string, session: string): string => {
 };
 
 /** A model chosen that waits for the one in use to write a handoff. */
-const waitsFor = (model: string): string => t('当前对话接近或超过 {model} 的上下文上限：先由当前模型生成交接摘要，再切换', { model });
+const waitsFor = (model: string): string => t('当前对话接近或超过 {model} 的上下文上限：先由当前模型生成交接摘要，再切换', { model: modelTitle(model, state.settings?.models) });
 
 const remember = (project: string): void => set({ projects: [project, ...state.projects.filter((known) => known !== project)] });
 

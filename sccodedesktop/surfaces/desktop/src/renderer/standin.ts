@@ -28,10 +28,10 @@ const seenIn = scanned<{ readonly found: Map<number, readonly StandInLine[]>; tu
 /** What the failed one is said to have failed with; how the other one's answer ended when it gave none. */
 const FAILED: ReadonlySet<string | undefined> = new Set(['other', 'unavailable', 'refused']);
 
-export function standInWords({ standIn, noStandIn, finish }: ModelLine): string {
+export function standInWords({ standIn, noStandIn, finish }: ModelLine, titled: (name: string) => string = (name) => name): string {
   // Not asked, or taken back again: that is all there is to say.
-  if (noStandIn !== undefined) return t('备用模型 {by} 的上下文为 {window}，当前对话约 {used}，未能使用', { by: modelName(noStandIn.by), window: tokens(noStandIn.window), used: tokens(noStandIn.used) });
+  if (noStandIn !== undefined) return t('备用模型 {by} 的上下文为 {window}，当前对话约 {used}，未能使用', { by: titled(modelName(noStandIn.by)), window: tokens(noStandIn.window), used: tokens(noStandIn.used) });
   if (standIn === undefined) return '';
-  const said = { of: modelName(standIn.of), by: modelName(standIn.by), why: t(FAILURES[standIn.why ?? 'other'].title) };
+  const said = { of: titled(modelName(standIn.of)), by: titled(modelName(standIn.by)), why: t(FAILURES[standIn.why ?? 'other'].title) };
   return FAILED.has(finish) ? t('{of} 无法使用（{why}），备用模型 {by} 也未能回复', said) : t('{of} 无法使用（{why}），本轮由备用模型 {by} 继续', said);
 }

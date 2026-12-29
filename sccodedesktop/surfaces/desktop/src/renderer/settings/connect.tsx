@@ -21,14 +21,14 @@ import { useShutIn } from '../shutin.ts';
 import { actions, getState, useStore } from '../store.ts';
 import { keyPageFor } from './keypages.ts';
 import { familyOf, titleOf } from './known.ts';
-import { changeConnections, factsOf, KeyPage, taken, tries, Trouble, tryConnection } from './models.tsx';
+import { changeConnections, KeyPage, taken, tries, Trouble, tryConnection } from './models.tsx';
 import { goTo, nav, openSettings } from './nav.ts';
 import { Field, Stands, Tick, usePointed } from './parts.tsx';
 import { Sponsor } from './sponsor.tsx';
 import type { Preset } from './sponsored.ts';
 import { addressIn, addressOf, arranged, atItsOwn, blanksIn, filled, keyFault, listed as listedBy, nameFor, savedKeys, searched, servedAt, windowsOf, wordsOf, type SavedKey, type CatalogModel, type Listed, type Provider } from './services.ts';
 import { fieldOf, troubleOf, type Failed, type Tried } from './trouble.ts';
-import { protocolName } from './whose.ts';
+import { factsOf, protocolName } from './whose.ts';
 
 /** The catalogue, kept while the window is open: it is large. `at`: when it was pulled; `behind`: a newer one was asked for and did not come. */
 const catalog = live<{ readonly list?: readonly Provider[] | undefined; readonly at?: string | undefined; readonly behind?: boolean; readonly problem?: string | undefined; readonly busy: boolean }>({ busy: false });

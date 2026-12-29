@@ -28,9 +28,8 @@ import { goTo, nav } from './nav.ts';
 import { keyPageFor } from './keypages.ts';
 import { Row, Stands, usePointed } from './parts.tsx';
 import { sentBy } from './sent.ts';
-import { titleOf } from './known.ts';
 import { troubleOf, type Tried } from './trouble.ts';
-import { isLocal, whereOf } from './whose.ts';
+import { isLocal, modelTitle, titleIn, whereOf } from './whose.ts';
 
 type Change = Extract<Parameters<typeof actions.ask>[0], { kind: 'connections' }>['change'];
 
@@ -67,16 +66,6 @@ export async function tryConnection(name: string, connection: Connection): Promi
   // Not waited for any more: another question was asked, or its key or address is another by now.
   if (asking.get(name) !== mine || tries.get().of[name] !== 'busy') return;
   tries.set(({ of }) => ({ of: { ...of, [name]: answer.tried ?? { answered: false, why: 'other', detail: answer.ok ? '' : answer.error } } }));
-}
-
-/** What a model is known to do: its window, its longest answer, pictures, thinking. */
-export function factsOf(facts: { readonly window?: number | undefined; readonly output?: number | undefined; readonly pictures?: boolean | undefined; readonly thinks?: boolean | undefined }): string[] {
-  return [
-    facts.window === undefined ? undefined : t('上下文 {n}', { n: tokens(facts.window) }),
-    facts.output === undefined ? undefined : t('输出 {n}', { n: tokens(facts.output) }),
-    facts.pictures === true ? t('读取图片') : undefined,
-    facts.thinks === true ? t('思考') : undefined,
-  ].filter((fact) => fact !== undefined);
 }
 
 /** It wants a key and has none. */
@@ -116,13 +105,13 @@ export function Trouble({ failed, baseUrl, model }: { readonly failed: Exclude<T
 }
 
 /** The one taken away last, to be put back; kept while the window is open. */
-export const taken = live<{ readonly name?: string | undefined; /** Its key went with it: nothing else goes by it. */ readonly key?: boolean | undefined; /** It was the default: what is now, empty while the person has not chosen. */ readonly usual?: string | undefined }>({});
+export const taken = live<{ readonly name?: string | undefined; /** As it was shown. */ readonly title?: string | undefined; /** Its key went with it: nothing else goes by it. */ readonly key?: boolean | undefined; /** It was the default: what is now, empty while the person has not chosen. */ readonly usual?: string | undefined }>({});
 export async function removeConnection(name: string): Promise<void> {
   const { models, default: usual } = getState().settings ?? {};
   const was = models?.[name];
   if (!(await change({ remove: name }))) return;
   const now = getState().settings;
-  taken.set({ name, key: was?.hasKey === true && was.keyWith === undefined, usual: usual === name && now !== undefined && now.problem === undefined ? now.default : undefined });
+  taken.set({ name, title: titleIn(name, was, models), key: was?.hasKey === true && was.keyWith === undefined, usual: usual === name && now !== undefined && now.problem === undefined ? now.default : undefined });
 }
 
 /** What starts new sessions. */
@@ -131,8 +120,8 @@ export const makeDefault = (name: string): void => void change({ default: name }
 /** The connections as choices, each with the model it is when its name does not say. */
 const choicesOf = (models: Readonly<Record<string, Connection>>) => Object.entries(models).map(([name, connection]) => {
     // Without a key it may still answer (a company's own gateway): offered, and said.
-    const note = [...(connection.service === undefined ? [] : [titleOf(connection.service)]), ...(lacksKey(connection) ? [t('未设置密钥')] : [])].join(' · ');
-    return { value: name, name, ...(note === '' ? {} : { note }) };
+    const note = [whereOf(connection), ...(lacksKey(connection) ? [t('未设置密钥')] : [])].join(' · ');
+    return { value: name, name: titleIn(name, connection, models), ...(note === '' ? {} : { note }) };
   });
 
 export const modelControls = {
@@ -204,12 +193,12 @@ function UsedFor({ settings }: { readonly settings: SettingsView }) {
   };
   const level = (value: string): string => (value === '' ? t('跟随模型设置|said') : t(LEVEL_NAMES[value as Thinking]));
   const think = (value: string): Promise<undefined> => actions.choose('thinking', value === '' ? null : value, BENCH).then(() => undefined);
-  const same = (value: string): string => (value === '' ? t('同一个模型') : value);
-  const stands = (value: string): string => (value === '' ? t('不更换') : t('换用 {name}', { name: value }));
+  const same = (value: string): string => (value === '' ? t('同一个模型') : modelTitle(value, models));
+  const stands = (value: string): string => (value === '' ? t('不更换') : t('换用 {name}', { name: modelTitle(value, models) }));
   const several = Object.keys(models).length > 1;
   const words: Readonly<Record<string, Word>> = {
     // From none chosen there is no way back: the service has one from then on.
-    usual: { label: t('默认模型'), value: usual, options: choicesOf(models), shown: usual === '' ? t('未选择') : usual, wrong: usual === '' ? t('未选择默认模型') : undefined, onChange: (next) => (usual === '' ? makeDefault(next) : put('default', t('默认模型'), usual, next, (value) => value)) },
+    usual: { label: t('默认模型'), value: usual, options: choicesOf(models), shown: usual === '' ? t('未选择') : modelTitle(usual, models), wrong: usual === '' ? t('未选择默认模型') : undefined, onChange: (next) => (usual === '' ? makeDefault(next) : put('default', t('默认模型'), usual, next, (value) => modelTitle(value, models))) },
     thinking: {
       label: t('思考强度'),
       value: chosen ?? '',
@@ -278,7 +267,7 @@ export function ModelsHead() {
 export function Models() {
   const settings = useStore((state) => state.settings);
   const { added, first } = tries.use((now) => now);
-  const { name: gone, key: goneKey, usual: goneUsual } = taken.use((now) => now);
+  const { name: gone, title: goneTitle, key: goneKey, usual: goneUsual } = taken.use((now) => now);
   const [open, setOpen] = useState<string | undefined>();
   const box = usePointed<HTMLDivElement>('connections');
   /** The first is being added in a form, which stays in front though one whose form was left is there meanwhile; until the list is asked for. */
@@ -294,7 +283,7 @@ export function Models() {
   const models = settings?.models;
   const blocks = useMemo(() => blocksOf(models ?? {}), [models]);
   if (settings === undefined || models === undefined) return <p className="set-hint late">{t('加载中…')}</p>;
-  const undo = gone === undefined ? null : <Gone name={gone} withKey={goneKey === true} usual={goneUsual} />;
+  const undo = gone === undefined ? null : <Gone name={gone} title={goneTitle ?? gone} withKey={goneKey === true} usual={goneUsual} />;
   if (blocks.length === 0 || forming) return <First undo={undo} onForm={setForming} />;
   const uses: Uses = { usual: settings.default, background: settings.background, fallback: settings.fallback };
   return (
@@ -338,13 +327,13 @@ function Refused() {
   );
 }
 
-function Gone({ name, withKey, usual }: { readonly name: string; readonly withKey: boolean; readonly usual: string | undefined }) {
+function Gone({ name, title, withKey, usual }: { readonly name: string; readonly title: string; readonly withKey: boolean; readonly usual: string | undefined }) {
   const settings = useStore((state) => state.settings);
   return (
     <p className="set-gone" role="status">
-      <span className="ell">{withKey ? t('已移除：{name} 及其密钥', { name }) : t('已移除：{rule}', { rule: name })}</span>
+      <span className="ell">{withKey ? t('已移除：{name} 及其密钥', { name: title }) : t('已移除：{rule}', { rule: title })}</span>
       {/* While it is as the removal left it: chosen anew, the row under it says which. */}
-      {usual === undefined || settings?.default !== usual ? null : <span className="set-gone-usual">{usual === '' ? t('未选择默认模型') : t('默认模型：{name}', { name: usual })}</span>}
+      {usual === undefined || settings?.default !== usual ? null : <span className="set-gone-usual">{usual === '' ? t('未选择默认模型') : t('默认模型：{name}', { name: modelTitle(usual, settings.models) })}</span>}
       <button type="button" className="link" onClick={() => void change({ restore: name }).then((held) => held && taken.set({ name: undefined }))}>
         {t('撤销')}
       </button>

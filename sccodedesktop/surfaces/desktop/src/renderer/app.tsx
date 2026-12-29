@@ -49,6 +49,7 @@ import { Programs } from './programs.tsx';
 import { usePurse } from './purse.ts';
 import { useChangedCount } from './review.ts';
 import { ofTurn, transcriptOf } from './steady.ts';
+import { useModelTitle } from './modeltitle.ts';
 import { actions, BENCH, getState, modelIn, questionsIn, useStore, type Line, type Tool } from './store.ts';
 import { middleCloses } from './tabbed.tsx';
 import { TabCard, useStands } from './tabcard.tsx';
@@ -589,6 +590,7 @@ function Meters({ id, open, tools }: { readonly id: string; readonly open: boole
   const purse = usePurse(id, lines);
   const all = usePref('readings') === 'all';
   const model = useStore((state) => modelIn(state, id).name);
+  const titled = useModelTitle();
   const balance = balanceIn(useBalance(id, model, all, working));
   const { used, window: whole, setAside, estimated } = meters.context;
   // Set aside: what is in it now is known with the next request.
@@ -599,7 +601,7 @@ function Meters({ id, open, tools }: { readonly id: string; readonly open: boole
     meters.firstMs === undefined ? undefined : t('首字延迟：{seconds}（最近一次请求）', { seconds: seconds(meters.firstMs) }),
     meters.speed === undefined ? undefined : t('输出速度：{n} token/s（最近几次请求，不含首字等待）', { n: Math.round(meters.speed) }),
     meters.hit === undefined ? undefined : t('缓存命中：本会话输入的 {percent}%', { percent: percent(meters.hit) }),
-    balance === '' ? undefined : t('余额：{value}（{model}）', { value: balance, model }),
+    balance === '' ? undefined : t('余额：{value}（{model}）', { value: balance, model: titled(model) }),
     t('预算：{value}', { value: purse.limit === undefined ? t('不限') : t('已用 {percent}%', { percent: percent(purse.spent / purse.limit) }) }),
   ].filter((line) => line !== undefined);
   const self = useRef<HTMLButtonElement>(null);

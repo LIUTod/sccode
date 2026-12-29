@@ -27,6 +27,7 @@ import { toggleSmallWindow } from './panels.tsx';
 import { getPrefs } from './prefs.ts';
 import { whyOf } from './problems.ts';
 import { openSettings } from './settings/nav.ts';
+import { useModelTitle } from './modeltitle.ts';
 import { actions, useStore, type Line } from './store.ts';
 import { stepsTold } from './stretches.ts';
 import { modelAsked } from './switches.ts';
@@ -139,6 +140,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
   const session = useStore((state) => state.active);
   const [open, setOpen] = useKept(`raw-line:${session}:${turn.started}`, false);
   const model = useStore((state) => (last ? modelAsked(state.sessions[session]?.lines ?? [], turn.ended, state.sessions[session]?.model) : ''));
+  const titled = useModelTitle();
   const goes = useCanGoOn(session, turn, last);
   const goesAt = useStore((state) => (last ? goesOnAt(state.sessions[session]?.lines ?? [])?.at : undefined));
   const { title, what, remedy } = failureWords(turn.failure, turn.error);
@@ -176,7 +178,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
       </header>
       <p data-told="">
         {why === undefined ? null : t('原因：{why}。', { why })}
-        {t(what).split('{model}').flatMap((part, at) => (at === 0 ? [part] : [model === '' ? t('当前模型') : <code key="model">{model}</code>, part]))}
+        {t(what).split('{model}').flatMap((part, at) => (at === 0 ? [part] : [model === '' ? t('当前模型') : <code key="model">{titled(model)}</code>, part]))}
         {goesAt !== undefined ? t('将于 {time} 自动继续。', { time: clock(goesAt) }) : turn.until !== undefined ? t('服务给出的可用时间：{time}。', { time: clock(turn.until) }) : turn.since !== undefined ? t('自 {time} 起未能连接。', { time: clock(turn.since) }) : null}
         {steps > 0 ? t('已完成的 {n} 步保留，将从中断处继续。', { n: steps }) : null}
         {turn.changed.length === 0 && !record ? t('本轮未修改文件。') : null}

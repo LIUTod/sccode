@@ -154,6 +154,8 @@ body { user-select: none; }
 /* Every button: a little darker under the pointer (each says how), a little smaller while pressed, faint and deaf when off. */
 button { cursor: default; transition: background var(--t-press) linear, color var(--t-press) linear, opacity var(--t-press) linear, transform var(--t-press) var(--ease-out); }
 button:active:not(:disabled, [aria-disabled="true"]) { transform: scale(0.98); }
+/* What shows the wallpaper, or has a tip that does, keeps its place while pressed: the picture would move with it. */
+:root[data-wall] :is(.to-latest, .alongside, .rail-btn, .rail-used):active { transform: none; }
 button:disabled { opacity: 0.45; pointer-events: none; }
 /* What cannot be done yet has no ink ground: the main action takes it when it can. */
 :is(.btn.primary, .round.go):disabled { opacity: 1; background: var(--hover-strong); color: var(--fg-3); }
@@ -983,9 +985,11 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .menu-row .t > span { font-size: 13px; line-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-row[aria-checked="true"] .t > span { font-weight: 600; }
 .menu-row .t small { font-size: 12px; color: var(--fg-3); line-height: 1.45; overflow: hidden; text-overflow: ellipsis; }
-.menu-row .t small.where-from { font-family: var(--mono); white-space: nowrap; }
-/* A model is chosen by its name: all of it, on as many lines as it takes. */
-.pop.model .menu-row .t > span { white-space: normal; overflow-wrap: anywhere; }
+.menu-row .t small.where-from { white-space: nowrap; }
+/* A model in two lines: its name, whose end stays where there is too little room for all of it; whose it is and what it does. */
+.menu-row .t > .model-name { display: flex; font-size: 14px; line-height: 20px; }
+.model-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.model-name > b { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; }
 .menu-row.off { color: var(--fg-2); }
 .menu-list { display: grid; gap: 0; max-height: min(320px, 44vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 /* In little room the list gives way first: the rest of this menu takes 210. */
@@ -1083,13 +1087,14 @@ kbd { font-family: var(--font); font-size: 12px; min-width: 64px; padding: 2px 8
 .switch[aria-checked="true"]::after { transform: translateX(14px); background: var(--on-fg); }
 
 /* 頁頂的提示，一條在一條下面：一閃而過的是膠囊；要人處理的、合成一條的是浮起的面，留到關閉 */
-.notices { position: absolute; left: 50%; top: calc(var(--tools-h) + 8px); transform: translateX(-50%); z-index: 7; width: max-content; max-width: calc(100% - 32px); display: grid; grid-template-columns: minmax(0, auto); justify-items: center; gap: 8px; pointer-events: none; }
+/* `--at`: where their middle is; `--room`: how wide they may be. Not moved there by a transform: over a wallpaper each shows the picture where it is in the window. */
+.notices { --at: 50%; --room: calc(100% - 32px); position: absolute; left: calc(var(--at) - var(--room) / 2); top: calc(var(--tools-h) + 8px); z-index: 7; width: var(--room); display: grid; grid-template-columns: minmax(0, auto); justify-items: center; gap: 8px; pointer-events: none; }
 /* A window open at the top keeps its title and its keys: the notices stand beside it where there is room (`860px` further down), else at the top, between the two. */
 .stage:has(> .panel:is(.at-tr, .at-tl)) ~ .notices, .stage.full ~ .notices { top: 16px; }
 /* The sessions' head has two buttons with words: what is said stands between its title and them; where it is too narrow for that, under the head. */
-.stage:has(> .is-sessions) ~ .notices { left: calc(50% - 160px); max-width: 336px; }
-@container app (max-width: 799px) { .stage:has(> .is-sessions) ~ .notices { left: calc(50% - 56px); max-width: calc(100% - 270px); } }
-@container app (max-width: 559px) { .stage:has(> .is-sessions) ~ .notices { left: 50%; top: calc(var(--tools-h) + 64px); max-width: calc(100% - 32px); } }
+.stage:has(> .is-sessions) ~ .notices { --at: calc(50% - 160px); --room: 336px; }
+@container app (max-width: 799px) { .stage:has(> .is-sessions) ~ .notices { --at: calc(50% - 56px); --room: calc(100% - 270px); } }
+@container app (max-width: 559px) { .stage:has(> .is-sessions) ~ .notices { --at: 50%; top: calc(var(--tools-h) + 64px); --room: calc(100% - 32px); } }
 .banner { display: flex; align-items: center; gap: 8px; min-height: var(--h-m); max-width: min(560px, 100%); padding: 6px 16px 6px 12px; border-radius: var(--r-float); overflow-wrap: anywhere; font-size: 13px; background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); color: var(--fg); pointer-events: auto; animation: var(--in-place, toast-in) var(--t-slide) var(--ease-out); }
 .banner .link { flex: none; font-size: 13px; }
 /* 檔名和它所在的文件夾，一行；整條在懸停時 */
@@ -1152,9 +1157,9 @@ kbd { font-family: var(--font); font-size: 12px; min-width: 64px; padding: 2px 8
 .tool.meters[data-room] .m small:not(.unit) { display: none; }
 .tool.meters:is([data-room="2"], [data-room="3"]) [data-m="speed"], .tool.meters[data-room="3"] [data-m="first"], .tool.meters[data-room="4"] .m { display: none; }
 @container app (min-width: 860px) {
-  .stage:not(.full):has(> .panel:is(.at-tr, .at-tl)) ~ .notices { top: calc(var(--tools-h) + 8px); max-width: calc(100% - 522px); }
-  .stage:not(.full):has(> .panel.at-tr) ~ .notices { left: calc((100% - 490px) / 2); }
-  .stage:not(.full):has(> .panel.at-tl) ~ .notices { left: calc((100% + 490px) / 2); }
+  .stage:not(.full):has(> .panel:is(.at-tr, .at-tl)) ~ .notices { top: calc(var(--tools-h) + 8px); --room: calc(100% - 522px); }
+  .stage:not(.full):has(> .panel.at-tr) ~ .notices { --at: calc((100% - 490px) / 2); }
+  .stage:not(.full):has(> .panel.at-tl) ~ .notices { --at: calc((100% + 490px) / 2); }
 }
 /*
  * English words take more room than Chinese ones: a session's wide tools and all its meters need about 885px. Until
