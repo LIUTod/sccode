@@ -73,7 +73,7 @@ export function Welcome({ model, folder }: { readonly model: boolean; readonly f
   // Known within a frame or two: drawn then, so nothing moves when it comes.
   if (elsewhere === null || old === null) return <div className="overview center" />;
   const steps: readonly { readonly name: string; readonly note: string; readonly full?: string }[] = [
-    { name: t('配置模型服务'), note: model ? (titled(settings?.default ?? '') || t('已完成')) : t('选择服务商并填写密钥，或使用本机模型') },
+    { name: t('配置模型服务'), note: model ? (titled(settings?.default ?? '') || t('已完成')) : t('选择服务商并填写密钥，或填写自定义 API') },
     { name: t('选择项目文件夹'), note: folder === undefined ? t('在其中读写文件、运行命令') : folderName(folder), ...(folder === undefined ? {} : { full: folder }) },
     { name: t('输入第一个任务'), note: t('在新会话中输入，或从示例开始') },
   ];

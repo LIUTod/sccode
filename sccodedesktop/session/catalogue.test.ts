@@ -67,6 +67,18 @@ it('one pulled takes its place, kept without what is not read; what is no catalo
   expect(refused.problem).toContain('is not a catalogue');
 });
 
+it('its address is asked each time, and told there is one already: when nothing is newer that one stays, as of now', async () => {
+  const told: boolean[] = [];
+  const host = open(((had: boolean) => (told.push(had), Promise.resolve(told.length === 1 ? service('new') : undefined))) as never);
+  const first = await ask(host, true);
+  await new Promise((done) => setTimeout(done, 5));
+  const again = await ask(host, true);
+  expect(told).toEqual([false, true]);
+  expect(again.catalog).toEqual(first.catalog);
+  expect(again.problem).toBeUndefined();
+  expect(again.at! > first.at!).toBe(true);
+});
+
 it('one kept from long ago gives way to the one a newer version came with, and not the other way round', async () => {
   const host = open(async () => ({}));
   mkdirSync(host.home.derived, { recursive: true });

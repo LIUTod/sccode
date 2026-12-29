@@ -68,7 +68,7 @@ export const ENTRIES = {
   still: { section: 'look', name: phrase('减少动态效果'), note: phrase('界面切换时不使用移动和缩放'), words: phrase('动画 无障碍') },
   systemBar: { section: 'look', name: phrase('使用系统标题栏'), note: phrase('标题栏和窗口按钮由系统绘制'), words: phrase('窗口 边框'), only: 'linux' },
   connections: { section: 'models', name: phrase('已接入的模型'), words: phrase('密钥 服务 地址 测试 顺序 移除') },
-  connect: { section: 'models', name: phrase('添加模型'), words: phrase('接入 密钥 服务商 目录 本机模型 兼容接口') },
+  connect: { section: 'models', name: phrase('添加模型'), words: phrase('接入 密钥 服务商 目录 本机模型 兼容接口 自定义') },
   defaultModel: { section: 'models', name: phrase('默认模型'), note: phrase('用于新会话') },
   usualThinking: { section: 'models', name: phrase('思考强度'), note: phrase('用于新会话'), words: phrase('默认 推理 深度') },
   backgroundModel: { section: 'models', name: phrase('后台模型'), note: phrase('用于整理 Agent 笔记等后台工作'), words: phrase('小模型 整理') },

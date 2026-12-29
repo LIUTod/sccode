@@ -109,3 +109,12 @@ export function familyOf(id: string, name: string): string | undefined {
 }
 /** Every name it can be found by, in small letters. */
 export const namesOf = (id: string, name: string): string => `${name} ${id} ${byName.get(name) ?? ''} ${byId.get(id)?.also ?? ''}`.toLowerCase();
+
+/** The plans with a key of their own that the makers sell where the language is spoken. */
+const PLANS: Readonly<Record<'zh' | 'en', readonly string[]>> = {
+  zh: ['zhipuai-coding-plan', 'kimi-code-plan-cn', 'alibaba-coding-plan-cn', 'alibaba-token-plan-cn', 'volcengine-coding-plan', 'minimax-cn-coding-plan', 'tencent-coding-plan', 'tencent-token-plan', 'xiaomi-token-plan-cn', 'stepfun-step-plan'],
+  en: ['zai-coding-plan', 'kimi-code-plan-global', 'alibaba-coding-plan', 'alibaba-token-plan', 'minimax-coding-plan', 'tencent-token-plan-intl', 'xiaomi-token-plan-sgp', 'xiaomi-token-plan-ams', 'stepfun-ai-step-plan'],
+};
+/** Such a plan's name in its own group: without what the group says, or where it is sold. */
+export const planTitle = (name: string): string => titleOf(name).replace(/\uff08[^\uff09]*\uff09$/, '');
+export const planIds = (): readonly string[] => PLANS[language()];

@@ -25,5 +25,4 @@ export const words: Readonly<Record<string, string>> = {
   '搜索服务商或模型，或粘贴服务地址': 'Provider, model or address',
   '不需要密钥|line': 'No API key needed',
   '使用此地址': 'Use this address',
-  '本机正在运行 {n} 个模型': '{n} {n|model|models} running on this computer',
 };

@@ -11,8 +11,12 @@ type Models = SettingsView['models'];
 type Connection = Models[string];
 
 // The words in this table are keys, translated where they are shown.
+/** What each interface is called by those who made it: the same in every language. */
+const PROTOCOLS: Readonly<Record<string, string>> = { openai: 'OpenAI Chat Completions', openai_responses: 'OpenAI Responses', anthropic: 'Anthropic Messages', 'google-genai': 'Google Gemini generateContent' };
+export const protocolName = (id: string): string => PROTOCOLS[id] ?? id;
+/** What it is, in the person's own language. */
 const PROTOCOL_NAMES: Readonly<Record<string, string>> = { openai: phrase('聊天补全'), openai_responses: phrase('响应接口'), anthropic: phrase('消息接口'), 'google-genai': phrase('内容生成接口') };
-export const protocolName = (id: string): string => (PROTOCOL_NAMES[id] === undefined ? id : t(PROTOCOL_NAMES[id]));
+export const protocolSaid = (id: string): string => (PROTOCOL_NAMES[id] === undefined ? id : t(PROTOCOL_NAMES[id]));
 export const isLocal = (baseUrl: string | undefined): boolean => /^https?:\/\/(?:127\.|localhost|\[::1\])/.test(baseUrl ?? '');
 
 /** Whose a connection is: its service, this computer, or the host it answers at. */

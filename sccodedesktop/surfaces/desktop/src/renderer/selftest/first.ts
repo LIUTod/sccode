@@ -194,7 +194,7 @@ export const walk: AreaWalk = {
     'first-opened': '動畫自己放完', 'first-opened-mark': '最後的標誌和界面上的標誌位置、大小相差不到 1 像素', 'first-opened-free': '界面可以用，看過的記下了', 'first-opening-narrow': '480 寬、淺色、英文', 'first-opening-stays': '系統的快捷鍵和按住不放的鍵不會結束它',
     'first-opening-less': '電腦要求減少動態：直接是界面', 'first-opening-ended': '動畫結束後的界面', 'first-opening-key': '按任意鍵結束', 'first-opening-button': '按「跳过」結束', 'first-opening-still': '減少動態效果時不放', 'first-opening-slow': '一幀要 150 毫秒的電腦上不會拖長', 'first-opening-stuck': '系統不再繪製時，不會一直蓋住界面',
     'first-bench-pressed': '用鍵盤按「全部标为已读」，按鈕隨即不在了，之後又錯過一個任務', 'first-bench-read': '按鈕不在了', 'first-bench-next': '新的那個出現了，讀過的那個不在了',
-    'first-open': '第一次打開：左邊說明、三步和語言，右邊就是第一步', 'first-few': '四家常用的，加上更多服務、本機模型、手動填寫；寫著誰收費', 'first-in-sight': '不用滾動就看到全部七行', 'first-language': '簡體中文和 English 在這一頁上，不用進設置',
+    'first-open': '第一次打開：左邊說明、三步和語言，右邊就是第一步', 'first-few': '四家常用的，加上更多服務、自定義 API；寫著誰收費', 'first-in-sight': '不用滾動就看到全部七行', 'first-language': '簡體中文和 English 在這一頁上，不用進設置',
     'first-more': '更多服務：全部服務商和搜索', 'first-services': '服務商列表在頁面上，搜索框在：沒有網絡，用的是隨應用帶的目錄', 'first-usual': '常用的幾家在最上面，兩列，一眼看完', 'first-more-focus': '光標在搜索框裡，返回回到那幾家',
     'first-key': '選了一家：密鑰是什麼、去哪裡拿、誰收費', 'first-key-said': '一句話說明，一顆打開服務商頁面的按鈕', 'first-key-narrow': '同一頁，400 寬', 'first-key-model': '只列著默認的那個模型，寫著默認；其餘一按就有',
     'first-list-english': '英文界面的服務商列表', 'first-keys': '方向鍵在兩列之間走', 'first-abroad': '常用的幾家用它們的英文名',
@@ -226,7 +226,7 @@ export const walk: AreaWalk = {
     await pause(100);
     filler.remove();
     await step('first-open', [
-      ['first-few', () => all('.w-sheet [data-service]').length === 4 && all('.w-sheet [data-way]').map((one) => one.dataset['way']).join() === 'sponsor,services,here,address' && /费用由服务商收取/.test(text('.w-sheet .set-hint')) && all('.w-sheet .set-hint').length === 1],
+      ['first-few', () => all('.w-sheet [data-service]').length === 4 && all('.w-sheet [data-way]').map((one) => one.dataset['way']).join() === 'sponsor,services,address' && /费用由服务商收取/.test(text('.w-sheet .set-hint')) && all('.w-sheet .set-hint').length === 1],
       ['first-in-sight', () => all('.w-sheet .service').every((one) => one.getBoundingClientRect().bottom <= $('.w-sheet')!.getBoundingClientRect().bottom)],
       ['first-language', () => all('.w-foot [role="radio"]').map((one) => one.textContent).join() === '简体中文,English'],
       ['first-step-one', () => at() === '1' && all('.w-steps button:disabled').length === 2],
@@ -264,7 +264,7 @@ export const walk: AreaWalk = {
     all('.w-foot [role="radio"]')[1]?.click();
     await until(() => present('.w-sheet [data-service]') && !/\p{Script=Han}/u.test(text('.w-sheet h4')), 3000);
     await more();
-    await step('first-list-english', [['first-keys', () => above > 0 && passed.join() === '0,2,3,1,0'], ['first-abroad', () => all('.usual .service .ell').every((one) => !/\p{Script=Han}/u.test(one.textContent ?? ''))], ['first-fits', fits]]);
+    await step('first-list-english', [['first-keys', () => above >= 0 && passed.join() === '0,2,3,1,0'], ['first-abroad', () => all('.usual .service .ell').every((one) => !/\p{Script=Han}/u.test(one.textContent ?? ''))], ['first-fits', fits]]);
     // Another language draws the window again from its root.
     all('.w-foot [role="radio"]')[0]?.click();
     await until(() => text('.w-sheet h4') === '接入第一个模型', 3000);

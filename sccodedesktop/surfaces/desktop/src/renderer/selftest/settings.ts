@@ -36,10 +36,12 @@ const addModel = async (): Promise<boolean> => {
   return until(() => present('.connect'), 3000);
 };
 const text = (selector: string): string => $(selector)?.textContent ?? '';
+/** One of the ways to add a model, on the page that has them side by side. */
+const wayTo = (name: string): void => all('.ways .segmented *').find((one) => one.textContent === name && one.closest('button, [role="radio"], label') !== null)?.click();
 /** The form for an address of one's own, in the settings, filled in. */
 async function byHand(address: string, model: string): Promise<void> {
-  await until(() => present('.panel [data-way="address"]'), 5000);
-  click('.panel [data-way="address"]');
+  await until(() => present('.panel .ways') || present('.panel [data-way="address"]'), 5000);
+  if (!click('.panel [data-way="address"]')) wayTo('自定义 API 接入');
   await until(() => present('.panel .connect form'), 3000);
   setField('.panel .connect form .set-field input', address);
   setField('.panel .connect input[placeholder="model-name"]', model);
@@ -121,12 +123,12 @@ export const walk: AreaWalk = {
     'set-search': '搜索「字」（板子 7.5）：按名稱找到的直接給控件，字號帶預覽', 'set-search-found': '控件、預覽，和去到那裡的一行', 'set-search-keys': '⌘F 到左欄頂上的搜索框；Esc 先清掉字，回到原來的分區，窗口還在', 'set-search-none': '沒有相關的設置時寫明', 'set-search-models': '搜索「模型」', 'set-search-four': '默認、後台、備用的控件直接給出；搜「思考强度」也是，不能調的模型寫明原因', 'set-default-chosen': '移除默認模型以後，從那句話裡另選一個', 'set-default-no-way-back': '原來是「未選擇」，沒有可以退回的，不給「撤銷」',
     'set-notices': '通用：語言和輸入、通知兩種分別開關', 'set-background': '通用：關窗以後在後台繼續，登錄後常駐', 'set-stay-there': '「关闭窗口后继续运行」在這裡', 'set-login-stays': '打開登錄後常驻，同時打開繼續運行', 'set-awake': '通用：有任務時電腦不睡，選了「始终」', 'set-awake-mains': '原來是接通電源時', 'set-awake-kept': '選了的就是服務那裡的',
     'model-gone': '會話用的模型移除以後，它的輸入框', 'model-gone-said': '寫著已移除，沒有悄悄換成別的', 'model-gone-asked': '按發送打開模型選單，沒有發出', 'model-gone-kept': '寫的字還在',
-    'set-models': '模型：一個服務一塊，測過，狀態只說一次', 'set-model-tried': '測試：寫著多久開始回答', 'set-model-still': '測試前後下面的東西不動', 'set-model-add': '添加模型：搜索服務商、模型，或貼地址', 'set-model-around': '本機正在運行的自己找到', 'set-model-back': 'Esc 回到「模型」', 'set-aligned': '沒有差一點點沒對上的', 'set-more-one': '同一家三個模型在一塊，狀態一處', 'set-address-pasted': '搜索框裡貼地址按回車：地址填好，光標在密鑰框', 'set-key-left': 'Esc 收起密鑰框，不關窗', 'set-order': '在菜單裡的位置移了一個', 'set-narrow-models': '寬 480：一個模型展開', 'set-english-connect': '英文：添加模型', 'set-narrow-english': '寬 480，英文：最後一個分區', 'set-narrow-tab': '選中的分區看得到', 'set-model-open': '展開一個模型：地址、上下文大小、思考強度、圖片、在菜單裡的位置、移除', 'set-model-open-shown': '展開了', 'set-model-list': '「添加模型」是自己的一頁，光標在搜索框，列著目錄裡的服務商', 'set-choice': '後台模型的選項列表', 'set-choice-open': '列表打開', 'set-choice-sent': '後台模型：寫著把什麼發給哪個服務',
+    'set-models': '模型：一個服務一塊，測過，狀態只說一次', 'set-model-tried': '測試：寫著多久開始回答', 'set-model-still': '測試前後下面的東西不動', 'set-model-add': '添加模型：搜索服務商、模型，或貼地址', 'set-model-ways': '兩個入口並排，沒有單獨的本機入口', 'set-model-back': 'Esc 回到「模型」', 'set-aligned': '沒有差一點點沒對上的', 'set-more-one': '同一家三個模型在一塊，狀態一處', 'set-address-pasted': '搜索框裡貼地址按回車：地址填好，光標在密鑰框', 'set-key-left': 'Esc 收起密鑰框，不關窗', 'set-order': '在菜單裡的位置移了一個', 'set-narrow-models': '寬 480：一個模型展開', 'set-english-connect': '英文：添加模型', 'set-narrow-english': '寬 480，英文：最後一個分區', 'set-narrow-tab': '選中的分區看得到', 'set-model-open': '展開一個模型：地址、上下文大小、思考強度、圖片、在菜單裡的位置、移除', 'set-model-open-shown': '展開了', 'set-model-list': '「添加模型」是自己的一頁，光標在搜索框，列著目錄裡的服務商', 'set-choice': '後台模型的選項列表', 'set-choice-open': '列表打開', 'set-choice-sent': '後台模型：寫著把什麼發給哪個服務',
     'set-sponsor': '添加模型：todapi 在最上面', 'set-sponsor-said': '寫明是贊助商', 'set-sponsor-drawn': '標誌畫出來了，不從網上取', 'set-sponsor-form': '點接入：地址已填好', 'set-sponsor-filled': '服務地址是 https://todapi.work/v1', 'set-sponsor-focus': '光標在密鑰框', 'set-sponsor-key-page': '有獲取密鑰的鏈接', 'set-sponsor-listed': '貼上密鑰，模型自己列出來', 'set-sponsor-models': '四個模型',
     'set-first': '還沒有模型：直接是服務商列表', 'set-first-search': '搜索框在，光標在裡面', 'set-first-removed': '移除以後可以撤銷', 'set-first-one-list': '首次引導裡的同一份列表讓開', 'set-service': '選了一個服務商：光標在密鑰框，最新的模型已選好', 'set-service-ready': '光標在密鑰框，選好了模型',
     'set-bad-key': '密鑰不對：一句話說明該做什麼', 'set-bad-key-said': '寫明密鑰無效', 'set-connected': '第一個模型接好了', 'set-key-gone': '密鑰不再出現在頁面上，只有掩碼',
     'set-levels': '模型的思考強度：只有它自己的幾檔，標著現在用的', 'menu-levels-back': '繪圖中斷時點陣不顯示，恢復後重新畫上', 'set-levels-own': '六檔都在，默認中', 'set-levels-few': '只有三檔的只給三檔', 'set-levels-none': '不思考的寫明', 'set-levels-every': '七檔都有的模型', 'set-levels-seven': '「最低」也在，默認中', 'set-levels-seven-room': '七個名字各佔各的位置', 'set-levels-like': '服務自己起的名字：認出它是哪個模型，寫明依據', 'set-levels-tuned': '帶前綴和後綴的名字，用原模型的六檔', 'set-levels-unheard': '目錄裡沒有的：四檔常用的，寫明由服務決定', 'menu-levels': '輸入框的模型菜單：六檔，選了最高', 'menu-levels-under': '刻度線正對著選中那一檔的字', 'menu-levels-six': '六檔，最高亮著', 'menu-levels-pill': '膠囊寫最高', 'menu-one-name': '膠囊、菜單和設置裡是同一個名稱', 'menu-levels-room': '檔名各在一行，之間不擠', 'menu-levels-near': '換到沒有這一檔的模型：用最接近的，寫明', 'menu-levels-said': '寫了用哪一檔代替', 'menu-levels-none': '換到不思考的模型：滑條和膠囊裡的思考都沒了', 'menu-levels-gone': '都沒了',
-    'set-more': '同一家再接模型：沿用已存的密鑰，一次勾兩個，不重貼', 'set-more-ready': '沒有密鑰框，寫著掩碼；接過的標「已接入」不能再選，最新的一個已勾上，光標在它上面', 'set-more-done': '三個模型共用一把密鑰，各自測過', 'set-more-key': '選「使用另一个密钥」才有密鑰框，光標在裡面', 'set-more-kept': '兩個都接上，三個共用一把密鑰', 'set-key-page': '常用服務商：密鑰框右上角有「获取密钥」', 'set-key-page-there': '有直達鏈接；沒有核實過的服務沒有', 'set-here': '本機模型：查找後列出', 'set-here-found': '找到一個服務、兩個模型',
+    'set-more': '同一家再接模型：沿用已存的密鑰，一次勾兩個，不重貼', 'set-more-ready': '沒有密鑰框，寫著掩碼；接過的標「已接入」不能再選，最新的一個已勾上，光標在它上面', 'set-more-done': '三個模型共用一把密鑰，各自測過', 'set-more-key': '選「使用另一个密钥」才有密鑰框，光標在裡面', 'set-more-kept': '兩個都接上，三個共用一把密鑰', 'set-key-page': '常用服務商：密鑰框右上角有「获取密钥」', 'set-key-page-there': '有直達鏈接；沒有核實過的服務沒有', 'set-here': '自定義：填本機地址，不填密鑰，讀出列表', 'set-here-found': '找到一個服務、兩個模型',
     'set-late': '地址改對以後，舊地址的測試才超時', 'set-late-kept': '仍寫著連接正常，舊的回答不算', 'set-late-line': '「由服务决定」和「默认思考强度」在一條線上',
     'set-first-left': '第一個模型還在測試，已改填另一個', 'set-first-typed': '正在填的表單留在前面，填的都在', 'set-left': '測試時離開「添加模型」', 'set-left-kept': '存下了，人留在原來的頁', 'set-left-said': '頂上說已接入', 'set-left-shown': '「查看模型」帶到列表', 'set-left-failed': '離開以後才知道連不上', 'set-left-not-kept': '沒有存，頂上寫著未能接入',
     'set-moved': '填著新密鑰時，把同一把密鑰的另一個模型上移到第一', 'set-moved-typed': '填的還在', 'set-moved-focus': '焦點還在按鈕上',
@@ -466,8 +468,7 @@ export const walk: AreaWalk = {
     const apart = !present('.connect');
     await addModel();
     await until(() => present('.every .service'), 6000);
-    await until(() => text('[data-way="here"]').includes('正在运行'), 6000);
-    await step('set-model-add', [['set-model-list', () => apart && !present('.conn') && all('.every .service').length > 20 && text('.page-name h3') === '添加模型' && document.activeElement?.matches('.services input') === true], ['set-model-around', () => text('[data-way="here"]').includes('2 个模型')], ['set-aligned', () => aligned('.is-settings')]]);
+    await step('set-model-add', [['set-model-list', () => apart && !present('.conn') && all('.every .service').length > 20 && text('.page-name h3') === '添加模型' && document.activeElement?.matches('.services input') === true], ['set-model-ways', () => text('.ways .segmented').includes('自定义 API 接入') && !present('[data-way="here"]')], ['set-aligned', () => aligned('.is-settings')]]);
     press('Escape');
     if (!(await until(() => present('.conn'), 3000))) failed('set-model-add', 'set-model-back');
     click('.conn-line');
@@ -641,7 +642,7 @@ export const walk: AreaWalk = {
     await until(() => present('input[name="key"]'), 3000);
     await step('set-key-page', [['set-key-page-there', () => present('.set-aside [data-page^="https://"]')]]);
     click('.page-name [data-act="back"]');
-    await until(() => present('[data-way="here"]'), 3000);
+    await until(() => present('.ways .services'), 3000);
 
     // The sponsor: said to be one, its address filled in, its models listed once there is a key.
     await until(() => present('.sponsor img'), 3000);
@@ -654,22 +655,28 @@ export const walk: AreaWalk = {
     await until(() => present('.model-list'), 6000);
     await step('set-sponsor-listed', [['set-sponsor-models', () => all('.model-list [role="checkbox"]').length === 4]]);
     click('.page-name [data-act="back"]');
-    await until(() => present('[data-way="here"]'), 3000);
+    await until(() => present('.ways .services'), 3000);
 
     // One on this computer, one at an address of its own; another for the background.
-    click('[data-way="here"]');
+    wayTo('自定义 API 接入');
+    await until(() => present('.ways .connect form, .ways form'), 3000);
+    setField('.ways form .set-field input', 'http://127.0.0.1:11434/v1');
+    await pause(100);
+    say('读取列表');
     await until(() => present('.model-list'), 6000);
+    all('.model-list [role="checkbox"]').filter((one) => one.getAttribute('aria-checked') !== 'true').forEach((one) => one.click());
+    await pause(100);
     await step('set-here', [['set-here-found', () => all('.model-list [role="checkbox"]').length === 2]]);
     say('测试并接入');
     // Its row comes a moment before its form goes; the next one is asked for after that.
     await until(() => all('.conn').length === 4 && !present('.connect'), 6000);
     // An address typed where a service is looked for, and Enter; without one, a line of its own.
     await addModel();
-    await until(() => present('[data-way="address"]'), 3000);
-    click('[data-way="address"]');
+    await until(() => present('.ways'), 3000);
+    wayTo('自定义 API 接入');
     await until(() => present('.connect form'), 3000);
     const empty = $<HTMLInputElement>('.connect form .set-field input')?.value === '' && document.activeElement?.matches('.connect form .set-field input') === true;
-    press('Escape');
+    wayTo('选择服务商接入');
     await until(() => present('.services input'), 3000);
     setField('.services input', 'gateway.example.com/v1');
     await until(() => text('[data-way="address"]').includes('https://gateway.example.com/v1'), 2000);

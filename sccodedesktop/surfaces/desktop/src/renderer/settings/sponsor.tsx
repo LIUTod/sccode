@@ -20,7 +20,7 @@ export function Sponsor({ onChoose }: { readonly onChoose: (preset: Preset) => v
           {SPONSOR.name}
           <span className="tag">{t('赞助商')}</span>
         </span>
-        <small>{t('DeepSeek、Kimi、MiniMax 等模型，共用一个密钥')}</small>
+        <small>{t('DeepSeek、Kimi 等模型，1 折起')}</small>
       </span>
       <span className="sponsor-acts">
         <button type="button" className="btn quiet" data-page={SITE} title={SITE} onClick={() => void openPage(SITE)}>

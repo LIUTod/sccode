@@ -9,7 +9,7 @@ export const words: Readonly<Record<string, string>> = {
   '在 {project} 中开始': 'Start in {project}',
   新建会话的方式: 'More ways to start a session',
   '选择项目，或从其他平台导入': 'Choose a project, or import from another app',
-  '选择服务商并填写密钥，或使用本机模型': 'Choose a provider and enter its API key, or use a model on this computer',
+  '选择服务商并填写密钥，或填写自定义 API': 'Choose a provider and enter its API key, or enter a custom API',
   '在其中读写文件、运行命令': 'Files are read and written, and commands run, in this folder',
   '输入第一个任务': 'Enter the first task',
   '跳过引导，开启新会话': 'Skip the guide and start a session',

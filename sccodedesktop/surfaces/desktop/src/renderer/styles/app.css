@@ -989,6 +989,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* A model in two lines: its name, whose end stays where there is too little room for all of it; whose it is and what it does. */
 .menu-row .t > .model-name { display: flex; font-size: 14px; line-height: 20px; }
 .model-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Cut before a space, the name keeps it. */
+.model-name > * { white-space: pre; }
 .model-name > b { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; }
 .menu-row.off { color: var(--fg-2); }
 .menu-list { display: grid; gap: 0; max-height: min(320px, 44vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }

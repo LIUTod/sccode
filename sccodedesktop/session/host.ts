@@ -21,7 +21,7 @@ import { goesOn } from './doing.ts';
 import { goalGoesOn, goalOf } from './goal.ts';
 import { exportMarkdown } from './export.ts';
 import { lastSaid } from './folders.ts';
-import { catalogueOf, keepCatalogue } from './catalogue.ts';
+import { catalogueOf, keepCatalogue, keptCatalogue } from './catalogue.ts';
 import { openLevels } from './levels.ts';
 import { openLimits } from './limits.ts';
 import { lastTidy, notesHash, tidyDue, tidyNotes } from './tidy.ts';
@@ -64,7 +64,7 @@ export interface HostSetup {
   /** The home; `~/.sccode` (or `SCCODE_HOME`) by default. */
   readonly home?: string;
   /** Pulls the public model catalogue (parsed JSON); from its address on the web by default. */
-  readonly pullCatalog?: () => Promise<unknown>;
+  readonly pullCatalog?: (had: boolean) => Promise<unknown>;
   /** Fetches the list of models an address offers (`connecting.ts`); over the web by default. */
   readonly fetchJson?: FetchJson;
   readonly confinement?: Confinement;
@@ -92,11 +92,16 @@ export interface HostSetup {
 
 /** How long after a pull that failed it is tried once more. */
 const CATALOG_AGAIN = 800;
-/** The public model catalogue from its address on the web (`model/catalog.ts`). */
-async function pullCatalog(): Promise<unknown> {
-  const response = await fetch(CATALOG_URL, { headers: { 'user-agent': AGENT }, signal: AbortSignal.timeout(15_000) });
+/** What the catalogue's address called the one it gave last. */
+let catalogTag: string | undefined;
+/** The public model catalogue from its address on the web (`model/catalog.ts`); undefined when it is still the one `had`. */
+async function pullCatalog(had: boolean): Promise<unknown> {
+  const response = await fetch(CATALOG_URL, { headers: { 'user-agent': AGENT, ...(had && catalogTag !== undefined ? { 'if-none-match': catalogTag } : {}) }, signal: AbortSignal.timeout(60_000) });
+  if (response.status === 304) return undefined;
   if (!response.ok) throw new Error(`its address answered ${String(response.status)}`);
-  return response.json();
+  const pulled: unknown = await response.json();
+  catalogTag = response.headers.get('etag') ?? undefined;
+  return pulled;
 }
 
 export interface Host {
@@ -1319,9 +1324,11 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             const have = request.refresh === true ? undefined : catalogueOf(home);
             if (have !== undefined) return { id, ok: true, catalog: have.providers, at: have.at };
             try {
-              const pull = setup.pullCatalog ?? pullCatalog;
+              const kept = keptCatalogue(home);
+              const pull = (): Promise<unknown> => (setup.pullCatalog ?? pullCatalog)(kept !== undefined);
               // A connection that fails once is tried again.
-              const { providers, at } = keepCatalogue(home, await pull().catch(() => sleep(CATALOG_AGAIN).then(pull)));
+              const pulled = await pull().catch(() => sleep(CATALOG_AGAIN).then(pull));
+              const { providers, at } = pulled === undefined && kept !== undefined ? { ...kept, at: new Date().toISOString() } : keepCatalogue(home, pulled);
               return { id, ok: true, catalog: providers, at };
             } catch (error) {
               const why = error instanceof Error ? error.message : String(error);
