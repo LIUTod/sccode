@@ -8,6 +8,8 @@
 import { bridge } from '../bridge.ts';
 import { closeSmallWindow, toggleSmallWindow } from '../panels.tsx';
 import { openFind } from '../findbar.tsx';
+import { changeConnections } from '../settings/models.tsx';
+import { openSettings } from '../settings/nav.ts';
 import { READABLE } from '../settings/legible.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { getPrefs, setPrefs } from '../prefs.ts';
@@ -77,7 +79,9 @@ async function smooth(): Promise<() => boolean> {
 export const walk: AreaWalk = {
   titles: {
     'overs-same': '透出的圖和窗口是同一張、同一個位置、同一層遮罩，下面的字看不見', 'overs-words': '上面的字不低於 4.5 : 1', 'overs-smooth': '掉的幀不比實色的多',
-    'overs-mode': '權限的菜單', 'overs-model': '模型的菜單', 'overs-add': '加號的單子', 'overs-find': '查找', 'overs-table': '表格的菜單', 'overs-latest': '回到最新', 'overs-selected': '選中文字的條', 'overs-tab': '標籤的卡片', 'overs-used': '用量格的提示', 'overs-spine': '輪次的提示', 'overs-panel': '浮在對話上的小窗', 'overs-drag': '拖着它', 'overs-usage': '用量窗口裡的提示', 'overs-narrow': '窄窗口的全局菜單', 'overs-frames': '開關菜單、滾對話、拖小窗時的每一幀',
+    'overs-two': '每個模型兩行', 'overs-two-name': '第一行是模型自己的名字，不帶服務的前綴，比第二行大', 'overs-two-lines': '兩行各佔一行，不換行', 'overs-two-about': '第二行是接入點地址和它的參數', 'overs-two-key': '輸入框下是同一個名字；有兩個同名時帶著服務', 'overs-two-set': '設置裡的模型也是這兩行',
+    'overs-every': '這一頁點了會打開東西的每個按鈕，打開的都和窗口是同一張圖', 'overs-page-session': '會話頁', 'overs-page-new': '新會話頁', 'overs-page-bench': '工作台', 'overs-page-sessions': '會話窗口', 'overs-page-tasks': '任務窗口', 'overs-page-skills': '技能窗口', 'overs-page-changes': '改動窗口', 'overs-page-models': '設置：模型', 'overs-page-general': '設置：通用',
+    'overs-mode': '權限的菜單', 'overs-model': '模型的菜單', 'overs-add': '加號的單子', 'overs-find': '查找', 'overs-table': '表格的菜單', 'overs-latest': '回到最新', 'overs-notice': '頁頂的提示', 'overs-selected': '選中文字的條', 'overs-tab': '標籤的卡片', 'overs-used': '用量格的提示', 'overs-spine': '輪次的提示', 'overs-panel': '浮在對話上的小窗', 'overs-drag': '拖着它', 'overs-usage': '用量窗口裡的提示', 'overs-narrow': '窄窗口的全局菜單', 'overs-frames': '開關菜單、滾對話、拖小窗時的每一幀',
     'overs-light-mode': '亮圖：權限的菜單', 'overs-light-model': '亮圖：模型的菜單', 'overs-light-add': '亮圖：加號的單子', 'overs-light-panel': '亮圖：浮在對話上的小窗',
   },
   async run({ step, failed }) {
@@ -99,6 +103,43 @@ export const walk: AreaWalk = {
     const shut = async (selector: string): Promise<void> => {
       press('Escape');
       await until(() => !present(selector), 2000);
+    };
+    /** Every button in sight that says it opens something, one of each kind, pressed in turn: whatever comes is looked at. `least`: so many there are at the least; `open`: opens the window they are in, and again when it was closed. */
+    const every = async (page: string, least: number, open?: () => void): Promise<void> => {
+      const within = open === undefined ? '' : '.stage > .panel ';
+      const POPS = ':popover-open, .pop, .fn';
+      const nameOf = (button: HTMLElement): string => `${button.getAttribute('aria-label') ?? button.textContent ?? ''} ${button.className}`;
+      const pressed = new Set<string>();
+      const next = (): HTMLElement | undefined => all(`${within}[aria-haspopup]:not([disabled], [aria-disabled="true"])`).find((button) => !pressed.has(nameOf(button)) && button.checkVisibility({ visibilityProperty: true }) && ((at) => at.width > 0 && at.bottom > 0 && at.top < innerHeight)(button.getBoundingClientRect()));
+      const said: string[] = [];
+      let wrong = 0;
+      for (;;) {
+        if (open !== undefined && !present(within)) {
+          open();
+          await until(() => present(within), 3000);
+          await pause(900);
+        }
+        const button = next();
+        if (button === undefined) break;
+        pressed.add(nameOf(button));
+        const before = new Set(all(POPS));
+        button.click();
+        const come = (): HTMLElement | undefined => all(POPS).find((one) => !before.has(one) && one.getClientRects().length > 0);
+        if (!(await until(() => come() !== undefined, 700))) continue;
+        await pause(260);
+        const pop = come();
+        if (pop === undefined) continue;
+        pop.dataset['swept'] = '';
+        const off = await groundOff('[data-swept]');
+        delete pop.dataset['swept'];
+        said.push(`${nameOf(button)} → ${pop.className} ${(off * 100).toFixed(1)} %`);
+        if (off > LITTLE) wrong += 1;
+        press('Escape');
+        if (!(await until(() => !pop.isConnected || pop.getClientRects().length === 0, 700))) button.click();
+        await pause(120);
+      }
+      console.warn(`measured overs ${page}: ${said.join('; ')}`);
+      await step(`overs-page-${page}`, [['overs-every', () => wrong === 0 && said.length >= least]]);
     };
     const menus = async (which: string): Promise<void> => {
       for (const [name, pick, shown] of [['mode', '.pick.mode', '.pop.mode'], ['model', '.pick.model', '.pop.model'], ['add', '.round.add', '.fn']] as const) {
@@ -122,6 +163,39 @@ export const walk: AreaWalk = {
     await hung('dark');
     await menus('overs');
 
+    // As an earlier version and a file of settings name them: the service before the model.
+    const [FAR, ALIKE, LONGEST] = ['custom-models.example.com-v1/flash-4.1-reasoner-1214', 'custom-other.example.com-v1/flash-4.1-reasoner-1214', 'models.example.com/mixture-of-experts-preview-1214'];
+    const facts = { protocol: 'openai', window: 262_144, pictures: true, thinks: true } as const;
+    const usual = getState().settings?.default ?? '';
+    for (const [name, host] of [[FAR, 'models'], [ALIKE, 'other'], [LONGEST, 'models']] as const) await changeConnections({ put: name, settings: { ...facts, model: name.slice(name.indexOf('/') + 1), baseUrl: `https://${host}.example.com/v1` }, key: 'sk-made-up', add: true });
+    await changeConnections({ default: usual });
+    await actions.choose('model', FAR, reading);
+    await until(() => (one('.capsule .pick.model .name')?.textContent ?? '').includes('1214'), 3000);
+    one('.capsule .pick.model')?.click();
+    await until(() => present('.pop.model'), 3000);
+    await pause(400);
+    const rowOf = (at: number): HTMLElement | undefined => all('.pop.model .menu-list .menu-row').at(at);
+    const oneLine = (element: Element | null | undefined): boolean => element != null && element.getBoundingClientRect().height < 24;
+    await step('overs-two', [
+      ['overs-two-name', () => rowOf(-3)?.querySelector('.model-name')?.textContent === 'flash-4.1-reasoner-1214' && Number.parseFloat(getComputedStyle(rowOf(-3)!.querySelector('.model-name')!).fontSize) > Number.parseFloat(getComputedStyle(rowOf(-3)!.querySelector('small')!).fontSize)],
+      ['overs-two-lines', () => all('.pop.model .menu-list .menu-row').every((row) => oneLine(row.querySelector('.model-name')) && oneLine(row.querySelector('small')))],
+      ['overs-two-about', () => rowOf(-3)?.querySelector('small')?.textContent?.startsWith('models.example.com · 上下文 26.2 万') === true],
+      ['overs-two-key', () => one('.capsule .pick.model .name')?.textContent === 'flash-4.1-reasoner-1214 · models.example.com'],
+    ]);
+    one('.capsule .pick.model')?.click();
+    await until(() => !present('.pop.model'), 2000);
+    openSettings('models', 'connections');
+    await until(() => present(`[data-connection="${FAR}"]`), 4000);
+    one(`[data-connection="${FAR}"]`)?.scrollIntoView({ block: 'center' });
+    await pause(500);
+    await step('overs-two-set', [['overs-two-set', () => one(`[data-connection="${FAR}"] .conn-name`)?.textContent === 'flash-4.1-reasoner-1214' && [FAR, LONGEST].every((name) => oneLine(one(`[data-connection="${name}"] .conn-name`)))]]);
+    closeSmallWindow();
+    await until(() => !present('.is-settings'), 3000);
+    await actions.choose('model', usual, reading);
+    for (const name of [FAR, ALIKE, LONGEST]) await changeConnections({ remove: name });
+
+    await every('session', 5);
+
     openFind(reading, '回');
     await look('overs-find', '.findbar', () => undefined);
     await shut('.findbar');
@@ -139,6 +213,11 @@ export const walk: AreaWalk = {
       await shut('.table-menu');
     }
     await look('overs-latest', '.to-latest', () => chat()?.scrollTo({ top: 0, behavior: 'instant' }));
+    // Above the conversation, over its words.
+    actions.done('连接已恢复，之前的内容都在');
+    await look('overs-notice', '.notices .banner', () => undefined);
+    const told = getState().message;
+    if (told !== undefined) actions.unsay(told);
     const tab = all('.tabs [data-session]').at(-1);
     await look('overs-tab', '.tab-card', () => over(tab));
     out(tab);
@@ -183,6 +262,25 @@ export const walk: AreaWalk = {
     await actions.open(reading);
     await until(() => getState().active === reading && present('.capsule .pick.mode'), 5000);
     await step('overs-frames', [['overs-smooth', await smooth()]]);
+
+    await sizeTo(1280, 860);
+    for (const [page, tool, least] of [['sessions', 'sessions', 1], ['tasks', 'tasks', 1], ['skills', 'skills', 0], ['changes', 'changes', 0]] as const) {
+      await every(page, least, () => toggleSmallWindow(tool));
+      closeSmallWindow();
+      await until(() => !present('.panel'), 3000);
+    }
+    for (const page of ['models', 'general'] as const) {
+      await every(page, 1, () => openSettings(page));
+    }
+    closeSmallWindow();
+    await until(() => !present('.panel'), 3000);
+    actions.activate(BENCH);
+    await pause(900);
+    await every('bench', 1);
+    await actions.newSession(bridge.selftestProject);
+    await pause(700);
+    await every('new', 4);
+    await actions.open(reading);
 
     await sizeTo(800);
     await until(() => getState().active === reading && present('.capsule .pick.mode'), 5000);

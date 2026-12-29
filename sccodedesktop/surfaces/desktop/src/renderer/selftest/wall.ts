@@ -115,6 +115,7 @@ const barHeight = (): number => rect('.stage').bottom - rect('.capsule.bar').top
 
 export const walk: AreaWalk = {
   titles: {
+    'wall-veil-before': '舊版留下的、比滑塊更強的遮罩', 'wall-veil-end': '圓鈕停在最右端，數字寫實際的強度',
     'wall-talk': '壁紙上的會話：整頁一層底，壁紙從邊到邊都透出來', 'wall-talk-light': '淺色', 'wall-talk-narrow': '寬 640', 'wall-words': '看得見的每個字，和它筆畫旁邊的底不低於 4.5 : 1',
     'wall-whole': '整張圖上只有一張紙，頂部、側邊、頁面、右側的欄都沒有自己的底', 'wall-input': '輸入框沒有自己的底，只亮一點',
     'wall-new': '新會話的頁面', 'wall-new-light': '淺色', 'wall-new-list': '淺色，項目的單子打開着', 'wall-word-still': '項目的名字按開了還是白的，寬窄和位置不變', 'wall-list-plain': '單子裡的字沒有陰影', 'wall-list-said': '指着項目的名字說它在哪裡，指着「打开其他文件夹」不說', 'wall-new-folders': '會話另外用着一個文件夾', 'wall-folders-there': '輸入框下面寫着它', 'wall-new-bare': '頁面沒有底，壁紙整張露出來', 'wall-new-window': '新會話上打開會話窗口：窗口有底', 'wall-window-paper': '窗口的底和頁面平時的一樣', 'wall-beside': '小窗在對話旁邊：下面沒有字，跟著透', 'wall-clear': '窗口沒有自己的底，只亮一點', 'wall-over': '寬 800，小窗壓在字上', 'wall-solid': '壓在字上的擋得住下面的字', 'wall-window': '會話窗口', 'wall-window-light': '淺色',
@@ -455,6 +456,13 @@ export const walk: AreaWalk = {
 
     openSettings('look');
     await until(() => present('.looks-under'), 5000);
+    // Kept from an earlier version it can be stronger than the slider goes: the knob stands at its end, and the number says how strong.
+    setPrefs({ back: { ...hills, veil: 1.45 } });
+    await pause(400);
+    const sheet = document.querySelector('[data-row="veil"] .slider')!;
+    const [knob, track] = ['.notch-knob', '.slider-track'].map((one) => sheet.querySelector(one)!.getBoundingClientRect()) as [DOMRect, DOMRect];
+    await step('wall-veil-before', [['wall-veil-end', () => knob.right <= track.right + 0.5 && sheet.querySelector('[role="slider"]')?.getAttribute('aria-valuenow') === '100' && sheet.textContent?.includes('145%') === true]]);
+    setPrefs({ back: hills });
     const themes = (name: string): void => [...document.querySelectorAll<HTMLElement>('[data-row="theme"] [role="radio"]')].find((one) => one.textContent === name)?.click();
     const closedIn: string[] = [];
     for (const [name, value] of [['深色', 'dark'], ['浅色', 'light'], ['跟随系统', 'system']] as const) {

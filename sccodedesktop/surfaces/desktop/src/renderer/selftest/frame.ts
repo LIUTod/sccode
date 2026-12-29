@@ -18,10 +18,10 @@ const edges = (selector: string): string => {
   const at = document.querySelector(selector)?.getBoundingClientRect();
   return at === undefined ? '' : `${String(Math.round(at.left))}–${String(Math.round(at.right))}`;
 };
-/** What a part of the page does in so many ms: how often it was changed, and what the whole renderer spent. */
+/** What a part of the page does in so many ms: how often it was changed but for the instruments, which read the computer every two seconds, and what the whole renderer spent. */
 async function costOf(selector: string, ms: number): Promise<{ readonly changes: number; readonly layouts: number; readonly script: number }> {
   let changes = 0;
-  const seen = new MutationObserver((records) => void (changes += records.length));
+  const seen = new MutationObserver((records) => void (changes += records.filter(({ target }) => (target instanceof Element ? target : target.parentElement)?.closest('.gg-box') == null).length));
   seen.observe(document.querySelector(selector)!, { subtree: true, childList: true, characterData: true, attributes: true });
   const before = await counters();
   await pause(ms);
@@ -48,7 +48,7 @@ export const walk: AreaWalk = {
     'frame-readings': '一輪之後：工具行右端是上下文的液面和百分比', 'frame-context': '只有液面和百分比，輸入框旁不再寫一次', 'frame-never-faint': '回退點、瀏覽器、終端、文件不變淡',
     'frame-notices': '頁頂的提示：完成的一閃而過，沒做成的留著', 'notice-done': '完成：綠點加一句', 'notice-failed': '沒做成：哪件事、為什麼，詳情是原話', 'notice-whole': '程序自己的原因已說全，沒有英文的詳情', 'frame-missed': '錯過的定時任務合成一條', 'notice-closed': '錯誤關掉後不再出現', 'missed-one': '一條裡三項，各有原因',
     'frame-bench-rest': '別的會話在寫、以及什麼都沒發生時的工作台', 'bench-rest-behind': '別的會話出字時，工作台只有它的時間在走', 'bench-rest-still': '閒著兩秒：沒有改動，沒有排版，腳本不到 40 毫秒', 'frame-narrow': '520 寬：按鈕欄收成一顆，六個工具圖標在上字在下', 'frame-narrow-fits': '工具都在窗口裡', 'frame-narrow-rail': '按鈕欄收起', 'frame-narrow-row': '那一顆和標籤、「+」在一條中線上', 'frame-least': '400 寬：六個工具和上下文的液面都在', 'frame-least-english': '同樣寬，英文，淺色',
-    'frame-narrow-menu': '點開是全局菜單', 'frame-narrow-rows': '六項，設置前有一條線', 'frame-narrow-shut': '菜單收起之後', 'frame-narrow-closed': 'Esc 收起菜單',
+    'frame-narrow-menu': '點開是全局菜單', 'frame-narrow-rows': '七項，模型和設置前有一條線', 'frame-narrow-shut': '菜單收起之後', 'frame-narrow-closed': 'Esc 收起菜單',
   },
   async run({ step }) {
     const was = [window.innerWidth, window.innerHeight] as const;
@@ -282,7 +282,7 @@ export const walk: AreaWalk = {
     await sizeTo(520, 820);
     click('.rail-menu .rail-btn');
     await until(() => present('.rail-pop'), 3000);
-    await step('frame-narrow-menu', [['frame-narrow-rows', () => all('.rail-pop [role="menuitem"]').length === 6 && present('.rail-pop .rail-sep')]]);
+    await step('frame-narrow-menu', [['frame-narrow-rows', () => all('.rail-pop [role="menuitem"]').length === 7 && all('.rail-pop [role="menuitem"]').at(-2)?.previousElementSibling?.className === 'rail-sep']]);
     document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     await until(() => !present('.rail-pop'), 2000);
     await step('frame-narrow-shut', [['frame-narrow-closed', () => !present('.rail-pop')]]);

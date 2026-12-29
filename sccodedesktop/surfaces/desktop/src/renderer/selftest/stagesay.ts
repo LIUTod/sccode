@@ -108,7 +108,7 @@ export const titles: AreaWalk['titles'] = {
   'say-waits': '等批准的也能寫', 'waits-hint': '寫着批准後加入', 'waits-keys': '批准的鍵還在', 'waits-heard': '發出去以後寫着「批准后加入」，批准後讀到',
   'say-over': '給已結束的會話', 'over-goes': '它又開始運行',
   'say-row': '帶圖和文件', 'row-with': '圖和文件都在輸入裡', 'say-light': '淺色、英文', 'say-1000': '1000 寬', 'say-520': '520 寬', 'stage-wall': '有壁紙',
-  'dense-low': '收着的每行 40 高', 'dense-all': '十六個一屏放得下（開着的那一行，多出的不算）', 'say-dense': '在密的一行裡寫', 'stage-16-light': '淺色、英文', 'stage-16-1000': '1000 寬', 'stage-16-520': '520 寬', 'say-dense-520': '在密的一行裡寫着，窗口變到 520 寬',
+  'dense-low': '收着的每行 40 高', 'dense-all': '十六行自己一屏放得下（開着的那一行，多出的不算）', 'say-dense': '在密的一行裡寫', 'stage-16-light': '淺色、英文', 'stage-16-1000': '1000 寬', 'stage-16-520': '520 寬', 'say-dense-520': '在密的一行裡寫着，窗口變到 520 寬',
   'say-sift': '寫着的時候只看另一類', 'sift-stays': '寫着的那一行留着，字也在', 'stage-sift': '按上面的計數：只看那一類', 'sift-only': '只有已結束的，數目對', 'sift-keys': '收起寫字的那張不在其中，焦點到下一張看得見的', 'sift-head': '按頂部的框', 'sift-back': '全部回來，焦點在等批准的那張', 'sift-none': '那一類沒有了', 'sift-frees': '自己回到全部', 'sift-gone': '只看運行中的，焦點所在的那張結束了', 'sift-on': '焦點到下一張看得見的，沒有落空',
   'say-goal': '目標：預算在下面一行', 'goal-line': '預算那一行在輸入裡',
 };
@@ -267,14 +267,16 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await lookInto(asked);
   await sizeAside(520, 900);
   await pause(400);
-  const narrow = boxOf('.b-below').top;
+  // In the page, which may scroll to the field.
+  const lower = (): number => Math.round(boxOf('.b-below').top - boxOf('.b-above').top);
+  const narrow = lower();
   click(key(asked));
   await until(() => field() !== null, 2000);
   drag('drop', [shot], document.querySelector('.st-box .st-lead')!);
   await until(() => all('.st-say .with-rail > *').length === 1, 4000);
   write('按这张图核对，告警一起处理，结果写在发布说明里');
   await pause(400);
-  await step('one-520', [['one-inside', inStage], ['say-high', () => boxOf('.b-below').top === narrow], ['say-lines', saysAll], ['all-whole', () => whole('.b-above')]]);
+  await step('one-520', [['one-inside', inStage], ['say-high', () => lower() === narrow], ['say-lines', saysAll], ['all-whole', () => whole('.b-above')]]);
   click('.st-say .with-rail .off');
   write('');
   press('Escape');
@@ -458,7 +460,9 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await pause(1200);
   const lines = (): HTMLElement[] => all('.st-nodes > .st-card:not([hidden])');
   const low = (): boolean => lines().filter((its) => its.dataset['open'] === undefined).every((its) => its.offsetHeight === 40);
-  await step('stage-16', [['dense-low', low], ['dense-all', () => lines().length === 16 && lines().at(-1)!.getBoundingClientRect().bottom - lines().reduce((more, its) => more + Math.max(0, its.offsetHeight - 40), 0) <= window.innerHeight], ['say-keys', keysApart], ['all-in-line', () => aligned('.st-nodes')], ['all-whole', () => whole('.b-above')]]);
+  document.querySelector('.gg-box')?.scrollIntoView({ block: 'end', behavior: 'instant' });
+  await pause(300);
+  await step('stage-16', [['dense-low', low], ['dense-all', () => lines().length === 16 && lines().at(-1)!.getBoundingClientRect().bottom - lines()[0]!.getBoundingClientRect().top - lines().reduce((more, its) => more + Math.max(0, its.offsetHeight - 40), 0) <= window.innerHeight - document.querySelector('.tabs')!.getBoundingClientRect().bottom], ['say-keys', keysApart], ['all-in-line', () => aligned('.st-nodes')], ['all-whole', () => whole('.b-above')]]);
   click(key(more[0]!));
   await until(() => field() !== null, 2000);
   write('图片压缩后核对首页的加载时间');

@@ -546,7 +546,7 @@ export const walk: AreaWalk = {
     await pause(300);
     const shown = (id: string): string => rail(id)?.querySelector('.tip')?.textContent ?? '';
     await step('rail-tips', [
-      ['rail-named', () => all('.rail [data-rail]').length === 7 && all('.rail [data-rail]').every((one) => (one.getAttribute('aria-label') ?? '') !== '' && (one.querySelector('.name')?.textContent ?? '') !== '' && (one.querySelector<HTMLElement>('.name')?.scrollWidth ?? 99) <= 56)],
+      ['rail-named', () => all('.rail [data-rail]').length === 8 && all('.rail [data-rail]').every((one) => (one.getAttribute('aria-label') ?? '') !== '' && (one.querySelector('.name')?.textContent ?? '') !== '' && (one.querySelector<HTMLElement>('.name')?.scrollWidth ?? 99) <= 56)],
       ['rail-keys', () => shown('bench') === (mac ? '⌘1' : 'Ctrl+1') && shown('sessions') === (mac ? '⌘K' : 'Ctrl+K') && shown('settings') === (mac ? '⌘,' : 'Ctrl+,') && rail('sessions')?.getAttribute('aria-keyshortcuts') === (mac ? 'Meta+K' : 'Control+K')],
     ]);
 

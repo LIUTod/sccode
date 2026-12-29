@@ -13,7 +13,7 @@ import { pause, present, sizeTo, until, whole, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const words = (selector: string): string => all(selector).map((one) => one.textContent ?? '').join('\n');
-const cells = (): HTMLElement[] => all('.gg-box > div');
+const cells = (): HTMLElement[] => all('.gg-box .gg-cell');
 const cellOf = (name: string): HTMLElement | undefined => cells().find((one) => one.querySelector('h4')?.textContent === name);
 const says = (name: string): string => cellOf(name)?.querySelector('b')?.textContent ?? '';
 /** Nothing in it goes over its column's edge, and none of its columns over the box's. */
@@ -29,8 +29,19 @@ const inside = (): boolean => {
   return out.length === 0;
 };
 /** The same place and size for the two at the right, whatever stands before them. */
+/** Its parts have the edges of the boxes under the stage; in all of them the first line, and the foot of what is drawn, are at one height. */
+const inPlace = (): boolean => {
+  const sides = (selector: string): string => all(selector).filter((one) => one.offsetWidth > 0).map((one) => ((at) => `${at.left.toFixed(0)}–${at.right.toFixed(0)}`)(one.getBoundingClientRect())).join(' ');
+  const heights = (of: readonly number[]): string => [...new Set(of.map((one) => one.toFixed(0)))].join(' ');
+  const [parts, boxes] = [sides('.gg-part'), sides('.b-below > .b-box')];
+  const feet = heights(cells().flatMap((one) => [...one.querySelectorAll(':scope > :is(.gg-level, .gg-dots, .gg-bars)')]).map((one) => one.getBoundingClientRect().bottom));
+  // To the edge of its part goes what stands last in it.
+  const ends = heights(all('.gg-part').map((one) => one.getBoundingClientRect().right - Math.max(...[...one.querySelectorAll('.gg-cell > *')].map((its) => its.getBoundingClientRect().right))));
+  console.warn(`gauges: parts ${parts}; boxes ${boxes}; feet ${feet}; ends ${ends}`);
+  return parts === boxes && feet.split(' ').length === 1 && ends === '16';
+};
 const atRight = (): string => cells().slice(-2).map((one) => ((at) => `${at.left.toFixed(1)} ${at.width.toFixed(1)}`)(one.getBoundingClientRect())).join();
-const address = (): string => words('.gg-box > div:last-child .gg-one b');
+const address = (): string => words('.gg-part:last-child .gg-cell:last-child .gg-one b');
 
 export const walk: AreaWalk = {
   titles: {
@@ -39,7 +50,7 @@ export const walk: AreaWalk = {
     'gauges-three': '三個會話：最滿的三個、合計速度、各模型首字延遲', 'three-cells': '五格', 'three-names': '三個會話都有名字和百分比', 'three-count': '合計寫著幾個會話', 'three-right': '電腦和 IP 還在右邊同一格',
     'gauges-full': '一個過了交接線，一個模型明顯慢', 'full-over': '過線的那一條是黃的，其他不是', 'full-late': '慢的那個只是深一些',
     'gauges-sixteen': '十六個會話：版式不變', 'sixteen-cells': '還是五格，三個會話', 'sixteen-high': '和三個會話時一樣高',
-    'gauges-1000': '1000 寬', 'gauges-520': '520 寬', 'gauges-light': '淺色、英文', 'gauges-wall': '壁紙', 'gauges-day': '淺色的壁紙', 'inside': '沒有字伸出去', 'in-line': '沒有差一點點沒對上的',
+    'gauges-1000': '1000 寬', 'gauges-520': '520 寬', 'gauges-light': '淺色、英文', 'gauges-wall': '壁紙', 'gauges-day': '淺色的壁紙', 'inside': '沒有字伸出去', 'in-place': '三段的左右邊和下面三個容器一樣，圖形的底在一條線上', 'in-line': '沒有差一點點沒對上的',
     'gauges-away': '離開工作台', 'away-still': '跟著工作台收起，讀電腦的計時也停',
   },
   async run({ step }) {
@@ -67,11 +78,12 @@ export const walk: AreaWalk = {
 
     const mine = [await begin('stage: steps 核对三处配置说明')];
     actions.activate(BENCH);
-    await until(() => present('.gg-single') && /^\d+%$/.test(says('上下文')) && says('速度') !== '—' && all('.gg-single .gg-bars > i').length > 2, 12_000);
+    await until(() => present('.gg-single') && /^\d+%$/.test(says('上下文')) && says('速度') !== '—' && all('.gg-single .gg-bars > i:not(.none)').length > 2, 12_000);
     await step('gauges-one', [
       ['one-cells', () => cells().length === 6],
       ['one-ip', () => /^\d+(\.\d+){3}$/.test(address()) || address() === '未连接网络'],
-      ['one-own', () => /sccode 占 \d+% · \d/.test(words('.gg-sub'))],
+      ['in-place', inPlace],
+      ['one-own', () => /sccode 占用 \d+% · \d/.test(words('.gg-sub'))],
       ...fits,
     ]);
     const right = atRight();
@@ -98,16 +110,17 @@ export const walk: AreaWalk = {
     mine.push(await begin('stage: steps 核对说明里的链接'), await begin('stage: steps 整理三个包的版本'));
     if (getState().sessions[mine[0]!]?.running !== true) mine[0] = await begin('stage: steps 核对三处配置说明');
     actions.activate(BENCH);
-    await until(() => present('.gg-many') && all('.gg-many > div:first-child .gg-row').length === 3 && all('.gg-many > div:first-child b').every((one) => /%/.test(one.textContent ?? '')), 12_000);
+    await until(() => present('.gg-many') && all('.gg-many .gg-cell:first-child:last-child .gg-row').length === 3 && all('.gg-many .gg-cell:first-child:last-child b').every((one) => /%/.test(one.textContent ?? '')), 12_000);
     await pause(1500);
     const high = (): number => document.querySelector<HTMLElement>('.gg-box')?.offsetHeight ?? 0;
     const three = high();
     await step('gauges-three', [
       ['one-same', () => same && written],
+      ['in-place', inPlace],
       ['three-cells', () => cells().length === 5],
-      ['three-names', () => all('.gg-many > div:first-child .gg-row').every((one) => /^.+\d+%$/.test(one.textContent ?? ''))],
+      ['three-names', () => all('.gg-many .gg-cell:first-child:last-child .gg-row').every((one) => /^.+\d+%$/.test(one.textContent ?? ''))],
       ['three-count', () => /3 个会话/.test(words('.gg-many small'))],
-      ['three-right', () => ((now, before) => Math.abs(parseFloat(now) - parseFloat(before)) < 60)(atRight(), right)],
+      ['three-right', () => ((now, before) => Math.abs(parseFloat(now) - parseFloat(before)) < 1)(atRight(), right)],
       ...fits,
     ]);
 
@@ -131,7 +144,7 @@ export const walk: AreaWalk = {
     actions.activate(BENCH);
     await until(() => /16 个会话/.test(words('.gg-many small')), 15_000);
     await pause(1200);
-    await step('gauges-sixteen', [['sixteen-cells', () => cells().length === 5 && all('.gg-many > div:first-child .gg-row').length === 3], ['sixteen-high', () => high() === three], ...fits]);
+    await step('gauges-sixteen', [['sixteen-cells', () => cells().length === 5 && all('.gg-many .gg-cell:first-child:last-child .gg-row').length === 3], ['sixteen-high', () => high() === three], ...fits]);
     await sizeTo(1000, 800);
     await pause(400);
     await step('gauges-1000', [...fits, ['whole', () => whole('.gg-box')]]);
