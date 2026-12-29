@@ -311,8 +311,8 @@ const wentUp = (): boolean => {
   return false;
 };
 
-/** A turn that ran in view and was not folded: its line stands after its last words, where it was while it ran. */
-const stoodAtEnd = (turn: number): boolean => / agent( changes)? course end$/.test(kinds(turn));
+/** A turn that ran in view and was not folded: what was said on the way still stands under its line. */
+const standsWhole = (turn: number): boolean => /^(person )?course agent agent.* end$/.test(kinds(turn));
 
 /**
  * A turn that runs in view: nothing is folded while it does; at its end all but its last words is, and those make room
@@ -379,7 +379,7 @@ async function ran(walk: Walk): Promise<void> {
   if (said('p')[0] !== undefined) chat()!.scrollTop += topOf(said('p')[0]) - roof() - 6;
   await pause(300);
   const up = await readThrough('.msg.agent .md > p');
-  await walk.step('course-up', [['up-stands', () => stoodAtEnd(3) || (console.warn(`course: ${kinds(3)}`), false)], ['up-kept', () => up.words !== '' && up.moved.length === 0]]);
+  await walk.step('course-up', [['up-stands', () => /^(person )?course agent( changes)? end$/.test(kinds(3)) || (console.warn(`course: ${kinds(3)}`), false)], ['up-kept', () => up.words !== '' && up.moved.length === 0]]);
   document.querySelector<HTMLButtonElement>('.to-latest')?.click();
   await until(atEnd, 3000);
   // What is being marked on the way stays, until the next turn begins with nothing marked in it.
@@ -389,10 +389,10 @@ async function ran(walk: Walk): Promise<void> {
   document.getSelection()?.selectAllChildren(marked?.querySelector('.md') ?? marked!);
   await until(() => !running(), 30_000);
   await pause(1200);
-  const [stood, kept] = [stoodAtEnd(4), String(document.getSelection()).trim() !== ''];
+  const [stood, kept] = [standsWhole(4), String(document.getSelection()).trim() !== ''];
   document.getSelection()?.removeAllRanges();
   await actions.send('load: answer 1 9000');
-  await until(() => courses(4).length > 0 && !stoodAtEnd(4), 10_000);
+  await until(() => courses(4).length > 0 && !standsWhole(4), 10_000);
   await walk.step('course-held', [['held-stood', () => stood && kept], ['held-folds', () => / course agent( changes)? end$/.test(kinds(4)) || (console.warn(`course: ${kinds(4)}`), false)]]);
   await until(() => !running(), 10_000);
 }
@@ -412,7 +412,7 @@ async function left(walk: Walk, name: string): Promise<void> {
   await until(() => !running(), 20_000);
   await pause(400);
   // Its end may be further down than what is drawn: what was said on the way still has rows of its own.
-  const stood = /^(person )?agent agent/.test(kinds(2)) || (console.warn(`course: ${kinds(2)}`), false);
+  const stood = /^(person )?course agent agent/.test(kinds(2)) || (console.warn(`course: ${kinds(2)}`), false);
   // By as much at a time as a wheel gives: at one go it would pass what was the end when the view last moved, and follow again.
   const far = (): number => topOf(rows(2).find((row) => row.classList.contains('agent'))) - topOf(chat()) + 5;
   await until(() => {
@@ -551,8 +551,8 @@ export const walk: AreaWalk = {
     'course-parts': '從一段選到另一段', 'parts-no-bar': '中間隔著步驟，不出現操作',
     'course-kept': '去別的標籤再回來', 'kept-open': '打開的那一段還開著',
     'course-keeps': '往上翻著讀：改寬度、開關小窗、換語言和主題', 'keeps-folded': '在收成一行的幾輪之間讀，位置沒有動', 'keeps-open': '在展開的一段裡讀，位置沒有動',
-    'course-up': '跑的時候往上翻著讀，結束後改寬度、換語言', 'up-stands': '沒有收到最後的話之前，還在末尾', 'up-kept': '正在讀的位置沒有動',
-    'course-held': '跑的時候選中了一段話，結束後', 'held-stood': '那一行還在末尾，選中的還在', 'held-folds': '取消選中、下一輪開始時收成一行',
+    'course-up': '跑的時候往上翻著讀，結束後改寬度、換語言', 'up-stands': '那一行一直在回答上面', 'up-kept': '正在讀的位置沒有動',
+    'course-held': '跑的時候選中了一段話，結束後', 'held-stood': '途中說的話還在，選中的也在', 'held-folds': '取消選中、下一輪開始時收成一行',
     'course-others': '三步的一輪，和中途補充過的一輪', 'others-few': '步數少時格子後面寫做了什麼', 'others-added': '人補充的話留在原處，前後各一行', 'others-end': '分成兩行時結尾仍寫總數',
     'course-stopped': '被停止的一輪：最後說的話和之後的步驟留著', 'stopped-rows': '最後的話沒有收進去', 'stopped-end': '結尾寫著已停止',
     'course-find': '查找收起來的內容：打開有這個詞的那一段', 'find-opens': '只打開了一段', 'find-marks': '詞被標出來了',

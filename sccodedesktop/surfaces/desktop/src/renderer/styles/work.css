@@ -48,11 +48,15 @@
 /* What is said last stands at the right: the time, and what waits for the person. */
 .stretch .thinks .object.said { color: var(--fg-3); }
 
-/* The line of a turn under way: its place is where the turn's end will be written, as tall as that with the room around it, so
-   that nothing moves as the one takes the place of the other. What is opened of it stands over it. */
-.msg.work.live { margin-bottom: -8px; }
+/* The line of a turn under way: its place is under the person's words, where the line of the turn stands once it is over, and
+   as tall, so that nothing moves as the one takes the place of the other. What is opened of it stands under it. */
 .msg.work.live:empty { display: none; }
-.turn-line { --lit: color-mix(in oklab, var(--accent) 45%, var(--fg)); --glow: color-mix(in srgb, var(--accent) 12%, transparent); min-width: 0; display: flex; flex-direction: column-reverse; }
+.turn-line { --lit: color-mix(in oklab, var(--accent) 45%, var(--fg)); --glow: color-mix(in srgb, var(--accent) 12%, transparent); min-width: 0; display: flex; flex-direction: column; }
+/* Gone over the top of the view with a long answer under it, the line is kept there, as wide as the words, which fade out
+   before they reach it: it needs no ground of its own, over a wallpaper neither. */
+.line-pin { position: absolute; z-index: 3; top: calc(var(--tools-h) + 8px); left: calc(50% + var(--strip, 0px) / 2); width: min(var(--line), calc(100cqi - var(--strip, 0px) - 2 * var(--beside) - 32px)); transform: translateX(-50%); }
+.stage:has(> .line-pin > .turn-line) .chat { --pin-h: 40px; }
+.stage.full .line-pin { display: none; }
 .turn-line > .step-row { flex: none; container-type: inline-size; overflow: clip; border-radius: var(--r-well); }
 .turn-line > .step-fold { padding-top: 4px; }
 .turn-line .stretch-line { padding-right: 8px; }

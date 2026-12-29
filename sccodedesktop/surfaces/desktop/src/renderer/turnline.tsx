@@ -1,11 +1,11 @@
 /**
- * The line of a turn under way: one row at the end of the conversation from the moment the words are sent to the last
- * word of the answer, the same element whatever goes on and always as tall. It says what is known of it now: the model is
+ * The line of a turn under way: one row under the person's words, over all that is said to them, from the moment they are
+ * sent to the last word of the answer, the same element whatever goes on and always as tall. It says what is known of it now: the model is
  * asked, thinks, writes a step or answers, a step runs or several, the service is asked again; the last line a command
  * printed; with how long, and a light that passes over its words for as long as something goes on. Every step of the turn
  * is a square in it, and what can be done to the one that runs has its room at the end. Nothing opens by itself; opened by
- * hand, the steps and what was thought stand over it, so that the line stays where it is. It needs only the session, so it
- * can stand outside the conversation too (`SessionLine`).
+ * hand, the steps and what was thought stand under it, so that the line stays where it is. It needs only the session, so it
+ * can stand outside the conversation too (`SessionLine`): over the top of the view once a long answer has taken it out.
  */
 
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';

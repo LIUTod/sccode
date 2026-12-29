@@ -1,6 +1,6 @@
 /**
  * The line of a turn under way (`turnline.tsx`), from the words sent to the last word of the answer: one element in one
- * place, whatever it says; what it says in each state; and at rest, nothing of it left. Asked for by name it is walked
+ * place, right under the person's words, whatever it says, and kept at the top of the view when a long answer takes it out; what it says in each state; and at rest, nothing of it left. Asked for by name it is walked
  * in every look; in the whole walk in two that are far apart.
  */
 
@@ -68,22 +68,23 @@ async function through(walk: Walk, { name, prefs, width }: Look): Promise<void> 
   await until(() => !running(), 20_000);
   await pause(400);
 
-  /** Every element the line was, every place its foot stood on screen, and how many lines there were at once. */
+  /** Every element the line was, how far under the person's words it stood, and how many lines there were at once. */
   const were = new Set<HTMLElement>();
   const stood = new Map<number, string>();
-  let [most, watching] = [0, true];
+  let [most, over, watching] = [0, true, true];
   const watch = (): void => {
     if (!watching) return;
     const one = line();
     if (one !== null) {
       were.add(one.querySelector<HTMLElement>('.stretch-line')!);
       most = Math.max(most, document.querySelectorAll('.chat .turn-line').length);
-      // What came in this frame is followed at its end: until then the view is not at the end of it.
-      const box = chat()!;
-      if (box.scrollHeight - box.scrollTop - box.clientHeight <= 1 && one.closest('.msg')!.getAnimations().length === 0) {
-        const foot = Math.round(one.querySelector('.stretch-line')!.getBoundingClientRect().bottom);
-        // What its place comes of, for a place it stood at once and no more.
-        if (!stood.has(foot)) stood.set(foot, `${one.dataset['as'] ?? ''} at ${String(Math.round(performance.now() - from))} ms, window ${String(innerHeight)}, view ${String(box.clientHeight)} of ${String(box.scrollHeight)}, input ${String(document.querySelector<HTMLElement>('.composer')?.offsetHeight)}, kept ${getComputedStyle(box).paddingBottom}, last ${one.closest('.col')?.lastElementChild?.className ?? ''}`);
+      const row = one.closest<HTMLElement>('.msg')!;
+      const rows = [...document.querySelectorAll<HTMLElement>('.chat .msg')];
+      const asked = rows.findLast((its) => its.classList.contains('person'));
+      if (asked !== undefined && row.getAnimations().length === 0 && asked.getAnimations().length === 0) {
+        const under = row.offsetTop - asked.offsetTop - asked.offsetHeight;
+        if (!stood.has(under)) stood.set(under, `${one.dataset['as'] ?? ''} at ${String(Math.round(performance.now() - from))} ms`);
+        over &&= rows.indexOf(row) === rows.indexOf(asked) + 1;
       }
     }
     requestAnimationFrame(watch);
@@ -117,8 +118,8 @@ async function through(walk: Walk, { name, prefs, width }: Look): Promise<void> 
     ['line-every-state', () => seen.length === STATES.length || (console.warn(`line: seen only ${seen.join(', ')}`), false)],
     ['line-one', () => (were.size === 1 && most === 1) || (console.warn(`line: ${String(were.size)} elements, ${String(most)} at once`), false)],
     ['line-input', () => input === 52 || (console.warn(`line: the empty input is ${String(input)} high`), false)],
-    // The words over it may end between two dots of the screen: a dot at most is by that.
-    ['line-one-place', () => Math.max(...stood.keys()) - Math.min(...stood.keys()) <= 1 || (console.warn(`line: its foot stood at ${[...stood].map(([foot, then]) => `${String(foot)} (${then})`).join(', then ')}`), false)],
+    ['line-one-place', () => (stood.size > 0 && Math.max(...stood.keys()) - Math.min(...stood.keys()) <= 1) || (console.warn(`line: it stood under the words by ${[...stood].map(([under, then]) => `${String(under)} (${then})`).join(', then ')}`), false)],
+    ['line-over', () => over],
     ['line-gone', () => (line() === null && moving.length === 0) || (console.warn(`line: ${line() === null ? '' : 'still there; '}${moving.join(', ')}`), false)],
   ]);
 }
@@ -144,7 +145,7 @@ function shape(): { readonly high: number; readonly said: number; readonly bars:
 /**
  * A turn of some commands, short steps and words between them, watched in every frame: how often what stands in the
  * conversation got taller or shorter with no word more said, and how many lines told of its steps at once. Once it is
- * over its line goes before its last words and what it changed comes, together: its rows are others once, not twice.
+ * over what was said on the way goes into its line and what it changed comes, together: its rows are others once, not twice.
  */
 async function steady(walk: Walk): Promise<void> {
   await actions.newSession(bridge.selftestProject);
@@ -226,6 +227,14 @@ async function wheel(walk: Walk): Promise<void> {
     return until(() => written() >= from + by, 10_000);
   };
   await more(2500);
+  // The answer is longer than the view: the line is kept at its top, over the words, one and as wide as they are.
+  const kept = (): HTMLElement | null => document.querySelector<HTMLElement>('.line-pin .turn-line');
+  await until(() => kept() !== null, 5000);
+  const [pin, col] = [kept()?.getBoundingClientRect(), document.querySelector('.chat .col')!.getBoundingClientRect()];
+  await walk.step('line-pinned', [
+    ['pin-there', () => kept()?.dataset['as'] === 'answering'],
+    ['pin-place', () => pin !== undefined && Math.abs(pin.left - col.left) < 1 && Math.abs(pin.right - col.right) < 1 && pin.top >= document.querySelector('.tools')!.getBoundingClientRect().bottom],
+  ]);
   const free = (): boolean => document.querySelector('.to-latest') !== null;
   let [followed, letGo, up, stayed, grew] = [0, 0, 0, 0, 0];
   /** By how much what is read was moved up again, each time it was. */
@@ -279,6 +288,21 @@ async function wheel(walk: Walk): Promise<void> {
   ]);
   await actions.stop();
   await until(() => !running(), 5000);
+  await walk.step('line-pin-gone', [['pin-gone', () => kept() === null]]);
+  // After steps there is something to open.
+  await actions.newSession(bridge.selftestProject);
+  await until(() => getState().sessions[getState().active] !== undefined && document.querySelector('.chat .msg.agent') === null);
+  await actions.choose('mode', 'trust');
+  await actions.send('load: steps 60 900');
+  await until(() => kept() !== null, 15_000);
+  kept()?.querySelector<HTMLElement>('.stretch-line')?.click();
+  await until(() => kept() === null && line()?.querySelector('[aria-expanded="true"]') != null, 3000);
+  await pause(300);
+  const [stood, view] = [line()?.getBoundingClientRect(), chat()!.getBoundingClientRect()];
+  const opened = kept() === null && line()?.querySelector('[aria-expanded="true"]') != null && stood !== undefined && stood.top > view.top && stood.bottom < view.bottom;
+  await walk.step('line-pin-open', [['pin-goes', () => opened]]);
+  await actions.stop();
+  await until(() => !running(), 5000);
 }
 
 const FRAME_MS = 1000 / 60;
@@ -308,8 +332,9 @@ async function strip(name: string): Promise<void> {
 export const walk: AreaWalk = {
   titles: {
     'line-dark': '工作的那一行：一輪走完', 'line-light-en': '淺色、英文、寬 480', 'line-light': '淺色', 'line-wall': '壁紙上', 'line-wall-light': '壁紙上，淺色', 'line-narrow': '寬 400',
-    'line-every-state': '等待、思考、編寫、並行、交回結果、運行、重試、連不上、回答都出現過', 'line-one': '從頭到尾是同一個元素，只有一行', 'line-one-place': '在屏幕上只站過一個位置', 'line-input': '輸入框空著時只有一行高，不隨占位的字變', 'line-gone': '這一輪結束後它不在了，對話裡沒有動的東西',
-    'line-steady': '幾個命令、一步失敗、中間說兩次話的一輪，每一幀都看', 'line-no-jump': '沒有多出話來時，對話的高度一次也沒變', 'line-put-once': '結束後那一行挪到最後的話前面、改了的文件出現，是同一次', 'line-one-bar': '講步驟的行同時只有一條',
+    'line-every-state': '等待、思考、編寫、並行、交回結果、運行、重試、連不上、回答都出現過', 'line-one': '從頭到尾是同一個元素，只有一行', 'line-one-place': '一直緊挨在你的話下面，沒有挪過', 'line-over': '從頭到尾在回答上面', 'line-input': '輸入框空著時只有一行高，不隨占位的字變', 'line-gone': '這一輪結束後它不在了，對話裡沒有動的東西',
+    'line-steady': '幾個命令、一步失敗、中間說兩次話的一輪，每一幀都看', 'line-no-jump': '沒有多出話來時，對話的高度一次也沒變', 'line-put-once': '結束後中間說的話收進那一行、改了的文件出現，是同一次', 'line-one-bar': '講步驟的行同時只有一條',
+    'line-pinned': '回答長過一屏，那一行留在頁頂', 'pin-there': '在，寫着正在回答', 'pin-place': '和字一樣寬，在工具行下面', 'line-pin-gone': '停下以後', 'line-pin-open': '有步驟的一輪，按頂上那一條', 'pin-goes': '按它：回到它站的地方，打開', 'pin-gone': '頁頂的那一條沒有了',
     'words-wheel': '字正快速出來時，真的滾輪往上滾一小格', 'wheel-let-go': '一小格就停止跟隨，畫面在往上', 'wheel-at-once': '從滾動那一刻起，畫面沒有再往下過一幀', 'wheel-stays': '回答繼續寫，讀的那一段不動', 'wheel-follows': '回到最末尾後又跟著走',
   },
   async run(walk) {

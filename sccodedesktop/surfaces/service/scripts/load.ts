@@ -65,6 +65,8 @@ export const script: Script = (request, kit) => {
     if (step > 0) return stream(longAnswer(60_000), 330, kit);
     return Promise.resolve(kit.call(Array.from({ length: n }, () => ({ tool: 'member', args: { task: 'load: work 400', wait: false } })), '分头进行。'));
   }
+  // Two steps, then an answer longer than any view.
+  if (what === 'steps') return step < 2 ? Promise.resolve(kit.call([{ tool: 'read', args: { path: 'README.md' } }], '先看现在怎么写。')) : stream(longAnswer(n * 1000), Number(second ?? 330), kit);
   // So many steps, a few words before each.
   if (what === 'work') {
     if (step >= n) return kit.say(PARAGRAPH.repeat(4));

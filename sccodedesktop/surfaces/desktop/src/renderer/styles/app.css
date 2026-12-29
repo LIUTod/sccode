@@ -421,15 +421,15 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* 捲軸佔位的系統上，兩邊讓出一樣寬：內容和下面的輸入框對齊，長短都不動 */
 .chat, .overview {
   flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges;
-  -webkit-mask-image: linear-gradient(to bottom, transparent var(--tools-h), #000 calc(var(--tools-h) + 16px), #000 calc(100% - var(--composer-h) - 24px), transparent calc(100% - var(--composer-h)));
-  mask-image: linear-gradient(to bottom, transparent var(--tools-h), #000 calc(var(--tools-h) + 16px), #000 calc(100% - var(--composer-h) - 24px), transparent calc(100% - var(--composer-h)));
+  -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--tools-h) + var(--pin-h, 0px)), #000 calc(var(--tools-h) + var(--pin-h, 0px) + 16px), #000 calc(100% - var(--composer-h) - 24px), transparent calc(100% - var(--composer-h)));
+  mask-image: linear-gradient(to bottom, transparent calc(var(--tools-h) + var(--pin-h, 0px)), #000 calc(var(--tools-h) + var(--pin-h, 0px) + 16px), #000 calc(100% - var(--composer-h) - 24px), transparent calc(100% - var(--composer-h)));
 }
 /* `--off`: what of the page is not the conversation's. Its column is measured by the page, not by what a scroll bar leaves, which is another width on every system: the words stand over those in the input. */
 .chat { --off: var(--strip, 0px); padding: calc(var(--tools-h) + 18px) var(--beside) calc(var(--composer-h) + var(--over-h) + 8px) calc(var(--beside) + var(--strip, 0px)); }
 /* 往上翻時，字在那一條的上沿之前淡完 */
 .stage:has(> .to-latest) .chat {
-  -webkit-mask-image: linear-gradient(to bottom, transparent var(--tools-h), #000 calc(var(--tools-h) + 16px), #000 calc(100% - var(--composer-h) - var(--over-h) - 24px), transparent calc(100% - var(--composer-h) - var(--over-h)));
-  mask-image: linear-gradient(to bottom, transparent var(--tools-h), #000 calc(var(--tools-h) + 16px), #000 calc(100% - var(--composer-h) - var(--over-h) - 24px), transparent calc(100% - var(--composer-h) - var(--over-h)));
+  -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--tools-h) + var(--pin-h, 0px)), #000 calc(var(--tools-h) + var(--pin-h, 0px) + 16px), #000 calc(100% - var(--composer-h) - var(--over-h) - 24px), transparent calc(100% - var(--composer-h) - var(--over-h)));
+  mask-image: linear-gradient(to bottom, transparent calc(var(--tools-h) + var(--pin-h, 0px)), #000 calc(var(--tools-h) + var(--pin-h, 0px) + 16px), #000 calc(100% - var(--composer-h) - var(--over-h) - 24px), transparent calc(100% - var(--composer-h) - var(--over-h)));
 }
 /* 往上翻時：輸入框上方一顆「回到最新」；翻開時來了新字，寫「有新内容」 */
 .to-latest { position: absolute; right: max(28px, calc(50% - var(--wide) / 2 + 16px)); bottom: calc(var(--composer-h) + 6px); z-index: 5; display: inline-flex; align-items: center; gap: 6px; height: var(--h-s); padding: 0 12px 0 8px; border: 0; border-radius: var(--r-pill); background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); color: var(--fg); font-size: 13px; animation: pop-in var(--t-open) var(--ease-out); }

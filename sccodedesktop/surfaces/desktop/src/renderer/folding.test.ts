@@ -1,6 +1,7 @@
 /**
  * When a turn becomes one line (`course.tsx`, `conversation.tsx`): read from the record it is one from the first; one that
- * ran in view has it at its end until the next begins, for here nothing is as tall as the view; and what is not folded.
+ * ran in view keeps what was said on the way until the next begins, for here nothing is as tall as the view; and what is
+ * not folded. The line stands under the person's words the whole time, over whatever the agent says.
  */
 
 import { createElement } from 'react';
@@ -95,7 +96,7 @@ describe('a turn that is over', () => {
   });
 
   it('stands as it is with a step alone, and keeps the last words of one that was stopped, with what came after them', () => {
-    expect(kinds('question 2').slice(0, 5)).toEqual(['person', 'agent', 'work', 'agent', 'ended']);
+    expect(kinds('question 2').slice(0, 5)).toEqual(['person', 'work', 'agent', 'agent', 'ended']);
     expect(kinds('question 3')).toEqual(['person', 'work course-row', 'agent', 'work', 'ended']);
     expect(rows().at(-1)!.text).toContain('4 步');
   });
@@ -104,16 +105,16 @@ describe('a turn that is over', () => {
     await goes(true);
     await recorded(...begins(4), ...says('Looking.'), ...does('i', 'j'), ...says('Changing.'), ...does('k'));
     await settled();
-    expect(kinds('question 4')).toEqual(['person', 'agent', 'agent', 'work live']);
+    expect(kinds('question 4')).toEqual(['person', 'work live', 'agent', 'agent', 'ended']);
     await recorded(...says('answer 4'), ends(4));
     // Its end is in the record, and the project as it is now still being kept: the line stands where it was, and once.
-    expect(kinds('question 4')).toEqual(['person', 'agent', 'agent', 'agent', 'work live']);
+    expect(kinds('question 4')).toEqual(['person', 'work live', 'agent', 'agent', 'agent', 'ended']);
     expect(page.root.querySelector('.turn-line')!.querySelectorAll('.course-cell')).toHaveLength(3);
     await goes(false);
-    expect(kinds('question 4')).toEqual(['person', 'agent', 'agent', 'agent', 'work live']);
+    expect(kinds('question 4')).toEqual(['person', 'work live', 'agent', 'agent', 'agent', 'ended']);
     await settled();
-    expect(kinds('question 4')).toEqual(['person', 'agent', 'agent', 'agent', 'work course-row', 'ended']);
-    expect(rows().at(-2)!.text).toContain('3 步');
+    expect(kinds('question 4')).toEqual(['person', 'work course-row', 'agent', 'agent', 'agent', 'ended']);
+    expect(rows().at(-5)!.text).toContain('3 步');
     expect(rows().at(-1)!.text).not.toContain('3 步');
     await goes(true);
     await recorded(...begins(5));
@@ -137,7 +138,7 @@ describe('a step that failed in a turn under way', () => {
     expect(await there('n')).toBe(false);
     expect(live().textContent).toContain('2 步失败');
     expect(live().querySelectorAll('.course-cell.bad')).toHaveLength(2);
-    expect(kinds('question 5')).toEqual(['person', 'agent', 'agent', 'agent', 'work live']);
+    expect(kinds('question 5')).toEqual(['person', 'work live', 'agent', 'agent', 'agent', 'ended']);
   });
 
   it('is read where its line is opened by hand, all the turn\'s steps in it, and goes when that is closed', async () => {
@@ -150,6 +151,43 @@ describe('a step that failed in a turn under way', () => {
     expect(await there('n')).toBe(true);
     await press(live().querySelector('.stretch-line')!);
     expect(await there('n')).toBe(false);
+  });
+});
+
+describe('where the line of a turn stands', () => {
+  it('is over a short answer from the first to the last, and never under it', async () => {
+    const place = await beside('over', {}, ...begins(1), ...says('said 1'), ends(1));
+    const seen = (): readonly string[] => {
+      const its = place.querySelectorAll('[data-entry]').map((row) => (row.getAttribute('class') ?? '').replace('msg ', '').replace(/ (?:tail|enter)/g, ''));
+      return its.slice(its.lastIndexOf('person'));
+    };
+    const tell = (notice: object): Promise<void> => act(async () => void port.give({ session: 'over', ...notice }));
+    await tell({ notice: 'turn', running: true });
+    for (const one of facts(...begins(2))) await tell({ notice: 'fact', line: one });
+    await settled();
+    expect(seen()).toEqual(['person', 'work live', 'ended']);
+    for (const one of facts({ kind: 'model', in: 1, out: 1, finish: 'stop' }, { kind: 'said', who: 'agent', parts: [{ type: 'think', text: 'A greeting.' }, { type: 'text', text: 'Good evening.' }] }, ends(2))) await tell({ notice: 'fact', line: one });
+    // The room under the answer is that of its last line, which says nothing yet: at the end nothing moves.
+    expect(seen()).toEqual(['person', 'work live', 'agent', 'ended']);
+    await tell({ notice: 'turn', running: false });
+    await settled();
+    // What was thought is in its place, and the answer under it.
+    expect(seen()).toHaveLength(4);
+    expect(seen().slice(2)).toEqual(['agent', 'ended']);
+    const rows = place.querySelectorAll('[data-entry]');
+    expect(rows.at(-2)!.textContent).toContain('Good evening.');
+    page.root.removeChild(place);
+  });
+
+  it('goes under what the person adds while it runs', async () => {
+    const place = await beside('added', {}, ...begins(1), ...says('said 1'), ends(1));
+    const tell = (notice: object): Promise<void> => act(async () => void port.give({ session: 'added', ...notice }));
+    await tell({ notice: 'turn', running: true });
+    for (const one of facts(...begins(2), ...says('Looking.'), ...does('g1', 'g2'), { kind: 'said', who: 'person', text: 'and that' }, ...says('Both.'))) await tell({ notice: 'fact', line: one });
+    await settled();
+    const its = place.querySelectorAll('[data-entry]').map((row) => (row.getAttribute('class') ?? '').replace('msg ', '').replace(/ (?:tail|enter)/g, ''));
+    expect(its.slice(-4)).toEqual(['person', 'work live', 'agent', 'ended']);
+    page.root.removeChild(place);
   });
 });
 
@@ -236,7 +274,7 @@ describe('the way from the line of a turn to the question that waits', () => {
 });
 
 describe('the files a turn changed', () => {
-  it('come as its line is put in place, not between its last words and the line that still stands under them', async () => {
+  it('come as its line is put in place, not before the line is', async () => {
     const place = await beside('files', {}, ...begins(1), ...says('answer 1'), ends(1));
     const tell = (notice: object): Promise<void> => act(async () => void port.give({ session: 'files', ...notice }));
     const its = async (...some: readonly object[]): Promise<void> => {
@@ -250,14 +288,14 @@ describe('the files a turn changed', () => {
     await settled();
     await its(ends(2));
     const running = kinds();
-    expect(running.slice(-3)).toEqual(['agent', 'agent', 'work live']);
+    expect(running.slice(-4)).toEqual(['work live', 'agent', 'agent', 'ended']);
     // The project as it is now is kept, however long after the last word that is.
     await its(taken('end', 'b'));
     expect(kinds()).toEqual(running);
     await tell({ notice: 'turn', running: false });
     expect(kinds()).toEqual(running);
     await settled();
-    expect(kinds().slice(-4)).toEqual(['agent', 'changes', 'work course-row', 'ended']);
+    expect(kinds().slice(-4)).toEqual(['agent', 'agent', 'changes', 'ended']);
     page.root.removeChild(place);
   });
 });
