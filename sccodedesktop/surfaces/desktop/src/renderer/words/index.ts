@@ -26,9 +26,10 @@ import { words as talk } from './talk.ts';
 import { words as work } from './work.ts';
 import { words as notices } from './notices.ts';
 import { words as importing } from './import.ts';
+import { words as plan } from './plan.ts';
 import { words as platform } from './platform.ts';
 import { words as usage } from './usage.ts';
 import { words as welcome } from './welcome.ts';
 import { words as tools } from './tools.ts';
 
-export const AREA_WORDS: Readonly<Record<string, string>> = { ...benchbar, ...calls, ...memory, ...gauges, ...growth, ...extend, ...terminal, ...browser, ...settings, ...sentence, ...models, ...tasks, ...looks, ...changes, ...edit, ...copies, ...folders, ...sessions, ...side, ...spine, ...goal, ...talk, ...work, ...notices, ...platform, ...usage, ...welcome, ...importing, ...tools, ...frame };
+export const AREA_WORDS: Readonly<Record<string, string>> = { ...benchbar, ...calls, ...memory, ...gauges, ...growth, ...extend, ...terminal, ...browser, ...settings, ...sentence, ...models, ...tasks, ...looks, ...changes, ...edit, ...copies, ...folders, ...sessions, ...side, ...spine, ...goal, ...talk, ...work, ...notices, ...plan, ...platform, ...usage, ...welcome, ...importing, ...tools, ...frame };

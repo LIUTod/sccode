@@ -23,6 +23,7 @@ import { focusInput } from './inputs.ts';
 import { secondPress } from './keys.ts';
 import { LevelDot } from './level.tsx';
 import { balanceIn } from './money.ts';
+import { least, useLeft } from './settings/plan.tsx';
 import { handoffAt, metersOf, nearly, percent, seconds, tokens } from './meters.ts';
 import { useReadingsRoom } from './readingsroom.ts';
 import { useBrowser, type BrowserView } from './pages.ts';
@@ -592,6 +593,7 @@ function Meters({ id, open, tools }: { readonly id: string; readonly open: boole
   const model = useStore((state) => modelIn(state, id).name);
   const titled = useModelTitle();
   const balance = balanceIn(useBalance(id, model, all, working));
+  const planned = least(useLeft(useStore((state) => state.settings?.models[model]?.plan !== undefined)));
   const { used, window: whole, setAside, estimated } = meters.context;
   // Set aside: what is in it now is known with the next request.
   const share = setAside === true ? 0 : used / whole;
@@ -630,6 +632,12 @@ function Meters({ id, open, tools }: { readonly id: string; readonly open: boole
         <span className="m" data-m="balance">
           <small>{t('余额')}</small>
           <b>{balance}</b>
+        </span>
+      )}
+      {planned === undefined ? null : (
+        <span className="m" data-m="quota" title={`${planned.name} · ${t('剩余 {n}%', { n: planned.left })}`}>
+          <small>{t('额度')}</small>
+          <b>{planned.left}%</b>
         </span>
       )}
       {purse.limit === undefined ? null : (

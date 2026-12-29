@@ -26,7 +26,7 @@ export function blocksOf(models: Models): Block[] {
     const its = blocks.find((names) =>
       names.some((other) => {
         const there = models[other]!;
-        return sameService(one, there) && (one.hasKey ? one.keyWith?.includes(other) === true : !there.hasKey);
+        return sameService(one, there) && one.plan === there.plan && (one.hasKey ? one.keyWith?.includes(other) === true : !there.hasKey);
       }),
     );
     if (its === undefined) blocks.push([name]);

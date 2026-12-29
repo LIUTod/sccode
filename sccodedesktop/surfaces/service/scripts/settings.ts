@@ -36,6 +36,13 @@ export function down(settings: Settings, kit: Pick<ScriptKit, 'wait' | 'live' | 
   })();
 }
 
+/** What is left of a plan, made up: the program on this computer that knows is never asked in a self-test. Less each time it is asked. */
+let planAsked = 0;
+export const fakePlanQuota: NonNullable<HostSetup['planQuota']> = async () => {
+  planAsked += 1;
+  const soon = (hours: number): string => new Date(Date.now() + hours * 3_600_000).toISOString();
+  return { program: 'Another agent', quota: { at: new Date().toISOString(), plan: 'plus', email: 'ada@example.com', limits: [{ minutes: 300, left: planAsked === 1 ? 62 : 8, resetsAt: soon(4.2) }, { minutes: 10_080, left: 81, resetsAt: soon(90) }], resets: 1 } };
+};
 /** What addresses answer with in the self-test: one server on this computer, one gateway, two services that say what is left; nothing else is there. */
 export const fakeFetchJson: NonNullable<HostSetup['fetchJson']> = async (url) => {
   await new Promise((done) => setTimeout(done, 500));

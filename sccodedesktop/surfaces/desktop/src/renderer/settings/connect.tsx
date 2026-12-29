@@ -26,6 +26,7 @@ import { familyOf, planIds, planTitle, titleOf } from './known.ts';
 import { changeConnections, KeyPage, taken, tries, Trouble, tryConnection } from './models.tsx';
 import { goTo, nav, openSettings } from './nav.ts';
 import { Field, Stands, Tick, usePointed } from './parts.tsx';
+import { plan, PLAN_AT, PLAN_SERVICE, PlanSignIn, SignOut, usePlanModels } from './plan.tsx';
 import { Sponsor } from './sponsor.tsx';
 import type { Preset } from './sponsored.ts';
 import { addressIn, addressOf, arranged, atItsOwn, blanksIn, filled, keyFault, listed as listedBy, nameFor, savedKeys, searched, servedAt, windowsOf, wordsOf, type SavedKey, type CatalogModel, type Listed, type Provider } from './services.ts';
@@ -58,6 +59,7 @@ interface Draft {
   readonly baseUrl?: string | undefined;
   readonly window?: number | undefined;
   readonly service?: string | undefined;
+  readonly plan?: 'chatgpt';
   readonly output?: number | undefined;
   readonly ways?: unknown;
   readonly pictures?: boolean | undefined;
@@ -493,6 +495,40 @@ function Choice({ name, note, does, onPress, ...data }: { readonly name: string;
   );
 }
 const AddressChoice = ({ onWay }: { readonly onWay: (way: Way) => void }) => <Choice data-way="address" name={t('自定义 API 接入')} note={t('兼容接口的服务地址和模型名称')} does={t('打开')} onPress={() => onWay({ at: 'address' })} />;
+/** Models of the person's ChatGPT plan: signed in to first, then chosen among those the account has. */
+function ChatGpt({ first, onKept }: { readonly first: boolean; readonly onKept: Kept }) {
+  const state = plan.use((now) => now.view?.state);
+  return state === 'in' ? <OfPlan first={first} onKept={onKept} /> : <PlanSignIn />;
+}
+function OfPlan({ first, onKept }: { readonly first: boolean; readonly onKept: Kept }) {
+  const { models, problem } = usePlanModels();
+  const email = plan.use((now) => now.view?.email);
+  const adding = useAdding(first, onKept);
+  const has = useStore((state) => state.settings?.models);
+  const there = Object.values(has ?? {}).flatMap((one) => (one.plan === undefined ? [] : [one.model]));
+  const [own, setChosen] = useState<readonly string[] | undefined>();
+  const free = (models ?? []).filter((one) => !there.includes(one.model));
+  const chosen = own ?? free.slice(0, 1).map((one) => one.model);
+  const wanted = free.filter((one) => chosen.includes(one.model)).map((one) => ({ title: one.name, draft: { protocol: 'openai_responses', model: one.model, baseUrl: PLAN_AT, service: PLAN_SERVICE, plan: 'chatgpt' as const, window: one.window, pictures: one.pictures } }));
+  const add = (anyway: boolean): void => void adding.add(wanted, { key: '' }, anyway);
+  return (
+    <form className="set-form plain" onSubmit={(event) => (event.preventDefault(), add(false))}>
+      <p className="plan-told">
+        <Stands how="ok">{email === undefined ? t('已登录 ChatGPT') : t('已登录：{email}', { email })}</Stands>
+        <SignOut />
+      </p>
+      {problem !== undefined ? (
+        <p className="set-problem">{t('未能读取账号的模型：{why}', { why: problem })}</p>
+      ) : models === undefined ? (
+        <p className="set-hint">{t('正在读取…')}</p>
+      ) : (
+        <ModelList label={t('模型')} models={models.map((one) => ({ id: one.model, name: one.name, ...(one.window === undefined ? {} : { window: one.window }), pictures: one.pictures }) as CatalogModel)} chosen={chosen} there={there} short={8} onToggle={(model) => (setChosen(toggled(chosen, model.id)), adding.clear())} />
+      )}
+      <Finish adding={adding} ready={wanted.length > 0} count={wanted.length} onAdd={add} />
+    </form>
+  );
+}
+
 /** So many of the services most used where the window's language is spoken. */
 const FEW = 4;
 /** For the first model there is: a few services, and the other ways a press away. */
@@ -698,7 +734,7 @@ function Services({ start, onQuery, onWay }: { readonly start?: string; readonly
 }
 
 /** The ways to add a model, each on a page of its own. */
-type Kind = 'service' | 'address';
+type Kind = 'service' | 'chatgpt' | 'address';
 interface At { readonly kind: Kind; readonly address?: string | undefined }
 function Ways({ start, onAt, query, onQuery, first, onKept, onWay }: { readonly start?: At; readonly onAt?: (at: At) => void; readonly query?: string; readonly onQuery?: (query: string) => void; readonly first: boolean; readonly onKept: Kept; readonly onWay: (way: Way) => void }) {
   const [at, setOwn] = useState<At>(start ?? { kind: 'service' });
@@ -711,12 +747,13 @@ function Ways({ start, onAt, query, onQuery, first, onKept, onWay }: { readonly 
         label={t('添加方式')}
         options={[
           { value: 'service', name: t('选择服务商接入') },
+          { value: 'chatgpt', name: t('ChatGPT 接入') },
           { value: 'address', name: t('自定义 API 接入') },
         ]}
         value={at.kind}
         onChange={(kind) => setAt({ kind })}
       />
-      {at.kind === 'service' ? <Services {...(query === undefined ? {} : { start: query })} {...(onQuery === undefined ? {} : { onQuery })} onWay={go} /> : <><Address first={first} given={at.address} onKept={onKept} /><Said way={{ at: 'address' }} /></>}
+      {at.kind === 'service' ? <Services {...(query === undefined ? {} : { start: query })} {...(onQuery === undefined ? {} : { onQuery })} onWay={go} /> : at.kind === 'chatgpt' ? <ChatGpt first={first} onKept={onKept} /> : <><Address first={first} given={at.address} onKept={onKept} /><Said way={{ at: 'address' }} /></>}
     </div>
   );
 }

@@ -12,6 +12,7 @@ vi.mock('../store.ts', () => ({
   setSettings: () => {},
   useStore: () => undefined,
   onNotice: () => () => {},
+  onConnected: () => () => {},
   actions: {
     ask: ({ settings }: { settings: { baseUrl: string } }) =>
       new Promise((done) => {

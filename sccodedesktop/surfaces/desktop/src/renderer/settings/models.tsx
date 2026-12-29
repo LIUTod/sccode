@@ -4,6 +4,7 @@
  * added on a page of its own (`connect.tsx`).
  */
 
+import { PlanQuota } from './plan.tsx';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { Reached } from '@sccode/session/keys';
@@ -69,7 +70,7 @@ export async function tryConnection(name: string, connection: Connection): Promi
 }
 
 /** It wants a key and has none. */
-export const lacksKey = (connection: Connection): boolean => !connection.hasKey && !isLocal(connection.baseUrl);
+export const lacksKey = (connection: Connection): boolean => !connection.hasKey && connection.plan === undefined && !isLocal(connection.baseUrl);
 
 /** To where the service gives out its keys, in the person's browser; nothing where that is not known for sure. */
 export function KeyPage({ to }: { readonly to: Reached }) {
@@ -306,6 +307,7 @@ export function Models() {
           </button>
         </p>
       ) : null}
+      <PlanQuota />
       <UsedFor settings={settings} />
       <div className="set-stack" ref={box} data-row="connections">
         {blocks.map((block) => (

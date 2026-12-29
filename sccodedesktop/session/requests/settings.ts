@@ -26,6 +26,8 @@ export interface ConnectionSettings {
   readonly window?: number;
   readonly thinking?: string;
   readonly service?: string;
+  /** It is of the plan the person signed in to (`plan.ts`), and has no key. */
+  readonly plan?: 'chatgpt';
   readonly output?: number;
   readonly pictures?: boolean;
   readonly thinks?: boolean;
@@ -84,7 +86,7 @@ export type Answers =
 export type Notices = never;
 
 /** The fields a connection is set by; anything else in its entry is the person's own, and kept. */
-const FIELDS: readonly (keyof ConnectionSettings)[] = ['protocol', 'model', 'baseUrl', 'window', 'thinking', 'service', 'output', 'pictures', 'thinks', 'ways'];
+const FIELDS: readonly (keyof ConnectionSettings)[] = ['protocol', 'model', 'baseUrl', 'window', 'thinking', 'service', 'plan', 'output', 'pictures', 'thinks', 'ways'];
 
 /** What of the rules file cannot be used, to be told; nothing when all of it can. */
 export const wrongIn = ({ path, bad, problem }: RulesNow): RulesWrong => (problem !== undefined ? { path, problem } : bad.length > 0 ? { path, bad } : {});

@@ -15,6 +15,7 @@ import { clock } from './clock.ts';
 import { dayLimitIn } from './appwords.ts';
 import { endedWell } from './endwords.ts';
 import { failureWords, type Remedy } from './failures.ts';
+import { Manage, usePlanTrouble } from './settings/plan.tsx';
 import { holding } from './find.ts';
 import { goalIn } from './goalview.ts';
 import { phrase, t } from './i18n.ts';
@@ -144,6 +145,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
   const goes = useCanGoOn(session, turn, last);
   const goesAt = useStore((state) => (last ? goesOnAt(state.sessions[session]?.lines ?? [])?.at : undefined));
   const { title, what, remedy } = failureWords(turn.failure, turn.error);
+  const planned = usePlanTrouble(model, turn.failure);
   const steps = stepsTold(turn);
   const record = notWritten(turn.error);
   /** What kept the record from being written, in words. */
@@ -178,7 +180,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
       </header>
       <p data-told="">
         {why === undefined ? null : t('原因：{why}。', { why })}
-        {t(what).split('{model}').flatMap((part, at) => (at === 0 ? [part] : [model === '' ? t('当前模型') : <code key="model">{titled(model)}</code>, part]))}
+        {(planned ?? t(what)).split('{model}').flatMap((part, at) => (at === 0 ? [part] : [model === '' ? t('当前模型') : <code key="model">{titled(model)}</code>, part]))}
         {goesAt !== undefined ? t('将于 {time} 自动继续。', { time: clock(goesAt) }) : turn.until !== undefined ? t('服务给出的可用时间：{time}。', { time: clock(turn.until) }) : turn.since !== undefined ? t('自 {time} 起未能连接。', { time: clock(turn.since) }) : null}
         {steps > 0 ? t('已完成的 {n} 步保留，将从中断处继续。', { n: steps }) : null}
         {turn.changed.length === 0 && !record ? t('本轮未修改文件。') : null}
@@ -196,6 +198,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
           </button>
         ) : null}
         <RetryButton look="button" />
+        {planned !== undefined && turn.failure === 'quota' ? <Manage /> : null}
         {go === undefined ? null : (
           <button type="button" className="btn quiet small" data-act={remedy} onClick={go.run}>
             {t(go.name)}

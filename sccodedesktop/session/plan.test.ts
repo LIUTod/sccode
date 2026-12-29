@@ -5,12 +5,15 @@ import { join } from 'node:path';
 import { zstdDecompressSync } from 'node:zlib';
 
 import { openHome, readSignIn, writeSignIn, type Home } from '@sccode/home/store';
+import type { Confinement } from '@sccode/hands';
 import { connect } from '@sccode/model';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { openHost } from './host.ts';
 import { listed, openPlan, PLAN_AT, planKeys, planned, type Plan } from './plan.ts';
 import { quotaIn, readQuota } from './planquota.ts';
 import { APP_SEED } from './session.ts';
+import { posixShell } from './testing.ts';
 
 /** The servers opened, for a request to be handed to where a computer lets no program reach another. */
 const servers: Server[] = [];
@@ -20,6 +23,7 @@ vi.mock('node:http', async (real) => {
 });
 const handed = (to: URL): void => void servers.at(-1)!.emit('request', { url: to.pathname + to.search } as never, { writeHead: () => undefined, end: () => undefined } as never);
 
+const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
 const made: string[] = [];
 afterEach(() => {
   for (const folder of made.splice(0)) rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -146,6 +150,16 @@ it('the models are those the account shows a person and a program may ask', () =
     { model: 'words', name: 'GPT-6 Sol', window: 272_000, pictures: false },
   ]);
   expect(listed(null)).toEqual([]);
+});
+
+it('a model added from the plan stays one of it when it is kept', async () => {
+  const at = home();
+  const host = openHost({ home: at.root, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 }, () => undefined);
+  const settings = { protocol: 'openai_responses', model: 'gpt-6-sol', baseUrl: PLAN_AT, service: 'ChatGPT', plan: 'chatgpt' as const };
+  await host.handle({ id: 1, kind: 'connections', change: { put: 'sol', settings, add: true } });
+  const answer = (await host.handle({ id: 2, kind: 'settings' })) as unknown as { settings: { models: Record<string, object> } };
+  expect(answer.settings.models['sol']).toMatchObject({ ...settings, hasKey: false });
+  await host.close();
 });
 
 const NOW = new Date('2026-01-01T00:00:00.000Z');

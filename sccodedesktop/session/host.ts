@@ -60,6 +60,7 @@ import { standInFrom } from './standin.ts';
 import { connectionOf } from './start.ts';
 import { trialProgress } from './trial.ts';
 import { planned } from './plan.ts';
+import type { QuotaRead } from './planquota.ts';
 
 export interface HostSetup {
   /** The home; `~/.sccode` (or `SCCODE_HOME`) by default. */
@@ -68,6 +69,8 @@ export interface HostSetup {
   readonly pullCatalog?: (had: boolean) => Promise<unknown>;
   /** Fetches the list of models an address offers (`connecting.ts`); over the web by default. */
   readonly fetchJson?: FetchJson;
+  /** Who says what is left of the person's plan, instead of the program on this computer that knows. */
+  readonly planQuota?: () => Promise<QuotaRead>;
   readonly confinement?: Confinement;
   /** Makes a model from its settings; the model side's own connection by default. */
   readonly connect?: (name: string, settings: ModelSettings) => { readonly model: Model; readonly window?: number };

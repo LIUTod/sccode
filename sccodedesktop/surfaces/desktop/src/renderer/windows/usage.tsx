@@ -11,6 +11,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { UsageDay, UsageView } from '@sccode/session/protocol';
 
 import { useBalances } from '../balance.ts';
+import { useLeft, useOnPlan } from '../settings/plan.tsx';
+import { soon } from '../when.ts';
 import { bench } from '../bench.ts';
 import { Segmented, Waiting } from '../controls.tsx';
 import { folderNames, stateOf } from '../historyrows.ts';
@@ -301,6 +303,7 @@ function Numbers({ usage, today }: { readonly usage: UsageView; /** Only today i
   const { total, days } = usage;
   const models = useStore((state) => state.settings?.models);
   const left = useBalances(bench.use((now) => now.usage));
+  const planned = useLeft(useOnPlan());
   const pace = paceOf(days);
   const reading = (id: string, label: string, value: string, under?: ReactNode, key = id) => (
     <div key={key} className="reading" data-reading={id}>
@@ -314,6 +317,7 @@ function Numbers({ usage, today }: { readonly usage: UsageView; /** Only today i
       {reading('total', today ? t('今天的 token') : t('近 {n} 天的 token', { n: days.length }), tokens(total.tokens), t('{n} 轮', { n: total.turns }))}
       {today || pace.mean === undefined ? null : reading('mean', t('日均'), tokens(pace.mean), t('有用量的 {n} 天', { n: pace.days }))}
       {today ? null : reading('today', t('今天'), tokens(usage.today.tokens), pace.times === undefined ? t('{n} 轮', { n: usage.today.turns }) : t('日均的 {n} 倍', { n: pace.times.toFixed(1) }))}
+      {(planned?.limits ?? []).map((one) => reading('quota', `ChatGPT ${one.name}`, t('剩余 {n}%', { n: one.left }), one.resetsAt === undefined ? undefined : t('{time} 重置', { time: soon(one.resetsAt).at }), one.name))}
       {left.map(({ name, money, at }) => {
         const from = `${titleOf(models?.[name]?.service ?? name)} · ${clock(at)}`;
         return reading('balance', t('余额'), balanceIn(money), <span title={from}>{from}</span>, name);

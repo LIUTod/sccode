@@ -19,6 +19,7 @@ import { getState, useStore } from '../store.ts';
 import { rowsOf, saidOf, sizeIn, standOf, toTry, type Block, type Connection, type Stand } from './blocks.ts';
 import { change, changeConnections, KeyPage, lacksKey, makeDefault, removeConnection, settingsOf, tries, Trouble, tryConnection } from './models.tsx';
 import { Field, Stands } from './parts.tsx';
+import { Manage, PlanAgain, PlanSaid, SignOut } from './plan.tsx';
 import { addressOf, keyFault } from './services.ts';
 import { faultOf, fieldOf, troubleOf } from './trouble.ts';
 import { factsIn, isLocal, protocolName, titleIn, whereOf } from './whose.ts';
@@ -335,6 +336,7 @@ export function ServiceBlock({ block, blocks, models, uses, open, onOpen }: { re
   const remedy = stand?.how === 'bad' ? fieldOf(stand.failed.why) : undefined;
   const matter = new Set([uses.usual, uses.background, uses.fallback, open, ...(added ?? []), ...names.filter((name) => saidOf(of[name], stand) !== undefined)].filter((name) => name !== undefined));
   const shown = all ? names : rowsOf(names, matter, blocks);
+  const signed = connection.plan !== undefined;
   const edit = (what: 'key' | 'address'): void => setEditing(editing === what ? undefined : what);
   const more = (): void => {
     const first = names.find((name) => !shown.includes(name));
@@ -365,14 +367,21 @@ export function ServiceBlock({ block, blocks, models, uses, open, onOpen }: { re
           {names.length === 1 ? null : <span className="num">{names.length}</span>}
         </h4>
         <div className="service-acts">
-          {remedy === 'address' ? editor('address', t('修改地址')) : null}
-          {connection.hasKey ? editor('key', t('更换密钥')) : missing || remedy === 'key' ? editor('key', t('设置密钥')) : null}
+          {signed ? (
+            <>
+              <Manage />
+              <SignOut />
+            </>
+          ) : null}
+          {signed ? null : remedy === 'address' ? editor('address', t('修改地址')) : null}
+          {signed ? null : connection.hasKey ? editor('key', t('更换密钥')) : missing || remedy === 'key' ? editor('key', t('设置密钥')) : null}
           <button type="button" className="btn quiet small" data-act="try" disabled={stand?.how === 'busy'} onClick={() => askAgain(names, uses)}>
             {t('测试')}
           </button>
         </div>
-        <HowItStands stand={stand} connection={connection} keySaid={connection.hasKey ? t('密钥 {mask}', { mask: block.mask ?? '····' }) : missing && !local ? t('未设置密钥') : t('不需要密钥|line')} />
+        {signed && stand?.how !== 'busy' && stand?.how !== 'bad' ? <PlanSaid /> : <HowItStands stand={stand} connection={connection} keySaid={connection.hasKey ? t('密钥 {mask}', { mask: block.mask ?? '····' }) : missing && !local ? t('未设置密钥') : t('不需要密钥|line')} />}
       </header>
+      {signed ? <PlanAgain /> : null}
       {editing === 'key' ? <NewKey names={names} connection={connection} uses={uses} onDone={done} /> : editing === 'address' ? <NewAddress names={names} connection={connection} uses={uses} onDone={done} /> : null}
       <ul className="part-body conns" ref={list}>
         {shown.map((name) => (

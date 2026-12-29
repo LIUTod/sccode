@@ -9,6 +9,7 @@
  * the person (3.3, 3.4, 3.8), and the words with all that goes with them (`input.tsx`).
  */
 
+import { PlanLine } from './settings/plan.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
 import { AlongsideLine } from './alongsideline.tsx';
@@ -322,6 +323,7 @@ export function Composer() {
             </div>
             {pop === 'model' ? (
               <>
+                <PlanLine />
                 <div role="menu" aria-label={t('模型')} className="menu-list">
                   {Object.entries(settings?.models ?? {}).map(([name, entry]) => {
                     const missing = lacksKey(entry);

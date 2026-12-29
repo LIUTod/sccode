@@ -28,7 +28,7 @@ export type Notices = { readonly notice: 'plan'; readonly plan: PlanView };
 
 const FRESH_MS = 5 * 60_000;
 
-export type PlanParts = Pick<HostParts, 'home' | 'now' | 'tell' | 'environment'> & { readonly fetch?: typeof fetch; readonly quota?: () => Promise<QuotaRead> };
+export type PlanParts = Pick<HostParts, 'home' | 'now' | 'tell' | 'environment'> & { readonly setup: Pick<HostParts['setup'], 'planQuota'>; readonly fetch?: typeof fetch };
 
 export function plan(parts: PlanParts): HostArea<Requests, Answers> {
   const its = openPlan({ home: parts.home, changed: () => parts.tell({ notice: 'plan', plan: its.view() }), ...(parts.fetch === undefined ? {} : { fetch: parts.fetch }) });
@@ -36,7 +36,7 @@ export function plan(parts: PlanParts): HostArea<Requests, Answers> {
   let reading: Promise<QuotaRead> | undefined;
   const quota = async (fresh: boolean): Promise<QuotaRead> => {
     if (!fresh && last !== undefined && parts.now().getTime() - last.at < FRESH_MS) return last.read;
-    reading ??= (parts.quota?.() ?? parts.environment().then((env) => readQuota(env, parts.now))).finally(() => (reading = undefined));
+    reading ??= (parts.setup.planQuota?.() ?? parts.environment().then((env) => readQuota(env, parts.now))).finally(() => (reading = undefined));
     const read = await reading;
     last = { at: parts.now().getTime(), read };
     return read;
