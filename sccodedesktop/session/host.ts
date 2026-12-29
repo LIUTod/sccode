@@ -59,6 +59,7 @@ import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSet
 import { standInFrom } from './standin.ts';
 import { connectionOf } from './start.ts';
 import { trialProgress } from './trial.ts';
+import { planned } from './plan.ts';
 
 export interface HostSetup {
   /** The home; `~/.sccode` (or `SCCODE_HOME`) by default. */
@@ -258,7 +259,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   const make =
     setup.connect ??
     ((name: string, settings: ModelSettings) => {
-      const connected = connect(connectionOf(name, settings));
+      const connected = connect({ ...connectionOf(name, settings), ...planned(home, settings) });
       return { model: connected.model, ...(connected.window === undefined ? {} : { window: connected.window }) };
     });
   /**
@@ -1128,6 +1129,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     terminals,
     programs,
     now: () => setup.now?.() ?? new Date(),
+    environment,
     tell,
     spentBeside: (id) => membersChanged(id),
     sessions: () => [...open.values()].map((entry) => entry.session),

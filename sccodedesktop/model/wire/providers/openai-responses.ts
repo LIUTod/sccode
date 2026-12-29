@@ -44,7 +44,7 @@ import {
   providerApiKey,
   resolveAuthBackedClient,
 } from './request-auth.ts';
-import { streamFetch } from './whole-body.ts';
+import { packedFetch, streamFetch } from './whole-body.ts';
 
 /**
  * Normalize the Responses API status / incomplete_details into the unified
@@ -301,6 +301,8 @@ export interface OpenAIResponsesOptions {
   maxOutputTokens?: number | undefined;
   httpClient?: unknown;
   defaultHeaders?: Record<string, string>;
+  /** Its service takes long questions only packed. */
+  packs?: boolean;
   toolMessageConversion?: ToolMessageConversion | undefined;
   clientFactory?: (auth: ProviderRequestAuth) => OpenAI;
 }
@@ -910,6 +912,7 @@ export class OpenAIResponsesChatProvider implements ChatProvider {
   private _keyRing: KeyRing | undefined;
   private _baseUrl: string | undefined;
   private _defaultHeaders: Record<string, string> | undefined;
+  private _packs: boolean;
   private _generationKwargs: OpenAIResponsesGenerationKwargs;
   private _summaries = true;
   private _toolMessageConversion: ToolMessageConversion;
@@ -927,6 +930,7 @@ export class OpenAIResponsesChatProvider implements ChatProvider {
       options.keyRing ?? (configuredKeys.length === 0 ? undefined : createKeyRing(configuredKeys));
     this._baseUrl = options.baseUrl ?? 'https://api.openai.com/v1';
     this._defaultHeaders = options.defaultHeaders;
+    this._packs = options.packs === true;
     this._model = options.model;
     this._stream = true; // Responses API always supports streaming
     this._generationKwargs = {};
@@ -1113,7 +1117,7 @@ export class OpenAIResponsesChatProvider implements ChatProvider {
       // single budget). The SDK's built-in retries sleep on a backoff that
       // never observes the request AbortSignal, so disable them.
       maxRetries: 0,
-      ...(this._stream ? { fetch: streamFetch } : {}),
+      ...(this._stream ? { fetch: this._packs ? packedFetch : streamFetch } : {}),
     };
     if (this._httpClient !== undefined) {
       clientOpts['httpClient'] = this._httpClient;

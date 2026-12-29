@@ -12,6 +12,7 @@ import { looksByItself, meant } from './meant.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
 import { standInFrom } from './standin.ts';
 import { noteSpent } from './usage.ts';
+import { planned } from './plan.ts';
 
 export interface Start extends Omit<SessionSetup, 'home' | 'model' | 'window'> {
   /** The home; `~/.sccode` (or `SCCODE_HOME`) by default. */
@@ -53,8 +54,8 @@ export function startSession(start: Start): { session: Session; home: Home; mode
   const chosen = settings.models[name];
   if (chosen === undefined) throw new BadSettings(`${name === '' ? 'no model is chosen as the default' : `there is no model "${name}"`}; there are: ${Object.keys(settings.models).join(', ')}`);
   const levels = openLevels(home);
-  const connected = connect(connectionOf(name, levels.filled(chosen)));
-  const standIn = standInFrom(() => settings, (one, set) => connect(connectionOf(one, levels.filled(set))));
+  const connected = connect({ ...connectionOf(name, levels.filled(chosen)), ...planned(home, chosen) });
+  const standIn = standInFrom(() => settings, (one, set) => connect({ ...connectionOf(one, levels.filled(set)), ...planned(home, set) }));
   const { home: _home, models: _models, keys: _keys, modelName: _name, ...rest } = start;
   const look: NonNullable<SessionSetup['meant']> = async (search, text, where, signal) => {
     if (!looksByItself(home)) return [];

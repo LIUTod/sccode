@@ -42,6 +42,11 @@ export type Grant = SignIn;
 
 export interface SignInSetup {
   readonly url: string;
+  /**
+   * Where to sign in, when that is known and not looked for at the service. `also`: what its page is asked besides;
+   * `back`: the path its page leads back to. The name the client goes by may come with the way back.
+   */
+  readonly place?: { readonly issuer: string; readonly authorize: string; readonly token: string; readonly revoke?: string; readonly scope?: string; readonly also?: Readonly<Record<string, string>>; readonly back?: string };
   /** What the service said when it asked for one (`WWW-Authenticate`). */
   readonly asks?: string;
   /** The person's own client there, and what to ask for. */
@@ -242,6 +247,22 @@ const escaped = (words: string): string => words.replace(/[&<>"]/g, (one) => `&#
 const shown = (title: string, words: string): string =>
   `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><title>${escaped(title)}</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.6 system-ui,sans-serif"><p>${escaped(words)}</p>`;
 
+/**
+ * Whose the keys are, in the token that says so. It came with them, straight from where they are given, over https: that
+ * says who wrote it (OpenID Connect Core, 3.1.3.7). It must be for this client, and for this sign-in.
+ */
+function whoIn(body: Raw, clientId: string, nonce: string): { readonly email?: string } {
+  let said: Raw;
+  try {
+    said = JSON.parse(Buffer.from((text(body, 'id_token') ?? '').split('.')[1] ?? '', 'base64url').toString('utf8')) as Raw;
+  } catch {
+    throw new SignInTrouble('failed', 'who signed in was not said');
+  }
+  if (said['nonce'] !== nonce || ![said['aud']].flat().includes(clientId)) throw new SignInTrouble('denied', 'the answer is not for this sign-in');
+  const email = text(said, 'email');
+  return email === undefined ? {} : { email };
+}
+
 /** Signs in: opens the service's page through `open`, and gives its keys once the person came back. */
 export async function signIn(setup: SignInSetup): Promise<Grant> {
   const ask = setup.fetch ?? fetch;
@@ -249,7 +270,9 @@ export async function signIn(setup: SignInSetup): Promise<Grant> {
   // Read each time: the person may stop it at any step.
   const stopped = (): boolean => signal?.aborted === true;
   safe(setup.url, 'the service');
-  const place = await find(setup, ask);
+  const place: Place = setup.place ?? (await find(setup, ask));
+  const path = setup.place?.back ?? '/callback';
+  const nonce = setup.place === undefined ? undefined : randomBytes(24).toString('base64url');
   const state = randomBytes(24).toString('base64url');
   const verifier = randomBytes(48).toString('base64url');
   let server: HttpServer | undefined;
@@ -262,7 +285,7 @@ export async function signIn(setup: SignInSetup): Promise<Grant> {
         response.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", connection: 'close' });
         response.end(shown(setup.page.title, words));
       };
-      if (url.pathname !== '/callback') return say(404, setup.page.failed);
+      if (url.pathname !== path) return say(404, setup.page.failed);
       // Any page the browser has open can ask for this address: only the one that brings the state back is the service's.
       if (url.searchParams.get('state') !== state) return say(400, setup.page.failed);
       say(200, url.searchParams.has('code') ? setup.page.done : setup.page.failed);
@@ -273,12 +296,12 @@ export async function signIn(setup: SignInSetup): Promise<Grant> {
       listening.once('error', (error) => fail(new SignInTrouble('failed', `no port could be opened on this computer: ${error.message}`)));
       listening.listen(0, '127.0.0.1', done);
     });
-    const address = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/callback`;
+    const address = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}${path}`;
     const own = setup.client?.clientId;
-    const client: Client = own === undefined ? await register(place, address, ask, signal) : { clientId: own, ...(setup.client?.clientSecret === undefined ? {} : { clientSecret: setup.client.clientSecret, authMethod: place.authMethods?.includes('client_secret_basic') === false ? 'client_secret_post' : 'client_secret_basic' }) };
+    let client: Client = own === undefined ? await register(place, address, ask, signal) : { clientId: own, ...(setup.client?.clientSecret === undefined ? {} : { clientSecret: setup.client.clientSecret, authMethod: place.authMethods?.includes('client_secret_basic') === false ? 'client_secret_post' : 'client_secret_basic' }) };
     if (stopped()) throw new SignInTrouble('stopped', 'stopped');
     const to = new URL(place.authorize);
-    const asked = { response_type: 'code', client_id: client.clientId, redirect_uri: address, state, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', resource: setup.url, ...(place.scope === undefined ? {} : { scope: place.scope }) };
+    const asked = { response_type: 'code', client_id: client.clientId, redirect_uri: address, state, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', resource: setup.url, ...(place.scope === undefined ? {} : { scope: place.scope }), ...(nonce === undefined ? {} : { nonce }), ...setup.place?.also };
     for (const [name, value] of Object.entries(asked)) to.searchParams.set(name, value);
     setup.open(to.href);
 
@@ -301,10 +324,12 @@ export async function signIn(setup: SignInSetup): Promise<Grant> {
     // One that says who it is on the way back is who was asked (RFC 9207).
     const from = query.get('iss');
     if (from !== null && from.replace(/\/$/, '') !== place.issuer.replace(/\/$/, '')) throw new SignInTrouble('denied', `another server answered: ${from}`);
+    const named = setup.place === undefined ? null : query.get('client_id');
+    if (named !== null && named !== '') client = { ...client, clientId: named };
     const answer = await askForKey(place, client, { grant_type: 'authorization_code', code, redirect_uri: address, code_verifier: verifier, resource: setup.url }, ask, signal);
     const key = answer.ok ? keyIn(answer.body) : undefined;
     if (key === undefined) throw new SignInTrouble('failed', `no key was given: ${refusal(answer)}`);
-    return { url: setup.url, issuer: place.issuer, tokenEndpoint: place.token, ...(place.revoke === undefined ? {} : { revocationEndpoint: place.revoke }), ...client, ...key, at: new Date().toISOString() };
+    return { url: setup.url, issuer: place.issuer, tokenEndpoint: place.token, ...(place.revoke === undefined ? {} : { revocationEndpoint: place.revoke }), ...client, ...key, ...(nonce === undefined ? {} : whoIn(answer.body, client.clientId, nonce)), at: new Date().toISOString() };
   } finally {
     // The page it showed is let out first; nothing listens after.
     server?.close();

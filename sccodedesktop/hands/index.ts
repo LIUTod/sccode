@@ -5,7 +5,7 @@ export { hashOf, keep, Keeping, type Kept } from './keep.ts';
 export { openLibrary, type Library, type LibraryHandler } from './library.ts';
 export { CALL_MS, callable, connectServer, START_MS, WAIT_MS, withoutKeys, type Auth, type McpSetup, type Offer, type Server, type ServerSettings, type ServerState, type ServiceResult, type TroubleKind, type Why } from './mcp.ts';
 export { commandPath } from './mcp-wire.ts';
-export { signIn, SignInTrouble, signOut, withGrant, type Grant, type SignInKind } from './oauth.ts';
+export { signIn, SignInTrouble, signOut, withGrant, type Grant, type SignInKind, type SignInSetup } from './oauth.ts';
 export { PAGE_BYTES, PAGE_CHARACTERS, readableText, webFetchHand, type WebSetup } from './web.ts';
 export { webSearchHand, type SearchHand, type SearchSetup } from './search.ts';
 export { bwrapArguments, findConfinement, seatbeltProfile, type Confinement } from './lock/confine.ts';

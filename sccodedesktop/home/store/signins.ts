@@ -24,6 +24,8 @@ export interface SignIn {
   readonly refresh?: string;
   readonly expires?: string;
   readonly scope?: string;
+  /** Whose it is, when that was said. */
+  readonly email?: string;
   /** When the person signed in; the same through every new key. */
   readonly at: string;
 }

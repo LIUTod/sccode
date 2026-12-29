@@ -16,6 +16,8 @@ import type { AskedAbout } from './asking.ts';
 import type { MemberView } from './crew.ts';
 
 export type { MemberView } from './crew.ts';
+export type { PlanModel, PlanView } from './plan.ts';
+export type { PlanLimit, PlanQuota, QuotaRead } from './planquota.ts';
 export type { AgainstView, AsideView, GrowthStep, GrowthView, MarkView, OfferView, SkillTrialView, TrialView, Words } from './grown.ts';
 export type { NoteAbout, NotedReview, NoteEntry, NotesPage, NotesView } from './notebook.ts';
 export type { Personal } from './personal.ts';
@@ -87,7 +89,7 @@ export interface SettingsView {
    * `usual`: the level it goes by when none was chosen. `sees`: whether it takes pictures, by its settings, the
    * catalogue, or what its service answered since the program started; absent when not known.
    */
-  readonly models: Readonly<Record<string, { readonly protocol: string; readonly model: string; readonly baseUrl?: string; readonly window?: number; readonly thinking?: string; readonly service?: string; readonly output?: number; readonly pictures?: boolean; readonly thinks?: boolean; readonly ways?: unknown; readonly levels?: readonly Thinking[]; readonly usual?: Thinking; readonly like?: string; readonly refused?: true; readonly sees?: boolean; readonly hasKey: boolean; readonly keyMask?: string; readonly keyWith?: readonly string[] }>>;
+  readonly models: Readonly<Record<string, { readonly protocol: string; readonly model: string; readonly baseUrl?: string; readonly window?: number; readonly thinking?: string; readonly service?: string; readonly plan?: 'chatgpt'; readonly output?: number; readonly pictures?: boolean; readonly thinks?: boolean; readonly ways?: unknown; readonly levels?: readonly Thinking[]; readonly usual?: Thinking; readonly like?: string; readonly refused?: true; readonly sees?: boolean; readonly hasKey: boolean; readonly keyMask?: string; readonly keyWith?: readonly string[] }>>;
   /** Why the settings cannot be used yet, when they cannot. */
   readonly problem?: string;
 }

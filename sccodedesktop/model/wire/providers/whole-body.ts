@@ -3,6 +3,8 @@
  * for events in it, find none, and the words in it are lost. Here such a body is read before they see it and thrown.
  */
 
+import { zstdCompressSync } from 'node:zlib';
+
 import { APIContextOverflowError, beneath, ChatProviderError, isContextOverflowMessage, normalizeAPIStatusError } from '#/errors';
 
 /** What a service said where a stream was asked for. The libraries pass it on, or carry it as the cause of an error of theirs; its own message has none of the words, which they would read for a kind of failure. */
@@ -48,6 +50,17 @@ export async function streamOnly(answer: Response): Promise<Response> {
 
 /** `fetch` for a library that is asked for streams alone. */
 export const streamFetch: typeof fetch = async (...asked) => streamOnly(await fetch(...asked));
+
+/** A body over this is sent packed, where its service wants it so: it turns larger ones away as they are. */
+const PACKED_FROM = 512 * 1024;
+/** `streamFetch` for a service that takes long questions only packed (`zstd`). */
+export const packedFetch: typeof fetch = (to, init) => {
+  if (typeof init?.body !== 'string' || init.body.length < PACKED_FROM) return streamFetch(to, init);
+  const headers = new Headers(init.headers);
+  headers.set('content-encoding', 'zstd');
+  headers.delete('content-length');
+  return streamFetch(to, { ...init, headers, body: new Uint8Array(zstdCompressSync(init.body)) });
+};
 
 /** The error a library met, when it is one of these: with the status the body names, or none. */
 export function wholeBodyIn(met: unknown): ChatProviderError | undefined {

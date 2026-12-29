@@ -40,6 +40,8 @@ export interface HostParts {
   /** What a project's repository would have git run, and what of it the person knows (`programs.ts`). */
   readonly programs: Programs;
   readonly now: () => Date;
+  /** The person's own, as their shell has it. */
+  readonly environment: () => Promise<Readonly<Record<string, string | undefined>>>;
   readonly tell: (notice: Notice) => void;
   /** Something was spent beside a session, on its purse: told with its members, soon. */
   spentBeside(session: string): void;

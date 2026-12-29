@@ -3,6 +3,8 @@
  * connection is done here and nowhere else; the kernel only ever sees an answer or a failure.
  */
 
+import { randomUUID } from 'node:crypto';
+
 import { bothUsed, type AskedBefore, type ContextCall, type Message as Said, type Part } from '@sccode/home/format';
 import { AGENT } from '@sccode/home/identity';
 import type { Answer, Cost, Failure, Model, ModelLive, ProposedCall, Request } from '@sccode/kernel';
@@ -32,6 +34,8 @@ export interface Connection {
   readonly baseUrl?: string;
   /** One key, or several the wire layer rotates through when one is rate limited. */
   readonly key?: string | readonly string[];
+  /** In place of a key: what to ask with now, from a sign-in that is renewed; `fresh`: the last one was refused. None: that is over. */
+  readonly token?: (fresh?: boolean) => Promise<string | undefined>;
   /** How hard it is to think: one of its levels, the nearest of them when it does not have this one, or, when none was chosen, its usual one. */
   readonly thinking?: ThinkingEffort;
   /** What it takes, as the catalogue says; absent: told from its name, or the chosen level is sent as it is. */
@@ -75,7 +79,9 @@ export function connect(connection: Connection, retry: RetryPolicy = DEFAULT_RET
   const options = {
     model: connection.model,
     // Not the name of the library the request is made with, which a packed program has in a shortened form at that.
-    defaultHeaders: { 'User-Agent': AGENT },
+    // One name for all this session asks: what was read before is found again by it.
+    defaultHeaders: { 'User-Agent': AGENT, ...(connection.token === undefined ? {} : { 'session-id': randomUUID() }) },
+    ...(connection.token === undefined ? {} : { packs: true }),
     ...(connection.baseUrl === undefined ? {} : { baseUrl: addressFor(connection.protocol, connection.baseUrl) }),
     ...(connection.key === undefined ? {} : { apiKey: typeof connection.key === 'string' ? connection.key : [...connection.key] }),
     ...(claudes(connection) ? { defaultMaxTokens: connection.output } : {}),
@@ -84,7 +90,7 @@ export function connect(connection: Connection, retry: RetryPolicy = DEFAULT_RET
   const ways = connection.ways ?? waysByName(connection.model);
   const depth = connection.thinks === false ? undefined : openDepth(connection.thinking, ways, connection.protocol, refusedBy(connection));
   const window = connection.window ?? provider.getContextSizeLimit?.();
-  return { model: modelOf(provider, retry, (words) => withoutKey(words, connection.key), sightOf(connection), lengthOf(connection, window), depth, backTo(connection), endOf(connection)), window };
+  return { model: modelOf(provider, retry, (words) => withoutKey(words, connection.key), sightOf(connection), lengthOf(connection, window), depth, backTo(connection), endOf(connection), connection.token), window };
 }
 
 /** What each connection's service refused of thinking, kept as `sights` are. */
@@ -154,7 +160,7 @@ export function withoutKey(words: string, key: string | readonly string[] | unde
 }
 
 /** The kernel's model over any wire-layer provider (also how tests give it a scripted one). `hide`: takes out of a failure's words what must not be told. */
-export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RETRY, hide: (words: string) => string = (words) => words, sight: Sight = openSight(), length: Length = openLength(), depth?: Depth, back: Wanted = wantedBy({ protocol: '', model: '' }), end: End = { marked: undefined }): Model {
+export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RETRY, hide: (words: string) => string = (words) => words, sight: Sight = openSight(), length: Length = openLength(), depth?: Depth, back: Wanted = wantedBy({ protocol: '', model: '' }), end: End = { marked: undefined }, token?: Connection['token']): Model {
   return {
     async ask(request: Request, signal: AbortSignal, live: (event: ModelLive) => void, waiting?: (askNow: () => void) => void): Promise<Answer | Failure> {
       let pictures = sight.prepare(request.messages);
@@ -175,6 +181,8 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
       let lengthsRefused = 0;
       /** Asked without thinking, this question alone: its service does not take an earlier answer without any. */
       let unthinking = false;
+      /** The sign-in's key was refused, and a new one asked for: once in a question. */
+      let renewed = false;
       const began = Date.now();
       let before: Omit<AskedBefore, 'ms'> | undefined;
       /** What the last attempt that got to write anything had written: on the screen until another one writes. */
@@ -193,6 +201,8 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
         // Refused, and with that known to take none: said as that.
         const unseen = () => (sight.takes() === false ? pictures.unseen.map((one) => ({ ...one, why: 'model' as const })) : pictures.unseen);
         const spent = (): Cost => ({ ...costOf(opened, Date.now() - started, first, writes.thought(Date.now())), ...(before === undefined ? {} : { before: { ...before, ms: started - began } }), ...(pictures.unseen.length === 0 ? {} : { unseen: unseen() }) });
+        const signed = token === undefined ? undefined : await token(renewed);
+        if (token !== undefined && signed === undefined) return { failure: 'unavailable', kind: 'key', message: SIGN_IN_OVER, ...(before === undefined ? {} : { cost: { before: { ...before, ms: started - began } } }) };
         try {
           const thinking = unthinking ? provider.withThinking('off') : (depth?.of(provider) ?? provider);
           const result = await generate(asked === undefined ? thinking : (thinking.withMaxCompletionTokens?.(asked) ?? thinking), system, tools, history, {
@@ -205,7 +215,7 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
               append(written, said);
               live({ kind: 'delta', part: said });
             },
-          }, { signal, onStream: (stream) => { opened = stream; } });
+          }, { signal, onStream: (stream) => { opened = stream; }, ...(signed === undefined ? {} : { auth: { apiKey: signed } }) });
           sight.took(pictures);
           if (signal.aborted) return stopped(written, spent());
           if (result.finishReason !== null) end.marked = true;
@@ -229,10 +239,14 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
           // A request the service answered counts what the service reported, however it ended.
           const cost = opened !== undefined ? { cost: ended } : ended.before === undefined ? {} : { cost: { before: ended.before } };
           const kind = failureKind(error, opened !== undefined);
-          const reason = wordsOf(error, hide);
+          const reason = wordsOf(error, signed === undefined ? hide : (words) => withoutKey(words, signed));
           if (kind === 'unreachable' || kind === 'proxy') unreached();
           // What the next attempt, if there is one, is told to come after.
           before = { ...bothUsed(ended, before), tries: (before?.tries ?? 0) + 1, why: kind };
+          if (token !== undefined && !renewed && first === undefined && error instanceof APIStatusError && error.statusCode === 401) {
+            renewed = true;
+            continue;
+          }
           // Refused for the thinking of earlier answers: the same question with it given back the other way, at once, and
           // when there is none, without thinking. Not for how hard it is to think, though the words are much the same.
           // Some gateways pass a refusal on as a failure of their own.
@@ -294,6 +308,9 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
     },
   };
 }
+
+/** What is said when a sign-in in place of a key is over. */
+const SIGN_IN_OVER = 'The sign-in to this service has ended.';
 
 /** The longest one attempt waits, whatever the service asks for. */
 const LONGEST_WAIT_MS = 60_000;

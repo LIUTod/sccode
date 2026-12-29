@@ -20,6 +20,8 @@ export interface ModelSettings {
   readonly thinking?: unknown;
   /** What the public catalogue said of it when it was chosen there: whose it is, its longest answer in tokens, whether it reads pictures and thinks. Shown, and there to be read. */
   readonly service?: string;
+  /** It comes with a plan the person signed in to: asked with that sign-in, not with a key. */
+  readonly plan?: 'chatgpt';
   readonly output?: number;
   readonly pictures?: boolean;
   readonly thinks?: boolean;
@@ -60,6 +62,7 @@ export function readModels(models: string, keys?: string): Models {
       ...(typeof entry['window'] === 'number' ? { window: entry['window'] } : {}),
       ...(entry['thinking'] === undefined ? {} : { thinking: entry['thinking'] }),
       ...(typeof entry['service'] === 'string' ? { service: entry['service'] } : {}),
+      ...(entry['plan'] === 'chatgpt' ? { plan: 'chatgpt' as const } : {}),
       ...(typeof entry['output'] === 'number' ? { output: entry['output'] } : {}),
       ...(typeof entry['pictures'] === 'boolean' ? { pictures: entry['pictures'] } : {}),
       ...(typeof entry['thinks'] === 'boolean' ? { thinks: entry['thinks'] } : {}),

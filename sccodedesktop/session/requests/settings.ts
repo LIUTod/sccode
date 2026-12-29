@@ -16,6 +16,7 @@ import { openLevels } from '../levels.ts';
 import type { Session } from '../session.ts';
 import { connectionOf } from '../start.ts';
 import type { HostArea, HostParts } from './kit.ts';
+import { planned } from '../plan.ts';
 
 /** A model service as the person sets it up: how it is reached, and what the catalogue said of it. */
 export interface ConnectionSettings {
@@ -257,7 +258,7 @@ export function settings(parts: HostParts): HostArea<Requests, Answers> {
   };
   /** One try, not the five a session's question gets: the person is waiting to be told. */
   const levels = openLevels(home);
-  const once = setup.connect ?? ((name: string, given: ModelSettings) => ({ model: connect(connectionOf(name, levels.filled(given)), { retries: 0, sleep: async () => undefined }).model }));
+  const once = setup.connect ?? ((name: string, given: ModelSettings) => ({ model: connect({ ...connectionOf(name, levels.filled(given)), ...planned(home, given) }, { retries: 0, sleep: async () => undefined }).model }));
 
   /** Rules taken back from a session open now: only these can be put back, so that nothing is allowed that was not asked. */
   const takenBack = new WeakMap<Session, readonly Rule[]>();
