@@ -155,7 +155,7 @@ body { user-select: none; }
 button { cursor: default; transition: background var(--t-press) linear, color var(--t-press) linear, opacity var(--t-press) linear, transform var(--t-press) var(--ease-out); }
 button:active:not(:disabled, [aria-disabled="true"]) { transform: scale(0.98); }
 /* What shows the wallpaper, or has a tip that does, keeps its place while pressed: the picture would move with it. */
-:root[data-wall] :is(.to-latest, .alongside, .rail-btn, .rail-used):active { transform: none; }
+:root[data-wall] :is(.to-latest, .rail-btn, .rail-used):active { transform: none; }
 button:disabled { opacity: 0.45; pointer-events: none; }
 /* What cannot be done yet has no ink ground: the main action takes it when it can. */
 :is(.btn.primary, .round.go):disabled { opacity: 1; background: var(--hover-strong); color: var(--fg-3); }
