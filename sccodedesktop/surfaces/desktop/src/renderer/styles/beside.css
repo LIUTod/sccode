@@ -24,7 +24,7 @@
   .stage[data-beside="right"] > .findbar { left: auto; right: calc(var(--its) + 12px); }
   .stage[data-beside="left"] > .findbar { left: calc(var(--its) + 12px); right: auto; }
 
-  .stage[data-beside] ~ .notices { top: calc(var(--tools-h) + 8px); max-width: calc(100% - var(--lead) - var(--its) - 32px); }
-  .stage[data-beside="right"] ~ .notices { left: calc((100% + var(--lead) - var(--its)) / 2); }
-  .stage[data-beside="left"] ~ .notices { left: calc((100% + var(--its) - var(--lead)) / 2); }
+  .stage[data-beside] ~ .notices { top: calc(var(--tools-h) + 8px); --room: calc(100% - var(--lead) - var(--its) - 32px); }
+  .stage[data-beside="right"] ~ .notices { --at: calc((100% + var(--lead) - var(--its)) / 2); }
+  .stage[data-beside="left"] ~ .notices { --at: calc((100% + var(--its) - var(--lead)) / 2); }
 }

@@ -92,7 +92,9 @@ export function Slider({ label, value, onChange, shown, says }: { readonly label
     if (box === undefined || box.width === 0) return value;
     return Math.round(Math.max(0, Math.min(1, (x - box.left) / box.width)) * 100) / 100;
   };
-  const style = { '--at': String(value) } as CSSProperties;
+  // One kept from before can be more than it goes to: the knob stands at the end, and the number says how much it is.
+  const shares = Math.min(1, value);
+  const style = { '--at': String(shares) } as CSSProperties;
   return (
     <div className="slider" style={style} title={says}>
       <div
@@ -102,7 +104,7 @@ export function Slider({ label, value, onChange, shown, says }: { readonly label
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={Math.round(value * 100)}
+        aria-valuenow={Math.round(shares * 100)}
         aria-valuetext={shown(value)}
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId);

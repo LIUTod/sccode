@@ -398,7 +398,9 @@ export function hangWall(): void {
     under = prefs.theme;
     const themeTurned = wasDark !== undefined && wasDark !== dark;
     wasDark = dark;
-    if (copy !== undefined) put(copy, { filter: 'none', ...placedStyle(back) }, themeTurned || !wallState.get().shown);
+    // The copy is smaller than its picture: laid out by the picture's size where that is what counts.
+    const size = back.fit === 'cover' || back.fit === 'contain' ? {} : { backgroundSize: `${String(sizeOf(plain).width)}px ${String(sizeOf(plain).height)}px` };
+    if (copy !== undefined) put(copy, { filter: 'none', ...placedStyle(back), ...size }, themeTurned || !wallState.get().shown);
     else {
       put(plain.url, { filter: filterOf(back), ...placedStyle(back, enlarged(back.blur, window.innerWidth)) }, themeTurned || !wallState.get().shown);
       rests = window.setTimeout(() => {
