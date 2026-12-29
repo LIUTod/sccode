@@ -66,10 +66,10 @@ export function AnswerLineActs({ text, turn, session, aside }: AnswerSaid) {
     </span>
   );
 }
-/** Under an answer with no such line under it (more was done after it, or the turn failed) while the pointer or the focus is on it. */
+/** Of words with no such line under them (more was done after them, or the turn failed): in the room under them, in the same quiet words, while the pointer or the focus is on them. */
 export function AnswerActs({ text, turn, session, aside }: AnswerSaid) {
   return usePassing() ? null : (
-    <div className="selbar answer-acts" role="toolbar" aria-label={t('回复的操作')}>
+    <div className="line-acts answer-acts" role="toolbar" aria-label={t('回复的操作')}>
       <Taking words={() => text} turn={turn} session={session} aside={aside} />
     </div>
   );

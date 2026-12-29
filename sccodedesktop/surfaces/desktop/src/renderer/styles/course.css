@@ -42,8 +42,9 @@
 .course-in { margin-inline: 4px; }
 .course-chapters .course-in { margin: 0 0 0 20px; }
 .course .course-in > ol { padding: 0 0 4px; }
-/* `--acts-at`: what can be done with what was said stands over its end (side.css); under it are the steps, and they are pressed. */
-.course-said { --thought-at: -28px; --thought-well: transparent; --acts-at: auto 8px 100% auto; position: relative; padding: 4px 8px 4px 24px; font-size: var(--say, 14px); }
+.course-said { --thought-at: -28px; --thought-well: transparent; --acts-at: calc(100% - 14px) 0 auto auto; position: relative; padding: 4px 8px 4px 24px; font-size: var(--say, 14px); }
+/* What can be done with what was said stands between its last line and the steps under it (`.answer-acts`): room for that. */
+.course-said:has(> .reply):not(:has(+ .course-said)) { padding-bottom: 12px; }
 .course [data-step].arrived { position: relative; }
 .course [data-step].arrived::before { content: ""; position: absolute; inset: 0 0 auto; height: var(--h-s); border-radius: var(--r-row); background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); pointer-events: none; opacity: 0; animation: arrived 1400ms var(--ease-out); }
 @container app (max-width: 619px) {

@@ -46,6 +46,31 @@ const whole = (one: Element | null | undefined): boolean => {
   }
   return topOf(one) >= roof() - 0.5;
 };
+/** Whether what can be done with words stands on no word of the conversation, whole within it and with no box of its own around it. By the letters, not by the room over and under them. */
+const clearOf = (acts: Element | null | undefined): boolean => {
+  const box = chat();
+  if (acts === null || acts === undefined || box === null) return false;
+  const lettersOf = (text: Node): DOMRect[] => {
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const size = parseFloat(getComputedStyle(text.parentElement!).fontSize);
+    return [...range.getClientRects()].filter((one) => one.width > 0).map((one) => new DOMRect(one.left, one.top + (one.height - size) / 2, one.width, size));
+  };
+  const texts = (within: Element): DOMRect[] => {
+    const walker = document.createTreeWalker(within, NodeFilter.SHOW_TEXT, (one) => (within !== acts && acts.contains(one)) || one.textContent!.trim() === '' || getComputedStyle(one.parentElement!).visibility !== 'visible' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT);
+    const found: DOMRect[] = [];
+    for (let at = walker.nextNode(); at !== null; at = walker.nextNode()) found.push(...lettersOf(at));
+    return found;
+  };
+  const { backgroundColor, boxShadow } = getComputedStyle(acts);
+  const plain = backgroundColor === 'rgba(0, 0, 0, 0)' && boxShadow === 'none';
+  const mine = [...(plain ? [] : [acts.getBoundingClientRect()]), ...texts(acts), ...[...acts.querySelectorAll('svg')].map((one) => one.getBoundingClientRect()).filter((one) => one.width > 0)];
+  const covered = texts(box).find((one) => mine.some((its) => its.left < one.right && its.right > one.left && its.top < one.bottom && its.bottom > one.top));
+  const [its, page] = [acts.getBoundingClientRect(), box.getBoundingClientRect()];
+  const fits = its.left >= page.left && its.right <= page.right && box.scrollWidth <= box.clientWidth;
+  if (covered !== undefined || !fits || !plain) console.warn(`course: over words ${covered === undefined ? 'no' : JSON.stringify(covered)}, fits ${String(fits)}, no box ${String(plain)}`);
+  return mine.length >= 3 && covered === undefined && fits && plain;
+};
 const over = (one: Element | undefined): void => void one?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
 
 async function at(turn: number, words?: readonly string[]): Promise<void> {
@@ -61,7 +86,7 @@ const closed = async (turn: number): Promise<void> => {
   await still();
 };
 
-const PLAIN: Partial<Prefs> = { theme: 'dark', language: 'zh' };
+const PLAIN: Partial<Prefs> = { theme: 'dark', language: 'zh', density: 'normal' };
 const LOOKS: readonly (readonly [string, Partial<Prefs>, number | undefined])[] = [
   ['light', { theme: 'light' }, undefined],
   ['wide', {}, 1440],
@@ -69,6 +94,15 @@ const LOOKS: readonly (readonly [string, Partial<Prefs>, number | undefined])[] 
   ['wall', { theme: 'wall', back: painted('dusk') }, undefined],
   ['narrow', {}, 480],
   ['least', { theme: 'light', language: 'en' }, 380],
+];
+
+const WAYS: readonly (readonly [string, Partial<Prefs>, number | undefined])[] = [
+  ['dark', {}, undefined],
+  ['compact', { density: 'compact' }, undefined],
+  ['relaxed', { density: 'relaxed', theme: 'light' }, undefined],
+  ['wall', { theme: 'wall', back: painted('dusk') }, undefined],
+  ['narrow', {}, 480],
+  ['least', { theme: 'light', language: 'en', density: 'compact' }, 380],
 ];
 
 /** What is read in the record: folded from the first. */
@@ -175,7 +209,7 @@ async function read(walk: Walk): Promise<void> {
   await walk.step('course-acts', [
     ['acts-shown', () => acts != null && getComputedStyle(acts).opacity === '1' && acts.querySelectorAll('button').length === 3],
     ['acts-whole', () => whole(acts)],
-    ['acts-clear', () => acts != null && acts.getBoundingClientRect().bottom <= topOf(said) + 1],
+    ['acts-clear', () => clearOf(acts)],
   ]);
   (document.activeElement as HTMLElement | null)?.blur();
   await bridge.call('work.focused', false);
@@ -397,6 +431,42 @@ async function ran(walk: Walk): Promise<void> {
   await until(() => !running(), 10_000);
 }
 
+/** Words said on the way pointed at while the turn runs: what can be done with them covers neither them nor what is under them, in every spacing and width. */
+async function onTheWay(walk: Walk): Promise<void> {
+  await actions.newSession(bridge.selftestProject);
+  await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
+  const id = getState().active;
+  await actions.choose('mode', 'trust');
+  await actions.send('步骤：途中的话');
+  const words = (): HTMLElement[] => rows(1).filter((row) => row.classList.contains('agent'));
+  await until(() => words()[1]?.querySelector('.answer-acts') != null, 10_000);
+  /** The words of the first step: those of the next stand right under them. */
+  const said = (): HTMLElement | undefined => words()[0];
+  for (const [name, prefs, width] of WAYS) {
+    setPrefs({ ...PLAIN, ...prefs });
+    await sizeTo(width);
+    if (prefs.theme === 'wall') await until(() => wallState.get().shown, 5000);
+    await pause(300);
+    const places = rows(1).map(topOf).join();
+    const box = said()?.querySelector('.md')?.getBoundingClientRect() ?? new DOMRect();
+    await bridge.call('browser.selftest-mouse', 'mouseMove', box.left + 40, box.top + 12);
+    const acts = (): HTMLElement | null => said()?.querySelector<HTMLElement>('.answer-acts') ?? null;
+    const shown = await until(() => acts() !== null && getComputedStyle(acts()!).opacity === '1', 2000);
+    await walk.step(`course-way-${name}`, [
+      ['way-running', () => running() && words().length === 2 && said()?.nextElementSibling === words()[1]],
+      ['acts-shown', () => shown && acts()?.querySelectorAll('button').length === 3],
+      ['way-stands', () => rows(1).map(topOf).join() === places],
+      ['acts-clear', () => clearOf(acts())],
+    ]);
+    await bridge.call('browser.selftest-mouse', 'mouseMove', innerWidth / 2, innerHeight - 10);
+    await until(() => acts() !== null && getComputedStyle(acts()!).opacity === '0', 1500);
+  }
+  setPrefs(PLAIN);
+  await sizeTo();
+  await actions.stop(id);
+  await until(() => !running(), 10_000);
+}
+
 /** Read further up in a turn that stands as it ran, its tab closed and opened again: at the line that holds by now what was read. */
 async function left(walk: Walk, name: string): Promise<void> {
   await actions.newSession(bridge.selftestProject);
@@ -546,6 +616,7 @@ export const walk: AreaWalk = {
     'course-open': '按這一行：每說一句話是一行', 'open-chapters': '十段', 'open-stands': '按下的那一行留在原處', 'open-said': '寫著它說的話', 'open-failed': '有失敗的一段寫著幾步失敗',
     'course-chapter': '展開一段：原話和每一步', 'chapter-words': '說的話完整', 'chapter-steps': '五步各一行', 'chapter-thought': '思考的那一行也在', 'chapter-arrow': '打開的那一段箭頭朝下',
     'course-acts': '指著中間說過的話：引用、順便問、複製', 'acts-shown': '三個操作出現了', 'acts-whole': '整條看得見，沒有被裁掉', 'acts-clear': '不蓋住那段話和它下面的步驟',
+    'course-way-dark': '一輪在跑，指著途中說的話：引用、順便問、複製', 'course-way-compact': '同上，緊湊', 'course-way-relaxed': '同上，寬鬆，淺色', 'course-way-wall': '同上，壁紙', 'course-way-narrow': '同上，480 寬', 'course-way-least': '同上，380 寬，淺色，英文，緊湊', 'way-running': '這一輪還在跑，下面緊跟著下一段話', 'way-stands': '出現時，別的東西都沒有動',
     'course-acts-gone': '指著時按了「复制」，指針移開', 'acts-pointed': '指著時三個操作在，複製到了', 'acts-left': '收起了',
     'course-selected': '選中中間說過的一段話', 'selected-bar': '浮出一條操作',
     'course-parts': '從一段選到另一段', 'parts-no-bar': '中間隔著步驟，不出現操作',
@@ -574,6 +645,7 @@ export const walk: AreaWalk = {
     await keeps(walk);
     await found(walk);
     await ran(walk);
+    await onTheWay(walk);
     await left(walk, 'course-back');
     setPrefs({ ...PLAIN, theme: 'light' });
     await left(walk, 'course-back-light');

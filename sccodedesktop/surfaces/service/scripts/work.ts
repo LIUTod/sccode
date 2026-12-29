@@ -187,6 +187,11 @@ export const script: Script = (request, kit) => {
       return stream(kit, longAnswer(2600), 15, 16);
     })();
   }
+  // Words said on the way with what was done after them, and words with a step under way that goes on for long enough to point at them (`selftest/course.ts`).
+  if (last.includes('步骤：途中的话')) {
+    if (step === 0) return Promise.resolve(kit.call([{ tool: 'shell', args: { command: 'echo "Library/Application Support/Godot/app_userdata: 3 projects, plugin log written 12 seconds ago, port 6505 not open"' } }], '还没好：编辑器已经装好并启动，但插件还没有连上服务。我继续查插件的连接逻辑，先看它启动时写下的日志，再对照服务这一边收到的请求，找出两边在哪一步断开，以及重新连接时有没有带上原来的编号。'));
+    return step === 1 ? Promise.resolve(kit.call([{ tool: 'shell', args: { command: slowly(40, 'plugin') } }], '日志写下了，端口没有打开。再等插件启动一次。')) : kit.say('插件已连接。');
+  }
   if (last.includes('步骤：只有清单')) {
     if (step < LISTED.length) return thoughtOut(kit, LISTED[step]!, listed(step), 1);
     const thought = '三件都完成了，说一下结果。';

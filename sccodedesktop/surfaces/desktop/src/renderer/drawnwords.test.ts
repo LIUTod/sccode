@@ -1,6 +1,6 @@
 /** The words an answer is found by before it is drawn, or closed, against those on the page once it is: read by the parser that draws them, and faster where nothing is left to it. */
 
-import { createElement } from 'react';
+import { createElement, type ReactNode } from 'react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { openPage, type Page, type PageElement } from './pagekit.ts';
@@ -11,7 +11,7 @@ vi.mock('./engines.ts', async (real) => ({ ...(await real<object>()), engine: ()
 
 let page: Page;
 let drawnWords: (markdown: string) => string;
-let lines: (markdown: string) => Promise<readonly string[]>;
+let lines: (markdown: string, under?: ReactNode) => Promise<readonly string[]>;
 const told = (words: string): readonly string[] => words.split('\n').map((line) => line.trim()).filter((line) => line !== '');
 
 beforeAll(async () => {
@@ -24,11 +24,11 @@ beforeAll(async () => {
   const { drawnOf, heldIn } = await import('./find.ts');
   ({ drawnWords } = await import('./drawnwords.ts'));
   /** What the page shows of an answer, a line for each stretch of words; of what is closed and of drawings, what they say. */
-  lines = async (markdown) => {
+  lines = async (markdown, under) => {
     const place = document.createElement('div') as unknown as PageElement;
     page.root.appendChild(place);
     const root = createRoot(place as never);
-    await act(async () => root.render(createElement(Markdown, { text: markdown })));
+    await act(async () => root.render(createElement('div', null, createElement(Markdown, { text: markdown }), under)));
     const said: string[] = [];
     stretchesIn(place as unknown as Element, (texts) => said.push(texts.map((one) => one.nodeValue).join('')), (one) => said.push((drawnOf.get(one) ?? heldIn.get(one))!()));
     await act(async () => root.unmount());
@@ -67,6 +67,10 @@ describe('the words of an answer that is not drawn', () => {
     it(`are those on the page: ${what}`, async () => {
       expect(told(drawnWords(answer))).toEqual(await lines(answer));
     });
+
+  it('are without what can be done with them, which stands under them', async () => {
+    expect(await lines('Said on the way.', createElement('div', { className: 'line-acts answer-acts' }, createElement('button', null, createElement('span', null, 'Quote'))))).toEqual(['Said on the way.']);
+  });
 
   it('run on over what is coloured or bold, and not from one block, cell or item into the next', () => {
     const has = (answer: string, words: string): boolean => drawnWords(answer).includes(words);
