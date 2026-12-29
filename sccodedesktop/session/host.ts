@@ -60,6 +60,7 @@ import { standInFrom } from './standin.ts';
 import { connectionOf } from './start.ts';
 import { trialProgress } from './trial.ts';
 import { planned } from './plan.ts';
+import { foundIn, whoDraws, type Draws } from './drawing.ts';
 import type { QuotaRead } from './planquota.ts';
 
 export interface HostSetup {
@@ -71,6 +72,8 @@ export interface HostSetup {
   readonly fetchJson?: FetchJson;
   /** Who says what is left of the person's plan, instead of the program on this computer that knows. */
   readonly planQuota?: () => Promise<QuotaRead>;
+  /** Who draws pictures, instead of the program on this computer that does; `false`: no one. */
+  readonly draws?: Draws | false;
   readonly confinement?: Confinement;
   /** Makes a model from its settings; the model side's own connection by default. */
   readonly connect?: (name: string, settings: ModelSettings) => { readonly model: Model; readonly window?: number };
@@ -653,8 +656,11 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     // Filled in once the session is open; its questions look at `watched` when they come.
     const entry = { name, model: set === undefined ? (said ?? '').replace(/ thinking=\S+$/, '') : `${name} (${set.model})`, ...(thinking === undefined ? {} : { thinking }), watched: !unattended } as Entry;
     let session: Session | undefined;
+    const draws = setup.draws === false ? undefined : (setup.draws ?? whoDraws());
+    const drawn = draws !== undefined && (Object.values(settings.models).some((one) => one.plan !== undefined) || foundIn(draws, process.env) !== undefined);
     session = openSession({
       home,
+      ...(drawn ? { draws } : {}),
       project: projectPath,
       model: made.model,
       ...(entry.model === '' ? {} : { modelName: entry.model }),

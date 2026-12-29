@@ -6,10 +6,8 @@
 
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 
-import { otherAgents } from './import/catalog.ts';
+import { insideOf, otherAgents } from './import/catalog.ts';
 
 export interface PlanLimit {
   /** How long a stretch it is for, in minutes: 300 is five hours, 10080 a week. */
@@ -63,7 +61,7 @@ interface Knows {
   /** Where it is when it is not on the path: inside an application of its maker's. */
   readonly also?: readonly string[];
 }
-const whoKnows = (): Knows | undefined => otherAgents().flatMap(({ name, limits, inside }) => (limits === undefined ? [] : [{ name, ask: limits, also: (inside?.[process.platform] ?? []).flatMap((place) => [place, join(homedir(), place)]) }]))[0];
+const whoKnows = (): Knows | undefined => otherAgents().flatMap((agent) => (agent.limits === undefined ? [] : [{ name: agent.name, ask: agent.limits, also: insideOf(agent) }]))[0];
 
 /** Asks the one on the path, then those kept inside an application: the first there is answers. */
 export async function readQuota(env: Readonly<Record<string, string | undefined>>, now: () => Date = () => new Date(), knows: Knows | undefined = whoKnows(), waitMs = WAIT_MS): Promise<QuotaRead> {

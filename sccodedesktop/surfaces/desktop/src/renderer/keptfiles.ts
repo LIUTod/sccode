@@ -20,7 +20,7 @@ export interface KeptFile {
   readonly from: string;
 }
 
-const PICTURES: Readonly<Record<string, string>> = { 'browser.screenshot': phrase('网页截图'), python: phrase('Python 生成'), read: phrase('读取的图片') };
+const PICTURES: Readonly<Record<string, string>> = { 'browser.screenshot': phrase('网页截图'), 'picture.make': phrase('生成的图片'), python: phrase('Python 生成'), read: phrase('读取的图片') };
 const OUTPUTS: Readonly<Record<string, string>> = { shell: phrase('命令输出'), python: phrase('Python 输出'), read: phrase('读取的内容'), member: phrase('成员的结果') };
 
 const wordOf = (call: CallView, picture: boolean): string => {

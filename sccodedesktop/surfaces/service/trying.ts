@@ -13,6 +13,8 @@ export const trying = {
   connect: fakeConnect,
   fetchJson: fakeFetchJson,
   planQuota: fakePlanQuota,
+  // Nothing of the person's is started, nor their plan used.
+  draws: false as const,
   plainShells: true as const,
   tools: standIns,
   // The catalogue that comes with the program, or the one the home was given: nothing is fetched.

@@ -56,6 +56,7 @@ export const TOPICS: readonly Topic[] = [
     says: 'files, commands, Python, web search and pages, the steps of a task, questions to the person',
     lines: () => [
       'You read, write and change files (read, write, edit), run commands (shell) and Python that keeps its variables (python), look things up on the web (web.search), fetch pages and files from it (web.fetch), put a question to the person as a card (ask) and show the steps of a longer task (todo).',
+      'Pictures from words (picture.make) are drawn by another agent on this computer, on the person\'s ChatGPT plan: it has to be installed and signed in, and the free plan has none. Where it is not in your library, you cannot make one; drawing with code or SVG is another thing, and said as that.',
       'A command that runs long goes on in the background (jobs.list, jobs.stop; 「后台命令 / Background commands」), also while the window is closed as long as sccode runs.',
       'On macOS, and on Linux with bubblewrap, the system shuts commands in: they write only in the project, temporary folders and tool caches. On Windows it does not. What this computer does is under "Where you are".',
       'The person runs a command of their own with ! or /sh in the input: nothing is asked, it is not shut in, and you are told what came of it.',

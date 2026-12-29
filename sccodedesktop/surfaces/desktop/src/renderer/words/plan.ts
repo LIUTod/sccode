@@ -47,6 +47,7 @@ export const words: Readonly<Record<string, string>> = {
   '套餐额度已用完': 'Plan used up',
   '此账号没有可在 sccode 中使用的模型。': 'This account has no models that can be used in sccode.',
   '登录|act': 'Sign in',
+  '生成的图片': 'Generated picture',
   '复制登录链接': 'Copy the sign-in link',
   'ChatGPT 订阅': 'ChatGPT plan',
   '使用已有的 ChatGPT 套餐，不需要密钥': 'Uses the ChatGPT plan already paid for; no API key needed',

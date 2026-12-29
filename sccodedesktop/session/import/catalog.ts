@@ -45,6 +45,8 @@ export interface OtherAgent extends Place {
   readonly limits?: readonly [string, ...string[]];
   /** Where that program is when it is not on the path: inside an application, by system; in the person's own folder too. */
   readonly inside?: Readonly<Partial<Record<NodeJS.Platform, readonly string[]>>>;
+  /** What it is started with to draw a picture from words given over its input, and where under its folder each run's are kept. */
+  readonly draws?: { readonly with: readonly [string, ...string[]]; readonly pictures: string };
   /** Kept with what is brought in, so it does not change; never the agent's name. */
   readonly id: string;
   /** As the person knows it. */
@@ -89,6 +91,9 @@ export function markOf(agent: OtherAgent, folder: string = fileURLToPath(KEPT_IN
   const file = join(folder, 'marks', agent.mark ?? '');
   return kind === undefined || !existsSync(file) ? undefined : `data:${kind};base64,${readFileSync(file).toString('base64')}`;
 }
+
+/** Where its program is when it is not on the path. */
+export const insideOf = ({ inside }: OtherAgent): readonly string[] => (inside?.[process.platform] ?? []).flatMap((place) => [place, join(homedir(), place)]);
 
 type Env = Readonly<Record<string, string | undefined>>;
 /** Whether what is set on this computer is this person's: with someone made up (tests, the self-test) nothing of it is read. */

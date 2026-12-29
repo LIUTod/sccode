@@ -25,7 +25,7 @@ const steps = {
 };
 
 export const walk: AreaWalk = {
-  titles: { ...Object.fromEntries(Object.entries(steps).map(([name, what]) => [name, `最小的窗口（380 × 520）：${what}`])), 'least-whole': WHAT, 'least-foot': '輸入框和它下面的鍵都在窗口裡', 'least-middle': '輸入框站在中間', 'least-named': '模型的名字縮短，結尾完整', 'least-names': '每一項的名字沒有被擠成一列', 'least-under': '整個在標籤欄下面，第一行看得到' },
+  titles: { ...Object.fromEntries(Object.entries(steps).map(([name, what]) => [name, `最小的窗口（380 × 520）：${what}`])), 'least-whole': WHAT, 'least-foot': '輸入框和它下面的鍵都在窗口裡', 'least-middle': '輸入框站在中間', 'least-named': '模型的名字縮短，結尾完整', 'least-across': '沒有一頁要橫著滾', 'least-names': '每一項的名字沒有被擠成一列', 'least-under': '整個在標籤欄下面，第一行看得到' },
   async run({ step }) {
     const was = [window.innerWidth, window.innerHeight] as const;
     const seen = (name: keyof typeof steps | string, more: readonly (readonly [string, () => boolean])[] = []): Promise<void> => step(name, [['least-whole', () => whole()], ...more]);
@@ -130,7 +130,7 @@ export const walk: AreaWalk = {
       openSettings(section);
       await until(() => present('.is-settings .set-body'), 3000);
       await pause(400);
-      await seen(`least-settings-${section}`, [['least-names', () => [...document.querySelectorAll('.set-name')].every((one) => one.getBoundingClientRect().width === 0 || one.getBoundingClientRect().width >= 90)]]);
+      await seen(`least-settings-${section}`, [['least-across', () => [...document.querySelectorAll<HTMLElement>('.sectioned-page')].every((one) => one.scrollWidth <= one.clientWidth)], ['least-names', () => [...document.querySelectorAll('.set-name')].every((one) => one.getBoundingClientRect().width === 0 || one.getBoundingClientRect().width >= 90)]]);
     }
     closeSmallWindow();
     await until(() => !present('.panel:not([inert])'), 3000);

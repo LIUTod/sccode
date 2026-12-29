@@ -16,6 +16,7 @@ import type { Answer, Model, Request } from '@sccode/kernel';
 
 import { openConnections } from './connect.ts';
 import { foldersTo } from './prompt.ts';
+import { whoDraws } from './drawing.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
 import { openSkillBook } from './skillbook.ts';
 import { posixShell } from './testing.ts';
@@ -64,6 +65,8 @@ const LIBRARY = [
   'member.stop',
   // A note that no longer holds: only the person and the nightly tidying could take one out, not the one who sees it is so (12-26).
   'note.drop',
+  // Asked for a picture, it had said it could and drew one out of letters (12-29); there only where something draws.
+  'picture.make',
   'read',
   'recall',
   'remember',
@@ -339,7 +342,7 @@ describe('the inventory', () => {
       },
     };
     const connections = openConnections({ home, confinement: notShutIn, now: () => new Date(), folders: foldersTo, running: () => [], changed: () => undefined, env: process.env });
-    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', connections, book: openSkillBook({ home, history: openHistory(home, async () => process.env), confined: false }) });
+    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', connections, draws: whoDraws()!, book: openSkillBook({ home, history: openHistory(home, async () => process.env), confined: false }) });
     open.push(session);
     await session.send('Count what there is.');
 

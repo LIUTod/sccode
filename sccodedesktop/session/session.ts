@@ -27,6 +27,7 @@ import { compositionOf, type Composition, type Told } from './composition.ts';
 import { openCrew, type MemberNow, type MemberOf, type MemberView } from './crew.ts';
 import { canWaitUntil, cutOff, goesOnAt, goOnNews, notWritten } from './cutoff.ts';
 import { doorsOf, kindOf, within } from './doors.ts';
+import { pictureHand, type Draws } from './drawing.ts';
 import { earlier, MOST_EARLIER } from './earlier.ts';
 import { cannotAdd, stands as isThere, together, usable, type FolderNow, type FolderWhy } from './folders.ts';
 import { foundNews, type Earlier } from './found.ts';
@@ -146,6 +147,8 @@ export interface SessionSetup {
   readonly browsing?: Browsing;
   /** The outside services as the person's window has them: what it can do with one, the agent can (`servicehands.ts`). */
   readonly connections?: Connections;
+  /** Who on this computer draws pictures (`drawing.ts`); none, and nothing is said of pictures. */
+  readonly draws?: Draws;
   /** The skills with their versions, as the window shows them (`skillhands.ts`). */
   readonly book?: SkillBook;
   /**
@@ -885,6 +888,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     },
   };
   const environment = async (): Promise<Environment> => setup.env ?? (await personsEnvironment());
+  if (setup.draws !== undefined) libraryHands.push(pictureHand({ draws: setup.draws, lock, project, files: folder.files, environment }));
   const history = setup.history ?? openHistory(setup.home, environment);
   const timeZone = setup.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
