@@ -74,7 +74,7 @@ export async function runTurn(start: TurnStart, world: World): Promise<TurnEnd> 
     const words = world.person.interjections();
     for (const word of words) {
       const who = word.who ?? 'person';
-      record({ kind: 'said', who, ...(word.parts === undefined ? {} : { parts: [...word.parts] }), ...(word.text === undefined ? {} : { text: word.text }), ...(who === 'person' && word.typedAt !== undefined ? { typedAt: word.typedAt } : {}) });
+      record({ kind: 'said', who, ...(word.parts === undefined ? {} : { parts: [...word.parts] }), ...(word.text === undefined ? {} : { text: word.text }), ...(who !== 'app' && word.typedAt !== undefined ? { typedAt: word.typedAt } : {}) });
     }
     return words.length;
   };

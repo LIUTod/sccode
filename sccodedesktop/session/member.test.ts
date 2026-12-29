@@ -409,7 +409,7 @@ describe('members not waited for', () => {
     await until(() => !session.running && session.lines().filter((line) => line.kind === 'turn-end').length >= 2);
     expect(session.lines().filter((line) => line.kind === 'turn-start')[1]).toMatchObject({ by: 'app' });
     const listed = session.lines().find((line) => line.kind === 'result' && line.call === 'c2.1');
-    expect(listed?.kind === 'result' ? listed.text : '').toMatch(/^Member m1 goes on with it; you are told when it ends\.\nm1 · (working|ended \(done\)) · \d+ steps? · \d+ tokens · session \S+ · Now count the folders\./);
+    expect(listed?.kind === 'result' ? listed.text : '').toMatch(/^Member m1 goes on with it; you are told when it ends\.\nm1 · (working|ended \(done\)) · \d+ steps? · \d+ tokens · session \S+, turn \d · [^·]+ · told since: Now count the folders\./);
     await until(() => appSaid(session).some((text) => text.includes('3 folders.')));
   });
 
@@ -675,6 +675,112 @@ describe('members not waited for', () => {
     session.stopMember(session.members()[0]!.session);
     await until(() => session.goal()?.state === 'done');
     expect(appSaid(session).filter((text) => text.startsWith('Member'))).toEqual(['Member m1: stopped, 0 steps.']);
+  });
+
+  it.skipIf(process.platform === 'win32')('told more while a command of its runs: what it was given stays, the command goes on without holding the words back, and what it did can be read on the way', async () => {
+    let leadTurn = 0;
+    let steps = 0;
+    let heard = 0;
+    const seen: string[] = [];
+    let id = '';
+    const { session } = setup(
+      async (request) => {
+        leadTurn += 1;
+        const last = request.messages.at(-1)!;
+        seen.push(last.role === 'tool' && last.parts?.[0]?.type === 'text' ? last.parts[0].text : '');
+        if (leadTurn === 1) return said('', [{ tool: 'member', args: { name: 'api', task: 'Check the timeouts.', wait: false } }]);
+        if (leadTurn === 2) {
+          await came(() => steps === 1 && session.members()[0]!.lately.some((one) => one.began !== undefined && one.result === undefined));
+          id = session.members()[0]!.session;
+          return said('', [{ tool: 'recall', args: { session: id, turn: 1 } }]);
+        }
+        if (leadTurn === 3) return said('', [{ tool: 'member', args: { to: 'api', task: 'Hand in what you have.', wait: false } }]);
+        return said('Ok.');
+      },
+      async (request) => {
+        steps += 1;
+        if (steps === 1) return said('', [{ tool: 'shell', args: { command: 'sleep 20' } }]);
+        if (steps === 2) {
+          heard = performance.now();
+          expect(JSON.stringify(request.messages.at(-1))).toContain('Hand in what you have.');
+          expect(session.members()[0]).toMatchObject({ task: 'Check the timeouts.', latest: { who: 'lead', text: 'Hand in what you have.', joins: true }, working: true });
+        }
+        return said('Half of it: 5 s and 10 s. Which one holds?');
+      },
+      { mode: 'trust', letGoMs: 200 },
+    );
+    const from = performance.now();
+    await session.send('Go.');
+    await came(() => heard > 0);
+    expect(heard - from).toBeLessThan(15_000);
+    expect(seen[2]).toContain('… still running');
+    expect(seen[2]).not.toContain('✓');
+    const gates = session.lines().flatMap((line) => (line.kind === 'gate' ? [line.rule] : []));
+    expect(gates).toContain('own-member-at-work');
+    session.stop();
+  }, 40_000);
+
+  it('told more, and then sent on: what came last is told, not what it was told before that', async () => {
+    let leadTurn = 0;
+    let turns = 0;
+    const seen: unknown[] = [];
+    const { home, session } = setup(
+      async () => {
+        leadTurn += 1;
+        if (leadTurn === 1) return said('', [{ tool: 'member', args: { name: 'api', task: 'Check the timeouts.', wait: false } }]);
+        if (leadTurn === 2) {
+          await came(() => turns === 1);
+          return said('', [{ tool: 'member', args: { to: 'api', task: 'The retries too.' } }]);
+        }
+        if (leadTurn === 3) return said('', [{ tool: 'member', args: { to: 'api', task: 'The 10 s hold.' } }]);
+        return said('Done.');
+      },
+      async () => {
+        turns += 1;
+        if (turns === 1) {
+          await came(() => session.members()[0]?.latest !== undefined);
+          return said('', [{ tool: 'read', args: { path: 'a.md' } }]);
+        }
+        const { task, first, latest } = session.members()[0]!;
+        seen.push({ task, first, latest });
+        return said(turns === 2 ? '5 s or 10 s?' : 'All are 10 s now.');
+      },
+    );
+    await session.send('Go.');
+    // By the moment they were said the words are known to have reached the record: none stays on its way.
+    const its = readRecord(sessionFolder(home, session.members()[0]!.session)).lines.filter((line) => line.kind === 'said' && line.who === 'lead');
+    expect(its.map((line) => line.kind === 'said' && line.typedAt !== undefined)).toEqual([false, true, false]);
+    expect(seen).toEqual([
+      { task: 'Check the timeouts.', first: undefined, latest: { who: 'lead', text: 'The retries too.', joins: true } },
+      { task: 'The 10 s hold.', first: 'Check the timeouts.', latest: { who: 'lead', text: 'The 10 s hold.', joins: false } },
+    ]);
+  });
+
+  it('it ends with a question; answered in to, it goes on with all it had, and what it was made for is still told, opened again too', async () => {
+    let leadTurn = 0;
+    let turns = 0;
+    const { home, project, session, model } = setup(
+      () => {
+        leadTurn += 1;
+        if (leadTurn === 1) return said('', [{ tool: 'member', args: { name: 'api', task: 'Check the timeouts.' } }]);
+        if (leadTurn === 2) return said('', [{ tool: 'member', args: { to: 'api', task: 'The 10 s hold.' } }]);
+        return said('Done.');
+      },
+      (request) => {
+        turns += 1;
+        if (turns === 1) return said('5 s or 10 s?');
+        expect(JSON.stringify(request.messages)).toContain('5 s or 10 s?');
+        return said('All are 10 s now.');
+      },
+    );
+    await session.send('Go.');
+    const now = { task: 'The 10 s hold.', first: 'Check the timeouts.', latest: { who: 'lead', text: 'The 10 s hold.', joins: false }, last: 'All are 10 s now.' };
+    expect(session.members()[0]).toMatchObject(now);
+    expect(session.lines().flatMap((line) => (line.kind === 'gate' ? [line.rule] : []))).toEqual(['own-member', 'own-member']);
+    await session.close();
+    const again = openSession({ home, project, model, id: session.id, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', now: still });
+    open.push(again);
+    expect(again.members()[0]).toMatchObject(now);
   });
 
   it('words from the lead reach a working member as the lead\'s, never as the person\'s; a stop stops it', async () => {
@@ -1074,7 +1180,7 @@ describe('the person and a session\'s members', () => {
     const results = session.lines().flatMap((line) => (line.kind === 'result' ? [line.text] : []));
     expect(results[0]).toBe('Member docs: done, 1 step. It took 4 min 12 s. It edited notes.md.\n\nWritten.');
     expect(session.members()[0]).toMatchObject({ tokens: 87_000, cached: 80_000 });
-    expect(results[1]).toMatch(/^docs · ended \(done\) · 1 step in 4 min 12 s · 7,000 new tokens, and 80,000 read again from the cache · session \S+ · Write notes\.md\.$/);
+    expect(results[1]).toMatch(/^docs · ended \(done\) · 1 step in 4 min 12 s · 7,000 new tokens, and 80,000 read again from the cache · session \S+, turn 1 · Write notes\.md\.$/);
   });
 
   it('told more while its session is being closed: taken up once it is, and nothing said is lost', async () => {

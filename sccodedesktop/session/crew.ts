@@ -18,6 +18,7 @@ import type { Hand, HandResult, TurnEnd } from '@sccode/kernel';
 import { LEFT_SAID } from './cutoff.ts';
 import type { Session, SessionEvent } from './session.ts';
 import type { Spoken } from './spoken.ts';
+import { AT_WORK } from './words.ts';
 import { cameOf, wordsOfResult, type Came } from './stepcounts.ts';
 import { transcript, type CallView } from './transcript.ts';
 
@@ -50,8 +51,12 @@ export interface MemberView {
   readonly name: string;
   /** The call that made it: one not named in it is known by this. */
   readonly call: string;
-  /** What it was last given to do. */
+  /** What its last turn began with. */
   readonly task: string;
+  /** What it was made for, where its last turn began with something else. */
+  readonly first?: string;
+  /** What was said to it last, after that: by whom, and whether it joined the turn it was at or began one. */
+  readonly latest?: { readonly who: 'person' | 'lead'; readonly text: string; readonly joins: boolean };
   readonly working: boolean;
   /** Working, and waiting to begin: as many as this computer has room for are at work (`atonce.ts`). */
   readonly inLine?: true;
@@ -149,7 +154,8 @@ interface Member {
   readonly call: string;
   /** The call that last gave it work. */
   given: string;
-  task: string;
+  /** What was said to it, as its record and its session have it. */
+  words: Told;
   /** The model it was given: until it has answered, what there is to say of it. */
   readonly label?: string;
   /** Open while it works, and for as long as the lead's session when it was not waited for. */
@@ -201,10 +207,35 @@ const counted = (n: number, what: string): string => `${n.toLocaleString('en-US'
 const spentOf = ({ tokens, cached }: { readonly tokens: number; readonly cached: number }): string => (cached === 0 ? counted(tokens, 'token') : `${counted(tokens - cached, 'new token')}, and ${cached.toLocaleString('en-US')} read again from the cache`);
 const textOf = ({ text, parts = [] }: { readonly text?: string; readonly parts?: readonly Part[] }): string => (text ?? parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')).trim();
 const wordsOf = (line: Line | undefined): string => (line?.kind === 'said' ? textOf(line) : '');
+const turnOf = (lines: readonly Line[]): number => ((last) => (last?.kind === 'turn-start' ? last.n : 1))(lines.findLast((line) => line.kind === 'turn-start'));
 const stepsIn = (lines: readonly Line[]): number => lines.filter((line) => line.kind === 'call' && line.parent === undefined).length;
 /** So many of its latest steps a face is told, several times a second. */
 const LATELY = 3;
 const BRIEF = 200;
+type Told = Pick<MemberView, 'task' | 'first' | 'latest'>;
+/** What a member was told: with what it was made, with what its last turn began, and what came last. `spoken`: not in its record yet. */
+function toldIn(lines: readonly Line[], spoken: readonly Spoken[] = []): Told {
+  let first: string | undefined;
+  let task = '';
+  let latest: Told['latest'];
+  const say = (who: 'person' | 'lead', text: string, joins: boolean): void => {
+    // Given the lead's conversation, its record begins with what the person said there.
+    if (first === undefined && who !== 'lead') return;
+    if (first !== undefined) latest = { who, text, joins };
+    first ??= text;
+    if (!joins) task = text;
+  };
+  let begins = true;
+  for (const line of lines) {
+    if (line.kind === 'turn-start') begins = line.by !== 'app';
+    else if (line.kind === 'said' && (line.who === 'lead' || line.who === 'person')) {
+      say(line.who, wordsOf(line), !begins);
+      begins = false;
+    }
+  }
+  for (const one of spoken) say(one.who, textOf(one), one.joins);
+  return { task, ...(first === undefined || first === task ? {} : { first }), ...(latest === undefined ? {} : { latest }) };
+}
 /** A step without what it was given at length and what came back: enough to say what it is and how it stands. */
 function inBrief(call: CallView): BriefCall {
   const args = Object.entries((call.args ?? {}) as Record<string, unknown>).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value.slice(0, BRIEF)] as const] : ['number', 'boolean'].includes(typeof value) ? [[name, value] as const] : []));
@@ -241,7 +272,7 @@ const within = (project: string) => (path: string): string => {
 };
 
 /** A member as a face shows it, from its record and what is known beside it. */
-function memberView(lines: readonly Line[], its: Pick<MemberView, 'session' | 'name' | 'call' | 'task' | 'working' | 'folder'> & { readonly inLine?: boolean; readonly label?: string; readonly edited: (lines: readonly Line[]) => string[] }): MemberView {
+function memberView(lines: readonly Line[], its: Pick<MemberView, 'session' | 'name' | 'call' | 'working' | 'folder'> & { readonly words: Told } & { readonly inLine?: boolean; readonly label?: string; readonly edited: (lines: readonly Line[]) => string[] }): MemberView {
   const { working } = its;
   const last = lines.findLast((line) => line.kind === 'turn-end');
   const turn = lines.slice(Math.max(0, lines.findLastIndex((line) => line.kind === 'turn-start')));
@@ -253,7 +284,7 @@ function memberView(lines: readonly Line[], its: Pick<MemberView, 'session' | 'n
     session: its.session,
     name: its.name,
     call: its.call,
-    task: its.task,
+    ...its.words,
     working,
     ...(working && its.inLine === true ? { inLine: true as const } : {}),
     // One that is over and has no end in its record could not be written there.
@@ -279,8 +310,7 @@ export function membersIn(project: string, records: readonly { readonly session:
     const head = lines[0];
     if (head?.kind !== 'session' || !head.parent) return [];
     const folder = shown(head.project);
-    const task = wordsOf(lines.findLast((one) => one.kind === 'said' && one.who === 'lead'));
-    return [{ lines, view: memberView(lines, { session, name: head.parent.name ?? `m${String(n + 1)}`, call: head.parent.call, task, working: false, ...(folder === head.project ? {} : { folder }), edited: (its) => editedBy(its, shown) }) }];
+    return [{ lines, view: memberView(lines, { session, name: head.parent.name ?? `m${String(n + 1)}`, call: head.parent.call, words: toldIn(lines), working: false, ...(folder === head.project ? {} : { folder }), edited: (its) => editedBy(its, shown) }) }];
   });
 }
 
@@ -319,7 +349,7 @@ export function openCrew(setup: CrewSetup): Crew {
       const its = record(id);
       const head = its[0];
       if (head?.kind !== 'session') continue;
-      found.set(id, { id, name: head.parent?.name ?? freeName(found), project: head.project, call: call.id, given: call.id, task: wordsOf(its.findLast((one) => one.kind === 'said' && one.who === 'lead')), waiting: 0, stays: false, wake: false, goesOn: false });
+      found.set(id, { id, name: head.parent?.name ?? freeName(found), project: head.project, call: call.id, given: call.id, words: toldIn(its), waiting: 0, stays: false, wake: false, goesOn: false });
     }
     return found;
   };
@@ -386,6 +416,7 @@ export function openCrew(setup: CrewSetup): Crew {
     closedSpending.delete(member.id);
     session.on((event) => {
       setup.heard?.(member.id, event);
+      if (event.kind === 'spoken') member.words = toldIn(session.lines(), event.spoken);
       // The last of its commands has ended: when that begins no turn, there is nothing left to stay open for.
       if (event.kind === 'jobs' && event.running === 0 && !closing) setTimeout(() => void settle(member), 0);
       // The lead was told that it goes on when this ends. It does not when the person ended it, and no report of a turn says so.
@@ -415,7 +446,7 @@ export function openCrew(setup: CrewSetup): Crew {
       setTimeout(() => void settle(member), 0);
     });
   };
-  const others = (id: string) => (): { name: string; task: string }[] => [...members().values()].flatMap((one) => (one.id !== id && one.session?.running === true ? [{ name: one.name, task: firstLine(one.task).slice(0, 80) }] : []));
+  const others = (id: string) => (): { name: string; task: string }[] => [...members().values()].flatMap((one) => (one.id !== id && one.session?.running === true ? [{ name: one.name, task: firstLine(one.words.first ?? one.words.task).slice(0, 80) }] : []));
 
   /** Its session, opened again when it is closed: with the model it last worked with, if that is still set up. */
   const awake = (member: Member): Session => {
@@ -439,15 +470,15 @@ export function openCrew(setup: CrewSetup): Crew {
   const hand: Hand = {
     name: 'member',
     description:
-      'Give a task to a member: another agent in this project with the same tools, which works separately and returns its last answer and the files it edited. Tasks given in one step run in parallel. ' +
-      'It is given the project, its instructions and the task, not this conversation. It keeps its own history: name it in `to`, now or in a later turn, and it continues from there.',
+      'Give a task to a member: another agent in this project with the same tools, which works separately and returns its last answer, or a question for you, and the files it edited. Tasks given in one step run in parallel. ' +
+      'It is given the project, its instructions and the task, not this conversation. It keeps its own history: name it in `to`, now or later, to answer it, have its work changed or give it more.',
     parameters: {
       type: 'object',
       properties: {
         task: { type: 'string', description: 'What to do, with any information that is not in a file: it can read the files you can. With to: the next task.' },
         name: { type: 'string', description: 'A short name for a new one.' },
-        to: { type: 'string', description: 'A member given a task before.' },
-        wait: { type: 'boolean', description: 'false: carry on, or end your turn; you are told when it ends.' },
+        to: { type: 'string', description: 'A member given a task before; one at work hears you before its next step.' },
+        wait: { type: 'boolean', description: 'false: carry on, or end your turn; you are told when it ends. Meanwhile you can send it words (to), read its work or stop it.' },
         model: { type: 'string', description: 'One named under Where you are, instead of the one in use now.' },
         conversation: { type: 'boolean', description: 'true: it has this conversation so far too.' },
         folder: { type: 'string', description: 'A folder inside this project to work in as its own (a git worktree, say); paths in the task start there.' },
@@ -491,18 +522,17 @@ export function openCrew(setup: CrewSetup): Crew {
         const session = setup.open({ project: folder.path, member: { session: lead, call: ctx.call, name, others: () => others(id)() }, ...(model === undefined ? {} : { model }), ...(from === undefined ? {} : { from }) });
         id = session.id;
         const label = setup.label(model);
-        member = { id, name, project: folder.path, call: ctx.call, given: ctx.call, task, ...(label === undefined ? {} : { label }), waiting: 0, stays: false, wake: false, goesOn: false };
+        member = { id, name, project: folder.path, call: ctx.call, given: ctx.call, words: { task }, ...(label === undefined ? {} : { label }), waiting: 0, stays: false, wake: false, goesOn: false };
         members().set(id, member);
         listen(member, session);
       }
       // Nothing to ask; the record says from here on that it began (`home/store/records.ts`).
-      await ctx.gate({ allow: true, by: 'rule', rule: 'own-member' });
+      await ctx.gate({ allow: true, by: 'rule', rule: member.session?.running === true && given('to') ? AT_WORK : 'own-member' });
       while (member.leaving !== undefined) await member.leaving;
       // Stopped meanwhile: work given now would go on after the stop.
       if (ctx.signal.aborted) return { ok: false, text: 'Not given: stopped.', session: member.id };
       const session = awake(member);
       const was = session.running;
-      member.task = task;
       member.given = ctx.call;
 
       if (args['wait'] === false) {
@@ -548,7 +578,7 @@ export function openCrew(setup: CrewSetup): Crew {
         session: member.id,
         name: member.name,
         call: member.call,
-        task: member.task,
+        words: member.words,
         working: member.session?.running === true,
         inLine: member.session?.inLine === true,
         ...(member.label === undefined ? {} : { label: member.label }),
@@ -576,7 +606,7 @@ export function openCrew(setup: CrewSetup): Crew {
     },
     {
       name: 'member.list',
-      description: 'The members this session has given tasks: each with whether it works, its steps, time and tokens so far, its session (recall reads its turns), and its last task.',
+      description: 'The members this session has given tasks: each with whether it works, its steps, time and tokens so far, the session and turn it is at or ended (recall reads what it did in it, one under way too), its task, and what it was told last.',
       parameters: { type: 'object', properties: {}, additionalProperties: false },
       concurrent: true,
       async run(): Promise<HandResult> {
@@ -586,7 +616,7 @@ export function openCrew(setup: CrewSetup): Crew {
         const said = all.map((one) => {
           const time = timeOf(worked(linesOf(named(one.session)!), now));
           const standing = one.inLine === true ? 'waiting for a place among the members at work' : one.working ? 'working' : one.ended === undefined ? 'not started' : `ended (${one.ended})`;
-          return [one.name, standing, `${counted(one.steps, 'step')}${time === undefined ? '' : ` in ${time}`}`, spentOf(one), `session ${one.session}`, firstLine(one.task)].join(' · ');
+          return [one.name, standing, `${counted(one.steps, 'step')}${time === undefined ? '' : ` in ${time}`}`, spentOf(one), `session ${one.session}, turn ${String(turnOf(linesOf(named(one.session)!)))}`, firstLine(one.first ?? one.task), ...(one.latest === undefined ? [] : [`told since: ${firstLine(one.latest.text)}`])].join(' · ');
         });
         return { ok: true, text: said.join('\n') };
       },
@@ -627,7 +657,6 @@ export function openCrew(setup: CrewSetup): Crew {
     say(id, text, parts) {
       const member = members().get(id);
       if (member === undefined) throw new Error(noSuch(id));
-      member.task = text;
       const speak = (): void => {
         if (closing) throw new Error('this session is being closed');
         void awake(member).send(text, parts, 'person');
@@ -637,10 +666,6 @@ export function openCrew(setup: CrewSetup): Crew {
     unsay(id, at) {
       const member = members().get(id);
       const back = member?.session?.unsay(at);
-      if (member === undefined || back === undefined) return undefined;
-      // What it was last given again: words still on their way, else the last its record has.
-      const spoken = member.session!.spoken().at(-1);
-      member.task = spoken === undefined ? wordsOf(linesOf(member).findLast((line) => line.kind === 'said' && (line.who === 'lead' || line.who === 'person'))) : textOf(spoken);
       return back;
     },
     letGo: (call) => waits.get(call),

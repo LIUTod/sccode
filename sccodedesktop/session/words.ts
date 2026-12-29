@@ -108,6 +108,21 @@ const VERBS: Readonly<Record<Language, Readonly<Record<Verb, { readonly doing: s
   },
 };
 
+/** The rule by which a member at work is told more: the record says by it that the words joined what it was at. */
+export const AT_WORK = 'own-member-at-work';
+/** Words for a member that joined the turn it was at. */
+export const joined = (call: Pick<CallView, 'gate'>): boolean => call.gate?.rule === AT_WORK;
+const isTold = (call: Pick<CallView, 'args'>): boolean => ((call.args as { to?: unknown } | null)?.to ?? '') !== '';
+/** How many members these calls were to. */
+export function membersOf(calls: readonly CallView[]): number {
+  const nameOf = ({ args }: CallView): unknown => ((its) => its?.to ?? its?.name)(args as { to?: unknown; name?: unknown } | null);
+  // A call cut off by a crash came back with no session: it is known by the name.
+  const known = new Map(calls.flatMap((call) => (call.result?.session === undefined || nameOf(call) === undefined ? [] : [[nameOf(call), call.result.session] as const])));
+  return new Set(calls.map((call) => call.result?.session ?? known.get(nameOf(call)) ?? nameOf(call) ?? call.id)).size;
+}
+/** Words for a member that has worked before. */
+const AGAIN = { joins: { zh: '补充', en: 'Adding for', past: 'Added for' }, goesOn: { zh: '继续', en: 'Continuing with', past: 'Continued with' } } as const;
+
 /** English says a step that is over in the past; Chinese says it the same way. */
 const PAST: Readonly<Record<Verb, string>> = {
   read: 'Read',
@@ -317,6 +332,7 @@ export function step(called: CallView, project: string, language: Language, over
     return { verb: onPage[past ? 'past' : language](typeof page === 'number' ? (language === 'zh' ? ` ${String(page)} 号页` : `page ${String(page)}`) : undefined), object: objectOf(call, project) };
   }
   const verb = verbOf(call.tool);
+  if (verb === 'member' && isTold(call)) return { verb: AGAIN[joined(call) ? 'joins' : 'goesOn'][past ? 'past' : language], object: objectOf(call, project) };
   return { verb: past ? PAST[verb] : VERBS[language][verb].doing, object: objectOf(call, project) };
 }
 
@@ -338,13 +354,18 @@ export function stretch(made: readonly CallView[], project: string, language: La
   if (did.length === 0) return not;
   const counts = new Map<Verb, number>();
   for (const call of did) counts.set(verbOf(call.tool), (counts.get(verbOf(call.tool)) ?? 0) + 1);
+  // A member told more, or sent back, is the same one.
+  const given = did.filter((call) => verbOf(call.tool) === 'member');
+  const members = membersOf(given);
+  if (members > 0) counts.set('member', members);
+  const onlyTold = given.every(isTold);
   const kinds = [...counts.entries()].slice(0, 3);
   const more = counts.size - kinds.length;
   if (language === 'zh') {
-    const parts = kinds.map(([verb, n]) => didOf(verb, n, 'zh'));
+    const parts = kinds.map(([verb, n]) => (verb === 'member' && onlyTold ? `向 ${String(n)} 个成员发送消息` : didOf(verb, n, 'zh')));
     return `已${parts.join('、').replace(/、([^、]*)$/, '并$1')}${more > 0 ? ` 等 ${String(did.length)} 步` : ''}${not === '' ? '' : `，${not}`}`;
   }
-  const parts = kinds.map(([verb, n]) => didOf(verb, n, 'en'));
+  const parts = kinds.map(([verb, n]) => (verb === 'member' && onlyTold ? `sent words to ${String(n)} member${n === 1 ? '' : 's'}` : didOf(verb, n, 'en')));
   const joined = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)!}` : parts[0]!;
   return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}${more > 0 ? ` (${String(did.length)} steps)` : ''}${not === '' ? '' : `, ${not}`}`;
 }

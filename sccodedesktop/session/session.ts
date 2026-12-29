@@ -2337,8 +2337,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         }
         heard.push(words);
         speak(words, true);
-        // Said by the person: they do not wait for as long as a command or a member takes.
-        if (who === 'person') steps.spoke();
+        // Neither the person nor the lead waits for as long as a command or a member takes.
+        steps.spoke();
         // Come as the turn was ending, they begin the next: it is that one's end that answers them.
         return running.then((end) => (words.taken === true ? end : (running ?? end)));
       }
@@ -2351,7 +2351,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       if (from === undefined) return undefined;
       const [words] = from.splice(from.findIndex((one) => one.typedAt === at), 1);
       later.unsaid(at);
-      if (!heard.some((one) => one.who === 'person')) steps.unsaid();
+      if (heard.length === 0) steps.unsaid();
       spoken = spoken.filter((one) => one.at !== at);
       emit({ kind: 'spoken', spoken });
       return { text: words!.text, ...(words!.parts === undefined ? {} : { parts: words!.parts }) };

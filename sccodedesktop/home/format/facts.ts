@@ -67,7 +67,7 @@ export interface SaidFact extends At {
   readonly who: Who;
   readonly text?: string;
   readonly parts?: readonly Part[];
-  /** When the person typed it, for words typed while a turn ran (written when they reached the agent). */
+  /** When the person typed it, or the lead of a member said it, for words said while a turn ran (written when they reached the agent). */
   readonly typedAt?: string;
   /** Cut short by a stop: what had been written by then. */
   readonly stopped?: boolean;

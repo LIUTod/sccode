@@ -453,7 +453,11 @@ describe('through the host', () => {
     await ask({ kind: 'send', session: member, text: 'Only the first.' });
     const [first] = await spoken(member);
     expect(first).toMatchObject({ waits: 'answer' });
+    // Its lead's faces are told at once, not with its next step.
+    const latest = () => (notices.findLast((notice) => notice.notice === 'members' && notice.session === lead) as { members: readonly { latest?: { text: string } }[] } | undefined)?.members[0]?.latest?.text;
+    await until(() => latest() === 'Only the first.');
     expect(await ask({ kind: 'unsay', session: member, at: first!.at })).toMatchObject({ back: true, text: 'Only the first.', attachments: [] });
+    await until(() => latest() === undefined);
     expect((await members())[0]!.task).toBe('Read it all.');
     await ask({ kind: 'send', session: member, text: 'Only the last.' });
     expect(await ask({ kind: 'hear-now', session: member })).not.toHaveProperty('waits');

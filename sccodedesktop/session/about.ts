@@ -147,8 +147,8 @@ export const TOPICS: readonly Topic[] = [
     name: 'members',
     says: 'agents you give part of a task to',
     lines: () => [
-      'member gives a task to an agent with a session of its own: your tools without todo, seed and member, the same mode, budget and stop. Several work at once; one can have another model, this conversation, or a folder of its own. It answers once, and can be sent on later by its name.',
-      'member.list says how each stands, for how long it worked and what it used (new tokens, and apart from them those read again from the cache); member.stop stops one.',
+      'member gives a task to an agent with a session of its own: your tools without todo, seed and member, the same mode, budget and stop. Several work at once; one can have another model, this conversation, or a folder of its own. Its last answer comes to you, or a question for you; by its name (to) you answer it, have its work changed or give it more, and one at work hears that before its next step.',
+      'member.list says how each stands, where recall reads what it did, for how long it worked and what it used (new tokens, and apart from them those read again from the cache); member.stop stops one.',
       '「成员 / Members」 (/agents) shows the person each one\'s work as it goes, where they can add words for it. Closing or stopping the session stops them.',
     ],
   },

@@ -191,7 +191,7 @@ function readTurn(home: Home, session: string, n: number): HandResult {
       for (const call of item.calls) {
         const result = call.result?.text ?? '';
         const lines = result.split('\n');
-        out.push(`▸ ${call.tool} ${JSON.stringify(call.args).slice(0, 200)}\n  ${call.result?.ok === false ? '✗' : '✓'} ${lines.slice(0, 5).join('\n    ')}${lines.length > 5 ? `\n    (${String(lines.length - 5)} more lines)` : ''}`);
+        out.push(`▸ ${call.tool} ${JSON.stringify(call.args).slice(0, 200)}\n  ${call.result === undefined ? (turn.state === 'running' ? '… still running' : '… no result') : call.result.ok ? '✓' : '✗'} ${lines.slice(0, 5).join('\n    ')}${lines.length > 5 ? `\n    (${String(lines.length - 5)} more lines)` : ''}`);
       }
   }
   return { ok: true, text: out.join('\n') };

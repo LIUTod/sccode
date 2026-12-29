@@ -166,7 +166,7 @@ function now(s: Surroundings): string {
   const lines = [`- Today is ${day(s.today, s.timeZone)} (${s.timeZone}).`];
   if (s.member !== undefined) {
     lines.push(
-      `- You are a member named ${s.member.name}: the lead agent gave you the task (in <lead>…</lead>), and your last answer is all it sees of your work, with the names of the files you edited. It can come back to you with more; you will have all of this in front of you then. The person may be watching, but the lead is who reads your answer.`,
+      `- You are a member named ${s.member.name}: the lead agent gave you the task (in <lead>…</lead>). Your last answer goes to it, with the names of the files you edited. You can ask the lead too: end with the question, and its answer comes to you here, with all of this in front of you. It may also send you words while you work. ask goes to the person, who may be watching.`,
     );
     if (s.member.others.length > 0) lines.push(`- Other members at work in this project as you begin: ${s.member.others.map((one) => `${one.name} (${one.task})`).join('; ')}`);
   }

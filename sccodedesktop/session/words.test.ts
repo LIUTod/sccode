@@ -37,7 +37,7 @@ describe('a step through the library', () => {
   it('each has its own verb: a member by its name, pages, schedules, an outside service', () => {
     const zh = (tool: string, args: unknown): string => Object.values(step(call(tool, args), project, 'zh')).join(' ').trim();
     expect(zh('member', { name: 'api', task: 'Change the API.\nAll of it.' })).toBe('派给成员 api · Change the API.');
-    expect(zh('member', { to: 'api', task: 'Also the tests.' })).toBe('派给成员 api · Also the tests.');
+    expect(zh('member', { to: 'api', task: 'Also the tests.' })).toBe('继续 api · Also the tests.');
     expect(zh('browser.open', { url: 'https://a.example/b' })).toBe('打开网页 a.example/b');
     // A page of the project's own, as any file of it; its whole address says where this computer keeps the project.
     expect(zh('browser.open', { url: 'file:///work/shop/out/%E9%A6%96%E9%A1%B5.html?a=1' })).toBe('打开网页 out/首页.html');
@@ -102,7 +102,17 @@ describe('a step through the library', () => {
   });
 
   it('several members given tasks are counted as members', () => {
-    expect(stretch([call('member', { task: 'a' }), call('member', { task: 'b' })], project, 'zh', false)).toBe('已派出 2 个成员');
+    const [a, b] = [call('member', { task: 'a' }), { ...call('member', { task: 'b' }), id: 'c1.2' }];
+    expect(stretch([a, b], project, 'zh', false)).toBe('已派出 2 个成员');
+    // The same one, told more and sent back: one member; only told: words to it.
+    const [first, more, back] = [a, call('member', { to: 'api', task: 'b' }), call('member', { to: 'api', task: 'c' })].map((one) => ({ ...one, result: { ok: true, text: '', session: 's1' } }));
+    expect(stretch([first!, more!, back!], project, 'zh', false)).toBe('已派出 1 个成员');
+    // Cut off by a crash, a call has no session: it is known by the name.
+    expect(stretch([{ ...first!, args: { name: 'api', task: 'a' } }, { ...back!, id: 'c1.3', result: { ok: false, text: '', lost: true } }], project, 'zh', false)).toBe('已派出 1 个成员');
+    expect(stretch([more!, back!], project, 'zh', false)).toBe('已向 1 个成员发送消息');
+    expect(stretch([more!], project, 'en', false)).toBe('Sent words to 1 member');
+    expect(step({ ...more!, gate: { allow: true, by: 'rule', rule: 'own-member-at-work' } }, project, 'zh')).toMatchObject({ verb: '补充' });
+    expect(step({ ...back!, gate: { allow: true, by: 'rule', rule: 'own-member' } }, project, 'zh')).toMatchObject({ verb: '继续' });
     expect(stretch([call('member', { task: 'a' })], project, 'en', false)).toBe('Assigned tasks to 1 member');
   });
 });

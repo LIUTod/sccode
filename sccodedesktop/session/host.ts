@@ -725,7 +725,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       else if (event.kind === 'turn') tell({ notice: 'turn', session: id, running: event.running, ...(event.end === undefined ? {} : { end: event.end }), ...(event.goesOn === true ? { goesOn: true as const } : {}) });
       else if (event.kind === 'member') {
         // A member of this session: how it stands goes to its lead's faces; what it does, to those that opened it.
-        if (event.event.kind === 'fact' || event.event.kind === 'turn') membersChanged(id);
+        if (event.event.kind === 'fact' || event.event.kind === 'turn' || event.event.kind === 'spoken') membersChanged(id);
         if (shown.has(event.member)) pass(event.member, event.event);
       }
     };

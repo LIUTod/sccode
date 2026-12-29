@@ -45,7 +45,7 @@ const DOORS: Readonly<Record<string, Door>> = {
     says: 'goal.set, goal.done, goal.blocked: a task of this session worked on turn after turn with no one there, until it is done, needs the person, or its budget runs out.',
   },
   jobs: { entries: ['jobs.list', 'jobs.stop'], says: 'jobs.list, jobs.stop {id}: your commands in the background.' },
-  member: { entries: ['member.list', 'member.stop'], says: 'member.list, member.stop {member}: the members you gave tasks.' },
+  member: { entries: ['member.list', 'member.stop'], says: 'member.list: how far each is, and where recall reads its work; member.stop {member}.' },
 };
 
 /** `browser` of `browser.open`; a name without a dot is of no kind. */
