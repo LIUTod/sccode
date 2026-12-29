@@ -45,6 +45,10 @@ export function pictureAt(address: string, project: string): string | undefined 
   return place !== undefined && /\.(?:png|jpe?g|gif|webp|bmp|ico|avif|svg)$/i.test(place) ? place : undefined;
 }
 
+/** The project's pictures an answer shows in its own words. */
+export const picturesIn = (words: string, project: string): readonly string[] =>
+  [...words.matchAll(/!\[[^\]]*\]\(\s*(?:<([^>\n]+)>|([^\s)]+))/g)].flatMap(([, bare, plain]) => pictureAt(bare ?? plain!, project) ?? []);
+
 /** A fence's first line: its language, and the file it is from when it names one (`ts src/a.ts`, `ts:src/a.ts`, `ts title="a.ts"`). */
 export function fenceInfo(info: string): { readonly language?: string; readonly file?: string } {
   const [first = '', ...rest] = info.trim().split(/\s+/);

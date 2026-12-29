@@ -69,6 +69,7 @@ import { standInsIn, standInWords, type StandInLine } from './standin.ts';
 import { switchAhead, switchesIn, type Switch } from './switches.ts';
 import { unseenIn, unseenWords } from './unseen.ts';
 import { putBack, topmostIn, type Topmost } from './topmost.ts';
+import { picturesIn } from './fileplace.ts';
 import { TurnCard } from './turncard.tsx';
 import { RestoreNote } from './takingback.tsx';
 import { backToInput, Rewrite, UndoNote } from './undoing.tsx';
@@ -549,7 +550,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
       kind: 'changes',
       said: false,
       guess: (changed?.over === true ? 96 : 0) + shown.length * 42,
-      body: changed?.over === true ? <TurnCard id={session} project={project} turn={turn.n} after={turn.after} changed={changed} still={member} shown={shown} /> : <ShownPages session={session} project={project} shown={shown} />,
+      body: changed?.over === true ? <TurnCard id={session} project={project} turn={turn.n} after={turn.after} changed={changed} still={member} shown={shown} pictured={picturesIn(turn.items.flatMap((item) => (item.kind === 'words' && item.who === 'agent' ? item.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])) : [])).join('\n'), project).join('\n')} /> : <ShownPages session={session} project={project} shown={shown} />,
     });
   }
   const end = `end${String(turn.n)}`;

@@ -22,6 +22,9 @@ export const walk: AreaWalk = {
     'finished-sizes': '每個都有大小',
     'finished-inside': '每一行都在卡片裡',
     'finished-count': '卡頭數的是全部四個',
+    'finished-picture': '做好的圖片在卡片之上直接看見，有它自己的大小，不是一行名字',
+    'finished-picture-open': '點一下圖片：在窗口上看大圖，按 Esc 關上',
+    'picture-large': '大圖打開',
     'finished-open': '點一下：用它自己的程序打開，沒有出錯',
     'opens-quietly': '沒有錯誤提示，「改动」沒有被打開',
     'finished-menu': '更多：打開、在文件夾中顯示、保存副本、複製路徑、查看改動',
@@ -40,7 +43,7 @@ export const walk: AreaWalk = {
     // As the scripted turn expects it, whatever the walks before made of it.
     await bridge.call('changes.test-write', bridge.selftestProject, 'src/config.ts', 'export const config = {\n  retries: 1,\n};\n');
     await turn('finished');
-    await until(() => all('.cc-doc .time').length === 3 && all('.cc-doc .time').every((size) => /B$/.test(size.textContent ?? '')) && present('.cc-row .n-add'), 10_000);
+    await until(() => all('.cc-doc .time').length === 3 && all('.cc-doc .time').every((size) => /B$/.test(size.textContent ?? '')) && present('.cc-row .n-add') && present('.made-pictures img'), 10_000);
     await pause(300);
     await step('finished-files', [
       ['finished-first', () => all('.changes-card .cc-list > li').map((row) => (row.classList.contains('cc-doc') ? 'doc' : 'change')).join() === 'doc,doc,doc,change'],
@@ -48,7 +51,17 @@ export const walk: AreaWalk = {
       ['finished-sizes', () => all('.cc-doc .time').every((size) => /B$/.test(size.textContent ?? ''))],
       ['finished-inside', () => all('.cc-list > li').every((row) => row.scrollWidth <= row.clientWidth + 1 && row.getBoundingClientRect().right <= (row.closest('.changes-card')?.getBoundingClientRect().right ?? 0))],
       ['finished-count', () => words('.cc-toggle').includes('4')],
+      ['finished-picture', () => {
+        const [picture, card] = [document.querySelector<HTMLImageElement>('.made-pictures img'), document.querySelector('.changes-card')];
+        return all('.made-pictures img').length === 1 && picture !== null && picture.naturalWidth > 0 && picture.alt === '趋势图.png' && picture.getBoundingClientRect().height > 40 && picture.getBoundingClientRect().bottom <= (card?.getBoundingClientRect().top ?? 0);
+      }],
     ]);
+    document.querySelector<HTMLElement>('.made-pictures button')?.click();
+    await until(() => present('.picture-view img'), 3000);
+    await step('finished-picture-open', [['picture-large', () => present('.picture-view img')]]);
+    press('Escape');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await until(() => !present('.picture-view'), 3000);
     doc('季度报告 2026.docx')?.querySelector<HTMLElement>('.cc-row')?.click();
     await pause(300);
     await step('finished-open', [['opens-quietly', () => !words('body').includes('未能打开文件') && !present('.panel')]]);

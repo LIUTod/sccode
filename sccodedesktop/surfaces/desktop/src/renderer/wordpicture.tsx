@@ -2,7 +2,7 @@
  * Pictures in an answer: one of the project's own files, read as the files window reads it (the main
  * process follows the path and keeps what is outside the project, the home and the keys closed), or one written into
  * the words themselves. A click opens it over the window. One too large to read is named, and opens with the system;
- * one that cannot be had says so.
+ * one that cannot be had says so. Those a turn made and its answer does not show stand under it (`MadePictures`).
  */
 
 import { createContext, useContext, useEffect, useState } from 'react';
@@ -66,18 +66,16 @@ function remember(key: string, shown: Shown & { readonly changed?: number }): vo
   }
 }
 
-/** `within`: the address is in the words themselves. Undefined while it is read. */
-function useShown(address: string, within: boolean): { readonly shown: Shown | undefined; readonly project: string; readonly path: string | undefined } {
-  const project = useContext(WordsOf)?.project ?? '';
-  const path = within || project === '' ? undefined : pictureAt(address, project);
-  const key = within ? address : `${project}\n${path ?? ''}`;
+/** The file `path` of the project; `within`: the address of one that is in the words themselves. Undefined while it is read. */
+function useShown(project: string, path: string | undefined, within?: string): Shown | undefined {
+  const key = within ?? `${project}\n${path ?? ''}`;
   const [found, setFound] = useState<{ readonly key: string; readonly shown: Shown } | undefined>();
   useEffect(() => {
     const had = seen.get(key);
-    if (had !== undefined && (within || performance.now() - had.at < AGAIN_MS)) return;
-    if (!within && path === undefined) return;
+    if (had !== undefined && (within !== undefined || performance.now() - had.at < AGAIN_MS)) return;
+    if (within === undefined && path === undefined) return;
     let live = true;
-    void (within ? measured(address) : read(project, path!)).catch((): Shown => NONE).then((shown: Shown & { readonly changed?: number }) => {
+    void (within !== undefined ? measured(within) : read(project, path!)).catch((): Shown => NONE).then((shown: Shown & { readonly changed?: number }) => {
       const same = had !== undefined && had.shown.kind === shown.kind && had.shown.changed === shown.changed;
       remember(key, same ? had.shown : shown);
       if (live && !same) setFound({ key, shown });
@@ -86,30 +84,58 @@ function useShown(address: string, within: boolean): { readonly shown: Shown | u
       live = false;
     };
   }, [key]);
-  return { shown: !within && path === undefined ? NONE : found?.key === key ? found.shown : seen.get(key)?.shown, project, path };
+  return within === undefined && path === undefined ? NONE : found?.key === key ? found.shown : seen.get(key)?.shown;
+}
+
+/** One as large as there is room for, never larger than it is; a click opens it over the window. */
+function Opens({ shown, alt, title, widest = WIDEST, tallest = TALLEST }: { readonly shown: Shown & { readonly kind: 'picture' }; readonly alt: string; readonly title: string | undefined; readonly widest?: number; readonly tallest?: number }) {
+  const [open, setOpen] = useState(false);
+  const linked = useContext(InLink);
+  const scale = Math.min(1, widest / shown.width, tallest / shown.height);
+  const picture = <img ref={linked ? drawing(() => alt) : undefined} className="md-img" src={shown.source} alt={alt} style={{ width: Math.max(1, Math.round(shown.width * scale)), aspectRatio: `${String(shown.width)} / ${String(shown.height)}` }} />;
+  if (linked) return picture;
+  return (
+    <>
+      <button ref={drawing(() => alt)} type="button" className="picture-open in-words" aria-label={alt === '' ? t('查看大图') : `${alt} · ${t('查看大图')}`} title={title ?? t('查看大图')} onClick={() => setOpen(true)}>
+        {picture}
+      </button>
+      {open ? (
+        <Over label={alt === '' ? t('图片') : alt} onClose={() => setOpen(false)} source={shown.source}>
+          <img src={shown.source} alt={alt} />
+        </Over>
+      ) : null}
+    </>
+  );
+}
+
+/** At most so many are shown; all are in the list of the turn's files. */
+const TOGETHER = 4;
+
+function Made({ project, path, alone }: { readonly project: string; readonly path: string; readonly alone: boolean }) {
+  const shown = useShown(project, path);
+  // Gone since, or too large to read: the list below says it.
+  return shown?.kind === 'picture' ? <Opens shown={shown} alt={namesIn(path).name} title={path} {...(alone ? {} : { widest: 312, tallest: 234 })} /> : null;
+}
+
+/** The pictures a turn made, under its answer: one as large as in the words, several beside each other. */
+export function MadePictures({ project, paths }: { readonly project: string; readonly paths: readonly string[] }) {
+  if (paths.length === 0) return null;
+  return (
+    <div className="made-pictures">
+      {paths.slice(0, TOGETHER).map((path) => (
+        <Made key={path} project={project} path={path} alone={paths.length === 1} />
+      ))}
+    </div>
+  );
 }
 
 export function WordPicture({ address, alt }: { readonly address: string; readonly alt: string }) {
-  const { shown, project, path } = useShown(address, /^(?:data|blob):/i.test(address));
-  const [open, setOpen] = useState(false);
+  const project = useContext(WordsOf)?.project ?? '';
+  const within = /^(?:data|blob):/i.test(address);
+  const path = within || project === '' ? undefined : pictureAt(address, project);
+  const shown = useShown(project, path, within ? address : undefined);
   const linked = useContext(InLink);
-  if (shown?.kind === 'picture') {
-    const scale = Math.min(1, WIDEST / shown.width, TALLEST / shown.height);
-    const picture = <img ref={linked ? drawing(() => alt) : undefined} className="md-img" src={shown.source} alt={alt} style={{ width: Math.max(1, Math.round(shown.width * scale)), aspectRatio: `${String(shown.width)} / ${String(shown.height)}` }} />;
-    if (linked) return picture;
-    return (
-      <>
-        <button ref={drawing(() => alt)} type="button" className="picture-open in-words" aria-label={alt === '' ? t('查看大图') : `${alt} · ${t('查看大图')}`} title={path ?? t('查看大图')} onClick={() => setOpen(true)}>
-          {picture}
-        </button>
-        {open ? (
-          <Over label={alt === '' ? t('图片') : alt} onClose={() => setOpen(false)} source={shown.source}>
-            <img src={shown.source} alt={alt} />
-          </Over>
-        ) : null}
-      </>
-    );
-  }
+  if (shown?.kind === 'picture') return <Opens shown={shown} alt={alt} title={path} />;
   const name = path === undefined ? '' : namesIn(path).name;
   const launch = (): void =>
     void bridge.call('changes.open', project, path).catch((error: unknown) => actions.fail(t('未能打开文件'), error instanceof Error ? error.message : String(error)));

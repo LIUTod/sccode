@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fenceInfo, fileOf, pictureAt, placeOf } from './fileplace.ts';
+import { fenceInfo, fileOf, pictureAt, picturesIn, placeOf } from './fileplace.ts';
 
 describe('a place in a file, as words name it', () => {
   it('reads the path, the line and the lines', () => {
@@ -34,6 +34,11 @@ describe('a place in a file, as words name it', () => {
     expect(pictureAt('C:%5Cwork%5Capp%5Cout%5Ca.PNG', 'C:\\work\\app')).toBe('out/a.PNG');
     expect(pictureAt('file:///C:/work/app/a.jpg', 'C:\\work\\app')).toBe('a.jpg');
     for (const address of ['/etc/a.png', '../a.png', '~/a.png', 'https://example.com/a.png', 'docs/a.pdf', 'keys.json', '']) expect(pictureAt(address, '/p'), address).toBeUndefined();
+  });
+
+  it('the pictures an answer shows itself: by path, encoded or in brackets, each as the file it is; a link to one shows none', () => {
+    expect(picturesIn('![](out/a.png) and ![二](<out/图 1.png>)\n![c](/p/out/c%20d.png "title") ![web](https://example.com/w.png)', '/p')).toEqual(['out/a.png', 'out/图 1.png', 'out/c d.png']);
+    expect(picturesIn('Made `out/a.png`, see [it](out/a.png).', '/p')).toEqual([]);
   });
 
   it('reads a fence’s language and file', () => {

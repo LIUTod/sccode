@@ -2,7 +2,7 @@
  * What a turn left behind, at its end in the conversation: how many files, their lines, the files — a
  * few, then a count — whoever changed them, the agent's hands or its commands. Finished ones (`finished.tsx`) come
  * first and open in their own program; a click on another opens its change, resting on it shows the first of that
- * beside. Folded, only its head stays. Pages the turn showed stand before it (`shownpages.tsx`).
+ * beside. Folded, only its head stays. Pictures it made are seen before it (`wordpicture.tsx`). Pages the turn showed stand before it (`shownpages.tsx`).
  */
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -21,6 +21,7 @@ import { causeOf } from './problems.ts';
 import { lookAtUndo, nameIn, openChange, useSides, useTurnChanged, type Of } from './review.ts';
 import { seePage, ShownPages } from './shownpages.tsx';
 import type { ShownPage } from './shown.ts';
+import { MadePictures } from './wordpicture.tsx';
 
 /** How many files are listed before the rest are only counted; finished ones, what the turn was for, are shown further. */
 const FEW = 4;
@@ -46,9 +47,11 @@ interface CardProps extends Of {
   readonly still: boolean;
   /** The pages it showed: one that is a finished file of the turn is on that file's row, the others are listed before. */
   readonly shown: readonly ShownPage[];
+  /** The pictures its answer shows already, a line each. */
+  readonly pictured: string;
 }
 
-export const TurnCard = memo(function TurnCard({ id, project, turn, after, changed, still, shown }: CardProps) {
+export const TurnCard = memo(function TurnCard({ id, project, turn, after, changed, still, shown, pictured }: CardProps) {
   const session: Of = { id, project };
   const key = `${id}:${String(turn)}`;
   const found = useTurnChanged(id, turn, changed.over);
@@ -67,6 +70,7 @@ export const TurnCard = memo(function TurnCard({ id, project, turn, after, chang
     return { files: known, ...finishedIn(known, changed.made, project) };
   }, [found, changed, project]);
   const sizeNow = useSizes(project, docs);
+  const pictures = useMemo(() => docs.flatMap(({ path, kind }) => (kind !== 'picture' || pictured.split('\n').includes(path.replaceAll('\\', '/')) ? [] : [path])), [docs, pictured]);
 
   // Changed, and changed back, within the turn: nothing to show.
   if (found?.count === 0 && docs.length === 0) return shown.length === 0 ? null : <ShownPages session={id} project={project} shown={shown} />;
@@ -171,7 +175,13 @@ export const TurnCard = memo(function TurnCard({ id, project, turn, after, chang
       {peek === undefined ? null : <Peek key={peek.file.path} session={session} {...peek} name={name(peek.file.path)} onEnter={() => window.clearTimeout(timer.current)} onLeave={away} onClose={() => setPeek(undefined)} />}
     </div>
   );
-  return others.length === 0 ? card : <><ShownPages session={id} project={project} shown={others} />{card}</>;
+  return (
+    <>
+      <MadePictures project={project} paths={pictures} />
+      {others.length === 0 ? null : <ShownPages session={id} project={project} shown={others} />}
+      {card}
+    </>
+  );
 });
 
 /** The first of a file's change, beside its row: under it when there is room, else over it. */

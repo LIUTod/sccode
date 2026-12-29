@@ -159,6 +159,9 @@
 .cc-doc.paged > .cc-row { flex: 1; min-width: 0; padding-right: 8px; }
 .cc-doc.paged > .link { margin: 0 36px 0 4px; }
 .shown-pages + .changes-card { margin-top: 8px; }
+/* 這一輪做的圖片：在回答之下、文件列表之上，直接看見 */
+.made-pictures { display: flex; flex-wrap: wrap; gap: 8px; }
+.made-pictures:not(:empty) { margin-bottom: 12px; }
 
 /* 停在一行上：差異的前幾行浮在旁邊，可滾動；點這一行在「改动」中打開 */
 .peek { position: fixed; z-index: 40; width: min(452px, calc(100vw - 24px)); display: grid; gap: 4px; padding: 8px 0; border-radius: var(--r-float); overflow: hidden; background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow); animation: var(--in-place, peek) var(--t-press) var(--ease-out); }
