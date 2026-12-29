@@ -1,10 +1,10 @@
 /** The self-test's walk through turning back: the turns as one line, its end moved with the keys, by dragging and by a row's key. */
 
 import { bridge } from '../bridge.ts';
-import { NO_BACKING, setPrefs } from '../prefs.ts';
-import { wallState } from '../settings/wall.ts';
+import { setPrefs } from '../prefs.ts';
 import { actions, getState } from '../store.ts';
 import { aligned } from './aligned.ts';
+import { painted, hang } from './hang.ts';
 import { approveAll, pause, present, running, sizeTo, until, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -144,12 +144,11 @@ export const walk: AreaWalk = {
     await sizeTo(400, 820);
     await back();
     await step('turns-narrow', [['line-fits', fits], ['key-seen', seen], onLine]);
-    setPrefs({ theme: 'dark', backDark: { ...NO_BACKING, kind: 'drawn', id: 'dusk' } });
+    await hang(painted('dusk'));
     await sizeTo(1440, 900);
-    await until(() => wallState.get().shown, 5000);
     await pause(300);
     await step('turns-wall', [['line-fits', fits], onLine]);
-    setPrefs({ backDark: NO_BACKING });
+    setPrefs({ theme: 'dark' });
     click('.panel [data-act="full"]');
     await until(() => present('.stage.full .turns'), 3000);
     await pause(400);

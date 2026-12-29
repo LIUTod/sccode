@@ -6,10 +6,11 @@
 
 import { bridge } from '../bridge.ts';
 import { closeFind, openFind } from '../findbar.tsx';
-import { NO_BACKING, setPrefs, type Prefs } from '../prefs.ts';
+import { setPrefs, type Prefs } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { aligned } from './aligned.ts';
+import { painted } from './hang.ts';
 import { atEnd, chat, ownClipboard, pause, present, readThrough, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
 
 const SESSION = '20261103T080000Z-0410';
@@ -60,13 +61,12 @@ const closed = async (turn: number): Promise<void> => {
   await still();
 };
 
-const wall = { ...NO_BACKING, kind: 'drawn', id: 'dusk' } as const;
-const PLAIN: Partial<Prefs> = { theme: 'dark', language: 'zh', backDark: NO_BACKING, backLight: NO_BACKING };
+const PLAIN: Partial<Prefs> = { theme: 'dark', language: 'zh' };
 const LOOKS: readonly (readonly [string, Partial<Prefs>, number | undefined])[] = [
   ['light', { theme: 'light' }, undefined],
   ['wide', {}, 1440],
   ['english', { theme: 'light', language: 'en' }, 1000],
-  ['wall', { backDark: wall }, undefined],
+  ['wall', { theme: 'wall', back: painted('dusk') }, undefined],
   ['narrow', {}, 480],
   ['least', { theme: 'light', language: 'en' }, 380],
 ];
@@ -580,7 +580,7 @@ export const walk: AreaWalk = {
     for (const [name, prefs, width] of LOOKS) {
       setPrefs({ ...PLAIN, ...prefs });
       await sizeTo(width);
-      if (prefs.backDark !== undefined) await until(() => wallState.get().shown, 5000);
+      if (prefs.theme === 'wall') await until(() => wallState.get().shown, 5000);
       await at(1);
       line(courses(1)[0])?.click();
       await still();

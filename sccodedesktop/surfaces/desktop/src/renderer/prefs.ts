@@ -7,8 +7,9 @@
 import { useSyncExternalStore } from 'react';
 
 import { bridge } from './bridge.ts';
+import { FULL_VEIL } from './settings/legible.ts';
 
-/** `wall`: light or dark as the person's own picture is (`settings/wall.ts`); with one sccode draws, with one for each theme or with none yet, as the system. */
+/** `wall`: light or dark as the wallpaper is (`settings/wall.ts`); with none yet, as the system. */
 export type Theme = 'system' | 'light' | 'dark' | 'wall';
 export type Accent = 'blue' | 'violet' | 'cyan' | 'pink' | 'graphite';
 export type Language = 'zh' | 'en';
@@ -16,7 +17,7 @@ export type Density = 'compact' | 'normal' | 'relaxed';
 
 export type Fit = 'cover' | 'contain' | 'tile' | 'centre';
 
-/** What lies behind the window in one theme: nothing of its own (a plain ground), one sccode draws, or the person's picture. */
+/** What lies behind the window with the theme 「壁纸」: nothing, one sccode draws, or the person's picture. */
 export interface Backing {
   readonly kind: 'none' | 'drawn' | 'own';
   /** Which one: a drawn one's name (`settings/drawn.ts`), or the kept copy of the person's picture (`main/areas/settings.ts`). */
@@ -27,10 +28,9 @@ export interface Backing {
   readonly zoom: number;
   /** How it lies in the window: filling it, whole inside it, repeated, or at its own size in the middle. */
   readonly fit: Fit;
-  /** How much of it shows: the rest is the window's own paper over it, at 1 none. */
-  readonly through: number;
-  /** Over all of it: a thin sheet of the theme's own tone, and black. */
+  /** How strong the sheet of the window's own paper over it is: 0 none, 1 as far as the settings go (`settings/legible.ts`, `asPaper`). */
   readonly veil: number;
+  /** Black over it, under that sheet. */
   readonly dim: number;
   /** In points of the window. */
   readonly blur: number;
@@ -74,27 +74,16 @@ export interface Prefs {
   readonly openWith: string;
   /** The service goes on when the window closes. Starting at login is the system's to remember (`main/areas/settings.ts`). */
   readonly stay: boolean;
-  /** Set apart for each theme, or the same in both. */
-  readonly backApart: boolean;
-  readonly backLight: Backing;
-  readonly backDark: Backing;
-  /** Over the light theme's wallpaper the words are light (`settings/wall.ts`): kept, so that the window and the system's buttons on it begin that way. */
+  /** The wallpaper; hung only while the theme is 「壁纸」, and kept for it under the others. */
+  readonly back: Backing;
+  /** The wallpaper in front is dark and the words over it light (`settings/wall.ts`): kept, so that the window and the system's buttons on it begin that way. */
   readonly lightWords: boolean;
-  /** The person's own picture decides and is a light one: kept for the main process, which has the light theme in front then. */
+  /** It is a light one: kept for the main process, which has the light theme in front then. */
   readonly brightPicture: boolean;
   /** How many layers of shadow the words over a wallpaper have; 0: none. */
   readonly wordShadow: number;
   /** The person's own pictures kept, the latest first. */
   readonly pictures: readonly string[];
-  /** The wallpaper as it was when a plain theme was chosen: there again with the theme 「壁纸」. */
-  readonly putAway: PutAway | null;
-}
-
-export interface PutAway {
-  readonly theme: Theme;
-  readonly apart: boolean;
-  readonly light: Backing;
-  readonly dark: Backing;
 }
 
 export const ACCENTS: readonly Accent[] = ['blue', 'violet', 'cyan', 'pink', 'graphite'];
@@ -103,18 +92,19 @@ export const TEXT_SIZES: readonly number[] = [13, 14, 15, 16];
 export const CODE_SIZES: readonly number[] = [12, 13, 14];
 export const DENSITIES: readonly Density[] = ['compact', 'normal', 'relaxed'];
 const FITS: readonly Fit[] = ['cover', 'contain', 'tile', 'centre'];
+/** As strong as one kept from an earlier version can be: past what the slider reaches, all of the picture is covered. */
+const MOST_VEIL = 1 / FULL_VEIL;
 /** How far each goes in the settings. */
-export const MOST_VEIL = 0.7;
 export const MOST_DIM = 0.6;
 export const MOST_BLUR = 24;
 export const MOST_SATURATION = 1.5;
 /** The layers of shadow to choose from. */
 export const SHADOWS: readonly number[] = [0, 1, 2, 3, 4];
-export const NO_BACKING: Backing = { kind: 'none', id: '', x: 0.5, y: 0.5, zoom: 1, fit: 'cover', through: 0.9, veil: 0, dim: 0, blur: 0, saturation: 1 };
+export const NO_BACKING: Backing = { kind: 'none', id: '', x: 0.5, y: 0.5, zoom: 1, fit: 'cover', veil: 1, dim: 0, blur: 0, saturation: 1 };
 const DEFAULTS: Prefs = {
   theme: 'system', accent: 'blue', zoom: 1, language: 'zh', tellKey: true, tellAnswer: true, tellDone: true,
   textSize: 14, codeSize: 13, density: 'normal', still: false, send: 'enter', readings: 'few', railUsage: true, guide: true, opening: false, trayCount: true, trayWork: true, trayNext: true, trayAsk: true, trayUsed: true, openWith: '', stay: false,
-  backApart: false, backLight: NO_BACKING, backDark: NO_BACKING, lightWords: false, brightPicture: false, wordShadow: 0, pictures: [], putAway: null,
+  back: NO_BACKING, lightWords: false, brightPicture: false, wordShadow: 0, pictures: [],
 };
 
 const share = (value: unknown, fallback: number): number => (typeof value === 'number' && value >= 0 && value <= 1 ? value : fallback);
@@ -136,7 +126,6 @@ function backing(value: unknown): Backing {
     y: share(kept['y'], NO_BACKING.y),
     zoom: within(kept['zoom'], 1, 3, NO_BACKING.zoom),
     fit: one(kept['fit'], FITS, NO_BACKING.fit),
-    through: share(kept['through'], NO_BACKING.through),
     veil: within(kept['veil'], 0, MOST_VEIL, NO_BACKING.veil),
     dim: within(kept['dim'], 0, MOST_DIM, NO_BACKING.dim),
     blur: within(kept['blur'], 0, MOST_BLUR, NO_BACKING.blur),
@@ -145,16 +134,33 @@ function backing(value: unknown): Backing {
 }
 
 const THEMES = ['system', 'light', 'dark', 'wall'] as const;
-function putAway(value: unknown): PutAway | null {
-  if (typeof value !== 'object' || value === null) return null;
-  const kept = value as Record<string, unknown>;
-  return { theme: one(kept['theme'], THEMES, 'wall'), apart: flag(kept['apart'], false), light: backing(kept['light']), dark: backing(kept['dark']) };
+
+/** Before 1.0.5 a wallpaper had how much of it shows and a thin sheet besides: the one sheet covers as much as the two did. Where neither had been touched, the default holds. */
+function backingBefore(value: unknown): Backing {
+  const kept = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
+  const [through, thin] = [share(kept['through'], 0.9), within(kept['veil'], 0, 0.7, 0)];
+  const veil = through === 0.9 && thin === 0 ? NO_BACKING.veil : Math.min(MOST_VEIL, Math.round(((1 - through * (1 - thin)) / FULL_VEIL) * 100) / 100);
+  return { ...backing(value), veil };
+}
+/** Before 1.0.5 there was one for each theme, hung under any of them, or put away. The one in front stays in front, under 「壁纸」; with none in front the theme stays, and the other is kept for later. */
+function hungBefore(kept: Record<string, unknown>, theme: Theme, systemDark: boolean): Pick<Prefs, 'theme' | 'back'> {
+  const away = (typeof kept['putAway'] === 'object' && kept['putAway'] !== null ? kept['putAway'] : {}) as Record<string, unknown>;
+  const pick = (light: unknown, dark: unknown, under: unknown): readonly [Backing, Backing] => {
+    const both = [backingBefore(light), backingBefore(dark)] as const;
+    return under === 'dark' || (under !== 'light' && systemDark) ? [both[1], both[0]] : both;
+  };
+  const [front, other] = pick(kept['backLight'], kept['backDark'], theme);
+  if (front.kind !== 'none') return { theme: 'wall', back: front };
+  if (other.kind !== 'none') return { theme: theme === 'wall' ? 'system' : theme, back: other };
+  const [had, beside] = pick(away['light'], away['dark'], away['theme']);
+  return { theme, back: had.kind !== 'none' ? had : beside };
 }
 
-/** What was kept, with anything missing or unusable as the default. */
-export function readPrefs(kept: Record<string, unknown>): Prefs {
+/** What was kept, with anything missing or unusable as the default. `systemDark`: how the system is, for what an earlier version kept. */
+export function readPrefs(kept: Record<string, unknown>, systemDark = false): Prefs {
+  const theme = one(kept['theme'], THEMES, DEFAULTS.theme);
   return {
-    theme: one(kept['theme'], THEMES, DEFAULTS.theme),
+    ...(kept['back'] === undefined ? hungBefore(kept, theme, systemDark) : { theme, back: backing(kept['back']) }),
     accent: one(kept['accent'], ACCENTS, DEFAULTS.accent),
     zoom: one(kept['zoom'], ZOOMS, DEFAULTS.zoom),
     language: one(kept['language'], ['zh', 'en'] as const, DEFAULTS.language),
@@ -178,18 +184,14 @@ export function readPrefs(kept: Record<string, unknown>): Prefs {
     trayUsed: flag(kept['trayUsed'], DEFAULTS.trayUsed),
     openWith: typeof kept['openWith'] === 'string' && NAME.test(kept['openWith']) ? kept['openWith'] : DEFAULTS.openWith,
     stay: flag(kept['stay'], DEFAULTS.stay),
-    backApart: flag(kept['backApart'], DEFAULTS.backApart),
-    backLight: backing(kept['backLight']),
-    backDark: backing(kept['backDark']),
     lightWords: flag(kept['lightWords'], DEFAULTS.lightWords),
     brightPicture: flag(kept['brightPicture'], DEFAULTS.brightPicture),
     wordShadow: one(kept['wordShadow'], SHADOWS, DEFAULTS.wordShadow),
     pictures: Array.isArray(kept['pictures']) ? kept['pictures'].filter((id): id is string => typeof id === 'string' && NAME.test(id)).slice(0, 6) : [],
-    putAway: putAway(kept['putAway']),
   };
 }
 
-let prefs = readPrefs(bridge.prefs);
+let prefs = readPrefs(bridge.prefs, typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches);
 const listeners = new Set<() => void>();
 
 /** The system asks for less movement: the same as asking for it here, everywhere (`styles/settings.css`, `data-still`). */
@@ -245,24 +247,16 @@ export function setPrefs(patch: Partial<Prefs>): void {
 }
 
 export const getPrefs = (): Prefs => prefs;
+// Kept by an earlier version: from now on as this one has it, and the window's frame is made from the same.
+if (typeof window !== 'undefined' && bridge.prefs['back'] === undefined && prefs.back.kind !== 'none') setPrefs({ theme: prefs.theme, back: prefs.back });
 
-/** The theme as the person chose it: with a wallpaper it is always that, whichever of the two themes lies under it. */
-export const themeChosen = ({ theme, backLight, backDark }: Prefs): Theme => (backLight.kind !== 'none' || backDark.kind !== 'none' ? 'wall' : theme);
+/** The wallpaper that hangs: a plain theme has none. */
+export const hungOf = ({ theme, back }: Pick<Prefs, 'theme' | 'back'>): Backing => (theme === 'wall' ? back : NO_BACKING);
 
-/** Hangs one, or takes it away: with the last of them gone the theme is still 「壁纸」, and what lies under it the system's. */
-export function setBackings(change: Partial<Pick<Prefs, 'backApart' | 'backLight' | 'backDark' | 'pictures'>>): void {
-  const { backLight, backDark } = { ...prefs, ...change };
-  setPrefs({ ...change, ...(backLight.kind === 'none' && backDark.kind === 'none' && themeChosen(prefs) === 'wall' ? { theme: 'wall' } : {}) });
-}
-
-/** A plain theme has no wallpaper: the one there is put away, and is there again as it was with 「壁纸」. */
+/** A plain theme has no wallpaper: the one there is kept, and is there again as it was with 「壁纸」. */
 export function setTheme(to: Theme): void {
-  const { theme, backApart, backLight, backDark, putAway: kept } = prefs;
-  const from = themeChosen(prefs);
-  if (to === from) return;
-  if (to !== 'wall') setPrefs({ theme: to, backApart: false, lightWords: false, brightPicture: false, ...(backLight.kind === 'none' && backDark.kind === 'none' ? {} : { putAway: { theme, apart: backApart, light: backLight, dark: backDark }, backLight: NO_BACKING, backDark: NO_BACKING }) });
-  else if (kept === null) setPrefs({ theme: to });
-  else setPrefs({ theme: kept.theme, putAway: null, backApart: kept.apart, backLight: kept.light, backDark: kept.dark });
+  if (to === prefs.theme) return;
+  setPrefs({ theme: to, ...(to === 'wall' ? {} : { lightWords: false, brightPicture: false }) });
   // The window turns with the page, not a moment after it.
   keepNow();
 }

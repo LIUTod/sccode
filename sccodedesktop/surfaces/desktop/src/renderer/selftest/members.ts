@@ -1,10 +1,10 @@
 /** The self-test's walk through the members' window: four at work, one that waits for the person, then all of them done; small, and side by side. */
 
 import { bridge } from '../bridge.ts';
-import { NO_BACKING, setPrefs } from '../prefs.ts';
-import { wallState } from '../settings/wall.ts';
+import { setPrefs } from '../prefs.ts';
 import { actions, getState } from '../store.ts';
 import { aligned } from './aligned.ts';
+import { painted, hang } from './hang.ts';
 import { approveAll, pause, present, running, setField, sizeTo, until, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -62,11 +62,10 @@ export const walk: AreaWalk = {
       ['work-shared', () => words('.mbs-shared').includes('权限') && words('.mbs-shared').includes('预算') && gaps().length === 2 && gaps().every((one) => one > 2 && Math.abs(one - gaps()[0]!) < 0.6)],
       onLine,
     ]);
-    setPrefs({ backDark: { ...NO_BACKING, kind: 'drawn', id: 'dusk' } });
-    await until(() => wallState.get().shown, 5000);
+    await hang(painted('dusk'));
     await pause(200);
     await step('members-wall', [onLine]);
-    setPrefs({ backDark: NO_BACKING });
+    setPrefs({ theme: 'dark' });
     click('.capsule .q-fold');
     await until(() => present('.capsule .ask-fold'), 2000);
     click(`${row('文档')} .mb-ask`);

@@ -9,7 +9,7 @@ import { unmarked } from '@sccode/session/titles';
 import { projectOf } from './belongs.ts';
 import { t } from './i18n.ts';
 import { occurrences } from './occurrences.ts';
-import { getPrefs, themeChosen, type Prefs } from './prefs.ts';
+import { getPrefs, type Prefs } from './prefs.ts';
 import { entryOf, foundBy, placeOf, SECTIONS, type EntryId } from './settings/entries.ts';
 import type { PageId } from './settings/nav.ts';
 import type { ProjectView } from './store.ts';
@@ -121,7 +121,7 @@ export const settingsFound = (words: readonly string[]): SettingFound[] =>
 const onOff = (on: boolean): string => (on ? t('已开启') : t('已关闭'));
 /** What the window keeps itself, as its own section words it; those the host or the system keeps are not known here. */
 const NOW: Partial<Readonly<Record<EntryId, (prefs: Prefs) => string>>> = {
-  theme: (prefs) => ((theme) => (theme === 'system' ? t('跟随系统') : theme === 'light' ? t('浅色') : theme === 'dark' ? t('深色') : t('壁纸')))(themeChosen(prefs)),
+  theme: (prefs) => ((theme) => (theme === 'system' ? t('跟随系统') : theme === 'light' ? t('浅色') : theme === 'dark' ? t('深色') : t('壁纸')))(prefs.theme),
   zoom: ({ zoom }) => `${String(Math.round(zoom * 100))}%`,
   text: ({ textSize }) => String(textSize),
   code: ({ codeSize }) => String(codeSize),

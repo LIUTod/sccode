@@ -14,7 +14,7 @@ import { bridge } from '../bridge.ts';
 import { wear } from '../dress.ts';
 import { live } from '../live.ts';
 import { offPage } from '../offpage.ts';
-import { getPrefs, keepNow, NO_BACKING, onPrefs, setPrefs, type Backing, type Prefs } from '../prefs.ts';
+import { getPrefs, hungOf, keepNow, NO_BACKING, onPrefs, setPrefs, type Backing } from '../prefs.ts';
 import { DRAWN, drawnUrl, type DrawnId } from './drawn.ts';
 import { coversFor, cssOf, extremesOf, saturated, type Covers, type Extremes, type Size } from './legible.ts';
 import { ACCENT_INKS, CLOSE, THEMES } from './themes.ts';
@@ -128,10 +128,10 @@ const KEPT = 6;
 const COPIES = 2;
 const letGo = (plain: Plain | undefined): void => plain?.copies.forEach((url) => setTimeout(() => URL.revokeObjectURL(url), 2000));
 
-/** A picture by name; one that is drawn is another in each theme. */
-export const keyOf = (back: Pick<Backing, 'kind' | 'id'>, dark: boolean): string => `${back.kind}:${back.id}${back.kind === 'drawn' && dark ? ':dark' : ''}`;
-function plainOf(back: Backing, dark: boolean): Promise<Plain | undefined> {
-  const key = keyOf(back, dark);
+/** A picture by name. */
+export const keyOf = ({ kind, id }: Pick<Backing, 'kind' | 'id'>): string => `${kind}:${id}`;
+function plainOf(back: Backing): Promise<Plain | undefined> {
+  const key = keyOf(back);
   const had = plains.get(key);
   if (had !== undefined) {
     // The latest used is the last to go.
@@ -140,7 +140,7 @@ function plainOf(back: Backing, dark: boolean): Promise<Plain | undefined> {
     return had;
   }
   const made = (async (): Promise<Plain | undefined> => {
-    const url = back.kind === 'drawn' ? (DRAWN.includes(back.id as DrawnId) ? drawnUrl(back.id as DrawnId, dark) : undefined) : await ownUrl(back.id);
+    const url = back.kind === 'drawn' ? (DRAWN.includes(back.id as DrawnId) ? drawnUrl(back.id as DrawnId) : undefined) : await ownUrl(back.id);
     if (url === undefined) return undefined;
     const measures = known.get(key) ?? new Map<string, Extremes>();
     known.set(key, measures);
@@ -201,24 +201,21 @@ async function copied(plain: Plain, back: Backing): Promise<boolean> {
   return true;
 }
 
-/** The theme 「壁纸」 with one picture of the person's own: that decides whether the window is light or dark. */
-export const goesAlone = ({ theme, backApart }: Pick<Prefs, 'theme' | 'backApart'>, { kind }: Pick<Backing, 'kind'>): boolean => theme === 'wall' && !backApart && kind === 'own';
-
-function coversOf(extremes: Extremes, size: Size, back: Backing, dark: boolean, view: Size, alone = false): Covers {
+function coversOf(extremes: Extremes, size: Size, back: Backing, view: Size, light = false): Covers {
   const { accent, wordShadow } = getPrefs();
   const inks = ACCENT_INKS[accent] ?? ACCENT_INKS['blue']!;
   const worn = (name: 'light' | 'dark') => ({ ...THEMES[name], close: { ...THEMES[name].close, share: CLOSE[sharpNow.matches ? 'sharp' : 'plain'][wordShadow] ?? 0 }, inks: { ...THEMES[name].inks, accent: inks[name] } });
-  return coversFor(extremes, size, back, view, { light: worn('light'), dark: worn('dark') }, dark, back, alone);
+  return coversFor(extremes, size, back, view, { light: worn('light'), dark: worn('dark') }, back, light);
 }
 const sizeOf = ({ image }: Plain): Size => ({ width: image.naturalWidth, height: image.naturalHeight });
 
-/** What one theme shows with this wallpaper, in a window of this size: the picture as it is, the paper over it, the inks. */
-export async function lookOf(back: Backing, dark: boolean, view: Size, alone = false): Promise<Look | undefined> {
+/** What a window of this size shows with this wallpaper: the picture as it is, the paper over it, the inks. */
+export async function lookOf(back: Backing, view: Size): Promise<Look | undefined> {
   if (back.kind === 'none') return undefined;
-  const plain = await plainOf(back, dark);
+  const plain = await plainOf(back);
   if (plain === undefined) return undefined;
   const extremes = extremesFor(plain, back);
-  return { ...sizeOf(plain), url: plain.url, of: keyOf(back, dark), tone: cssOf(extremes.middle), covers: coversOf(extremes, sizeOf(plain), back, dark, view, alone) };
+  return { ...sizeOf(plain), url: plain.url, of: keyOf(back), tone: cssOf(extremes.middle), covers: coversOf(extremes, sizeOf(plain), back, view) };
 }
 
 export const viewNow = (): Size => ({ width: window.innerWidth, height: window.innerHeight });
@@ -242,11 +239,10 @@ export function placedStyle(back: Backing, larger = 1): { readonly backgroundSiz
     transformOrigin: point,
   };
 }
-/** What lies over a picture: the sheet the words stand on, the thin one of the theme's tone, the dimming. */
-export const shadeOf = ({ veil, dim }: Pick<Backing, 'veil' | 'dim'>, { window, dark }: Pick<Covers, 'window' | 'dark'>): string => {
+/** What lies over a picture: the sheet the words stand on, and the dimming. */
+export const shadeOf = ({ dim }: Pick<Backing, 'dim'>, { window, dark }: Pick<Covers, 'window' | 'dark'>): string => {
   const over = ([r, g, b]: readonly number[], much: number): string => `linear-gradient(rgb(${String(r)} ${String(g)} ${String(b)} / ${share(much)}) 0 0)`;
-  const theme = THEMES[dark ? 'dark' : 'light'];
-  return `${over(theme.page, window)}, ${over(theme.veil, veil)}, ${over([0, 0, 0], dim)}`;
+  return `${over(THEMES[dark ? 'dark' : 'light'].page, window)}, ${over([0, 0, 0], dim)}`;
 };
 /** The blur and the colours as a filter, in a box `width` wide where the window would be `view` wide. */
 export const softStyle = (back: Backing, width: number, view: number): string => filterOf(back, width / Math.max(view, 1)) || 'none';
@@ -282,16 +278,14 @@ export function hangWall(): void {
   layer.append(...sheets, shade);
   document.body.prepend(layer);
   /** As it was left: measured again the picture says the same, and neither a start nor a change of theme shows the other dress first. */
-  const asLeft = (): void => wear(!darkNow.matches && getPrefs().lightWords && getPrefs().backLight.kind !== 'none' && hiddenBy() === undefined);
+  const asLeft = (): void => wear(!darkNow.matches && getPrefs().lightWords && hungOf(getPrefs()).kind !== 'none' && hiddenBy() === undefined);
   asLeft();
-  /** The light theme's wallpaper has light words over it, or not; the dark one's always. */
-  const say = (dark: boolean, light: boolean, alone = false): void => {
-    wear(!dark && light);
-    // Under the dark theme it stays as it was left, while the light one has a wallpaper at all.
-    const { lightWords, brightPicture, backLight } = getPrefs();
-    const kept = dark && !alone ? lightWords && backLight.kind !== 'none' : light;
-    const bright = alone && !light;
-    if (lightWords !== kept || brightPicture !== bright) setPrefs({ lightWords: kept, brightPicture: bright });
+  /** The words over the wallpaper are light, or dark; without one neither. */
+  const say = (words?: 'light' | 'dark'): void => {
+    const [light, bright] = [words === 'light', words === 'dark'];
+    wear(!darkNow.matches && light);
+    const { lightWords, brightPicture } = getPrefs();
+    if (lightWords !== light || brightPicture !== bright) setPrefs({ lightWords: light, brightPicture: bright });
     // The theme under it turns at once.
     if (brightPicture !== bright) keepNow();
   };
@@ -346,9 +340,9 @@ export function hangWall(): void {
     const root = document.documentElement;
     const dark = darkNow.matches;
     const prefs = getPrefs();
-    const back = dark ? prefs.backDark : prefs.backLight;
+    const back = hungOf(prefs);
     const why = back.kind === 'none' ? undefined : hiddenBy();
-    const plain = back.kind === 'none' || why !== undefined ? undefined : await plainOf(back, dark);
+    const plain = back.kind === 'none' || why !== undefined ? undefined : await plainOf(back);
     // Of the theme that was: the one in front now has been asked for.
     if (mine !== turn || dark !== darkNow.matches) return;
     window.clearTimeout(rests);
@@ -362,13 +356,13 @@ export function hangWall(): void {
       leaving = undefined;
       layer.classList.remove('there');
       undress(root);
-      say(dark, false);
+      say();
       wallState.set({ shown: false, why: back.kind === 'none' ? undefined : (why ?? 'gone'), covers: undefined });
       return;
     }
     window.clearTimeout(leaving);
     leaving = undefined;
-    hung = keyOf(back, dark);
+    hung = keyOf(back);
     // While a slider moves the picture follows it at once, and is measured a few times a second.
     const key = treatment(back);
     const copy = key === AS_IT_IS ? plain.url : plain.copies.get(key);
@@ -382,16 +376,15 @@ export function hangWall(): void {
       measuredAt = performance.now();
       last = { plain, extremes };
     }
-    const alone = goesAlone(prefs, back);
-    const its = coversOf(extremes, sizeOf(plain), back, dark, viewNow(), alone);
+    const its = coversOf(extremes, sizeOf(plain), back, viewNow());
     // A light picture while the dark theme is still in front: that goes in a moment, and until then its words are light.
-    const covers = dark && !its.dark ? coversOf(extremes, sizeOf(plain), back, dark, viewNow()) : its;
+    const covers = dark && !its.dark ? coversOf(extremes, sizeOf(plain), back, viewNow(), true) : its;
     dress(root, variablesOf(covers));
     root.setAttribute('data-wall', '');
     const { wordShadow } = getPrefs();
     if (wordShadow === 0) root.removeAttribute('data-close');
     else root.setAttribute('data-close', String(wordShadow));
-    say(dark, its.dark, alone);
+    say(its.dark ? 'light' : 'dark');
     layer.style.backgroundColor = cssOf(extremes.middle);
     shade.style.background = shadeOf(back, covers);
     under = prefs.theme;
@@ -450,26 +443,26 @@ const onSize = (changed: () => void): (() => void) => {
 /** A picture to be shown small. */
 export type Shown = Pick<Look, 'url' | 'tone' | 'of' | 'width' | 'height'>;
 /** The picture itself, for where the window has worked out the rest already; the last one stays until the next is there. */
-export function usePicture(back: Backing | undefined, dark: boolean): Shown | undefined {
+export function usePicture(back: Backing | undefined): Shown | undefined {
   const [picture, setPicture] = useState<Shown | undefined>();
   const [kind, id] = [back?.kind ?? 'none', back?.id ?? ''];
   useEffect(() => {
     let mounted = true;
     if (kind === 'none') return;
     const back = { ...NO_BACKING, kind, id };
-    void plainOf(back, dark).then((plain) => {
+    void plainOf(back).then((plain) => {
       if (!mounted || plain === undefined) return;
-      setPicture({ ...sizeOf(plain), url: plain.url, of: keyOf(back, dark), tone: cssOf(extremesFor(plain, NO_BACKING).middle) });
+      setPicture({ ...sizeOf(plain), url: plain.url, of: keyOf(back), tone: cssOf(extremesFor(plain, NO_BACKING).middle) });
     });
     return () => {
       mounted = false;
     };
-  }, [kind, id, dark]);
+  }, [kind, id]);
   return picture;
 }
 
 /** A look for a preview, worked out again when what it depends on changes, a few times a second while a slider moves; undefined until it is there, or when there is none. */
-export function useLook(back: Backing | undefined, dark: boolean, again: unknown, alone = false): Look | undefined {
+export function useLook(back: Backing | undefined, again: unknown): Look | undefined {
   const [look, setLook] = useState<Look | undefined>();
   const last = useRef(0);
   useEffect(() => {
@@ -477,12 +470,12 @@ export function useLook(back: Backing | undefined, dark: boolean, again: unknown
     let mounted = true;
     const timer = window.setTimeout(() => {
       last.current = performance.now();
-      void lookOf(back, dark, viewNow(), alone).then((found) => mounted && setLook(found));
+      void lookOf(back, viewNow()).then((found) => mounted && setLook(found));
     }, Math.max(0, MEASURE_MS - (performance.now() - last.current)));
     return () => {
       mounted = false;
       window.clearTimeout(timer);
     };
-  }, [back, dark, again, alone]);
+  }, [back, again]);
   return look;
 }

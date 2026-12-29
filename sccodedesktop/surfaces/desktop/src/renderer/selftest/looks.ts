@@ -8,11 +8,11 @@ import { bridge } from '../bridge.ts';
 import { asides } from '../asides.ts';
 import { showPart } from '../extending.ts';
 import { closeSmallWindow, toggleSmallWindow } from '../panels.tsx';
-import { NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
+import { setPrefs } from '../prefs.ts';
 import { openSettings } from '../settings/nav.ts';
-import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState, questionsIn } from '../store.ts';
 import { openTasks } from '../taskview.ts';
+import { daylight, painted, hang } from './hang.ts';
 import { approveAll, atEnd, chat, keyIn, overNoWords, pause, present, press, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -34,7 +34,6 @@ const share = (): number => {
 };
 /** The side question's latest answer is in view. */
 const asideAtEnd = (): boolean => ((body) => body !== null && body.scrollTop + body.clientHeight >= body.scrollHeight - 1)(one('.aside-body'));
-const back = (id: string): Backing => ({ ...NO_BACKING, kind: 'drawn', id });
 const theme = async (name: 'dark' | 'light'): Promise<void> => {
   setPrefs({ theme: name });
   await until(() => matchMedia(`(prefers-color-scheme: ${name})`).matches, 5000);
@@ -108,11 +107,10 @@ export const walk: AreaWalk = {
     await up();
     await step('looks-away-narrow', over);
     await theme('dark');
-    setPrefs({ language: 'zh', backLight: back('dusk'), backDark: back('dusk') });
-    await until(() => wallState.get().shown, 4000);
+    await hang(painted('dusk'), { language: 'zh' });
     await up();
     await step('looks-away-wall', over);
-    setPrefs({ backLight: NO_BACKING, backDark: NO_BACKING });
+    setPrefs({ theme: 'dark' });
     await sizeTo();
 
     // A side question answered at length, two things to be sent after the turn, and the input.
@@ -348,12 +346,11 @@ export const walk: AreaWalk = {
     await sizeTo(400);
     await step('looks-bench-least', [['looks-bench-fits', () => document.documentElement.scrollWidth <= window.innerWidth && all('.bench button').every((each) => each.getBoundingClientRect().right <= window.innerWidth)]]);
     await sizeTo();
-    setPrefs({ backLight: back('dusk'), backDark: back('dusk') });
-    await until(() => wallState.get().shown, 4000);
+    await hang(await daylight());
     await step('looks-bench-wall-light');
-    await theme('dark');
+    await hang(painted('dusk'));
     await step('looks-bench-wall');
-    setPrefs({ backLight: NO_BACKING, backDark: NO_BACKING, language: 'en' });
+    setPrefs({ theme: 'dark', language: 'en' });
     await pause(300);
     await step('looks-bench-english', bench);
 

@@ -7,7 +7,7 @@
 import { bridge } from '../bridge.ts';
 import { pages, visit } from '../pages.ts';
 import { reducedMotion } from '../motion.ts';
-import { getPrefs, NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
+import { getPrefs, setPrefs } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
 import { toggleSmallWindow } from '../panels.tsx';
 import { actions, getState, type Tool } from '../store.ts';
@@ -17,6 +17,7 @@ import { aligned } from './aligned.ts';
 import { withCard } from './card.ts';
 import { counters, keepNumbers } from './smooth.ts';
 import { noPatch } from './wall.ts';
+import { daylight, painted, hang } from './hang.ts';
 import { approveAll, pause, present, press, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
 
 const click = (selector: string): void => {
@@ -25,7 +26,6 @@ const click = (selector: string): void => {
   element?.click();
 };
 const words = (selector: string): string => [...document.querySelectorAll(selector)].map((one) => one.textContent ?? '').join('\n');
-const NONE: Backing = NO_BACKING;
 /** The marks in the strip at the right, in their order, and the one that is shown beside the conversation. */
 const markOf = (one: HTMLElement): string => [one.dataset['tool'], one.dataset['n']].filter((part) => part !== undefined).join(' ');
 /** The keys at the end of a small window's head, in their order. */
@@ -441,8 +441,7 @@ export const walk: AreaWalk = {
 
     // Over a picture: each of them, floating, docked and over the whole page.
     const tools: readonly Tool[] = ['changes', 'turns', 'members', 'terminal', 'browser', 'files', 'budget'];
-    setPrefs({ theme: 'dark', backLight: { ...NONE, kind: 'drawn', id: 'dusk' }, backDark: { ...NONE, kind: 'drawn', id: 'arc' } });
-    await until(() => wallState.get().shown, 4000);
+    await hang(painted('arc'));
     for (const tool of tools) {
       await show(tool);
       await pause(300);
@@ -474,11 +473,9 @@ export const walk: AreaWalk = {
     await step('pan-wall-docked', [['pan-solid', solid]]);
     click('.side-dock [data-act="undock"]');
     await until(() => present('.panel') && !present('.side-dock'), 3000);
-    setPrefs({ theme: 'light' });
-    await until(() => matchMedia('(prefers-color-scheme: light)').matches, 3000);
-    await pause(500);
+    await hang(await daylight());
     await step('pan-wall-light', [['pan-solid', solid]]);
-    setPrefs({ backLight: NONE, backDark: NONE });
+    setPrefs({ theme: 'light' });
     await until(() => !wallState.get().shown, 4000);
 
     // One small window at a time, one menu at a time, and nothing left of those closed: all of them opened one after another.

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { atLeast } from '../../../../../limits.ts';
-import { asPaper, behind, contrast, coversFor, coverFor, extremesOf, mix, laidOut, luminance, READABLE, rgbOf, saturated, type Asked, type Covers, type Placed, type Rgb, type Themes, type Tint } from './legible.ts';
+import { asPaper, behind, contrast, coversFor, coverFor, extremesOf, FULL_VEIL, mix, laidOut, luminance, READABLE, rgbOf, saturated, type Asked, type Covers, type Placed, type Rgb, type Themes, type Tint } from './legible.ts';
 import { CLOSE, THEMES } from './themes.ts';
 
 const picture = (width: number, height: number, paint: (x: number, y: number) => Rgb): Uint8ClampedArray => {
@@ -31,48 +31,37 @@ const laid = ({ colour, share }: Tint, back: Rgb): Rgb => mix(colour, back, shar
 const shaded = (share: number): Themes => ({ light: { ...THEMES.light, close: { ...THEMES.light.close, share } }, dark: { ...THEMES.dark, close: { ...THEMES.dark.close, share } } });
 const SHARP = shaded(CLOSE.sharp[4]);
 const PLACED: Placed = { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' };
-const ALL: Asked = { through: 1, veil: 0, dim: 0 };
+const ALL: Asked = { veil: 0, dim: 0 };
 const VIEW = { width: 1000, height: 860 };
 /** Dark land under a grey sky, as an old painting has them. */
 const PAINTING = (x: number, y: number): Rgb => (y < 14 ? [150 + (x % 8) * 7, 150 + (x % 8) * 7, 150 + (x % 8) * 6] : [40 + (x % 5) * 12, 34 + (x % 5) * 10, 20 + (x % 5) * 5]);
-const over = (paint: (x: number, y: number) => Rgb, dark: boolean, asked: Asked = ALL, themes: Themes = THEMES, view = VIEW) => coversFor(extremesOf(picture(64, 40, paint), 64, 40), { width: 64, height: 40 }, PLACED, view, themes, dark, asked);
+const over = (paint: (x: number, y: number) => Rgb, asked: Asked = ALL, themes: Themes = THEMES, view = VIEW, light = false) => coversFor(extremesOf(picture(64, 40, paint), 64, 40), { width: 64, height: 40 }, PLACED, view, themes, asked, light);
 /** As it was asked for, or with the paper the words need where that is more. */
-const withPaper = (at: (through: number) => Covers, through: number): Covers => {
-  const its = at(through);
-  return its.window >= its.least ? its : at(1 - its.least);
+const withPaper = (at: (veil: number) => Covers, veil: number): Covers => {
+  const its = at(veil);
+  return its.window >= its.least ? its : at(its.least / FULL_VEIL);
 };
 
 describe('words over a picture', () => {
-  it('shows as much of any picture as the slider says: all of it at 100 %, with or without a shadow', () => {
+  it('covers as much of any picture as the slider says: none at 0 %, 55 % at 100 %, with or without a shadow', () => {
     for (const paint of [PAINTING, ...Object.values(PICTURES)])
-      for (const dark of [false, true])
-        for (const themes of [THEMES, SHARP]) {
-          // Light words over a light picture are the one exception, below.
-          if (dark && luminance(extremesOf(picture(64, 40, paint), 64, 40).middle) > 0.4) continue;
-          for (const through of [0, 0.3, 0.9, 1]) expect(over(paint, dark, { ...ALL, through }, themes).window).toBeCloseTo(1 - through, 10);
-        }
-    expect(asPaper({ through: 1 })).toBe(0);
-  });
-
-  it('light words over a light picture keep the paper they need, and dimming it takes that away without a jump', () => {
-    for (const paint of [(): Rgb => [255, 255, 255], (): Rgb => [226, 230, 240]]) for (const through of [0.9, 1]) expect(over(paint, true, { ...ALL, through }).contrast).toBeGreaterThanOrEqual(READABLE);
-    const steps = Array.from({ length: 101 }, (_, step) => over(() => [255, 255, 255], true, { ...ALL, dim: step / 100 }).window);
-    expect(steps.at(-1)).toBe(0);
-    for (const [step, window] of steps.entries()) if (step > 0) expect(Math.abs(window - steps[step - 1]!), String(step)).toBeLessThan(0.08);
+      for (const light of [false, true])
+        for (const themes of [THEMES, SHARP]) for (const veil of [0, 0.3, 0.9, 1]) expect(over(paint, { ...ALL, veil }, themes, VIEW, light).window).toBeCloseTo(veil * 0.55, 10);
+    expect([asPaper({ veil: 0 }), asPaper({ veil: 1 }), asPaper({ veil: 3 })]).toEqual([0, FULL_VEIL, 1]);
   });
 
   for (const [name, paint] of Object.entries(PICTURES)) {
     const pixels = picture(SIZE.width, SIZE.height, paint);
     const measured = extremesOf(pixels, SIZE.width, SIZE.height);
-    for (const dark of [false, true]) {
-      it(`${name}, ${dark ? 'dark' : 'light'}: with the paper they need every ink has 4.5 : 1 on every point behind it`, { timeout: atLeast(30_000) }, () => {
+    for (const light of [false, true]) {
+      it(`${name}, ${light ? 'light words' : 'its own words'}: with the paper they need every ink has 4.5 : 1 on every point behind it`, { timeout: atLeast(30_000) }, () => {
         for (const themes of [THEMES, SHARP]) {
           for (const width of [480, 1600]) {
             for (const fit of ['cover', 'contain', 'tile', 'centre'] as const) {
-              for (const asked of [ALL, { through: 0.9, veil: 0.1, dim: 0 }, { through: 0.4, veil: 0.7, dim: 0.6 }, { through: 0.2, veil: 0, dim: 0 }]) {
+              for (const asked of [ALL, { veil: 0.35, dim: 0 }, { veil: 1, dim: 0.6 }, { veil: 1.5, dim: 0 }]) {
                 const view = { width, height: 860 };
                 const placed: Placed = { x: 0.3, y: 0.8, zoom: 1.4, fit };
-                const covers = withPaper((through) => coversFor(measured, SIZE, placed, view, themes, dark, { ...asked, through }), asked.through);
+                const covers = withPaper((veil) => coversFor(measured, SIZE, placed, view, themes, { ...asked, veil }, light), asked.veil);
                 const theme = themes[covers.dark ? 'dark' : 'light'];
                 expect(covers.contrast).toBeGreaterThanOrEqual(6);
                 // Every point of the picture that shows, not only the ones the measure kept.
@@ -88,7 +77,7 @@ describe('words over a picture', () => {
                     const colourAt = ((bare[0] * 256 + bare[1]) * 256 + bare[2]) | 0;
                     if (checked.has(colourAt)) continue;
                     checked.add(colourAt);
-                    const page = mix(theme.page, mix(theme.veil, mix([0, 0, 0], bare, asked.dim), asked.veil), covers.window);
+                    const page = mix(theme.page, mix([0, 0, 0], bare, asked.dim), covers.window);
                     const box = laid(theme.lift, page);
                     for (const ground of [page, box, laid(theme.shade, page), laid(theme.shade, box), laid(theme.well, box)]) {
                       const back = laid(theme.close, ground);
@@ -104,35 +93,27 @@ describe('words over a picture', () => {
     }
   }
 
-  it('in the light theme a dark picture takes light words, the same as in the dark one; a light picture keeps dark words', () => {
-    for (const paint of [PAINTING, (): Rgb => [0, 0, 0]]) {
-      const [light, dark] = [over(paint, false), over(paint, true)];
-      expect(light).toEqual(dark);
-      expect(light.dark).toBe(true);
-    }
-    expect(over(() => [226, 230, 240], false).dark).toBe(false);
-    // Little of it asked for: the light paper carries dark words by itself.
-    expect(over(PAINTING, false, { ...ALL, through: 0.1 })).toMatchObject({ dark: false });
-  });
-
-  it('which words it takes does not change with their shadow', () => {
+  it('the picture alone says whether the words are light: not how strong the sheet is, not their shadow, not the size of the window', () => {
     // Hazy ones: no black, some light in them, darkish as a whole.
     const hazy = [30, 60, 100].flatMap((low) => [150, 200, 255].map((high) => (x: number, y: number): Rgb => ((x + y) % 6 === 0 ? [high, high, high] : [low + (x % 4) * 14, low + (x % 4) * 14, low + (x % 4) * 14])));
     for (const paint of [PAINTING, ...hazy, ...Object.values(PICTURES).filter((_, at) => at !== 2)]) {
-      for (const through of [0.4, 0.7, 0.9, 1]) {
-        for (const shares of [CLOSE.plain, CLOSE.sharp]) {
-          const its = shares.map((share) => over(paint, false, { ...ALL, through }, shaded(share)));
-          expect(new Set(its.map(({ dark }) => dark)).size, `${paint.toString()} ${String(through)}`).toBe(1);
-        }
+      const its = new Set<boolean>();
+      for (const veil of [0, 0.4, 1]) {
+        for (const shares of [CLOSE.plain, CLOSE.sharp]) for (const share of shares) its.add(over(paint, { ...ALL, veil }, shaded(share)).dark);
+        for (const width of [380, 1000, 2560]) for (const height of [520, 1400]) its.add(over(paint, { ...ALL, veil }, THEMES, { width, height }).dark);
       }
+      expect(its.size, paint.toString()).toBe(1);
     }
+    expect([over(PAINTING).dark, over(() => [0, 0, 0]).dark, over(() => [226, 230, 240]).dark]).toEqual([true, true, false]);
+    // Dimmed far enough a light picture is a dark one.
+    expect([over(() => [130, 130, 130]).dark, over(() => [130, 130, 130], { veil: 0, dim: 0.6 }).dark]).toEqual([false, true]);
   });
 
   it('a state keeps its colour: in the words as far as they are read, in what is drawn of it more', () => {
     const colour = (rgb: Rgb): number => Math.max(...rgb) - Math.min(...rgb);
     for (const paint of [PAINTING, ...Object.values(PICTURES)]) {
-      for (const dark of [false, true]) {
-        const its = over(paint, dark);
+      for (const light of [false, true]) {
+        const its = over(paint, ALL, THEMES, VIEW, light);
         for (const name of ['accent', 'wait', 'ok', 'bad'] as const) {
           expect(colour(its.inks[name]!), `${name}, words`).toBeGreaterThan(25);
           expect(colour(its.marks[name]!), `${name}, drawn`).toBeGreaterThan(75);
@@ -141,41 +122,12 @@ describe('words over a picture', () => {
     }
   });
 
-  it('a picture that decides alone does so by itself: in either theme, and however much of it shows', () => {
-    const alone = (grey: number, dark: boolean, asked: Partial<Asked> = {}) => coversFor(extremesOf(picture(64, 40, () => [grey, grey, grey]), 64, 40), { width: 64, height: 40 }, PLACED, VIEW, THEMES, dark, { ...ALL, ...asked }, true);
-    for (const front of [true, false]) {
-      for (const through of [0, 0.1, 0.3, 0.6, 1]) {
-        expect([alone(40, front, { through }).dark, alone(200, front, { through }).dark], `${String(front)} ${String(through)}`).toEqual([true, false]);
-        // At 100 % nothing lies over either of them.
-        if (through === 1) expect([alone(40, front).window, alone(200, front).window]).toEqual([0, 0]);
-      }
-    }
-    // A sheet of the theme's own tone goes with it; dimmed far enough a light picture is a dark one.
-    expect([alone(40, false, { veil: 0.7 }).dark, alone(200, true, { veil: 0.7 }).dark]).toEqual([true, false]);
-    expect(alone(130, false, { dim: 0.6 }).dark).toBe(true);
-  });
-  it('past that the words are the ones that read better on the picture as a whole', () => {
+  it('the words are the ones that read better on the picture as a whole', () => {
     for (let grey = 10; grey <= 245; grey += 5) {
-      const its = over(() => [grey, grey, grey], false);
+      const its = over(() => [grey, grey, grey]);
       const [light, dark] = [THEMES.dark, THEMES.light].map(({ strongest }) => contrast(strongest, [grey, grey, grey]));
       expect(its.dark, String(grey)).toBe(light! > dark!);
       expect(its.contrast, String(grey)).toBeGreaterThan(3.9);
-    }
-  });
-
-  it('which words it takes does not change with the size of the window', () => {
-    for (const paint of [PAINTING, ...Object.values(PICTURES)]) {
-      for (const through of [0.1, 0.25, 0.4, 0.7, 1]) {
-        const its = [380, 640, 1000, 1600, 2560].flatMap((width) => [520, 860, 1400].map((height) => over(paint, false, { ...ALL, through }, THEMES, { width, height }).dark));
-        expect(new Set(its).size, String(through)).toBe(1);
-      }
-    }
-  });
-
-  it('from one end of the slider to the other the words turn light at most once, and stay so', () => {
-    for (const [name, paint] of Object.entries({ ...PICTURES, painting: PAINTING })) {
-      const steps = Array.from({ length: 21 }, (_, step) => over(paint, false, { ...ALL, through: step / 20 }).dark);
-      expect(steps.filter((dark, step) => step > 0 && dark !== steps[step - 1]).length, name).toBeLessThanOrEqual(1);
     }
   });
 

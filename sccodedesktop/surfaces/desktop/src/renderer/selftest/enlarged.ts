@@ -6,10 +6,10 @@
 
 import { bridge } from '../bridge.ts';
 import { pages, type BrowserView } from '../pages.ts';
-import { NO_BACKING, setPrefs } from '../prefs.ts';
-import { wallState } from '../settings/wall.ts';
+import { setPrefs } from '../prefs.ts';
 import { actions, getState, questionsIn } from '../store.ts';
 import { TermView } from '../termview.ts';
+import { daylight, hang } from './hang.ts';
 import { approveAll, keyIn, pause, present, press, running, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
 
 const click = (selector: string): void => {
@@ -216,12 +216,12 @@ async function terminal({ step, failed }: Walk): Promise<void> {
   await until(framed, 3000);
   await pause(300);
   await step('en-terminal-narrow', [['en-fills', () => fills()], ['en-apart', apart], ['en-frame', framed]]);
-  setPrefs({ language: 'zh', backLight: { ...NO_BACKING, kind: 'drawn', id: 'dusk' } });
+  await hang(await daylight(), { language: 'zh' });
   await sizeTo(1440, 900);
-  await until(() => wallState.get().shown && framed(), 4000);
+  await until(framed, 4000);
   await pause(400);
   await step('en-wall', [['en-fills', () => fills()], ['en-apart', apart]]);
-  setPrefs({ theme: 'dark', backLight: NO_BACKING });
+  setPrefs({ theme: 'dark' });
   toggle();
   await until(() => !large(), 2000);
   TermView.current?.focus();
@@ -346,9 +346,7 @@ async function browser({ step }: Walk): Promise<void> {
     await step('en-page-narrow', [['en-fills', () => fills()], ['en-apart', apart], ['en-says', () => said >= 80 || (console.warn(`enlarged: ${String(Math.round(said))} for the words at 480`), false)]]);
     await until(() => !running(), 30_000);
     await sizeTo(1440, 900);
-    setPrefs({ language: 'zh', backLight: { ...NO_BACKING, kind: 'drawn', id: 'dusk' } });
-    await until(() => wallState.get().shown, 4000);
-    await pause(400);
+    await hang(await daylight(), { language: 'zh' });
     await step('en-page-wall', [['en-fills', () => fills()], ['en-apart', apart]]);
 
     // An empty browser, for a page of the person's own.
@@ -371,7 +369,7 @@ async function browser({ step }: Walk): Promise<void> {
     await step('en-empty-escape', [['en-one-escape', () => open && small]]);
   } finally {
     window.clearInterval(yes);
-    setPrefs({ theme: 'dark', language: 'zh', backLight: NO_BACKING });
+    setPrefs({ theme: 'dark', language: 'zh' });
   }
 }
 

@@ -1,13 +1,14 @@
 /**
  * The self-test's part of the wallpaper: one sheet lies over the picture, from edge to edge, and every page and the frame
  * stand on it without a ground of their own; what stands on a page (the input, the boxes of the workbench, a window with
- * no words under it) is a little lighter; what lies over words is solid; in both themes, wide and narrow, every word is
- * read by the window's own points; a dark picture in the light theme has light words, and a change of theme shows no
- * other between; and without a wallpaper nothing of it is there.
+ * no words under it) is a little lighter; what lies over words is solid; over a dark picture and a light one, wide and
+ * narrow, every word is read by the window's own points; the picture alone says whether the words are light, and a
+ * change from one dark picture to another shows no other between; and without a wallpaper nothing of it is there.
  */
 
 import { bench as going } from '../bench.ts';
 import { bridge } from '../bridge.ts';
+import { isDark } from '../dress.ts';
 import { closeSmallWindow, toggleSmallWindow } from '../panels.tsx';
 import { getPrefs, NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
 import { READABLE } from '../settings/legible.ts';
@@ -15,11 +16,11 @@ import { openSettings } from '../settings/nav.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState, setSettings } from '../store.ts';
 import { leastContrast, NOT_THESE, withPaper } from './contrast.ts';
+import { daylight, painted, hang } from './hang.ts';
 import { approveAll, armed, atEnd, chat, keyIn, pause, present, press, running, setField, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const rect = (selector: string): DOMRect => document.querySelector<HTMLElement>(selector)?.getBoundingClientRect() ?? new DOMRect();
-const back = (id: string): Backing => ({ ...NO_BACKING, kind: 'drawn', id });
 
 const click = (selector: string): void => document.querySelector<HTMLElement>(selector)?.click();
 /** A session of four hundred turns that the example home has. */
@@ -81,7 +82,8 @@ const whole = (): boolean => {
 const worn = async (light: boolean): Promise<boolean> => {
   await pause(200);
   const { ground } = (await bridge.call('platform.theme')) as { ground: string };
-  return document.documentElement.hasAttribute('data-worn') === light && getPrefs().lightWords === light && resolved('var(--fg)') === (light ? 'rgb(237, 239, 244)' : 'rgb(18, 21, 28)') && ground.toLowerCase() === (light ? '#1c1e25' : '#f1f3f7');
+  const { theme, lightWords, brightPicture } = getPrefs();
+  return isDark() === light && lightWords === (light && theme === 'wall') && brightPicture === (!light && theme === 'wall') && resolved('var(--fg)') === (light ? 'rgb(237, 239, 244)' : 'rgb(18, 21, 28)') && ground.toLowerCase() === (light ? '#1c1e25' : '#f1f3f7');
 };
 /** It has no paper of its own, only a little light over the page's. */
 const lifted = (selector: string): boolean => {
@@ -121,16 +123,14 @@ export const walk: AreaWalk = {
     'wall-alone': '單個會話的台子，電腦上沒有 git', 'wall-alone-light': '淺色', 'wall-alone-there': '返回鍵和沒有 git 的那一行都在',
     'wall-loading': '工作台還在載入', 'wall-loading-there': '寫着載入中', 'wall-first': '沒有可用的模型：首次打開的頁面', 'wall-first-light': '淺色', 'wall-first-narrow': '寬 640', 'wall-first-low': '高 680：字最多、最矮的時候',
     'wall-broken': '一頁畫不出來', 'wall-broken-light': '淺色', 'wall-broken-there': '寫明了，能重新顯示',
-    'wall-worn': '淺色主題，壁紙暗：文字用淺色', 'wall-worn-all': '樣式、存下的設置、系統的窗口框是同一種', 'wall-worn-much': '可見度 100%：兩種主題都沒有紙蓋在圖上', 'wall-mode': '主題選「壁紙」，圖亮：界面是淺色的，圖是原樣', 'wall-mode-dark': '圖暗：文字用淺色，圖是原樣', 'wall-mode-none': '沒有選壁紙：跟隨系統，寫明', 'wall-mode-follows': '界面跟着圖，圖上沒有紙', 'wall-mode-faint': '可見度調到一成也不換深淺：由圖決定', 'wall-mode-plain': '選純主題：沒有壁紙，下面的設置點不了', 'wall-mode-closed': '三個純主題都是：窗口跟着變，壁紙設置關着，寫明在哪開', 'wall-mode-again': '選回「壁紙」', 'wall-mode-back': '壁紙和它的設置原樣回來', 'wall-mode-said': '寫明跟隨系統', 'wall-all': '可見度 100%：圖是原樣', 'wall-all-bare': '圖上沒有紙、沒有遮罩', 'wall-worn-said': '設置裡寫明原因', 'wall-worn-small': '小窗口裡也是淺色的字', 'wall-worn-talk': '回到會話',
-    'wall-worn-turned': '在兩種主題之間來回切換', 'wall-worn-still': '中間沒有一格是深色的字', 'wall-shadow-1': '文字陰影一層', 'wall-shadow-2': '兩層', 'wall-shadow-3': '三層', 'wall-shadow-4': '四層', 'wall-shadow-talk': '四層：對話', 'wall-shadow-bench': '四層：工作台', 'wall-shadow': '關掉陰影', 'wall-shadow-all': '默認沒有陰影；選幾層就是幾層，多一層壁紙多露一些；關掉就沒有', 'wall-worn-off': '可見度調低：淺色的紙，深色的字',
+    'wall-worn': '自己的一張暗圖，遮罩 0%', 'wall-worn-all': '樣式、存下的設置、系統的窗口框是同一種', 'wall-worn-much': '沒有東西蓋在圖上', 'wall-mode-dark': '從亮的圖換回暗的圖', 'wall-mode-none': '沒有選壁紙：跟隨系統，寫明', 'wall-mode-follows': '界面跟着圖，和系統無關', 'wall-mode-faint': '遮罩多強都不換深淺：由圖決定', 'wall-mode-plain': '選純主題：沒有壁紙，下面的設置點不了', 'wall-mode-closed': '三個純主題都是：窗口跟着變，壁紙設置關着，寫明在哪開', 'wall-mode-again': '選回「壁紙」', 'wall-mode-back': '壁紙和它的設置原樣回來', 'wall-mode-said': '寫明跟隨系統', 'wall-all': '遮罩 0%：圖是原樣', 'wall-all-bare': '圖上什麼都沒有', 'wall-worn-small': '小窗口裡也是淺色的字', 'wall-worn-talk': '回到會話',
+    'wall-veil-100': '暗圖，遮罩 100%', 'wall-veil-50': '暗圖，遮罩 50%', 'wall-veil-0': '暗圖，遮罩 0%', 'wall-light-100': '亮圖，遮罩 100%', 'wall-light-50': '亮圖，遮罩 50%', 'wall-light-0': '亮圖，遮罩 0%',
+    'wall-worn-turned': '從一張暗圖換到另一張', 'wall-worn-still': '中間沒有一格是深色的字', 'wall-shadow-1': '文字陰影一層', 'wall-shadow-2': '兩層', 'wall-shadow-3': '三層', 'wall-shadow-4': '四層', 'wall-shadow-talk': '四層：對話', 'wall-shadow-bench': '四層：工作台', 'wall-shadow': '關掉陰影', 'wall-shadow-all': '默認沒有陰影；選幾層就是幾層；關掉就沒有',
     'wall-none': '沒有壁紙：和原來一樣', 'wall-none-solid': '輸入框是實的，頁面有自己的底，對話沒有另外的底', 'wall-shown': '壁紙出來了',
   },
   async run({ step, failed }) {
-    const hang = async (theme: 'dark' | 'light', id = 'dusk'): Promise<void> => {
-      setPrefs({ theme, backApart: false, backLight: back(id), backDark: back(id) });
-      if (!(await until(() => wallState.get().shown && document.documentElement.hasAttribute('data-wall') && matchMedia(`(prefers-color-scheme: ${theme})`).matches, 6000))) failed('wall-talk', 'wall-shown');
-      await pause(300);
-    };
+    /** A dark picture, or a light one. */
+    const over = async (which: 'dark' | 'light', id = 'dusk'): Promise<void> => void ((await hang(which === 'dark' ? painted(id) : await daylight())) || failed('wall-talk', 'wall-shown'));
     const talk = [
       ['wall-whole', whole],
       ['wall-input', () => close(paperOf('.capsule', '::before'), covers(resolved('var(--lift)')), 0.005)],
@@ -139,10 +139,10 @@ export const walk: AreaWalk = {
     await actions.newSession(bridge.selftestProject);
     await until(() => getState().active !== BENCH);
     const reading = getState().active;
-    await hang('dark');
+    await over('dark');
     await until(() => present('.n-head') && present('.n-ways button'), 4000);
     await step('wall-new', [await words(), ...talk]);
-    await hang('light');
+    await over('light');
     await step('wall-new-light', [await words(), ...talk]);
     // With another folder beside the project, which is said under the input.
     const beside = `${bridge.selftestProject}/../beside/api`;
@@ -160,7 +160,7 @@ export const walk: AreaWalk = {
     document.querySelector<HTMLElement>('.n-list :is(button, input)')?.focus();
     press('Escape');
     await until(() => !present('.n-list [role="radio"]'), 3000);
-    await hang('dark');
+    await over('dark');
     toggleSmallWindow('sessions');
     await until(() => present('.panel.wide'), 3000);
     await pause(400);
@@ -176,12 +176,12 @@ export const walk: AreaWalk = {
     await step('wall-talk', [await words(), ...talk]);
     chat()?.scrollTo({ top: 260, behavior: 'instant' });
     await pause(300);
-    await hang('light');
+    await over('light');
     await step('wall-talk-light', [await words(), ...talk]);
     await sizeTo(640);
     await step('wall-talk-narrow', [await words(), ...talk]);
     await sizeTo();
-    await hang('dark');
+    await over('dark');
 
     await sizeTo(1280);
     toggleSmallWindow('turns');
@@ -258,18 +258,18 @@ export const walk: AreaWalk = {
     await until(() => present('.bench'), 4000);
     const bench = [['wall-whole', whole], ['wall-boxes', () => lifted('.st-box, .b-box, .bar-call')]] as const;
     await step('wall-bench', [await words(), ...bench]);
-    await hang('light');
+    await over('light');
     await step('wall-bench-light', [await words(), ...bench]);
     toggleSmallWindow('sessions');
     await until(() => present('.panel.wide'), 3000);
     await pause(400);
     const wide = [['wall-clear', () => lifted('.panel')], ['wall-whole', whole]] as const;
     await step('wall-window-light', [await words(), ...wide]);
-    await hang('dark');
+    await over('dark');
     await step('wall-window', [await words(), ...wide]);
     closeSmallWindow();
     await until(() => !present('.panel'), 3000);
-    await hang('light');
+    await over('light');
     // Written in at its foot, more than there is in sight above it.
     await sizeTo(1280, 640);
     // Where the page stands, and how much there is of it to scroll.
@@ -287,14 +287,14 @@ export const walk: AreaWalk = {
     await pause(400);
     const written = [['wall-bar-line', () => resting === 56 && opened === rested], ['wall-bar-room', () => barHeight() > 120 && close(gone(), barHeight())], ['wall-bar-list', () => list === 1]] as const;
     await step('wall-bar-light', [await words(), ...written]);
-    await hang('dark');
+    await over('dark');
     await step('wall-bar', [await words(), ...written]);
     setField('.bar textarea', '');
     press('Escape');
     await until(() => present('.bar-call') && gone() === resting, 3000);
     await sizeTo(1280);
     // One layer less where a light one would lie on a light one: `themes.test.ts` has the contrast.
-    await hang('dark', 'mist');
+    await over('dark', 'mist');
     await actions.open(reading);
     await actions.choose('mode', 'careful');
     await actions.send('side: clean up');
@@ -310,7 +310,7 @@ export const walk: AreaWalk = {
     await until(() => present(`${waits}[data-open] .warn`), 6000);
     await pause(500);
     await step('wall-bench-waits', [await words(), ['wall-one-layer', () => paperOf(`${waits}[data-open]`) === 0 && close(paperOf(`${waits}[data-open] .warn`), 0.07, 0.005)]]);
-    await hang('light', 'mist');
+    await over('light');
     await step('wall-bench-waits-light', [await words()]);
 
     // What stands on the page itself, around the boxes.
@@ -323,7 +323,7 @@ export const walk: AreaWalk = {
     await until(() => present('.b-back'), 3000);
     const alone = [['wall-alone-there', () => present('.b-back') && present('.bench-lacks')]] as const;
     await step('wall-alone-light', [await words(), ...alone]);
-    await hang('dark');
+    await over('dark');
     document.querySelector('.bench-lacks')!.scrollIntoView({ block: 'center', behavior: 'instant' });
     await pause(300);
     await step('wall-alone', [await words(), ...alone]);
@@ -343,7 +343,7 @@ export const walk: AreaWalk = {
     await pause(500);
     const first = [['wall-whole', whole]] as const;
     await step('wall-first', [await words(), ...first]);
-    await hang('light');
+    await over('light');
     await step('wall-first-light', [await words(), ...first]);
     // The least height that has the mark and all of the words.
     await sizeTo(1000, 680);
@@ -360,7 +360,7 @@ export const walk: AreaWalk = {
     await until(() => present('.failure'), 3000);
     const broken = [['wall-broken-there', () => present('.failure .btn')]] as const;
     await step('wall-broken-light', [await words(), ...broken]);
-    await hang('dark');
+    await over('dark');
     await step('wall-broken', [await words(), ...broken]);
     going.set({ together });
     click('.failure .btn');
@@ -371,24 +371,17 @@ export const walk: AreaWalk = {
     keyIn('Escape');
     await until(() => !running(), 20_000);
 
-    // A dark picture in the light theme: light words, and as much of it as the dark theme shows.
+    // The person's own, at 0 %: nothing lies over it, and the words are light by the picture alone.
     await actions.open(reading);
     openSettings('look');
     await until(() => present('.wallpapers'), 5000);
     const pictures = getPrefs().pictures.length;
     await bridge.call('settings.choose', 'hills.png');
     await until(() => getPrefs().pictures.length > pictures, 15_000);
-    const hills: Backing = { ...NO_BACKING, kind: 'own', id: getPrefs().pictures[0] ?? '', through: 1 };
-    const wears = async (theme: 'dark' | 'light', back: Backing, light: boolean): Promise<void> => {
-      setPrefs({ theme, backApart: false, backLight: back, backDark: back });
-      await until(() => wallState.get().shown && matchMedia(`(prefers-color-scheme: ${theme})`).matches && document.documentElement.hasAttribute('data-worn') === light, 6000);
-      await pause(400);
-    };
-    await wears('dark', hills, false);
-    const inDark = wallState.get().covers;
-    await wears('light', hills, true);
-    const [inLight, dressed] = [wallState.get().covers, await worn(true)];
-    await step('wall-worn', [await words(), ['wall-whole', whole], ['wall-worn-all', () => dressed], ['wall-worn-much', () => inLight?.window === 0 && inDark?.window === 0], ['wall-worn-said', () => document.querySelector('.looks-under')?.textContent?.includes('壁纸较暗') === true], ['wall-worn-small', () => present('.mini-window[data-words="light"]')]]);
+    const hills: Backing = { ...NO_BACKING, kind: 'own', id: getPrefs().pictures[0] ?? '', veil: 0 };
+    await hang(hills);
+    const [bare, dressed] = [wallState.get().covers?.window, await worn(true)];
+    await step('wall-worn', [['wall-worn-all', () => dressed], ['wall-worn-much', () => bare === 0], ['wall-worn-small', () => present('.mini-window[data-words="light"]')], await words(), ['wall-whole', whole]]);
     closeSmallWindow();
     await until(() => !present('.panel'), 3000);
     await step('wall-worn-talk', [await words(), ...talk]);
@@ -414,7 +407,7 @@ export const walk: AreaWalk = {
     setPrefs({ wordShadow: 0 });
     await until(() => !document.documentElement.hasAttribute('data-close'), 3000);
     await step('wall-shadow', [['wall-shadow-all', () => layers.join() === '0,1,2,3,4' && getComputedStyle(document.body).textShadow === 'none']]);
-    // To the dark theme and back: the words are light in every frame between.
+    // From one dark picture to another: the words are light in every frame between.
     const inks = new Set<string>();
     let watching = true;
     const watch = (): void => {
@@ -422,46 +415,39 @@ export const walk: AreaWalk = {
       if (watching) requestAnimationFrame(watch);
     };
     watch();
-    for (const theme of ['dark', 'light', 'dark', 'light'] as const) {
-      setPrefs({ theme });
-      await until(() => matchMedia(`(prefers-color-scheme: ${theme})`).matches, 4000);
-      await pause(250);
-    }
+    for (const id of ['arc', 'mist', 'dusk']) await hang(painted(id));
+    await hang(hills);
     watching = false;
     await step('wall-worn-turned', [['wall-worn-still', () => inks.size === 1]]);
-    // Little of it asked for: the light paper carries dark words by itself.
-    await wears('light', { ...hills, through: 0.1 }, false);
-    const plain = await worn(false);
-    await step('wall-worn-off', [await words(), ...talk, ['wall-worn-all', () => plain]]);
-    await wears('light', hills, true);
-    const bare = (getComputedStyle(document.querySelector('.wall > i')!).backgroundImage.match(/rgba?\([^)]+\)/g) ?? []).every((colour) => covers(colour) === 0);
-    await step('wall-all', [['wall-all-bare', () => bare && wallState.get().covers?.window === 0], ...talk]);
+    // How strong the sheet is never turns the words, and 0 % is the picture as it is.
+    const steps: string[] = [];
+    for (const veil of [1, 0.5, 0]) {
+      setPrefs({ back: { ...hills, veil } });
+      await until(() => Math.abs((wallState.get().covers?.window ?? -1) - veil * 0.55) < 0.001, 3000);
+      await pause(200);
+      steps.push(`${String(veil)} ${String(isDark())}`);
+      await step(`wall-veil-${String(veil * 100) as '0'}`, [...talk]);
+    }
+    const nothing = (getComputedStyle(document.querySelector('.wall > i')!).backgroundImage.match(/rgba?\([^)]+\)/g) ?? []).every((colour) => covers(colour) === 0);
+    await step('wall-all', [['wall-all-bare', () => nothing && wallState.get().covers?.window === 0], ['wall-mode-faint', () => steps.join() === '1 true,0.5 true,0 true'], ...talk]);
 
-    // The theme 「壁纸」: light or dark as the picture is. With a plain theme there is no wallpaper and nothing of it to press; back again it is as it was.
+    // Light or dark as the picture is, whatever the system is. With a plain theme there is no wallpaper and nothing of it to press; back again it is as it was.
     const source = async (): Promise<string> => ((await bridge.call('platform.theme')) as { source: string }).source;
     openSettings('look');
     await until(() => present('.wallpapers input[type="file"]'), 5000);
     await pause(200);
     await bridge.call('settings.choose', 'white.png');
-    const white: Backing = { ...hills, id: (await until(() => getPrefs().pictures[0] !== hills.id, 15_000)) ? getPrefs().pictures[0]! : '' };
+    await until(() => getPrefs().pictures[0] !== hills.id, 15_000);
     closeSmallWindow();
-    setPrefs({ theme: 'wall', backApart: false, backLight: white, backDark: white });
-    await until(() => wallState.get().shown && wallState.get().covers?.dark === false, 6000);
-    await pause(400);
-    const bright = [await source(), await worn(false)];
-    await step('wall-mode', [['wall-mode-follows', () => bright.join() === 'light,true' && wallState.get().covers?.window === 0], ...talk]);
-    setPrefs({ backLight: hills, backDark: hills });
-    await until(() => wallState.get().covers?.dark === true, 6000);
-    await pause(400);
-    // Over a dark picture the theme goes on as the system is, and the words are light in either.
-    const lightly = (): boolean => (matchMedia('(prefers-color-scheme: dark)').matches || document.documentElement.hasAttribute('data-worn')) && getComputedStyle(document.body).color === 'rgb(237, 239, 244)';
-    const dim = [await source(), lightly(), wallState.get().covers?.window];
-    setPrefs({ backLight: { ...hills, through: 0.1 }, backDark: { ...hills, through: 0.1 } });
-    await pause(900);
-    const faint = [await source(), lightly(), wallState.get().covers?.dark];
-    setPrefs({ backLight: hills, backDark: hills });
-    await pause(400);
-    await step('wall-mode-dark', [['wall-mode-follows', () => dim.join() === 'system,true,0'], ['wall-mode-faint', () => faint.join() === 'system,true,true'], ...talk]);
+    for (const veil of [1, 0.5, 0]) {
+      await hang({ ...(await daylight()), veil });
+      const bright = [await source(), await worn(false)];
+      await step(`wall-light-${String(veil * 100) as '0'}`, [['wall-mode-follows', () => bright.join() === 'light,true' && Math.abs((wallState.get().covers?.window ?? 1) - veil * 0.55) < 0.001], ...talk]);
+    }
+    await hang(hills);
+    // Over a dark picture the system's theme goes on, and the words are light in either.
+    const dim = [await source(), await worn(true), wallState.get().covers?.window];
+    await step('wall-mode-dark', [['wall-mode-follows', () => dim.join() === 'system,true,0'], ...talk]);
 
     openSettings('look');
     await until(() => present('.looks-under'), 5000);
@@ -471,15 +457,15 @@ export const walk: AreaWalk = {
       themes(name);
       await until(() => !wallState.get().shown, 4000);
       await pause(200);
-      const closed = document.querySelector('.walls')?.hasAttribute('inert') === true && !present('[data-row="through"]') && !present('[data-row="blur"]') && document.querySelector('.looks-under')?.textContent === '主题选择「壁纸」后可以设置';
+      const closed = document.querySelector('.walls')?.hasAttribute('inert') === true && !present('[data-row="veil"]') && !present('[data-row="blur"]') && document.querySelector('.looks-under')?.textContent === '主题选择「壁纸」后可以设置';
       if ((await source()) === value && closed && document.querySelector('[data-row="theme"] [aria-checked="true"]')?.textContent === name) closedIn.push(value);
     }
     await step('wall-mode-plain', [['wall-mode-closed', () => closedIn.join() === 'dark,light,system']]);
     themes('壁纸');
     await until(() => wallState.get().covers?.dark === true, 6000);
     await pause(300);
-    await step('wall-mode-again', [['wall-mode-back', () => getPrefs().backLight.id === hills.id && getPrefs().putAway === null && document.querySelector('.walls')?.hasAttribute('inert') === false && present('[data-row="through"]')]]);
-    setPrefs({ backLight: NO_BACKING, backDark: NO_BACKING });
+    await step('wall-mode-again', [['wall-mode-back', () => getPrefs().back.id === hills.id && getPrefs().back.veil === 0 && document.querySelector('.walls')?.hasAttribute('inert') === false && present('[data-row="veil"]')]]);
+    setPrefs({ back: NO_BACKING });
     await until(() => !wallState.get().shown, 5000);
     await pause(300);
     const without = await source();

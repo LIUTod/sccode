@@ -5,9 +5,9 @@
  */
 
 import { bridge } from '../bridge.ts';
-import { NO_BACKING, setPrefs, type Prefs } from '../prefs.ts';
-import { wallState } from '../settings/wall.ts';
+import { setPrefs, type Prefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
+import { daylight, painted, hang } from './hang.ts';
 import { chat, pause, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
 
 const line = (): HTMLElement | null => document.querySelector<HTMLElement>('.chat .turn-line');
@@ -20,14 +20,13 @@ interface Look {
   readonly prefs: Partial<Prefs>;
   readonly width?: number;
 }
-const wall = { ...NO_BACKING, kind: 'drawn', id: 'dusk' } as const;
-const PLAIN: Partial<Prefs> = { theme: 'dark', language: 'zh', backDark: NO_BACKING, backLight: NO_BACKING };
+const PLAIN: Partial<Prefs> = { theme: 'dark', language: 'zh' };
 const LOOKS: readonly Look[] = [
   { name: 'dark', prefs: {} },
   { name: 'light-en', prefs: { theme: 'light', language: 'en' }, width: 480 },
   { name: 'light', prefs: { theme: 'light' } },
-  { name: 'wall', prefs: { backDark: wall } },
-  { name: 'wall-light', prefs: { theme: 'light', backLight: wall } },
+  { name: 'wall', prefs: { theme: 'wall', back: painted('dusk') } },
+  { name: 'wall-light', prefs: { theme: 'wall' } },
   { name: 'narrow', prefs: {}, width: 400 },
 ];
 
@@ -58,7 +57,7 @@ const STATES: readonly (readonly [string, () => boolean])[] = [
 async function through(walk: Walk, { name, prefs, width }: Look): Promise<void> {
   setPrefs({ ...PLAIN, ...prefs });
   await sizeTo(width);
-  if (prefs.backDark !== undefined || prefs.backLight !== undefined) await until(() => wallState.get().shown, 5000);
+  if (prefs.theme === 'wall') await hang(prefs.back ?? (await daylight()));
   await actions.newSession(bridge.selftestProject);
   await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
   await actions.choose('mode', 'trust');

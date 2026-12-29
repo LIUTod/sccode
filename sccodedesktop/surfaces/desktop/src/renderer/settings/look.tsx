@@ -3,7 +3,7 @@
 import { Segmented, Switch } from '../controls.tsx';
 import { phrase, t } from '../i18n.ts';
 import { live } from '../live.ts';
-import { ACCENTS, CODE_SIZES, DENSITIES, keepNow, setPrefs, setTheme, TEXT_SIZES, themeChosen, usePrefs, ZOOMS, type Accent, type Density, type Theme } from '../prefs.ts';
+import { ACCENTS, CODE_SIZES, DENSITIES, keepNow, setPrefs, setTheme, TEXT_SIZES, usePref, usePrefs, ZOOMS, type Accent, type Density, type Theme } from '../prefs.ts';
 import { Part } from '../sections.tsx';
 import type { Controls } from './controls.ts';
 import { isHere } from './entries.ts';
@@ -41,7 +41,7 @@ const useZoom = (): number => {
 };
 
 function Themes() {
-  const theme = themeChosen(usePrefs());
+  const theme = usePref('theme');
   const options: { value: Theme; name: string }[] = [
     { value: 'system', name: t('跟随系统') },
     { value: 'light', name: t('浅色') },

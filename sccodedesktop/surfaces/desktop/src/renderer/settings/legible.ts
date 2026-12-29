@@ -2,8 +2,8 @@
  * Words over a picture (设置 → 外观 → 壁纸): how much of a theme's own paper has to lie over it for the words on it to be
  * read. The picture is measured once, coarsely: the darkest and the lightest point of each cell of a grid. One sheet
  * lies over all of it, of one strength, under every part of the window, so that nothing shows a seam. How strong it is
- * the person says, down to none, but for light words over a light picture; for more contrast there are the shade, the dimming, the blur and the words' own
- * shadow, each of them a setting. The measure says whether the words are dark or light, and sets the inks. Plain
+ * the person says, down to none; for more contrast there are the dimming, the blur and the words' own shadow, each of
+ * them a setting. The picture says whether the words are dark or light, and sets the inks. Plain
  * arithmetic on numbers handed in, so it is tested without a window; `wall.ts` draws with it.
  */
 
@@ -151,13 +151,11 @@ export function behind(measured: Extremes, picture: Size, view: Size, placed: Pl
 /** How light what is right beside the strokes must at least be under dark words, and at most under light ones. */
 const LIGHT_AT_LEAST = 0.42;
 const DARK_AT_MOST = 0.08;
-/** From here on light paper carries dark words with ease; a dark picture is not washed out further than that for them. */
-const LIGHT_WITH_EASE = 0.6;
 
 /** The least share of the theme's paper over these points that brings every one of them to the safe side; whole hundredths. */
-export function coverFor(points: readonly Rgb[], { page, close }: Pick<Theme, 'page' | 'close'>, dark: boolean, least = LIGHT_AT_LEAST): number {
+export function coverFor(points: readonly Rgb[], { page, close }: Pick<Theme, 'page' | 'close'>, dark: boolean): number {
   const light = (point: Rgb, share: number): number => luminance(laid(close, mix(page, point, share)));
-  const safe = (point: Rgb, share: number): boolean => (dark ? light(point, share) <= DARK_AT_MOST : light(point, share) >= least);
+  const safe = (point: Rgb, share: number): boolean => (dark ? light(point, share) <= DARK_AT_MOST : light(point, share) >= LIGHT_AT_LEAST);
   let cover = 0;
   for (const point of points) while (cover < 100 && !safe(point, cover / 100)) cover += 1;
   return cover / 100;
@@ -195,8 +193,6 @@ export interface Theme {
   readonly page: Rgb;
   /** Laid over it by the tab in front, the tools under it, a box and an input (`--lift`). */
   readonly lift: Tint;
-  /** The tone of the thin sheet over the picture. */
-  readonly veil: Rgb;
   /** Laid over it by what is quiet there (a bubble), and by a well in a box (`--sunk`). */
   readonly shade: Tint;
   readonly well: Tint;
@@ -222,31 +218,28 @@ export interface Covers {
   readonly least: number;
 }
 
-/** From here on light words are lost on a picture that is as light as this as a whole. */
-const LIGHT_ABOVE = 0.4;
 const BLACK: Rgb = [0, 0, 0];
 const WHITE: Rgb = [255, 255, 255];
 
-/** What the person set: how much shows through the sheet, and what lies over the whole picture (`prefs.ts`, `Backing`). */
+/** What the person set: how strong the sheet is, and how much the picture under it is dimmed (`prefs.ts`, `Backing`). */
 export interface Asked {
-  readonly through: number;
   readonly veil: number;
   readonly dim: number;
 }
 
-/** The sheet is what the picture is not to show: at 100 % there is none, whatever the picture is. */
-export const asPaper = ({ through }: Pick<Asked, 'through'>): number => 1 - through;
+/** How much of a picture the sheet covers at 100 %. */
+export const FULL_VEIL = 0.55;
+/** At 0 % there is none, whatever the picture is. */
+export const asPaper = ({ veil }: Pick<Asked, 'veil'>): number => Math.min(1, veil * FULL_VEIL);
 
 /** The picture's points as they lie under the sheet. */
-const under = (point: Rgb, { veil }: Theme, asked: Asked): Rgb => mix(veil, mix(BLACK, point, asked.dim), asked.veil);
+const under = (point: Rgb, asked: Asked): Rgb => mix(BLACK, point, asked.dim);
 
 /** With words of one kind. */
 function coversOf(measured: Extremes, picture: Size, placed: Placed, view: Size, theme: Theme, dark: boolean, asked: Asked): Covers {
-  const points = behind(measured, picture, view, placed, { x: 0, y: 0, ...view }, dark).map((point) => under(point, theme, asked));
+  const points = behind(measured, picture, view, placed, { x: 0, y: 0, ...view }, dark).map((point) => under(point, asked));
   const least = coverFor(points, theme, dark);
-  // Light words on a light picture are not there at all, nor is the slider that would bring them back: these keep their paper.
-  const lost = dark ? Math.min(1, Math.max(0, (luminance(under(measured.middle, theme, asked)) - LIGHT_ABOVE) / 0.2)) : 0;
-  const window = Math.max(asPaper(asked), least * lost);
+  const window = asPaper(asked);
   // Made for a ground with less, all of them would end up as white or black as the words, and no state had its colour left.
   const pages = points.map((point) => mix(theme.page, point, Math.max(window, least)));
   const boxes = pages.map((back) => laid(theme.lift, back));
@@ -266,28 +259,14 @@ function coversOf(measured: Extremes, picture: Size, placed: Placed, view: Size,
   return { window, dark, inks, marks: set(states, far, SEEN), contrast: contrast(theme.strongest, worstOf(read, theme.strongest)), least };
 }
 
-/** The darkest points of all of the picture, as they lie under the sheet. */
-function everywhere({ dark: from }: Extremes, theme: Theme, asked: Asked): Rgb[] {
-  return Array.from({ length: from.length / 3 }, (_, at) => under([from[at * 3]!, from[at * 3 + 1]!, from[at * 3 + 2]!], theme, asked));
-}
-
 /**
- * The sheet and the words over a picture, in one of the themes. The dark one always has light words. In the light one
- * they are dark on light paper as long as that carries them with ease; past that they are the ones that read better on
- * the picture. It is a matter of the picture and of what is asked, not of the window: it stays while the window's size
- * changes, and whatever shadow is chosen for the words. `alone`: the picture decides by itself, whichever theme is in
- * front and however much of it is let through.
+ * The sheet and the words over a picture. The picture alone says whether the words are light or dark: those that read
+ * better on it as a whole, dimmed as it is. Neither the theme in front, nor the size of the window, nor how strong the
+ * sheet is, nor the words' shadow changes that. `light`: light words, whatever the picture is; the dark theme is still
+ * in front, and goes in a moment.
  */
-export function coversFor(measured: Extremes, picture: Size, placed: Placed, view: Size, themes: Themes, dark: boolean, asked: Asked, alone = false): Covers {
-  if (alone) {
-    const own = under(measured.middle, themes.light, { ...asked, veil: 0 });
-    const light = contrast(themes.dark.strongest, own) > contrast(themes.light.strongest, own);
-    return coversOf(measured, picture, placed, view, themes[light ? 'dark' : 'light'], light, asked);
-  }
-  const its = coversOf(measured, picture, placed, view, themes[dark ? 'dark' : 'light'], dark, asked);
-  const middle = under(measured.middle, themes.light, asked);
-  if (dark || contrast(themes.light.strongest, middle) >= contrast(themes.dark.strongest, middle)) return its;
-  const bare = { page: themes.light.page, close: { ...themes.light.close, share: 0 } };
-  const clear = coverFor(everywhere(measured, themes.light, asked), bare, false, LIGHT_WITH_EASE);
-  return asPaper(asked) >= clear ? its : coversOf(measured, picture, placed, view, themes.dark, true, asked);
+export function coversFor(measured: Extremes, picture: Size, placed: Placed, view: Size, themes: Themes, asked: Asked, light = false): Covers {
+  const middle = under(measured.middle, asked);
+  const dark = light || contrast(themes.dark.strongest, middle) > contrast(themes.light.strongest, middle);
+  return coversOf(measured, picture, placed, view, themes[dark ? 'dark' : 'light'], dark, asked);
 }

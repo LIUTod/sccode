@@ -5,9 +5,10 @@
 
 import { bridge } from '../bridge.ts';
 import { reducedMotion } from '../motion.ts';
-import { getPrefs, setPrefs } from '../prefs.ts';
+import { setPrefs } from '../prefs.ts';
 import { actions, getState } from '../store.ts';
 import { aligned } from './aligned.ts';
+import { daylight, painted, hang } from './hang.ts';
 import { approveAll, box, keyIn, pause, present, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
 import { drag, drawnFile } from './talk.ts';
 
@@ -173,15 +174,11 @@ export const walk: AreaWalk = {
       ['queue-on-input', onInput],
       ['queue-aligned', () => aligned('.dock')],
     ]);
-    const { backDark, backLight } = getPrefs();
-    const arc = { ...backDark, kind: 'drawn', id: 'arc' } as const;
-    setPrefs({ backDark: arc, backLight: arc });
-    await pause(700);
+    await hang(painted('arc'));
     await step('queue-wallpaper', [['queue-keys', keysThere], ['queue-on-input', onInput]]);
-    setPrefs({ theme: 'light' });
-    await pause(400);
+    await hang(await daylight());
     await step('queue-wallpaper-light', [['queue-on-input', onInput]]);
-    setPrefs({ backDark, backLight });
+    setPrefs({ theme: 'light' });
     await pause(400);
     await step('queue-light', [['queue-aligned', () => aligned('.dock')]]);
     setPrefs({ language: 'en' });

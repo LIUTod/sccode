@@ -5,12 +5,12 @@ import { waitingRows } from '../benchrows.ts';
 import { bridge } from '../bridge.ts';
 import { draftOf } from '../inputs.ts';
 import { closeSmallWindow } from '../panels.tsx';
-import { NO_BACKING, setPrefs } from '../prefs.ts';
-import { wallState } from '../settings/wall.ts';
+import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { staged } from '../staged.ts';
 import { stopJob } from '../work.ts';
 import { aligned } from './aligned.ts';
+import { painted, hang } from './hang.ts';
 import { box, pause, press, present, sizeTo, until, whole, type AreaWalk } from './kit.ts';
 import { drag, drawnFile } from './talk.ts';
 
@@ -444,12 +444,11 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await until(() => field() !== null, 2000);
   press('Enter');
   await until(() => field() === null, 2000);
-  setPrefs({ backDark: { ...NO_BACKING, kind: 'drawn', id: 'dusk' } });
-  await until(() => wallState.get().shown, 5000);
+  await hang(painted('dusk'));
   await until(() => present(`${card(two)} .st-with`), 5000);
   await pause(500);
   await step('stage-wall', [['say-keys', keysApart]]);
-  setPrefs({ backDark: NO_BACKING });
+  setPrefs({ theme: 'dark' });
   await begin('stage: asks 发布命令行的预览版', 'ask');
   for (const [n, its] of ['核对接口超时', '整理依赖清单', '改写安装说明', '补上错误码', '合并两份配置', '核对翻译', '清理旧的脚本', '更新截图', '核对发布清单', '统计告警'].entries()) if (all('.st-nodes > .st-card').length < 16) await begin(`stage: ${n % 3 === 2 ? 'short' : 'steps'} ${its}`);
   while (all('.st-nodes > .st-card').length < 16) {

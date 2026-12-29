@@ -10,6 +10,7 @@ import { actions, BENCH, getState, setSettings } from '../store.ts';
 import { aligned } from './aligned.ts';
 import { limit } from './card.ts';
 import { leastContrast, withPaper } from './contrast.ts';
+import { daylight, hang } from './hang.ts';
 import { approveAll, comesBack, pause, present, press, running, setField, until, type AreaWalk } from './kit.ts';
 import { keepNumbers, watchFrames, type Frames } from './smooth.ts';
 import { besideFrames, knowFastest, type Fair } from './yardstick.ts';
@@ -62,11 +63,11 @@ const drawnBySystem = (): number => all('.set :is(select, input[type="checkbox"]
 const WORDS_ON = '.titlebar, .rail, .tabs, .tools, .chat, .overview';
 
 /** Whether every word is readable with each of these behind it, and the least contrast found with each, for the report. */
-async function readable(names: readonly { readonly name: string; readonly back: Backing }[], theme: 'light' | 'dark'): Promise<{ readonly good: boolean; readonly said: string }> {
+async function readable(names: readonly { readonly name: string; readonly back: Backing }[]): Promise<{ readonly good: boolean; readonly said: string }> {
   let good = true;
   const measures: string[] = [];
   for (const { name, back } of names) {
-    setPrefs({ backApart: false, backLight: back, backDark: back });
+    setPrefs({ theme: 'wall', back });
     await until(() => back.kind === 'none' || wallState.get().shown, 4000);
     await pause(450);
     await withPaper();
@@ -74,7 +75,7 @@ async function readable(names: readonly { readonly name: string; readonly back: 
     measures.push(`${name} ${least.toFixed(2)}`);
     if (least >= 4.5) continue;
     good = false;
-    console.warn(`contrast ${theme} ${name}: ${least.toFixed(2)} (${of})`);
+    console.warn(`contrast ${name}: ${least.toFixed(2)} (${of})`);
   }
   return { good, said: measures.join('、') };
 }
@@ -109,14 +110,14 @@ export const walk: AreaWalk = {
   titles: {
     'set-bench': '工作台的工具行：模型、導入、本機在設置裡', 'set-tools-moved': '三個按鈕不在工具行',
     'set-look': '設置 → 外觀：左邊七個分區，右邊一塊一塊，窗口高度固定', 'set-sections': '七個分區', 'set-nothing-native': '沒有系統自己畫的下拉框、勾選框、數字框、取色器', 'set-panel-size': '窗口和輸入框一樣寬，左右邊在一條線上，不超出頁面',
-    'set-shadow': '文字陰影：兩層', 'set-shadow-words': '關閉、1 到 4 層，默認關閉', 'set-shadow-off': '文字陰影：關閉', 'set-shadow-all': '按下就生效、存下；關閉後沒有陰影', 'set-drawn': '選了「極光」：窗口後面換上，列出薄紗、虛化、壓暗、飽和度', 'set-wall-shown': '窗口後面有壁紙', 'set-legible-said': '滑塊的提示裡寫著正文對比度', 'set-own-larger': '按 +、滾輪、加號都能放大；縮到鋪滿窗口為止，再滾就是捲頁面', 'set-tried': '指著一張壁紙：小窗口先換上', 'set-tried-small': '只有小窗口換，移開就換回來', 'set-through': '壁紙可見度：從頭滑到尾', 'set-through-all': '每一步窗口都有變化，到頭圖上沒有紙', 'set-halves': '主題跟隨系統：小窗口一半淺一半深', 'set-halves-both': '兩半各是自己主題的壁紙', 'set-zoom': '界面大小', 'set-zoom-closed': '按下後馬上關窗口，選的大小也留下', 'set-zoom-rests': '按鍵停下以後才生效',
-    'set-drawn-light': '內置壁紙，淺色主題',
+    'set-shadow': '文字陰影：兩層', 'set-shadow-words': '關閉、1 到 4 層，默認關閉', 'set-shadow-off': '文字陰影：關閉', 'set-shadow-all': '按下就生效、存下；關閉後沒有陰影', 'set-drawn': '選了「極光」：窗口後面換上，列出遮罩、虛化、壓暗、飽和度', 'set-wall-shown': '窗口後面有壁紙', 'set-legible-said': '滑塊的提示裡寫著正文對比度', 'set-own-larger': '按 +、滾輪、加號都能放大；縮到鋪滿窗口為止，再滾就是捲頁面', 'set-tried': '指著一張壁紙：小窗口先換上', 'set-tried-small': '只有小窗口換，移開就換回來', 'set-veil': '底色遮罩：從頭滑到尾', 'set-veil-all': '0% 圖上沒有遮罩，每一步都更強，100% 蓋住 55%', 'set-halves': '主題跟隨系統：小窗口一半淺一半深', 'set-halves-both': '兩半都在，沒有壁紙', 'set-zoom': '界面大小', 'set-zoom-closed': '按下後馬上關窗口，選的大小也留下', 'set-zoom-rests': '按鍵停下以後才生效',
+    'set-drawn-read': '內置壁紙，每一張',
     'set-own': '自定義圖片：鋪法、位置、放大', 'set-own-kept': '存了一份副本，放進選項裡', 'set-own-moved': '按住拖動，圖片跟著走，放開就停；方向鍵也能挪', 'set-overtaken': '一張大圖片還在讀取時，選了別的壁紙', 'set-overtaken-pressed': '留在剛選的那一張，讀好的圖片放進選項裡', 'set-overtaken-dropped': '先後拖入兩張：用的是後一張，和哪張先讀好無關', 'set-heic': 'HEIC 圖片也能用', 'set-not-a-picture': '不是圖片的文件：寫明原因',
     'set-dropped': '拖入一張圖片：放開前寫明會做什麼', 'set-dropped-said': '拖著時有提示', 'set-pasted': '粘貼一張圖片，用作壁紙',
     'set-fits': '平鋪', 'set-fits-all': '四種鋪法，各自的位置和大小',
     'set-tuned': '虛化 12 px、壓暗、飽和度 40%：停下以後換成烘焙好的一張', 'set-tuned-baked': '停下以後不再有濾鏡，畫面不跳',
-    'set-hard-dark': '最難的圖片（噪點和黑白大塊），深色主題', 'set-hard-light': '最難的圖片，淺色主題',
-    'set-apart': '兩種主題分別設置：選「浅色」時預覽淺色主題', 'set-apart-other': '預覽的是沒在前面的主題', 'set-picture-removed': '移除圖片以後，用著它的主題回到沒有壁紙', 'set-wall-again': '移除圖片以後，再選一張自帶的壁紙', 'set-type': '對話字號、代碼字號、間距：下面的預覽跟著變', 'set-type-applied': '字號用上了',
+    'set-hard': '最難的圖片（噪點和黑白大塊）',
+    'set-picture-removed': '移除圖片以後，用著它的主題回到沒有壁紙', 'set-wall-again': '移除圖片以後，再選一張自帶的壁紙', 'set-type': '對話字號、代碼字號、間距：下面的預覽跟著變', 'set-type-applied': '字號用上了',
     'set-search': '搜索「字」（板子 7.5）：按名稱找到的直接給控件，字號帶預覽', 'set-search-found': '控件、預覽，和去到那裡的一行', 'set-search-keys': '⌘F 到左欄頂上的搜索框；Esc 先清掉字，回到原來的分區，窗口還在', 'set-search-none': '沒有相關的設置時寫明', 'set-search-models': '搜索「模型」', 'set-search-four': '默認、後台、備用的控件直接給出；搜「思考强度」也是，不能調的模型寫明原因', 'set-default-chosen': '移除默認模型以後，從那句話裡另選一個', 'set-default-no-way-back': '原來是「未選擇」，沒有可以退回的，不給「撤銷」',
     'set-notices': '通用：語言和輸入、通知兩種分別開關', 'set-background': '通用：關窗以後在後台繼續，登錄後常駐', 'set-stay-there': '「关闭窗口后继续运行」在這裡', 'set-login-stays': '打開登錄後常驻，同時打開繼續運行', 'set-awake': '通用：有任務時電腦不睡，選了「始终」', 'set-awake-mains': '原來是接通電源時', 'set-awake-kept': '選了的就是服務那裡的',
     'model-gone': '會話用的模型移除以後，它的輸入框', 'model-gone-said': '寫著已移除，沒有悄悄換成別的', 'model-gone-asked': '按發送打開模型選單，沒有發出', 'model-gone-kept': '寫的字還在',
@@ -138,7 +139,7 @@ export const walk: AreaWalk = {
     'set-computer': '本機（板子 5.6）', 'set-computer-facts': '七項，瀏覽器也在', 'set-keys': '快捷鍵：從「通用」進去的一頁，分三塊', 'set-keys-there': '按這個系統寫，有回到「通用」的路', 'set-about': '數據：導入和導出、存儲', 'set-about-order': '數據位置寫成 ~ 或原樣', 'set-data': '數據：佔用空間、清除緩存、導出', 'set-data-sizes': '各類大小讀到了', 'set-exported': '導出到一個新文件夾', 'set-report': '關於：系統信息', 'set-report-private': '系統信息裡沒有路徑和用戶名', 'set-no-licences': '不列依賴和許可',
     'set-setup': '導入：舊應用的模型連接、MCP 服務、定時任務，導入前先列出來', 'set-setup-kinds': '三類都在，默認全選', 'set-setup-list': '逐項選擇：舊應用的模型連接', 'set-setup-why': '帶不過來的寫明原因', 'set-setup-no-key': '寫著「含密鑰」和地址，密鑰本身哪裡都沒有', 'set-setup-done': '一次導入以後：每一類各一行，寫著數目，能點過去看', 'set-setup-there': '四類都在；原文件夹不在的一個等著選位置', 'set-setup-models': '兩個連接在模型裡，有密鑰；原有的都在，默認模型不變', 'set-setup-masked': '界面和它收到的設置裡都沒有密鑰', 'set-setup-paused': '定時任務導入後都是暫停的',
     'set-import': '逐項選擇會話：全選是半選的樣子', 'set-import-some': '選了三個，寫著已選 3 / 4', 'set-import-lost': '選了文件夾現在的位置：剩下的那個也導入了', 'set-import-found': '會話三個，不再等著選位置', 'set-imported': '再打開同一個應用', 'set-imported-two': '導入過的標著已導入，不再算在要導入的裡面', 'set-imported-day': '會話的時間是它在原處最後一次的時間',
-    'set-wall-wide': '寬 1600，對話後面的壁紙', 'set-wall-even': '頁面自己沒有底，兩邊就是壁紙', 'set-wall-panel': '壁紙上的小窗和輸入框', 'set-wall-clear': '對話旁邊的小窗和輸入框沒有自己的底，跟著頁面透', 'set-wall-panel-light': '淺色主題的小窗和輸入框', 'set-wall-docked': '壁紙上停靠在右側的窗口', 'set-tools-kept': '停靠以後，工具行還是一行、一樣高', 'set-wall-wide-light': '寬 1600，淺色主題的「黃昏」', 'set-wall-smooth': '壁紙開著時拖滑塊、換壁紙、縮放窗口',
+    'set-wall-wide': '寬 1600，對話後面的壁紙', 'set-wall-even': '頁面自己沒有底，兩邊就是壁紙', 'set-wall-panel': '壁紙上的小窗和輸入框', 'set-wall-clear': '對話旁邊的小窗和輸入框沒有自己的底，跟著頁面透', 'set-wall-panel-light': '淺色主題的小窗和輸入框', 'set-wall-docked': '壁紙上停靠在右側的窗口', 'set-tools-kept': '停靠以後，工具行還是一行、一樣高', 'set-wall-wide-light': '寬 1600，亮的圖', 'set-wall-smooth': '壁紙開著時拖滑塊、換壁紙、縮放窗口',
     'set-full': '設置鋪滿整頁', 'set-full-fits': '內容居中，控件不超過 320', 'set-narrow': '寬 480 的窗口', 'set-narrow-fits': '七個分區和每一行都在小窗以內', 'set-narrow-connect': '寬 480：添加模型', 'set-nothing-through': '後面的頁面不透出來', 'set-search-even': '搜索框和標題左邊對齊', 'set-english': '英文界面，外觀', 'set-english-fits': '七個分區一行放得下', 'set-english-models': '英文界面，模型', 'set-english-about': '英文界面，關於', 'set-light': '淺色主題的模型分區', 'set-background-kept': '標出「后台」', 'set-light-look': '淺色主題的外觀分區',
   },
   async run({ step, failed }) {
@@ -169,21 +170,17 @@ export const walk: AreaWalk = {
     await until(() => !present('.walls[inert]'), 3000);
     all('.wall-pick [role="radio"]')[1]?.click();
     await until(() => wallState.get().shown, 5000);
-    setPrefs({ theme: 'dark' });
     unfold('调整壁纸');
     await pause(200);
-    await step('set-drawn', [['set-wall-shown', () => present('.wall.there') && ['veil', 'blur', 'dim', 'saturation'].every((id) => present(row(id)))], ['set-legible-said', () => /\d\.\d : 1/.test($('[data-row="through"] .slider')?.title ?? '')], ['set-aligned', () => aligned('.is-settings')]]);
+    await step('set-drawn', [['set-wall-shown', () => present('.wall.there') && ['veil', 'blur', 'dim', 'saturation'].every((id) => present(row(id)))], ['set-legible-said', () => /\d\.\d : 1/.test($('[data-row="veil"] .slider')?.title ?? '')], ['set-aligned', () => aligned('.is-settings')]]);
     const drawn = DRAWN.map((id) => ({ name: id, back: { ...none, kind: 'drawn' as const, id } }));
     actions.activate(session);
     await pause(300);
-    const drawnDark = await readable(drawn, 'dark');
-    await inTheme('light');
-    const drawnLight = await readable(drawn, 'light');
-    setPrefs({ backLight: drawn[0]!.back, backDark: drawn[0]!.back });
+    const read = await readable(drawn);
+    setPrefs({ back: drawn[0]!.back });
     actions.activate(BENCH);
     await pause(500);
-    await step('set-drawn-light', [[`${String(DRAWN.length)} 種內置壁紙，深色主題：窗口裡每個字的對比度都不低於 4.5（按實際的像素量）（${drawnDark.said}）`, () => drawnDark.good], [`${String(DRAWN.length)} 種內置壁紙，淺色主題：每個字都不低於 4.5（${drawnLight.said}）`, () => drawnLight.good]]);
-    await inTheme('dark');
+    await step('set-drawn-read', [[`${String(DRAWN.length)} 種內置壁紙：窗口裡每個字的對比度都不低於 4.5（按實際的像素量）（${read.said}）`, () => read.good]]);
 
     // The person's own: chosen, moved, one in HEIC, one that is no picture.
     const own = async (name: string): Promise<string | undefined> => {
@@ -221,31 +218,31 @@ export const walk: AreaWalk = {
       await bridge.call('browser.selftest-mouse', type, box.left + 60, box.top + 60 + dy, button);
       await pause(40);
     };
-    const places = [getPrefs().backDark.y];
+    const places = [getPrefs().back.y];
     await mouse('mouseMove', 0);
     await mouse('mouseDown', 0, 1);
     for (const dy of [4, 8, 12]) await mouse('mouseMove', dy, 1);
     const held = small.classList.contains('held');
     await mouse('mouseUp', 12, 1);
-    places.push(getPrefs().backDark.y);
+    places.push(getPrefs().back.y);
     await mouse('mouseMove', 30);
-    places.push(getPrefs().backDark.y);
+    places.push(getPrefs().back.y);
     small.focus();
     for (let n = 0; n < 6; n += 1) key('.mini', 'ArrowDown');
-    places.push(getPrefs().backDark.y);
+    places.push(getPrefs().back.y);
     // Larger by the key, by the wheel once it is pressed, and by the button under it; never smaller than the window.
-    const zooms = [getPrefs().backDark.zoom];
+    const zooms = [getPrefs().back.zoom];
     key('.mini', '+');
-    zooms.push(getPrefs().backDark.zoom);
+    zooms.push(getPrefs().back.zoom);
     const wheel = (deltaY: number): boolean => small.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY }));
     wheel(-100);
-    zooms.push(getPrefs().backDark.zoom);
+    zooms.push(getPrefs().back.zoom);
     await pause(60);
     click('[data-row="enlarge"] button:last-child');
-    zooms.push(getPrefs().backDark.zoom);
+    zooms.push(getPrefs().back.zoom);
     await pause(60);
     wheel(4000);
-    const least = getPrefs().backDark.zoom;
+    const least = getPrefs().back.zoom;
     const scrolls = wheel(100);
     await pause(700);
     $(row('background'))?.scrollIntoView({ block: 'start' });
@@ -258,7 +255,7 @@ export const walk: AreaWalk = {
     const last = all('.wall-pick:not(.add)').at(-1)!;
     point(small, last);
     const tried = await until(() => seen() !== worn[0], 3000);
-    const untouched = $('.wall > .on')!.style.backgroundImage === worn[1] && getPrefs().backDark.id === hills;
+    const untouched = $('.wall > .on')!.style.backgroundImage === worn[1] && getPrefs().back.id === hills;
     await pause(300);
     await step('set-tried', [['set-tried-small', () => tried && untouched]]);
     point(last, small);
@@ -277,7 +274,7 @@ export const walk: AreaWalk = {
     $(row('fit'))?.scrollIntoView({ block: 'center' });
     await step('set-fits', [['set-fits-all', () => placed.join() === 'cover no-repeat,contain no-repeat,auto repeat,auto no-repeat']]);
     all('[data-row="fit"] [role="radio"]')[0]?.click();
-    setPrefs({ backLight: { ...getPrefs().backDark, blur: 12, dim: 0.2, saturation: 0.4 }, backDark: { ...getPrefs().backDark, fit: 'cover', blur: 12, dim: 0.2, saturation: 0.4 } });
+    setPrefs({ back: { ...getPrefs().back, fit: 'cover', blur: 12, dim: 0.2, saturation: 0.4 } });
     // The filter is there from when the page has drawn the change until the copy takes its place, `REST_MS` later at the least.
     const live = await until(() => $('.wall > .on')!.style.filter.includes('blur(12px)'), 4000);
     const since = performance.now();
@@ -285,7 +282,7 @@ export const walk: AreaWalk = {
     console.warn(`wallpaper: ms from the filter to the copy in its place: ${(performance.now() - since).toFixed(0)}`);
     await pause(400);
     await step('set-tuned', [['set-tuned-baked', () => live && $('.wall > .on')!.style.filter === 'none' && $('.wall > .on')!.style.backgroundImage.includes('blob:')]]);
-    setPrefs({ backLight: { ...none, kind: 'own', id: hills ?? '' }, backDark: { ...none, kind: 'own', id: hills ?? '' } });
+    setPrefs({ back: { ...none, kind: 'own', id: hills ?? '' } });
 
     // Dropped, and pasted.
     const blank = document.createElement('canvas');
@@ -315,7 +312,7 @@ export const walk: AreaWalk = {
     await until(() => getPrefs().pictures.length === 3, 6000);
     busy = false;
     console.warn(`wallpaper: ms from the paste to its being kept, the page busy: ${String(Math.round(performance.now() - from))}`);
-    await step('set-pasted', [['set-pasted', () => getPrefs().pictures.length === 3 && getPrefs().backDark.id === getPrefs().pictures[0]]]);
+    await step('set-pasted', [['set-pasted', () => getPrefs().pictures.length === 3 && getPrefs().back.id === getPrefs().pictures[0]]]);
     // A large picture is read for a moment: what is pressed meanwhile stays, another picture dropped after it too.
     const large = document.createElement('canvas');
     [large.width, large.height] = [5000, 4000];
@@ -327,19 +324,19 @@ export const walk: AreaWalk = {
     all('.walls [role="radio"]')[0]?.click();
     await until(() => getPrefs().pictures.length === 4, 10_000);
     await pause(200);
-    const pressedMeanwhile = getPrefs().pictures.length === 4 && getPrefs().backDark.kind === 'none';
+    const pressedMeanwhile = getPrefs().pictures.length === 4 && getPrefs().back.kind === 'none';
     drop(slow);
     drop(carried);
     await until(() => getPrefs().pictures.length === 6, 10_000);
     await pause(200);
-    const bytes = await bridge.call('settings.picture', getPrefs().backDark.id, false);
+    const bytes = await bridge.call('settings.picture', getPrefs().back.id, false);
     const droppedLater = getPrefs().pictures.length === 6 && bytes instanceof Uint8Array && (await createImageBitmap(new Blob([bytes as BlobPart]))).width === 640;
     await step('set-overtaken', [['set-overtaken-pressed', () => pressedMeanwhile], ['set-overtaken-dropped', () => droppedLater]]);
     for (const _ of [1, 2, 3, 4, 5]) {
       click('.wall-x');
       await pause(100);
     }
-    setPrefs({ backLight: { ...none, kind: 'own', id: hills ?? '' }, backDark: { ...none, kind: 'own', id: hills ?? '' } });
+    setPrefs({ back: { ...none, kind: 'own', id: hills ?? '' } });
     const heic = bridge.platform === 'darwin' ? await own('photo.heic') : '-';
     await bridge.call('settings.choose', 'notes.txt');
     await until(() => present('.wallpapers .set-problem'), 4000);
@@ -350,66 +347,52 @@ export const walk: AreaWalk = {
     const hard: { name: string; back: Backing }[] = [];
     for (const name of ['noise.png', 'white.png', 'black.png']) {
       const id = await own(name);
-      if (id === undefined) failed('set-hard-dark', 'set-own-kept');
-      else hard.push({ name, back: { ...none, kind: 'own', id, through: 1, veil: 0 } });
+      if (id === undefined) failed('set-hard', 'set-own-kept');
+      else hard.push({ name, back: { ...none, kind: 'own', id, veil: 0 } });
     }
     actions.activate(session);
-    const hardDark = await readable(hard, 'dark');
-    setPrefs({ backLight: hard[0]!.back, backDark: hard[0]!.back });
-    await pause(500);
-    await step('set-hard-dark', [[`噪點、全白、全黑，深色主題：每個字都不低於 4.5（${hardDark.said}）`, () => hardDark.good]]);
-    await inTheme('light');
-    const hardLight = await readable(hard, 'light');
-    setPrefs({ backLight: hard[0]!.back, backDark: hard[0]!.back });
+    const hardRead = await readable(hard);
+    setPrefs({ back: hard[0]!.back });
     actions.activate(BENCH);
     await pause(500);
-    await step('set-hard-light', [[`噪點、全白、全黑，淺色主題：每個字都不低於 4.5（${hardLight.said}）`, () => hardLight.good]]);
+    await step('set-hard', [[`噪點、全白、全黑：每個字都不低於 4.5（${hardRead.said}）`, () => hardRead.good]]);
 
-    // How much shows through, on the hardest of them: from one end to the other every step changes the window, and the end is where it stops.
-    await inTheme('dark');
+    // The sheet, on the hardest of them: from one end to the other every step changes the window; at 0 there is none, at 100 it covers 55 %.
     goTo('look');
-    await until(() => present('[data-row="through"] .slider-track'), 3000);
+    await until(() => present('[data-row="veil"] .slider-track'), 3000);
     const papers: number[] = [];
-    const track = '[data-row="through"] .slider-track';
+    const track = '[data-row="veil"] .slider-track';
     const share = (): number => Number($(track)?.getAttribute('aria-valuenow'));
-    for (let n = 0; n < 24 && share() < 100; n += 1) key(track, 'ArrowRight');
+    for (let n = 0; n < 24 && share() > 0; n += 1) key(track, 'ArrowLeft');
     await pause(200);
-    const most = [share(), getPrefs().backDark.through, Number.parseInt(text('[data-row="through"] .slider-value'), 10)] as const;
+    const bottom = [share(), getPrefs().back.veil, Number.parseInt(text('[data-row="veil"] .slider-value'), 10)] as const;
     for (let n = 0; n <= 10; n += 1) {
       papers.push(wallState.get().covers?.window ?? 0);
       for (let step = 0; step < 2; step += 1) {
-        key(track, 'ArrowLeft');
+        key(track, 'ArrowRight');
         await pause(40);
       }
       await pause(100);
     }
-    await step('set-through', [['set-through-all', () => most[0] === 100 && most[1] === 1 && most[2] === 100 && papers[0] === 0 && papers.every((paper, n) => n === 0 || paper > papers[n - 1]!)]]);
+    await step('set-veil', [['set-veil-all', () => bottom.join() === '0,0,0' && papers[0] === 0 && Math.abs(papers.at(-1)! - 0.55) < 0.001 && papers.every((paper, n) => n === 0 || paper > papers[n - 1]!)]]);
 
-    // One each for the two themes; a picture taken away; no transparency.
-    setPrefs({ backApart: true, backLight: { ...none, kind: 'drawn', id: 'arc' }, backDark: { ...none, kind: 'own', id: hills ?? '' } });
-    await pause(500);
-    $(row('background'))?.scrollIntoView({ block: 'start' });
-    all('.wallpapers > .segmented [role="radio"]')[0]?.click();
-    unfold('调整壁纸');
-    await until(() => present('.mini-window[data-side="light"]'), 3000);
-    await pause(400);
-    await step('set-apart', [['set-apart-other', () => present('.mini-window[data-side="light"]') && !present('.mini-window[data-side="dark"]') && $('.wall-pick [aria-checked="true"]')?.textContent === '弧']]);
-    // The theme that follows the system: both of them, a half each; one pressed is the one being set.
+    // Without a wallpaper the small window is as the system: both themes, a half each.
     setPrefs({ theme: 'system' });
     await until(() => all('.mini-window').length === 2, 3000);
     await pause(400);
-    await step('set-halves', [['set-halves-both', () => ['left', 'right'].every((half) => present(`.mini-window.${half} .mini-wall`))]]);
-    setPrefs({ theme: 'dark' });
-    await until(() => all('.mini-window').length === 1, 3000);
+    await step('set-halves', [['set-halves-both', () => ['left', 'right'].every((half) => present(`.mini-window.${half}`)) && !present('.mini-wall')]]);
+    // The person's own taken away, the one that hangs with them.
+    setPrefs({ theme: 'wall', back: { ...none, kind: 'own', id: hills ?? '' } });
+    await until(() => all('.mini-window').length === 1 && !present('.walls[inert]'), 3000);
     while (present('.wall-x')) {
       click('.wall-x');
       await pause(60);
     }
-    const taken = getPrefs().pictures.length === 0 && getPrefs().backDark.kind === 'none' && getPrefs().backLight.kind === 'drawn';
-    setPrefs({ backApart: false, backLight: { ...none, kind: 'drawn', id: 'dusk' }, backDark: { ...none, kind: 'drawn', id: 'dusk' } });
+    const taken = getPrefs().pictures.length === 0 && getPrefs().back.kind === 'none' && getPrefs().theme === 'wall';
+    setPrefs({ back: { ...none, kind: 'drawn', id: 'dusk' } });
     await until(() => wallState.get().shown, 4000);
     await step('set-wall-again', [['set-picture-removed', () => taken], ['set-wall-shown', () => present('.wall.there')]]);
-    setPrefs({ backLight: none, backDark: none });
+    setPrefs({ theme: 'dark', back: none });
 
     // The sizes, under the lines they change; the window's own waits until the hand rests.
     for (let n = 0; n < 3; n += 1) {
@@ -1045,7 +1028,7 @@ export const walk: AreaWalk = {
     await bridge.call('settings.size', 1600, 1000);
     goTo('look');
     actions.activate(session);
-    setPrefs({ backLight: drawn[0]!.back, backDark: drawn[0]!.back });
+    setPrefs({ theme: 'wall', back: drawn[0]!.back });
     await until(() => wallState.get().shown, 4000);
     await pause(400);
     await step('set-wall-wide', [['set-wall-shown', () => present('.wall.there')], ['set-wall-even', () => (({ backgroundImage, backgroundColor }) => backgroundImage === 'none' && backgroundColor === 'rgba(0, 0, 0, 0)')(getComputedStyle(document.querySelector('.page')!))]]);
@@ -1066,23 +1049,17 @@ export const walk: AreaWalk = {
     await step('set-wall-docked', [['set-tools-kept', () => tools() === beside]]);
     click('.side-dock [data-act="undock"]');
     await until(() => present('.panel') && !present('.side-dock'), 4000);
-    await inTheme('light');
-    setPrefs({ backLight: { ...none, kind: 'drawn', id: 'dusk' }, backDark: { ...none, kind: 'drawn', id: 'dusk' } });
-    await pause(400);
+    await hang(await daylight());
     await step('set-wall-panel-light', [clear]);
     closeSmallWindow();
     await until(() => !present('.panel'), 3000);
     await bridge.call('settings.size', 1600, 1000);
     await pause(400);
     await step('set-wall-wide-light', [['set-wall-shown', () => present('.wall.there')]]);
-    await inTheme('dark');
 
     // Every frame while a hand is on a slider, another wallpaper is chosen, or the window's edge is dragged.
     await bridge.call('settings.size', 1180, 860);
-    const both = (change: Partial<Backing>): void => {
-      const next = { ...getPrefs().backDark, ...change };
-      setPrefs({ backLight: next, backDark: next });
-    };
+    const both = (change: Partial<Backing>): void => setPrefs({ back: { ...getPrefs().back, ...change } });
     both({ kind: 'drawn', id: 'aurora' });
     await until(() => wallState.get().shown, 4000);
     // With the small window beside the sliders, as while a hand is on them.
@@ -1091,7 +1068,7 @@ export const walk: AreaWalk = {
     await pause(600);
     await knowFastest();
     const measured: Record<string, Measured> = {};
-    for (const [name, change] of [['薄纱', (at: number) => ({ veil: at * 0.7 })], ['通透度', (at: number) => ({ through: 1 - at * 0.6 })], ['虚化', (at: number) => ({ blur: Math.round(at * 24) })], ['饱和度', (at: number) => ({ saturation: Math.round(at * 150) / 100 })]] as const) {
+    for (const [name, change] of [['遮罩', (at: number) => ({ veil: 1 - at })], ['虚化', (at: number) => ({ blur: Math.round(at * 24) })], ['饱和度', (at: number) => ({ saturation: Math.round(at * 150) / 100 })]] as const) {
       measured[name] = await moving(70, (at) => both(change(at)));
       both({ ...none, kind: 'drawn', id: 'aurora' });
       await pause(500);
@@ -1115,7 +1092,7 @@ export const walk: AreaWalk = {
     await pause(400);
     await step('set-wall-smooth', [...Object.entries(measured).map(([name, frames]) => limit(`${saidOf(name, frames)}（扣除後不超過 16 毫秒，沒有超過 50 毫秒的停頓）`, saidOf(name, frames), () => smooth(frames))), ['遮罩一直鋪滿窗口', () => opened === innerWidth && $('.wall')!.getBoundingClientRect().width === innerWidth]]);
 
-    setPrefs({ backLight: none, backDark: none });
+    setPrefs({ theme: 'dark', back: none });
     actions.activate(BENCH);
     await pause(400);
     click('.is-settings .panel-head [data-act="full"]');

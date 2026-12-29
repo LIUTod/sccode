@@ -2,9 +2,10 @@
 
 import { bridge } from '../bridge.ts';
 import { toggleSmallWindow } from '../panels.tsx';
-import { NO_BACKING, setPrefs } from '../prefs.ts';
+import { setPrefs } from '../prefs.ts';
 import { actions, getState, modelIn } from '../store.ts';
 import { aligned } from './aligned.ts';
+import { daylight, hang } from './hang.ts';
 import { chat, pause, present, press, running, sizeTo, until, type AreaWalk } from './kit.ts';
 import { keepNumbers } from './smooth.ts';
 
@@ -165,10 +166,10 @@ export const walk: AreaWalk = {
     setPrefs({ language: 'en', theme: 'light' });
     await pause(500);
     await step('spine-english', [['spine-english-said', () => document.querySelector('.spine-list')?.getAttribute('aria-label') === 'Turns of this session' && row(360)?.textContent?.includes('359') === true && !/程序/.test(row(360)?.textContent ?? '')], ['spine-in-line', () => aligned('.spine')]]);
-    setPrefs({ language: 'zh', backLight: { ...NO_BACKING, kind: 'drawn', id: 'dusk' } });
+    await hang(await daylight(), { language: 'zh' });
     await pause(700);
     await step('spine-wall', [['spine-no-ground', () => getComputedStyle(document.querySelector('.spine')!).backgroundColor === 'rgba(0, 0, 0, 0)']]);
-    setPrefs({ theme: 'dark', backLight: NO_BACKING });
+    setPrefs({ theme: 'dark' });
 
     // A window over the conversation takes the room; one docked beside it leaves less, and the directory goes by what is left.
     const clear = (): boolean => !present('.spine-list') || (box('.spine').right <= box('.chat .msg').left && box('.spine').right <= (present('.panel') ? box('.panel').left : Infinity));

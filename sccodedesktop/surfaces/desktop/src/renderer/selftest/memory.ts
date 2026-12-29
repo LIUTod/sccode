@@ -4,12 +4,12 @@ import { bridge } from '../bridge.ts';
 import { newsOf } from '../noted.tsx';
 import { notes, place } from '../notes.ts';
 import { showMemory, toggleSmallWindow } from '../panels.tsx';
-import { NO_BACKING, setPrefs } from '../prefs.ts';
+import { setPrefs } from '../prefs.ts';
 import { openSettings } from '../settings/nav.ts';
-import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { openSessions } from '../sessionsview.ts';
 import { aligned } from './aligned.ts';
+import { daylight, hang } from './hang.ts';
 import { approveAll, pause, present, press, running, setField, until, sizeTo, type AreaWalk } from './kit.ts';
 import { evenField, FIELD_TITLE } from './oneframe.ts';
 import { plain } from './sight.ts';
@@ -397,12 +397,9 @@ export const walk: AreaWalk = {
     setPrefs({ theme: 'light' });
     await step('memory-light');
     const fits = (): boolean => seen('.panel-body, .sectioned-page, .side-dock').every((one) => one.scrollWidth <= one.clientWidth + 1);
-    const dusk = { ...NO_BACKING, kind: 'drawn', id: 'dusk' } as const;
-    setPrefs({ backLight: dusk, backDark: dusk });
-    await until(() => wallState.get().shown, 4000);
-    await pause(300);
+    await hang(await daylight());
     await step('memory-wall', [['notes-aligned', () => aligned('.panel')]]);
-    setPrefs({ backLight: NO_BACKING, backDark: NO_BACKING });
+    setPrefs({ theme: 'light' });
     for (const width of [480, 380]) {
       await sizeTo(width);
       // Where a note is from is running text here: it ends where it wraps.

@@ -3,12 +3,12 @@
 import { bench } from '../bench.ts';
 import { bridge } from '../bridge.ts';
 import { NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
-import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { draftOf, drafts, keepDraft } from '../taskdrafts.ts';
 import { openTasks } from '../taskview.ts';
 import { localZone } from '../zones.ts';
 import { aligned } from './aligned.ts';
+import { daylight, painted, hang } from './hang.ts';
 import { pause, present, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
 import { evenField, FIELD_TITLE } from './oneframe.ts';
 import { fits, plain } from './sight.ts';
@@ -227,16 +227,14 @@ async function listed(step: Walk['step']): Promise<void> {
   await step('tasks-list-380-en', [['tasks-380-in', () => fits()], ['ahead-hours', hours]]);
   openTasks({ page: 'list' });
   await sizeTo();
-  setPrefs({ theme: 'dark', backLight: dusk, backDark: dusk });
-  await until(() => wallState.get().shown, 4000);
-  await pause(300);
+  await hang(painted('dusk'));
   await step('tasks-list-en', [
     ['tasks-en-in', () => fits() && /2 need attention/.test(words('.sectioned-page')) && hours()],
     // When it runs next is read whole: what is cut short is the project after it.
     ['tasks-en-said', () => all('[data-stand="needs"][data-schedule] small').every((one) => /^\w+ · Next: \w+ \d\d:\d\d · /.test(one.textContent ?? '') && ends(one, /\d\d:\d\d/))],
     ['tasks-aligned', () => lined()],
   ]);
-  setPrefs({ language: 'zh', backLight: NO_BACKING, backDark: NO_BACKING });
+  setPrefs({ language: 'zh', theme: 'dark' });
   await pause(300);
 
   // The one that is off: on with one press on its page, and off again; the keys are still in the list.
@@ -596,15 +594,13 @@ async function one(step: Walk['step']): Promise<void> {
   await pause(300);
   await step('task-380-en', [['form-in', () => fits()]]);
   await sizeTo();
-  setPrefs({ backLight: dusk, backDark: dusk });
-  await until(() => wallState.get().shown, 4000);
-  await pause(300);
+  await hang(await daylight());
   await step('task-en', [['form-in', () => fits()], ['says-holds', () => holds('a task, English')], ['task-one-aligned', () => lined()]]);
   await open('when');
   await until(() => /Next/.test(words('.task-next-times')), 3000);
   await step('task-when-en', [['form-in', () => fits()]]);
   await shut();
-  setPrefs({ language: 'zh', theme: 'dark', backLight: NO_BACKING, backDark: NO_BACKING });
+  setPrefs({ language: 'zh', theme: 'dark' });
   openTasks({ page: 'list' });
   await until(() => present('.task-past'), 3000);
 }

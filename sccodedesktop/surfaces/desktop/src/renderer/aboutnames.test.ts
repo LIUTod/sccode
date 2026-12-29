@@ -25,9 +25,7 @@ const plain = (zh: string): string => zh.replace(/\|\w+$/, '');
 /** Settings told of in words of their own, not by their names: several in one, or shorter so. */
 const SAID_AS: Partial<Record<EntryId, string>> = {
   background: 'wallpaper',
-  apart: 'one for each theme',
   fit: 'how it lies',
-  through: 'how much of it shows',
   shadow: 'a shadow for the words on it',
   veil: 'the shade over it',
   blur: 'the shade over it',

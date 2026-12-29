@@ -1,36 +1,36 @@
 /**
  * The window in small (设置 → 外观), as the theme, the accent and the wallpaper make it look. The person's own picture is
- * dragged and enlarged on it, and a wallpaper pointed at is tried on here before the window itself puts it on. While the
- * theme follows the system it is half light and half dark.
+ * dragged and enlarged on it, and a wallpaper pointed at is tried on here before the window itself puts it on. Without a
+ * wallpaper, while the theme follows the system, it is half light and half dark.
  */
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 
 import { t } from '../i18n.ts';
-import { usePref, usePrefs, type Backing } from '../prefs.ts';
-import { backingOf, editing, larger, MOST_LARGER, setBacking, smaller, useBacking, type Side } from './backing.ts';
+import { getPrefs, hungOf, NO_BACKING, usePref, usePrefs, type Backing } from '../prefs.ts';
+import { editing, larger, MOST_LARGER, setBacking, smaller } from './backing.ts';
 import { cssOf, type Covers } from './legible.ts';
 import { usePointed } from './parts.tsx';
 import { ACCENT_INKS } from './themes.ts';
-import { goesAlone, hiddenBy, keyOf, placedStyle, shadeOf, softStyle, useDarkTheme, useLook, usePicture, useView, variablesOf, wallState, type Shown } from './wall.ts';
+import { hiddenBy, keyOf, placedStyle, shadeOf, softStyle, useDarkTheme, useLook, usePicture, useView, variablesOf, wallState, type Shown } from './wall.ts';
 
-/** One theme's window with a wallpaper; `half`: only that side of it. */
-function Pane({ side, back, half, alone = false }: { readonly side: Side; readonly back: Backing; /** The picture decides whether it is light or dark. */ readonly alone?: boolean; readonly half?: 'left' | 'right' | undefined }) {
+/** The window with a wallpaper, or in one of the themes without; `half`: only that side of it. */
+function Pane({ side, back = NO_BACKING, half }: { readonly side: 'light' | 'dark'; readonly back?: Backing; readonly half?: 'left' | 'right' }) {
   const accent = usePref('accent');
   const shadow = usePref('wordShadow');
-  const its = usePref(side === 'dark' ? 'backDark' : 'backLight');
+  const its = usePref('back');
   const view = useView();
   const dark = side === 'dark';
   // What the window itself shows it has worked out; only the picture is asked for.
-  const same = useDarkTheme() === dark && back === its;
+  const same = back === its;
   const covers = wallState.use((now) => now.covers);
-  const picture = usePicture(same ? back : undefined, dark);
-  const look = useLook(same ? undefined : back, dark, `${accent} ${String(shadow)}`, alone);
+  const picture = usePicture(same ? back : undefined);
+  const look = useLook(same ? undefined : back, `${accent} ${String(shadow)}`);
   /** The last one that was whole stays until the next is. */
   const held = useRef<{ readonly shown: Shown; readonly covers: Covers; readonly back: Backing } | undefined>(undefined);
   const ready = same ? (picture === undefined || covers === undefined ? undefined : { shown: picture, covers }) : look === undefined ? undefined : { shown: look, covers: look.covers };
   if (back.kind === 'none' || hiddenBy() !== undefined) held.current = undefined;
-  else if (ready?.shown.of === keyOf(back, dark)) held.current = { ...ready, back };
+  else if (ready?.shown.of === keyOf(back)) held.current = { ...ready, back };
   const now = held.current;
   // The reading column as wide a share of the page as it is in the window.
   const page = Math.max(1, view.width - (view.width >= 640 ? 48 : 0));
@@ -86,44 +86,34 @@ export const isMovable = ({ kind, fit }: Backing): boolean => kind === 'own' && 
 
 export function LiveWindow() {
   const prefs = usePrefs();
-  const { side, back } = useBacking();
+  const back = hungOf(prefs);
   const tried = editing.use((now) => now.tried);
   const view = useView();
   const box = usePointed<HTMLDivElement>('place');
   const [held, setHeld] = useState(false);
-  /** Where the pointer was last, and whose picture it moves. */
-  const last = useRef({ x: 0, y: 0, side });
-  const [light, dark] = useMemo(() => {
-    const worn = (one: Side): Backing => {
-      const its = backingOf(one, prefs);
-      return tried === undefined || (prefs.backApart && one !== side) || (tried.kind === its.kind && tried.id === its.id) ? its : { ...its, ...tried, x: 0.5, y: 0.5, zoom: 1 };
-    };
-    return [worn('light'), worn('dark')];
-  }, [prefs, side, tried]);
-  // Pointed at, a picture of the person's own is shown as it will be once it is chosen.
-  const alone = goesAlone(tried === undefined ? prefs : { ...prefs, theme: 'wall' }, light);
-  const whole = !alone && (prefs.theme === 'system' || prefs.theme === 'wall');
+  /** Where the pointer was last. */
+  const last = useRef({ x: 0, y: 0 });
+  const worn = useMemo((): Backing => (tried === undefined || (tried.kind === back.kind && tried.id === back.id) ? back : { ...back, ...tried, x: 0.5, y: 0.5, zoom: 1 }), [back, tried]);
+  const none = worn.kind === 'none';
+  const front = useDarkTheme() ? 'dark' : 'light';
+  const side = prefs.theme === 'light' || prefs.theme === 'dark' ? prefs.theme : front;
+  const whole = none && (prefs.theme === 'system' || prefs.theme === 'wall');
   const movable = isMovable(back);
-  const picture = usePicture(movable ? back : undefined, side === 'dark');
+  const picture = usePicture(movable ? back : undefined);
 
-  const move = (one: Side, dx: number, dy: number): void => {
-    const [size, its] = [box.current, backingOf(one)];
+  const move = (dx: number, dy: number): void => {
+    const [size, its] = [box.current, hungOf(getPrefs())];
     if (size === null || picture === undefined || !isMovable(its)) return;
     // What is left over on each side, in the small window's points; the picture follows the hand.
     const scale = Math.max(size.clientWidth / picture.width, size.clientHeight / picture.height) * its.zoom;
     const over = { x: picture.width * scale - size.clientWidth, y: picture.height * scale - size.clientHeight };
     const to = (value: number, by: number, room: number): number => (room < 1 ? value : Math.max(0, Math.min(1, value - by / room)));
-    setBacking(one, { x: to(its.x, dx, over.x), y: to(its.y, dy, over.y) });
+    setBacking({ x: to(its.x, dx, over.x), y: to(its.y, dy, over.y) });
   };
   const drag = (event: PointerEvent<HTMLDivElement>): void => {
-    if (event.button !== 0) return;
-    const at = event.currentTarget.getBoundingClientRect();
-    // Each half is a theme's: pressed, it is the one being set.
-    const one: Side = !whole ? side : event.clientX < at.left + at.width / 2 ? 'light' : 'dark';
-    if (prefs.backApart && one !== side) editing.set({ side: one });
-    if (!isMovable(backingOf(one))) return;
+    if (event.button !== 0 || !movable) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    last.current = { x: event.clientX, y: event.clientY, side: one };
+    last.current = { x: event.clientX, y: event.clientY };
     setHeld(true);
   };
   // Pinched, or with the key held, or once it is pressed: else the wheel goes on scrolling the page.
@@ -133,17 +123,17 @@ export function LiveWindow() {
     const wheel = (event: WheelEvent): void => {
       const pinched = event.ctrlKey || event.metaKey;
       if (!pinched && document.activeElement !== size) return;
-      const { zoom } = backingOf(side);
+      const { zoom } = getPrefs().back;
       const next = Math.round(Math.max(1, Math.min(MOST_LARGER, zoom * Math.exp(-event.deltaY * (pinched ? 0.01 : 0.002)))) * 1000) / 1000;
       if (!pinched && next === zoom) return;
       event.preventDefault();
-      setBacking(side, { zoom: next });
+      setBacking({ zoom: next });
     };
     size.addEventListener('wheel', wheel, { passive: false });
     return () => size.removeEventListener('wheel', wheel);
-  }, [movable, side]);
+  }, [movable]);
 
-  const said = whole ? t('浅色和深色主题的预览') : side === 'dark' ? t('深色主题的预览') : t('浅色主题的预览');
+  const said = whole ? t('浅色和深色主题的预览') : !none ? t('壁纸的预览') : side === 'dark' ? t('深色主题的预览') : t('浅色主题的预览');
   const ratio = Math.max(0.9, Math.min(1.9, view.width / view.height));
   return (
     <div
@@ -155,9 +145,9 @@ export function LiveWindow() {
       onPointerDown={drag}
       onPointerMove={(event) => {
         if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-        const { x, y, side: one } = last.current;
-        move(one, event.clientX - x, event.clientY - y);
-        last.current = { x: event.clientX, y: event.clientY, side: one };
+        const { x, y } = last.current;
+        move(event.clientX - x, event.clientY - y);
+        last.current = { x: event.clientX, y: event.clientY };
       }}
       onPointerUp={() => setHeld(false)}
       onPointerCancel={() => setHeld(false)}
@@ -167,17 +157,17 @@ export function LiveWindow() {
         const zoom = event.key === '+' || event.key === '=' ? larger(back.zoom) : event.key === '-' ? smaller(back.zoom) : undefined;
         if (step === undefined && zoom === undefined) return;
         event.preventDefault();
-        if (step !== undefined) move(side, -step[0]!, -step[1]!);
-        else if (zoom !== undefined) setBacking(side, { zoom });
+        if (step !== undefined) move(-step[0]!, -step[1]!);
+        else if (zoom !== undefined) setBacking({ zoom });
       }}
     >
       {whole ? (
         <>
-          <Pane side="light" back={light} half="left" />
-          <Pane side="dark" back={dark} half="right" />
+          <Pane side="light" half="left" />
+          <Pane side="dark" half="right" />
         </>
       ) : (
-        <Pane side={alone ? 'light' : side} back={side === 'dark' ? dark : light} alone={alone} />
+        <Pane side={side} back={worn} />
       )}
     </div>
   );

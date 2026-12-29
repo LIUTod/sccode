@@ -9,8 +9,8 @@ const DARK_INKS = { 'fg-2': [185, 191, 204], 'fg-3': [150, 157, 176], accent: [1
 export const CLOSE = { plain: [0, 0.12, 0.2, 0.26, 0.33], sharp: [0, 0.16, 0.26, 0.34, 0.46] } as const;
 
 export const THEMES: Themes = {
-  light: { page: [255, 255, 255], lift: { colour: [255, 255, 255], share: 0.55 }, veil: [255, 255, 255], shade: { colour: [22, 27, 38], share: 0.055 }, well: { colour: [22, 27, 38], share: 0.045 }, close: { colour: [255, 255, 255], share: 0 }, strongest: [18, 21, 28], inks: LIGHT_INKS },
-  dark: { page: [22, 24, 30], lift: { colour: [255, 255, 255], share: 0.07 }, veil: [8, 10, 16], shade: { colour: [255, 255, 255], share: 0.07 }, well: { colour: [255, 255, 255], share: 0.05 }, close: { colour: [8, 10, 16], share: 0 }, strongest: [237, 239, 244], inks: DARK_INKS },
+  light: { page: [255, 255, 255], lift: { colour: [255, 255, 255], share: 0.55 }, shade: { colour: [22, 27, 38], share: 0.055 }, well: { colour: [22, 27, 38], share: 0.045 }, close: { colour: [255, 255, 255], share: 0 }, strongest: [18, 21, 28], inks: LIGHT_INKS },
+  dark: { page: [22, 24, 30], lift: { colour: [255, 255, 255], share: 0.07 }, shade: { colour: [255, 255, 255], share: 0.07 }, well: { colour: [255, 255, 255], share: 0.05 }, close: { colour: [8, 10, 16], share: 0 }, strongest: [237, 239, 244], inks: DARK_INKS },
 };
 
 /** The accents a person can choose, in each theme. */

@@ -2,10 +2,11 @@
 
 import { bridge } from '../bridge.ts';
 import { extending, keyOf, refreshServices, showPart } from '../extending.ts';
-import { NO_BACKING, setPrefs } from '../prefs.ts';
+import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { openSessions } from '../sessionsview.ts';
 import { FRAME_TITLES, sameFrame } from './oneframe.ts';
+import { daylight, painted, hang } from './hang.ts';
 import { approveAll, box, drawnOn, keyIn, pause, present, press, running, setField, typeIn, until, sizeTo, type AreaWalk } from './kit.ts';
 
 /** The key the seed keeps for a service. */
@@ -503,16 +504,13 @@ export const walk: AreaWalk = {
     setPrefs({ theme: 'light' });
     await until(() => matchMedia('(prefers-color-scheme: light)').matches, 5000);
     await step('extend-light', [['project-yes', () => used && approved], ['project-whole', () => teamLet && teamAsked]]);
-    // Over a picture, in either theme: the tree, the chain and what is wrong with one.
+    // Over a light picture and a dark one: the tree, the chain and what is wrong with one.
     await open(service('files-sync'));
-    setPrefs({ backLight: { ...NO_BACKING, kind: 'drawn', id: 'dusk' }, backDark: { ...NO_BACKING, kind: 'drawn', id: 'dusk' } });
-    await pause(600);
+    await hang(await daylight());
     await step('extend-backed-light', [['extend-fits', fits]]);
-    setPrefs({ theme: 'dark' });
-    await until(() => matchMedia('(prefers-color-scheme: dark)').matches, 5000);
-    await pause(300);
+    await hang(painted('dusk'));
     await step('extend-backed', [['extend-fits', fits]]);
-    setPrefs({ backLight: NO_BACKING, backDark: NO_BACKING, theme: 'light' });
+    setPrefs({ theme: 'light' });
     await until(() => matchMedia('(prefers-color-scheme: light)').matches, 5000);
     showPart('skills');
     extending.set({ open: undefined });

@@ -33,11 +33,11 @@ describe('the themes as numbers', () => {
   };
   /** A light picture with something black in it: dark words, and the worst place for them. */
   const spotted = (at: number): number => (at % 5 === 0 ? 0 : 255);
-  for (const [theme, words, name, paint] of [['light', 'light', 'light with black in it', spotted], ['light', 'dark', 'black', () => 0], ['dark', 'dark', 'white', () => 255]] as const) {
-    it(`${theme}: over a picture that is ${name}, the words of what waits in an open line of the workbench are read`, () => {
+  for (const [words, name, paint] of [['light', 'light with black in it', spotted], ['dark', 'black', () => 0], ['dark', 'white', () => 255]] as const) {
+    it(`${words}: over a picture that is ${name}, the words of what waits in an open line of the workbench are read`, () => {
       const all = new Uint8ClampedArray(48 * 30 * 4);
       for (let at = 0; at < 48 * 30; at += 1) all.fill(paint(at), at * 4, at * 4 + 4);
-      const covers = coversFor(extremesOf(all, 48, 30), { width: 48, height: 30 }, { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' }, { width: 1200, height: 860 }, THEMES, theme === 'dark', { through: 1, veil: 0, dim: 0 });
+      const covers = coversFor(extremesOf(all, 48, 30), { width: 48, height: 30 }, { x: 0.5, y: 0.5, zoom: 1, fit: 'cover' }, { width: 1200, height: 860 }, THEMES, { veil: 0, dim: 0 }, words === 'dark');
       expect(covers.dark).toBe(words === 'dark');
       const its = THEMES[words];
       const cards = [...settings.matchAll(/--mat-card: ([^;]+);/g)].map((match) => match[1]!);

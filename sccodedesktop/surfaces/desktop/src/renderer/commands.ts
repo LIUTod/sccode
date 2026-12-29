@@ -16,7 +16,7 @@ import { t } from './i18n.ts';
 import { copyAndSay } from './copied.ts';
 import { LEVEL_NAMES, levelsFor } from './levels.ts';
 import { toggleSmallWindow } from './panels.tsx';
-import { getPrefs, setTheme, themeChosen, type Theme } from './prefs.ts';
+import { getPrefs, setTheme, type Theme } from './prefs.ts';
 import { exportOne } from './sessionacts.ts';
 import { openSettings } from './settings/nav.ts';
 import { chipWords, type Chip, type Fn, type Lists } from './slash.ts';
@@ -152,7 +152,7 @@ export function listsNow(active: string, names: { readonly modes: readonly { rea
       { value: 'dark', name: t('深色') },
       { value: 'system', name: t('跟随系统'), also: ['auto'] },
       { value: 'wall', name: t('壁纸'), also: ['wallpaper'] },
-    ].map((one) => (one.value === themeChosen(getPrefs()) ? { ...one, hint: t('当前') } : one)),
+    ].map((one) => (one.value === getPrefs().theme ? { ...one, hint: t('当前') } : one)),
     sessions: others.map((one) => ({ value: one.id, name: one.title === '' ? t('会话') : one.title, hint: tabs.includes(one.id) ? t('已打开') : '' })),
   };
 }

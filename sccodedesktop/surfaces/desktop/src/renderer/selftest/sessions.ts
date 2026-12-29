@@ -4,13 +4,13 @@ import { bench, refreshReport } from '../bench.ts';
 import { bridge } from '../bridge.ts';
 import { openers } from '../openers.ts';
 import { closeSmallWindow, toggleSmallWindow } from '../panels.tsx';
-import { getPrefs, NO_BACKING, setPrefs } from '../prefs.ts';
-import { wallState } from '../settings/wall.ts';
+import { getPrefs, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState, setSettings } from '../store.ts';
 import { openTasks } from '../taskview.ts';
 import { goTo, leave, openSessions } from '../sessionsview.ts';
 import { folderName } from '../workbench.tsx';
 import { aligned } from './aligned.ts';
+import { painted, hang } from './hang.ts';
 import { pause, present, running, setField, sizeTo, slashed, until, type AreaWalk } from './kit.ts';
 import { fits, plain, seen } from './sight.ts';
 
@@ -968,12 +968,9 @@ async function widths(step: Parameters<AreaWalk['run']>[0]['step']): Promise<voi
   await step('sessions-400', [['narrow-fits', inside]]);
   setField(FIELD, '');
   await sizeTo();
-  const dusk = { ...NO_BACKING, kind: 'drawn', id: 'dusk' } as const;
-  setPrefs({ theme: 'dark', backDark: dusk });
-  await until(() => wallState.get().shown, 4000);
-  await pause(300);
+  await hang(painted('dusk'));
   await step('sessions-wall');
-  setPrefs({ theme: before.theme, backDark: before.backDark, language: 'en' });
+  setPrefs({ theme: before.theme, language: 'en' });
   await until(() => all('.hist-row').length > 5, 8000);
   await pause(400);
   await step('sessions-english', [
