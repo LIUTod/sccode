@@ -74,7 +74,8 @@ function Rows({ session, project, record, asks, answers }: { readonly session: s
           <Said key={row.key} text={row.text} streaming={false} />
         ) : (
           <li key={row.key} className={row.kind === 'note' ? `mc-note${row.bad ? ' bad' : ''}` : 'mc-told'} title={row.kind === 'told' ? row.text : undefined}>
-            {row.kind === 'told' ? <b>{row.who === 'lead' ? t('主会话') : t('你|said')}</b> : null} {row.text}
+            {row.kind === 'told' ? <><b>{row.who === 'lead' ? t('主会话') : t('你|said')}</b> </> : null}
+            {row.text}
           </li>
         ),
       ),
