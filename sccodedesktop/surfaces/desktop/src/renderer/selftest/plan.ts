@@ -1,9 +1,10 @@
 /** The ChatGPT plan: the way in, what is left of it wherever it is said, and the way back when the sign-in ends. What is left comes from the service's own request; the sign-in is as the service would tell it. */
 
+import { bridge } from '../bridge.ts';
 import { plan } from '../settings/plan.tsx';
 import { changeConnections } from '../settings/models.tsx';
 import { goTo, openSettings } from '../settings/nav.ts';
-import { actions, getState } from '../store.ts';
+import { actions, BENCH, getState } from '../store.ts';
 import { present, sizeTo, until, type AreaWalk } from './kit.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
@@ -52,8 +53,11 @@ export const walk: AreaWalk = {
     await until(() => text('.plan-limits').includes('剩余 8%'), 4000);
     await step('plan-low', [['plan-low-tone', () => present('.plan-limit.out') && getComputedStyle($('.plan-limit.out b')!).color !== getComputedStyle($('.plan-quota header b')!).color]]);
     actions.closePanel();
-    const tab = getState().tabs[0];
-    if (tab !== undefined) await actions.choose('model', MODEL, tab);
+    // One of its own, whatever the walks before it left open.
+    await actions.newSession(bridge.selftestProject);
+    await until(() => getState().active !== BENCH && getState().sessions[getState().active] !== undefined);
+    const tab = getState().active;
+    await actions.choose('model', MODEL, tab);
     await until(() => present('[data-m="quota"]'), 4000);
     click('.pick.model');
     await until(() => present('.plan-line'), 3000);
@@ -64,7 +68,7 @@ export const walk: AreaWalk = {
     await until(() => present('[data-act="plan-again"]'), 4000);
     await step('plan-ended', [['plan-ended-again', () => /登录已过期/.test(text('.is-settings')) && text('[data-act="plan-again"]') === '重新登录' && !present('.plan-limits')]]);
     actions.closePanel();
-    if (tab !== undefined && was !== '') await actions.choose('model', was, tab);
+    if (was !== '') await actions.choose('model', was, tab);
     await changeConnections({ remove: MODEL });
     plan.set({ view: { state: 'out' }, read: undefined });
   },

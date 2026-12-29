@@ -38,7 +38,8 @@ export function whoDraws(person: string = homedir()): Draws | undefined {
 /** Where it is on this computer. On Windows what is on the path is often a script beside the program. */
 export const foundIn = (draws: Draws, env: Environment): string | undefined => onPath(process.platform === 'win32' ? [`${draws.command}.cmd`, draws.command] : [draws.command], env) ?? draws.also.find((place) => existsSync(place));
 
-const WAIT_MS = 5 * 60_000;
+/** How long it may take at all: a full picture takes minutes, one that hangs is let go of. */
+const WAIT_MS = 20 * 60_000;
 const PROMPT_CHARACTERS = 8000;
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -125,6 +126,8 @@ export interface DrawingSetup {
   /** The session's `files/`. */
   readonly files: string;
   readonly environment: () => Promise<Environment>;
+  /** The clock of the command this is asked from stands still until it is there. */
+  readonly still?: <T>(answer: Promise<T>) => Promise<T>;
   readonly waitMs?: number;
 }
 
@@ -133,11 +136,11 @@ export function pictureHand(setup: DrawingSetup): Hand {
   const no = (text: string): HandResult => ({ ok: false, text: `No picture: ${text}` });
   return {
     name: 'picture.make',
-    description: `Make a picture from words, kept in the project as a PNG and shown to the person. ${draws.name} on this computer draws it, on the person's ChatGPT plan; it takes about a minute.`,
+    description: `Make a picture from words, kept in the project as a PNG and shown to the person. ${draws.name} on this computer draws it, on the person's ChatGPT plan; it takes a minute or a few.`,
     parameters: {
       type: 'object',
       properties: {
-        prompt: { type: 'string', description: 'What is in the picture, its style, its shape, any words in it.' },
+        prompt: { type: 'string', description: 'The picture in your own words, as free as you like: what is in it, style, light, composition, proportions, size, any words in it.' },
         path: { type: 'string', description: 'A new file ending in .png, relative to the project.' },
       },
       required: ['prompt', 'path'],
@@ -158,13 +161,14 @@ export function pictureHand(setup: DrawingSetup): Hand {
       const env = await setup.environment();
       const command = foundIn(draws, env);
       if (command === undefined) return no(`${draws.name} was not found on this computer. It draws once it is installed and signed in to a ChatGPT account with a paid plan.`);
-      const came = await run(command, draws, `Use your image generation tool to create exactly one image, then stop. Do not run shell commands or edit files. The image: ${prompt}`, env, ctx.signal, setup.waitMs ?? WAIT_MS);
+      const drawn = run(command, draws, `Use your image generation tool to create exactly one image, then stop. Do not run shell commands or edit files. The image: ${prompt}`, env, ctx.signal, setup.waitMs ?? WAIT_MS);
+      const came = await (setup.still?.(drawn) ?? drawn);
       const bytes = came.id === undefined ? undefined : takenFrom(join(draws.pictures(env), came.id));
       if (came.how === 'stopped') return no('stopped.');
       if (came.how === 'not-started') return no(`${draws.name} could not be started (${command}).`);
       if (bytes === undefined) {
         const its = [came.wrong, came.said].filter((one) => one !== '').join(' ').slice(0, 600);
-        return no(`${came.how === 'slow' ? `${draws.name} did not finish in time.` : `${draws.name} made none.`}${its === '' ? '' : ` It said: ${its}`} It draws only when signed in to ChatGPT, and not on the free plan.`);
+        return no(`${came.how === 'slow' ? `${draws.name} did not finish in time.` : `${draws.name} made none.`}${its === '' ? '' : ` It said: ${its}`} (Where it has no tool for it: it draws only when signed in to ChatGPT, and not on the free plan.)`);
       }
       const kept = keep(setup.files, bytes, '.png');
       const refused = await writeReplacing(path, bytes, { confinement: lock.confinement, within: decision.within ?? lock.places });

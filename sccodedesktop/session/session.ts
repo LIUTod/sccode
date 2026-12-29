@@ -888,7 +888,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     },
   };
   const environment = async (): Promise<Environment> => setup.env ?? (await personsEnvironment());
-  if (setup.draws !== undefined) libraryHands.push(pictureHand({ draws: setup.draws, lock, project, files: folder.files, environment }));
+  if (setup.draws !== undefined) libraryHands.push(pictureHand({ draws: setup.draws, lock, project, files: folder.files, environment, still }));
   const history = setup.history ?? openHistory(setup.home, environment);
   const timeZone = setup.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());

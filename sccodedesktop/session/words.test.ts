@@ -3,12 +3,18 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CallView, TurnView } from './transcript.ts';
-import { answersIn, answersSaid, goingWords, kindOfStep, reveal, step, stretch, tookWords, turnLine } from './words.ts';
+import { answersIn, answersSaid, goingWords, kindOfStep, meant, reveal, step, stretch, tookWords, turnLine } from './words.ts';
 
 const call = (tool: string, args: unknown): CallView => ({ id: 'c1.1', tool, args, nested: [] });
 const project = '/work/shop';
 
 describe('a step', () => {
+  it('a script that is one call of the library, in the shell or in Python, is that call; one that does more is itself', () => {
+    const inner = call('picture.make', { prompt: 'a kitten', path: 'a.png' });
+    const python = (code: string): CallView => ({ ...call('python', { code }), nested: [inner] });
+    expect(meant(python("sccode.call('picture.make', {'prompt':'a kitten','path':'a.png'})"))).toEqual([inner]);
+    for (const code of ["made = 1\nsccode.call('picture.make', {})", "sccode.call('picture.make', {})\nprint(1)"]) expect(meant(python(code))[0]!.tool).toBe('python');
+  });
   it('a verb and what it acts on: paths within the project, the first line of a command, an address', () => {
     expect(step(call('read', { path: '/work/shop/src/cart.ts' }), project, 'zh')).toEqual({ verb: '读取', object: 'src/cart.ts' });
     expect(step(call('edit', { path: '/elsewhere/a.ts' }), project, 'en')).toEqual({ verb: 'Editing', object: '/elsewhere/a.ts' });

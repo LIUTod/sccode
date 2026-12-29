@@ -242,6 +242,8 @@ const IN_TERMINAL: Readonly<Record<string, Readonly<Record<Language | 'past', re
  * call, from the record, or read from the command until it is there. Any other call is itself.
  */
 export function meant(call: CallView): readonly CallView[] {
+  const code = call.tool === 'python' ? (call.args as { code?: unknown } | null)?.code : undefined;
+  if (typeof code === 'string' && call.nested.length === 1 && /^\s*(?:print\()?sccode\.call\([^\n]*\)\s*$/.test(code)) return call.nested;
   const command = call.tool === 'shell' ? (call.args as { command?: unknown } | null)?.command : undefined;
   const found = typeof command === 'string' ? /^\s*sccode call ([\w.-]+)(?:\s+'([\s\S]*)')?\s*$/.exec(command) : null;
   if (found === null) return [call];
