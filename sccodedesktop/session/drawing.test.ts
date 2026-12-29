@@ -64,6 +64,16 @@ it('none drawn: what it said is told, and nothing is left; a no, a stop and word
   for (const args of [{ prompt: ' ', path: 'a.png' }, { prompt: 'a kitten', path: 'a.txt' }, null]) expect(await slow.make(args)).toMatchObject({ ok: false });
 });
 
+it('a picture the service refuses is told as that, with its reason; one that failed otherwise with its own', async () => {
+  const failing = (error: object): string => `console.error(${JSON.stringify(`2026-12-29T07:35:12Z ERROR tools: error=image generation failed: http 400 Bad Request: Some(${JSON.stringify(JSON.stringify({ error }, null, 2))})`)}); say({ type: 'item.completed', item: { type: 'agent_message', text: 'The tool blocked the request.' } });`;
+  const refused = await setup(failing({ message: 'Your request was rejected by the safety system. If you believe this is an error, include the request ID 1.', code: 'moderation_blocked', moderation_details: { moderation_stage: 'output', categories: ['other'] } })).make({ prompt: 'a kitten', path: 'kitten.png' });
+  expect(refused).toEqual({ ok: false, text: 'No picture: the picture service refused this one for what it shows: Your request was rejected by the safety system. (moderation_blocked, output: other) Drawing itself works; another picture can be drawn.' });
+  const busy = await setup(failing({ message: 'Rate limit reached.', code: 'rate_limit_exceeded' })).make({ prompt: 'a kitten', path: 'kitten.png' });
+  expect(busy).toEqual({ ok: false, text: 'No picture: the picture service answered: Rate limit reached. (rate_limit_exceeded)' });
+  const spent = await setup("say({ type: 'turn.failed', error: { message: 'You have hit your usage limit. Try again at 5:00 PM.' } });").make({ prompt: 'a kitten', path: 'kitten.png' });
+  expect(spent).toEqual({ ok: false, text: 'No picture: Another made none. It said: You have hit your usage limit. Try again at 5:00 PM.' });
+});
+
 it.each(['shell', 'python'] as const)('a picture takes its time: the step it is asked in (%s) is not over meanwhile', async (tool) => {
   const its = setup(`setTimeout(() => keep(${PNG}), 5000);`);
   const args = { prompt: 'a kitten', path: 'kitten.png' };

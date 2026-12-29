@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
+import type { Readable } from 'node:stream';
 
 import { keep, killGroup, onPath, PICTURE_BYTES, real, toGate, writeReplacing, type Environment, type Lock } from '@sccode/hands';
 import type { Hand, HandResult } from '@sccode/kernel';
@@ -49,6 +50,22 @@ interface Run {
   /** What it said last, and what it says went wrong. */
   readonly said: string;
   readonly wrong: string;
+  /** What the picture service answered in place of a picture, as the run logs it. */
+  readonly answered?: string;
+}
+
+/** The service's own answer in a line of the log: its first sentence and its code; what it refused for, where it did. */
+function answerIn(line: string): string | undefined {
+  const at = line.indexOf('image generation failed');
+  if (at < 0) return undefined;
+  const text = line.slice(at).replaceAll('\\n', ' ').replaceAll('\\"', '"');
+  const word = (name: string): string | undefined => new RegExp(`"${name}":\\s*"([^"]*)"`).exec(text)?.[1];
+  const [code, stage] = [word('code'), word('moderation_stage')];
+  const why = /"categories":\s*\[([^\]]*)\]/.exec(text)?.[1]?.replaceAll(/["\s]+/g, ' ').trim();
+  const said = (/^.*?[.!?](?=\s|$)/.exec(word('message') ?? '')?.[0] ?? word('message') ?? text).slice(0, 300);
+  const about = [code, stage === undefined ? undefined : `${stage}${why === undefined || why === '' ? '' : `: ${why}`}`].filter((one) => one !== undefined && one !== '');
+  const told = `${said}${about.length === 0 ? '' : ` (${about.join(', ')})`}`;
+  return code === 'moderation_blocked' ? `the picture service refused this one for what it shows: ${told} Drawing itself works; another picture can be drawn.` : `the picture service answered: ${told}`;
 }
 
 /** One run: the words go in over its input, so that none of them is part of a command line. */
@@ -56,10 +73,11 @@ function run(command: string, draws: Draws, words: string, env: Environment, sig
   const folder = mkdtempSync(join(tmpdir(), 'sccode-picture-'));
   return new Promise<Run>((done) => {
     const script = process.platform === 'win32' && /\.cmd$/i.test(command);
-    const child = spawn(script ? `"${command}"` : command, draws.given, { cwd: folder, env: env as NodeJS.ProcessEnv, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, shell: script, detached: process.platform !== 'win32' });
+    const child = spawn(script ? `"${command}"` : command, draws.given, { cwd: folder, env: env as NodeJS.ProcessEnv, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, shell: script, detached: process.platform !== 'win32' });
     let how: Run['how'] = 'ended';
     let id: string | undefined;
     let said = '';
+    let answered: string | undefined;
     const wrong: string[] = [];
     const stop = (why: Run['how']) => (): void => {
       how = why;
@@ -72,7 +90,7 @@ function run(command: string, draws: Draws, words: string, env: Environment, sig
     const end = (): void => {
       clearTimeout(timer);
       signal.removeEventListener('abort', stopped);
-      done({ how, ...(id === undefined ? {} : { id }), said, wrong: wrong.join(' ') });
+      done({ how, ...(id === undefined ? {} : { id }), said, wrong: wrong.join(' '), ...(answered === undefined ? {} : { answered }) });
     };
     const heard = (line: string): void => {
       let one: { readonly type?: unknown; readonly thread_id?: unknown; readonly message?: unknown; readonly error?: { readonly message?: unknown }; readonly item?: { readonly type?: unknown; readonly text?: unknown } };
@@ -86,21 +104,23 @@ function run(command: string, draws: Draws, words: string, env: Environment, sig
       if (one.item?.type === 'agent_message' && typeof one.item.text === 'string') said = one.item.text;
       for (const why of [one.type === 'error' ? one.message : undefined, one.type === 'turn.failed' ? one.error?.message : undefined]) if (typeof why === 'string' && !wrong.includes(why)) wrong.push(why);
     };
-    let rest = '';
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk: string) => {
-      const lines = (rest + chunk).split('\n');
-      rest = lines.pop() ?? '';
-      for (const line of lines) heard(line);
-    });
+    const byLine = (from: Readable, each: (line: string) => void): void => {
+      let rest = '';
+      from.setEncoding('utf8');
+      from.on('data', (chunk: string) => {
+        const lines = (rest + chunk).split('\n');
+        rest = lines.pop() ?? '';
+        lines.forEach(each);
+      });
+      from.once('end', () => each(rest));
+    };
+    byLine(child.stdout, heard);
+    byLine(child.stderr, (line) => (answered = answerIn(line) ?? answered));
     child.once('error', () => {
       how = 'not-started';
       end();
     });
-    child.once('close', () => {
-      heard(rest);
-      end();
-    });
+    child.once('close', end);
     child.stdin.on('error', () => undefined);
     child.stdin.end(words);
   }).finally(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
@@ -167,8 +187,9 @@ export function pictureHand(setup: DrawingSetup): Hand {
       if (came.how === 'stopped') return no('stopped.');
       if (came.how === 'not-started') return no(`${draws.name} could not be started (${command}).`);
       if (bytes === undefined) {
+        if (came.how === 'ended' && came.answered !== undefined) return no(came.answered);
         const its = [came.wrong, came.said].filter((one) => one !== '').join(' ').slice(0, 600);
-        return no(`${came.how === 'slow' ? `${draws.name} did not finish in time.` : `${draws.name} made none.`}${its === '' ? '' : ` It said: ${its}`} (Where it has no tool for it: it draws only when signed in to ChatGPT, and not on the free plan.)`);
+        return no(`${came.how === 'slow' ? `${draws.name} did not finish in time.` : `${draws.name} made none.`}${its === '' ? '' : ` It said: ${its}`}${came.wrong !== '' || came.how === 'slow' ? '' : ' (Where it has no tool for it: it draws only when signed in to ChatGPT, and not on the free plan.)'}`);
       }
       const kept = keep(setup.files, bytes, '.png');
       const refused = await writeReplacing(path, bytes, { confinement: lock.confinement, within: decision.within ?? lock.places });
