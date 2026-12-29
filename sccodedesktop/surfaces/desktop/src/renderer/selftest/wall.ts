@@ -40,6 +40,8 @@ const hides = (selector: string, pseudo?: string): boolean => ((its) => its.back
 /** With the paper they need, every word in sight can be read where it stands, by the window's own points (`contrast.ts`). */
 const words = async (): Promise<readonly [string, () => boolean]> => {
   await withPaper();
+  // What is still coming in is not read yet: on a slow computer that takes longer than any wait set beforehand.
+  await until(() => document.getAnimations().every((one) => one.playState !== 'running' || one.effect?.getTiming().iterations === Infinity), 5000);
   const { least, of } = await leastContrast('body', NOT_THESE);
   if (least < READABLE - 0.02) console.warn(`words hard to read: ${least.toFixed(2)} ${of}`);
   return ['wall-words', () => least >= READABLE - 0.02];
