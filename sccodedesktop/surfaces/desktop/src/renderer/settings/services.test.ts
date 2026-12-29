@@ -9,7 +9,7 @@ import { addressIn, addressOf, arranged, atItsOwn, blanksIn, filled, keyFault, l
 import { keyPageFor } from './keypages.ts';
 import { familyOf, KNOWN, titleOf, usualIds } from './known.ts';
 import { SPONSOR } from './sponsored.ts';
-import { troubleOf } from './trouble.ts';
+import { faultOf, troubleOf } from './trouble.ts';
 import { setPrefs } from '../prefs.ts';
 
 const model = (id: string, more: object = {}) => ({ id, thinking: false, pictures: false, ...more });
@@ -136,6 +136,12 @@ describe('the key of a service', () => {
 
 describe('what is wrong is named: the key, the address, the model\u2019s name, or the network', () => {
   const said = (why: string, detail = '', online = true): string => troubleOf({ answered: false, why, detail } as never, 'https://x.example/v1', 'large-2027', online);
+  it('a plan signed in to has no key, and nothing to be paid in: neither is spoken of', () => {
+    for (const why of ['key', 'forbidden', 'credit', 'refused', 'other'] as const) {
+      const failed = { answered: false, why, detail: '' } as never;
+      expect(`${troubleOf(failed, 'https://api.openai.com/v1', 'large-2027', true, true)} ${faultOf(failed, true)}`).not.toMatch(/密钥|充值|余额|控制台|接口格式|地址/);
+    }
+  });
   it('each begins with it', () => {
     expect(said('key')).toMatch(/^密钥无效/);
     expect(said('model')).toMatch(/^模型名称有误：服务中没有 large-2027/);

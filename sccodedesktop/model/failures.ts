@@ -137,7 +137,7 @@ function allWordsOf(error: unknown): string {
 const CERTIFICATE = /CERT_|_CERT|SELF_SIGNED|UNABLE_TO_(?:GET_ISSUER|VERIFY)|ERR_TLS|ERR_SSL|certificate|self.signed/i;
 const PROXY = /\bproxy\b|HTTP Tunneling/i;
 /** The account has nothing left: no money, no credits, bills not paid. */
-const EMPTY = /insufficient[_ -]?(?:\w+[_ -])?(?:quota|balance|funds|credit)|exceeded[_ ](?:your[_ ])?current[_ ]quota|credit balance|available credits|payment required|spend(?:ing)? limit|usage limits?\b|arrear|overdue|good standing|欠[费費]|[余餘][额額](?:不足|不[够夠]|[为為] ?0)|(?:[额額]度|配[额額])(?:不足|不[够夠]|已?用[完尽盡]|已?耗[尽盡]|已用)|资源包/i;
+const EMPTY = /insufficient[_ -]?(?:\w+[_ -])?(?:quota|balance|funds|credit)|exceeded[_ ](?:your[_ ])?current[_ ]quota|credit balance|available credits|payment required|spend(?:ing)? limit|usage[_ ]limits?(?:\b|_)|arrear|overdue|good standing|欠[费費]|[余餘][额額](?:不足|不[够夠]|[为為] ?0)|(?:[额額]度|配[额額])(?:不足|不[够夠]|已?用[完尽盡]|已?耗[尽盡]|已用)|资源包/i;
 /** How more is had, which is also said where there is only too much at once. */
 const MONEY = /billing|充值/i;
 const PER_MINUTE = /per[_ ]?(?:minute|min|second)\b|perminute|\b[rt]pm\b|每(?:分[钟鐘]|秒)/i;

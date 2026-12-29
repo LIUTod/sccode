@@ -33,8 +33,13 @@ export const walk: AreaWalk = {
     await until(() => present('.plan-wait'), 3000);
     await step('plan-wait', [['plan-wait-acts', () => all('.plan-wait button').map((one) => one.textContent).join() === '重新打开浏览器,复制登录链接,取消']]);
     await changeConnections({ put: MODEL, settings: { protocol: 'openai_responses', model: 'gpt-6-sol', baseUrl: 'https://api.openai.com/v1', service: 'ChatGPT', plan: 'chatgpt', window: 272_000, pictures: true } as never });
-    plan.set({ view: { state: 'in', email: 'ada@example.com' }, page: undefined });
+    // The page asks how the sign-in stands, and hears there is none here; what is tried is put in after that.
+    const stands = async (state: 'in' | 'ended'): Promise<void> => {
+      await until(() => plan.get().view?.state === 'out', 4000);
+      plan.set({ view: { state, email: 'ada@example.com' }, page: undefined });
+    };
     goTo('models');
+    await stands('in');
     await until(() => present('.plan-limits'), 6000);
     const block = (): HTMLElement | undefined => all('.is-settings section, .is-settings article').find((one) => one.querySelector('[data-act="plan-out"]') !== null);
     await step('plan-left', [
@@ -54,8 +59,8 @@ export const walk: AreaWalk = {
     await until(() => present('.plan-line'), 3000);
     await step('plan-menu', [['plan-menu', () => /5 小时 8%.*每周 81%/.test(text('.plan-line'))], ['plan-meter', () => text('[data-m="quota"]').includes('8%')]]);
     click('.pick.model');
-    plan.set({ view: { state: 'ended', email: 'ada@example.com' } });
     openSettings('models');
+    await stands('ended');
     await until(() => present('[data-act="plan-again"]'), 4000);
     await step('plan-ended', [['plan-ended-again', () => /登录已过期/.test(text('.is-settings')) && text('[data-act="plan-again"]') === '重新登录' && !present('.plan-limits')]]);
     actions.closePanel();

@@ -43,6 +43,8 @@ export interface ServicesKept {
 export interface OtherAgent extends Place {
   /** What it is started with to be asked, over its input and output, what is left of the plan it is signed in to. */
   readonly limits?: readonly [string, ...string[]];
+  /** Where that program is when it is not on the path: inside an application, by system; in the person's own folder too. */
+  readonly inside?: Readonly<Partial<Record<NodeJS.Platform, readonly string[]>>>;
   /** Kept with what is brought in, so it does not change; never the agent's name. */
   readonly id: string;
   /** As the person knows it. */

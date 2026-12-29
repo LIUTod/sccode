@@ -90,13 +90,13 @@ it('signed in: the page is asked for the use of the plan, the name given on the 
 });
 
 it('a yes to signing in without the use of the plan, a no, and an answer for another sign-in keep nothing', async () => {
-  for (const [given, extra] of [[{ scope: 'openid email' }, undefined], [{}, { error: 'access_denied' }], [{ nonce: 'of another' }, undefined]] as const) {
+  for (const [given, extra, why] of [[{ scope: 'openid email' }, undefined, { kind: 'withheld' }], [{}, { error: 'access_denied', error_description: 'not for this workspace' }, { kind: 'denied', detail: 'access_denied: not for this workspace' }], [{ nonce: 'of another' }, undefined, { kind: 'denied' }]] as const) {
     const at = home();
     const service = accounts(given);
     const plan = openPlan({ home: at, changed: () => undefined, fetch: service.ask });
     await service.browser(await plan.signIn(PAGE), extra);
     await settled(plan);
-    expect(plan.view()).toMatchObject({ state: 'out', why: { kind: 'denied' } });
+    expect(plan.view()).toMatchObject({ state: 'out', why });
     expect(readSignIn(at, PLAN_AT)).toBeUndefined();
   }
 });
@@ -126,15 +126,17 @@ it('a model of the plan is asked with the sign-in, once more with a new key when
     const packed = headers.get('content-encoding');
     seen.push({ key: headers.get('authorization'), packed, body: packed === null ? String(init?.body) : zstdDecompressSync(init!.body as Uint8Array).toString('utf8') });
     if (seen.length === 1) return json({ error: { message: 'the key is not valid' } }, 401);
-    return json({ error: { code: 'subscription_sharing_usage_limit_exceeded', message: 'Usage limit reached.' } }, 429);
+    return json({ error: { code: 'subscription_sharing_usage_limit_exceeded', message: 'There is no more of it for now.' } }, 429);
   }) as typeof fetch;
   try {
-    const { model } = connect({ protocol: 'openai_responses', model: 'gpt-6-sol', baseUrl: PLAN_AT, ...planned(at, { plan: 'chatgpt' }) }, { retries: 5, sleep: async () => undefined });
+    const { model } = connect({ protocol: 'openai_responses', model: 'gpt-6-sol', baseUrl: PLAN_AT, ...planned(at, { plan: 'chatgpt', baseUrl: PLAN_AT }) }, { retries: 5, sleep: async () => undefined });
     const answer = await model.ask({ system: '', messages: [{ role: 'user', parts: [{ type: 'text', text: 'word '.repeat(200_000) }] }], tools: [] } as never, new AbortController().signal, () => undefined);
     expect(seen.map((one) => [one.key, one.packed])).toEqual([['Bearer access-0', 'zstd'], ['Bearer access-1', 'zstd']]);
     expect(seen[1]!.body).toContain('word word');
     // Used up: said as that, and not asked again and again.
     expect(answer).toMatchObject({ kind: 'quota' });
+    await model.ask({ system: '', messages: [{ role: 'user', parts: [{ type: 'text', text: '字'.repeat(400_000) }] }], tools: [] } as never, new AbortController().signal, () => undefined);
+    expect(seen.splice(2).map((one) => one.packed)).toEqual(['zstd']);
     writeSignIn(at, PLAN_AT, { ...grant, access: '' });
     expect(await model.ask({ system: '', messages: [], tools: [] } as never, new AbortController().signal, () => undefined)).toMatchObject({ failure: 'unavailable', kind: 'key' });
     expect(seen).toHaveLength(2);
@@ -190,6 +192,18 @@ it('the program is asked in its own order, and let go; none there, none signed i
   expect(await readQuota(process.env, () => NOW, program(''))).toMatchObject({ none: 'signed-out' });
   expect(await readQuota(process.env, () => NOW, known('sccode-no-such-program'))).toMatchObject({ none: 'no-program' });
   expect(await readQuota(process.env, () => NOW, known(process.execPath, '-e', 'setInterval(() => {}, 1000)'), 200)).toMatchObject({ none: 'failed' });
+});
+
+it('one that is not on the path is asked where it is kept inside an application', async () => {
+  const answers = `require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => { const { id, method } = JSON.parse(line); if (id !== undefined) console.log(JSON.stringify({ id, result: method === 'account/read' ? { account: null } : {} })); });`;
+  expect(await readQuota(process.env, () => NOW, { name: 'another', ask: ['sccode-no-such-program', '-e', answers], also: ['/no/such/place', process.execPath] })).toEqual({ program: 'another', none: 'signed-out' });
+});
+
+it('the sign-in goes to the service it is of, and to no other address', () => {
+  const at = home();
+  writeSignIn(at, PLAN_AT, grant);
+  expect(planned(at, { plan: 'chatgpt', baseUrl: PLAN_AT }).token).toBeDefined();
+  for (const to of [{ baseUrl: 'https://relay.example/v1' }, {}]) expect(planned(at, { plan: 'chatgpt', ...to })).toEqual({});
 });
 
 it('nothing of a sign-in is in what the settings say', () => {

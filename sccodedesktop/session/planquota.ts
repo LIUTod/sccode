@@ -5,6 +5,9 @@
  */
 
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
 import { otherAgents } from './import/catalog.ts';
 
@@ -57,13 +60,24 @@ const WAIT_MS = 30_000;
 interface Knows {
   readonly name: string;
   readonly ask: readonly [string, ...string[]];
+  /** Where it is when it is not on the path: inside an application of its maker's. */
+  readonly also?: readonly string[];
 }
-const whoKnows = (): Knows | undefined => otherAgents().flatMap(({ name, limits }) => (limits === undefined ? [] : [{ name, ask: limits }]))[0];
+const whoKnows = (): Knows | undefined => otherAgents().flatMap(({ name, limits, inside }) => (limits === undefined ? [] : [{ name, ask: limits, also: (inside?.[process.platform] ?? []).flatMap((place) => [place, join(homedir(), place)]) }]))[0];
+
+/** Asks the one on the path, then those kept inside an application: the first there is answers. */
+export async function readQuota(env: Readonly<Record<string, string | undefined>>, now: () => Date = () => new Date(), knows: Knows | undefined = whoKnows(), waitMs = WAIT_MS): Promise<QuotaRead> {
+  if (knows === undefined) return { program: '', none: 'no-program' };
+  const { name: program, ask: [command, ...given], also = [] } = knows;
+  for (const one of [command, ...also.filter((place) => existsSync(place))]) {
+    const read = await askOne(one, given, env, now, waitMs);
+    if (!('none' in read) || read.none !== 'no-program') return { program, ...read };
+  }
+  return { program, none: 'no-program' };
+}
 
 /** Starts it, asks both, and lets it go. */
-export function readQuota(env: Readonly<Record<string, string | undefined>>, now: () => Date = () => new Date(), knows: Knows | undefined = whoKnows(), waitMs = WAIT_MS): Promise<QuotaRead> {
-  if (knows === undefined) return Promise.resolve({ program: '', none: 'no-program' });
-  const { name: program, ask: [command, ...given] } = knows;
+function askOne(command: string, given: readonly string[], env: Readonly<Record<string, string | undefined>>, now: () => Date, waitMs: number): Promise<Read> {
   return new Promise((done) => {
     // On Windows it is a script beside the program, which only a shell starts; no word of a person's is in it.
     const child = spawn(command, given, { env: env as NodeJS.ProcessEnv, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, shell: process.platform === 'win32' && !command.includes('\\') });
@@ -74,7 +88,7 @@ export function readQuota(env: Readonly<Record<string, string | undefined>>, now
       clearTimeout(timer);
       child.stdin.end();
       child.kill();
-      done({ program, ...read });
+      done(read);
     };
     const timer = setTimeout(() => end({ none: 'failed', detail: 'it did not answer in time' }), waitMs);
     const say = (message: Raw): void => void child.stdin.write(`${JSON.stringify(message)}\n`);

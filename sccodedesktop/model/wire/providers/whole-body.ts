@@ -51,11 +51,11 @@ export async function streamOnly(answer: Response): Promise<Response> {
 /** `fetch` for a library that is asked for streams alone. */
 export const streamFetch: typeof fetch = async (...asked) => streamOnly(await fetch(...asked));
 
-/** A body over this is sent packed, where its service wants it so: it turns larger ones away as they are. */
+/** A body over this, in bytes, is sent packed, where its service wants it so: it turns larger ones away as they are. */
 const PACKED_FROM = 512 * 1024;
 /** `streamFetch` for a service that takes long questions only packed (`zstd`). */
 export const packedFetch: typeof fetch = (to, init) => {
-  if (typeof init?.body !== 'string' || init.body.length < PACKED_FROM) return streamFetch(to, init);
+  if (typeof init?.body !== 'string' || Buffer.byteLength(init.body) < PACKED_FROM) return streamFetch(to, init);
   const headers = new Headers(init.headers);
   headers.set('content-encoding', 'zstd');
   headers.delete('content-length');

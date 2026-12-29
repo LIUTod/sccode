@@ -144,8 +144,10 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
   const titled = useModelTitle();
   const goes = useCanGoOn(session, turn, last);
   const goesAt = useStore((state) => (last ? goesOnAt(state.sessions[session]?.lines ?? [])?.at : undefined));
-  const { title, what, remedy } = failureWords(turn.failure, turn.error);
+  const { title: named, what, remedy } = failureWords(turn.failure, turn.error);
   const planned = usePlanTrouble(model, turn.failure);
+  // A plan signed in to has no key that could be wrong.
+  const title = planned !== undefined && turn.failure === 'key' ? phrase('需要重新登录') : named;
   const steps = stepsTold(turn);
   const record = notWritten(turn.error);
   /** What kept the record from being written, in words. */

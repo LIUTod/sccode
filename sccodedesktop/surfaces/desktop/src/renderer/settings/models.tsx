@@ -4,7 +4,7 @@
  * added on a page of its own (`connect.tsx`).
  */
 
-import { PlanQuota } from './plan.tsx';
+import { askPlan, PlanQuota } from './plan.tsx';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { Reached } from '@sccode/session/keys';
@@ -66,6 +66,8 @@ export async function tryConnection(name: string, connection: Connection): Promi
   const answer = (await actions.ask({ kind: 'try-connection', name, settings: settingsOf(connection) })) as Response & { readonly tried?: Tried };
   // Not waited for any more: another question was asked, or its key or address is another by now.
   if (asking.get(name) !== mine || tries.get().of[name] !== 'busy') return;
+  // The sign-in may have ended with this very question.
+  if (connection.plan !== undefined && answer.tried?.answered === false) askPlan();
   tries.set(({ of }) => ({ of: { ...of, [name]: answer.tried ?? { answered: false, why: 'other', detail: answer.ok ? '' : answer.error } } }));
 }
 
@@ -85,12 +87,12 @@ export function KeyPage({ to }: { readonly to: Reached }) {
 }
 
 /** Why a try failed and what to do about it, with what the service said folded under it. */
-export function Trouble({ failed, baseUrl, model }: { readonly failed: Exclude<Tried, { answered: true }>; readonly baseUrl: string | undefined; readonly model: string }) {
+export function Trouble({ failed, baseUrl, model, ofPlan = false }: { readonly failed: Exclude<Tried, { answered: true }>; readonly ofPlan?: boolean; readonly baseUrl: string | undefined; readonly model: string }) {
   return (
     <div className="set-problem" role="alert">
       <Icon name="warn" />
       <span>
-        {troubleOf(failed, baseUrl, model)}
+        {troubleOf(failed, baseUrl, model, undefined, ofPlan)}
         {failed.detail === '' ? null : (
           <details>
             <summary>

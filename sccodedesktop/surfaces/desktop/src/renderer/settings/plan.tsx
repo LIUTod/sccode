@@ -25,7 +25,9 @@ export const plan = live<{ readonly view?: PlanView | undefined; /** The page to
 
 const heard = (view: PlanView): void => plan.set({ view, ...(view.state === 'waiting' ? {} : { page: undefined }) });
 // A service of earlier code, used until its turns end, knows nothing of it.
-onConnected(() => void actions.ask({ kind: 'plan' }).then((answer) => 'planNow' in answer && heard(answer.planNow)));
+/** How the sign-in stands now: a question to the plan can end it without a word of it. */
+export const askPlan = (): void => void actions.ask({ kind: 'plan' }).then((answer) => 'planNow' in answer && heard(answer.planNow));
+onConnected(askPlan);
 onNotice((notice) => {
   if (notice.notice === 'plan') heard(notice.plan);
 });
@@ -105,18 +107,22 @@ export function PlanAgain() {
   const { view } = plan.use((now) => now);
   if (view === undefined || view.state === 'in') return null;
   return (
+    <>
     <p className="plan-quota plan-none">
       <span>{view.state === 'waiting' ? t('登录在 ChatGPT 的网页中完成，sccode 不经手密码。登录凭据只保存在本机。') : t('重新登录后继续使用，已添加的模型和设置不变。')}</span>
       <button type="button" className="link" data-act="plan-again" onClick={() => void signInToPlan()}>
         {view.state === 'waiting' ? t('重新打开浏览器') : t('重新登录')}
       </button>
     </p>
+    <PlanWhy />
+    </>
   );
 }
 
 /** At the head of the models: what is left of the plan, or what would bring it here. */
 export function PlanQuota() {
   const on = useOnPlan();
+  useEffect(() => void (on && askPlan()), [on]);
   const left = useLeft(on);
   const { read, view, reading } = plan.use((now) => now);
   if (!on || view?.state !== 'in') return null;
@@ -135,7 +141,7 @@ export function PlanQuota() {
           {other !== undefined
             ? t('本机的 {program} 登录的是另一个账号（{email}），不显示剩余额度。', { program, email: other })
             : 'none' in read && read.none === 'no-program'
-              ? t('在本机安装并登录 {program} 后，这里显示剩余额度。', { program: program === '' ? 'ChatGPT' : program })
+              ? t('本机未找到 {program}。安装并登录后，这里显示剩余额度。', { program: program === '' ? 'ChatGPT' : program })
               : 'none' in read && read.none === 'signed-out'
                 ? t('本机的 {program} 未登录 ChatGPT 账号，无法显示剩余额度。', { program })
                 : t('未能从本机的 {program} 读取剩余额度。', { program })}
@@ -195,30 +201,40 @@ export function PlanLine() {
 }
 /** Why a question to the plan was refused: used up, and until when, as far as that is known; or signed out. */
 export function usePlanTrouble(model: string, failure: string | undefined): string | undefined {
-  const mine = useStore((state) => (failure === 'quota' || failure === 'key') && state.settings?.models[model]?.plan !== undefined);
+  const mine = useStore((state) => (failure === 'quota' || failure === 'key' || failure === 'forbidden') && state.settings?.models[model]?.plan !== undefined);
   const left = useLeft(mine && failure === 'quota');
+  const ended = plan.use((now) => now.view?.state === 'ended');
+  useEffect(() => void (mine && failure === 'key' && askPlan()), [mine, failure]);
   if (!mine) return undefined;
-  if (failure === 'key') return t('ChatGPT 登录已过期。在模型设置中重新登录后继续。');
+  if (failure === 'forbidden') return t('ChatGPT 账号无权使用 {model}。核对套餐和工作区的设置，或更换模型。');
+  if (failure === 'key') return ended ? t('ChatGPT 登录已过期。在模型设置中重新登录后继续。') : t('ChatGPT 未接受当前登录。在模型设置中退出登录，然后重新登录。');
   const gone = left?.limits.find((one) => one.left === 0);
   return gone?.resetsAt === undefined ? t('ChatGPT 套餐的可用额度已用完。') : t('ChatGPT 套餐的{name}额度已用完，{time} 重置。', { name: gone.name, time: soon(gone.resetsAt).at });
 }
 
 /** What the account has for sccode; asked for when they are to be chosen from. */
-export function usePlanModels(): { readonly models?: readonly PlanModel[]; readonly problem?: string } {
+export function usePlanModels(): { readonly models?: readonly PlanModel[]; readonly problem?: string; readonly again: () => void } {
+  const [turn, setTurn] = useState(0);
   const [its, setIts] = useState<{ readonly models?: readonly PlanModel[]; readonly problem?: string }>({});
   useEffect(() => {
     let over = false;
+    setIts({});
     void actions.ask({ kind: 'plan-models' }).then((answer) => !over && setIts('planModels' in answer ? { models: answer.planModels } : { problem: 'planRefused' in answer ? answer.planRefused.detail : answer.ok ? '' : answer.error }));
     return () => void (over = true);
-  }, []);
-  return its;
+  }, [turn]);
+  return { ...its, again: () => setTurn(turn + 1) };
 }
 
 const WHY: Readonly<Record<string, () => string>> = {
-  denied: () => t('登录未获允许。需要在 ChatGPT 的页面中允许 sccode 使用套餐。'),
+  withheld: () => t('登录未获允许。需要在 ChatGPT 的页面中允许 sccode 使用套餐。'),
   unreachable: () => t('未能连接 ChatGPT。检查网络或代理后重试。'),
   slow: () => t('登录超时，浏览器中没有完成登录。'),
 };
+/** Why the last sign-in came to nothing, in the service's own words where it gave some. */
+function PlanWhy() {
+  const why = plan.use((now) => now.view?.why);
+  return why === undefined ? null : <p className="set-problem" role="alert">{WHY[why.kind]?.() ?? t('登录未完成：{why}', { why: why.detail })}</p>;
+}
 /** Before it is signed in to, and while the browser has the sign-in. */
 export function PlanSignIn() {
   const { view, page } = plan.use((now) => now);
@@ -253,7 +269,7 @@ export function PlanSignIn() {
           </button>
         </span>
       </section>
-      {view?.why === undefined ? null : <p className="set-problem" role="alert">{WHY[view.why.kind]?.() ?? t('登录未完成：{why}', { why: view.why.detail })}</p>}
+      <PlanWhy />
       <dl className="plan-facts">
         <div>
           <dt>{t('套餐')}</dt>

@@ -49,7 +49,7 @@ async function fetchCatalog(): Promise<void> {
   if (list !== undefined && at !== undefined) await pull(true);
 }
 
-type Way = { readonly at: 'few' } | { readonly at: 'services' } | { readonly at: 'service'; readonly provider: Provider; readonly query: string } | { readonly at: 'address'; readonly preset?: Preset; /** Typed or pasted already. */ readonly address?: string };
+type Way = { readonly at: 'few' } | { readonly at: 'services' } | { readonly at: 'chatgpt' } | { readonly at: 'service'; readonly provider: Provider; readonly query: string } | { readonly at: 'address'; readonly preset?: Preset; /** Typed or pasted already. */ readonly address?: string };
 type Kept = () => void;
 
 /** What a connection is made of, as it stands in the form. */
@@ -94,7 +94,7 @@ function useAdding(first: boolean, onKept: Kept) {
   const here = useRef(true);
   useEffect(() => ((here.current = true), () => void (here.current = false)), []);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<{ readonly failed: Failed; readonly baseUrl: string | undefined; readonly model: string } | undefined>();
+  const [failed, setFailed] = useState<{ readonly failed: Failed; readonly baseUrl: string | undefined; readonly model: string; readonly ofPlan: boolean } | undefined>();
   const [problem, setProblem] = useState<string | undefined>();
   const [passed, setPassed] = useState<{ readonly of: string; readonly to: string; readonly tried: Extract<Tried, { answered: true }> } | undefined>();
   /** What is asked now; another one asked, or something changed, and its answer is not waited for. */
@@ -141,7 +141,7 @@ function useAdding(first: boolean, onKept: Kept) {
       setBusy(false);
       if (said.tried === undefined) setProblem(said.ok ? undefined : said.error);
       else if (said.tried.answered) setPassed({ of, to: wentTo(wanted, use), tried: said.tried });
-      else setFailed({ failed: said.tried, baseUrl: draft.baseUrl, model: draft.model });
+      else setFailed({ failed: said.tried, baseUrl: draft.baseUrl, model: draft.model, ofPlan: draft.plan !== undefined });
       return said;
     })();
     asked.current = { of, answer };
@@ -165,7 +165,7 @@ function useAdding(first: boolean, onKept: Kept) {
       setGoing(true);
       const said = anyway ? { tried: failed?.failed } : await ask(wanted[0], use);
       if (anyway || said?.tried?.answered === true) await keep(wanted, use, said?.tried);
-      else if (!here.current && said !== undefined) lost(wanted[0].title, said.tried === undefined ? (said.error ?? '') : troubleOf(said.tried, wanted[0].draft.baseUrl, wanted[0].draft.model));
+      else if (!here.current && said !== undefined) lost(wanted[0].title, said.tried === undefined ? (said.error ?? '') : troubleOf(said.tried, wanted[0].draft.baseUrl, wanted[0].draft.model, undefined, wanted[0].draft.plan !== undefined));
       setGoing(false);
     },
   };
@@ -176,7 +176,7 @@ function Finish({ adding, ready, count = 1, passed = false, onAdd }: { readonly 
   return (
     <div className="set-finish">
       {adding.problem === undefined ? null : <p className="set-problem">{causeOf(adding.problem)}</p>}
-      {adding.failed === undefined ? null : <Trouble failed={adding.failed.failed} baseUrl={adding.failed.baseUrl} model={adding.failed.model} />}
+      {adding.failed === undefined ? null : <Trouble failed={adding.failed.failed} baseUrl={adding.failed.baseUrl} model={adding.failed.model} ofPlan={adding.failed.ofPlan} />}
       <div className="set-acts">
         {adding.busy ? <Stands how="busy">{t('正在测试连接…')}</Stands> : null}
         <span className="spacer" />
@@ -501,7 +501,7 @@ function ChatGpt({ first, onKept }: { readonly first: boolean; readonly onKept: 
   return state === 'in' ? <OfPlan first={first} onKept={onKept} /> : <PlanSignIn />;
 }
 function OfPlan({ first, onKept }: { readonly first: boolean; readonly onKept: Kept }) {
-  const { models, problem } = usePlanModels();
+  const { models, problem, again } = usePlanModels();
   const email = plan.use((now) => now.view?.email);
   const adding = useAdding(first, onKept);
   const has = useStore((state) => state.settings?.models);
@@ -518,9 +518,17 @@ function OfPlan({ first, onKept }: { readonly first: boolean; readonly onKept: K
         <SignOut />
       </p>
       {problem !== undefined ? (
-        <p className="set-problem">{t('未能读取账号的模型：{why}', { why: problem })}</p>
+        <p className="plan-told">
+          <span className="set-problem">{t('未能读取账号的模型：{why}', { why: problem })}</span>
+          <button type="button" className="link" onClick={again}>{t('重试')}</button>
+        </p>
       ) : models === undefined ? (
         <p className="set-hint">{t('正在读取…')}</p>
+      ) : models.length === 0 ? (
+        <p className="plan-told">
+          <span className="set-problem">{t('此账号没有可在 sccode 中使用的模型。')}</span>
+          <button type="button" className="link" onClick={again}>{t('重试')}</button>
+        </p>
       ) : (
         <ModelList label={t('模型')} models={models.map((one) => ({ id: one.model, name: one.name, ...(one.window === undefined ? {} : { window: one.window }), pictures: one.pictures }) as CatalogModel)} chosen={chosen} there={there} short={8} onToggle={(model) => (setChosen(toggled(chosen, model.id)), adding.clear())} />
       )}
@@ -554,6 +562,7 @@ function Few({ onWay }: { readonly onWay: (way: Way) => void }) {
       </div>
       <div className="service-group">
         <Choice data-way="services" name={t('更多服务')} note={all.length === 0 ? t('按名称或模型搜索') : t('模型目录中有 {n} 家，按名称或模型搜索', { n: all.length })} does={t('打开')} onPress={() => onWay({ at: 'services' })} />
+        <Choice data-way="chatgpt" name={t('ChatGPT 接入')} note={t('使用已有的 ChatGPT 套餐，不需要密钥')} does={t('登录|act')} onPress={() => onWay({ at: 'chatgpt' })} />
         <AddressChoice onWay={onWay} />
       </div>
     </div>
@@ -761,9 +770,10 @@ function Ways({ start, onAt, query, onQuery, first, onKept, onWay }: { readonly 
 /** The form a way leads to. */
 function Form({ way, first, onKept, onWay }: { readonly way: Exclude<Way, { at: 'few' | 'services' }>; readonly first: boolean; readonly onKept: Kept; readonly onWay: (way: Way) => void }) {
   if (way.at === 'service') return <Service key={way.provider.id} provider={way.provider} query={way.query} first={first} onKept={onKept} />;
+  if (way.at === 'chatgpt') return <ChatGpt first={first} onKept={onKept} />;
   return <Address key={way.preset?.name ?? ''} first={first} preset={way.preset} given={way.address} onKept={onKept} />;
 }
-const nameOf = (way: Way): string => (way.at === 'service' ? titleOf(way.provider.name) : way.at === 'address' ? (way.preset?.name ?? t('自定义 API 接入')) : way.at === 'services' ? t('更多服务') : t('接入第一个模型'));
+const nameOf = (way: Way): string => (way.at === 'service' ? titleOf(way.provider.name) : way.at === 'address' ? (way.preset?.name ?? t('自定义 API 接入')) : way.at === 'services' ? t('更多服务') : way.at === 'chatgpt' ? t('ChatGPT 接入') : t('接入第一个模型'));
 
 /** The service's own words on its models and keys, in the person's browser. */
 const Documents = ({ way }: { readonly way: Way }) => {

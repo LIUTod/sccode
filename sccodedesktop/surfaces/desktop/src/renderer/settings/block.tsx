@@ -19,7 +19,7 @@ import { getState, useStore } from '../store.ts';
 import { rowsOf, saidOf, sizeIn, standOf, toTry, type Block, type Connection, type Stand } from './blocks.ts';
 import { change, changeConnections, KeyPage, lacksKey, makeDefault, removeConnection, settingsOf, tries, Trouble, tryConnection } from './models.tsx';
 import { Field, Stands } from './parts.tsx';
-import { Manage, PlanAgain, PlanSaid, SignOut } from './plan.tsx';
+import { Manage, PlanAgain, PlanSaid, SignOut, plan } from './plan.tsx';
 import { addressOf, keyFault } from './services.ts';
 import { faultOf, fieldOf, troubleOf } from './trouble.ts';
 import { factsIn, isLocal, protocolName, titleIn, whereOf } from './whose.ts';
@@ -133,7 +133,7 @@ function HowItStands({ stand, keySaid, connection }: { readonly stand: Stand | u
       ) : (
         <span role="alert" className="is-bad">
           <i className="dot bad" />
-          {troubleOf(stand.failed, connection.baseUrl, connection.model)}
+          {troubleOf(stand.failed, connection.baseUrl, connection.model, undefined, connection.plan !== undefined)}
         </span>
       )}
       {detail === '' ? null : (
@@ -196,7 +196,7 @@ function Details({ name, connection, uses, said, onKey, only }: { readonly name:
   };
   return (
     <div className="conn-more">
-      {said === undefined ? null : <Trouble failed={said} baseUrl={connection.baseUrl} model={connection.model} />}
+      {said === undefined ? null : <Trouble failed={said} baseUrl={connection.baseUrl} model={connection.model} ofPlan={connection.plan !== undefined} />}
       <p className="conn-is">
         <span>
           {t('服务中的名称')}
@@ -208,9 +208,9 @@ function Details({ name, connection, uses, said, onKey, only }: { readonly name:
         </span>
       </p>
       <div className="conn-two">
-        <Field label={t('服务地址')} wrong={wrong?.field === 'address' ? wrong.why : undefined}>
+        {connection.plan !== undefined ? null : <Field label={t('服务地址')} wrong={wrong?.field === 'address' ? wrong.why : undefined}>
           <input value={address} spellCheck={false} placeholder={t('接口的官方地址')} onChange={(event) => (setAddress(event.target.value), setWrong(undefined))} onBlur={() => void saveAddress()} onKeyDown={onEnter(() => void saveAddress())} />
-        </Field>
+        </Field>}
         <Field label={t('上下文大小')} wrong={wrong?.field === 'window' ? wrong.why : undefined}>
           <input inputMode="numeric" value={size} placeholder={t('未知，按 128000 计')} onChange={(event) => (setSize(event.target.value), setWrong(undefined))} onBlur={saveSize} onKeyDown={onEnter(saveSize)} />
         </Field>
@@ -306,7 +306,7 @@ function Line({ name, connection, uses, stand, open, onOpen, onKey, only }: { re
         {said !== undefined ? (
           <span className="conn-facts is-bad" role="alert">
             <i className="dot bad" />
-            {faultOf(said)}
+            {faultOf(said, connection.plan !== undefined)}
           </span>
         ) : (
           <span className="conn-facts ell">{facts}</span>
@@ -337,6 +337,13 @@ export function ServiceBlock({ block, blocks, models, uses, open, onOpen }: { re
   const matter = new Set([uses.usual, uses.background, uses.fallback, open, ...(added ?? []), ...names.filter((name) => saidOf(of[name], stand) !== undefined)].filter((name) => name !== undefined));
   const shown = all ? names : rowsOf(names, matter, blocks);
   const signed = connection.plan !== undefined;
+  // Signed in anew: what failed before that says nothing any more.
+  const state = plan.use((now) => now.view?.state);
+  const was = useRef(state);
+  useEffect(() => {
+    if (signed && state === 'in' && was.current !== undefined && was.current !== 'in') tries.set(({ of: all, ...rest }) => ({ ...rest, of: Object.fromEntries(Object.entries(all).filter(([name]) => !names.includes(name))) }));
+    was.current = state;
+  }, [state]);
   const edit = (what: 'key' | 'address'): void => setEditing(editing === what ? undefined : what);
   const more = (): void => {
     const first = names.find((name) => !shown.includes(name));
@@ -385,7 +392,7 @@ export function ServiceBlock({ block, blocks, models, uses, open, onOpen }: { re
       {editing === 'key' ? <NewKey names={names} connection={connection} uses={uses} onDone={done} /> : editing === 'address' ? <NewAddress names={names} connection={connection} uses={uses} onDone={done} /> : null}
       <ul className="part-body conns" ref={list}>
         {shown.map((name) => (
-          <Line key={name} name={name} connection={models[name]!} uses={uses} stand={stand} open={open === name} onOpen={onOpen} onKey={connection.hasKey || missing || remedy === 'key' ? undefined : () => setEditing('key')} only={names.length === 1} />
+          <Line key={name} name={name} connection={models[name]!} uses={uses} stand={stand} open={open === name} onOpen={onOpen} onKey={signed || connection.hasKey || missing || remedy === 'key' ? undefined : () => setEditing('key')} only={names.length === 1} />
         ))}
         {shown.length === names.length ? null : (
           <li>

@@ -226,7 +226,7 @@ export const walk: AreaWalk = {
     await pause(100);
     filler.remove();
     await step('first-open', [
-      ['first-few', () => all('.w-sheet [data-service]').length === 4 && all('.w-sheet [data-way]').map((one) => one.dataset['way']).join() === 'sponsor,services,address' && /费用由服务商收取/.test(text('.w-sheet .set-hint')) && all('.w-sheet .set-hint').length === 1],
+      ['first-few', () => all('.w-sheet [data-service]').length === 4 && all('.w-sheet [data-way]').map((one) => one.dataset['way']).join() === 'sponsor,services,chatgpt,address' && /费用由服务商收取/.test(text('.w-sheet .set-hint')) && all('.w-sheet .set-hint').length === 1],
       ['first-in-sight', () => all('.w-sheet .service').every((one) => one.getBoundingClientRect().bottom <= $('.w-sheet')!.getBoundingClientRect().bottom)],
       ['first-language', () => all('.w-foot [role="radio"]').map((one) => one.textContent).join() === '简体中文,English'],
       ['first-step-one', () => at() === '1' && all('.w-steps button:disabled').length === 2],

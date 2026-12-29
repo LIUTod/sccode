@@ -32,8 +32,8 @@ export interface PlanView {
   /** `out`: never signed in, or signed out; `ended`: the account no longer takes what is kept here. */
   readonly state: 'out' | 'waiting' | 'in' | 'ended';
   readonly email?: string;
-  /** Why the last sign-in came to nothing. */
-  readonly why?: { readonly kind: SignInKind; readonly detail: string };
+  /** Why the last sign-in came to nothing; `withheld`: signed in, and the plan was not given for use. */
+  readonly why?: { readonly kind: SignInKind | 'withheld'; readonly detail: string };
 }
 
 const kept = (home: Home): SignIn | undefined => readSignIn(home, PLAN_AT);
@@ -55,8 +55,8 @@ export const planKeys = (home: Home, ask?: typeof fetch): Auth =>
     ask,
   );
 
-/** What a model of the plan is asked with, in place of a key; nothing for any other. */
-export const planned = (home: Home, settings: Pick<ModelSettings, 'plan'>, ask?: typeof fetch): { readonly token?: Auth['token'] } => (settings.plan === undefined ? {} : { token: planKeys(home, ask).token });
+/** What a model of the plan is asked with, in place of a key; nothing for any other, nor at an address that is not the plan's. */
+export const planned = (home: Home, settings: Pick<ModelSettings, 'plan' | 'baseUrl'>, ask?: typeof fetch): { readonly token?: Auth['token'] } => (settings.plan === undefined || settings.baseUrl !== PLAN_AT ? {} : { token: planKeys(home, ask).token });
 
 /** This installation, by a name of no meaning: the account's page lists by it where the person is signed in. */
 function hostName(home: Home): string {
@@ -97,6 +97,7 @@ export function openPlan(setup: { readonly home: Home; readonly changed: () => v
       const stop = new AbortController();
       waiting = stop;
       why = undefined;
+      let withheld = false;
       const had = kept(home);
       changed();
       return new Promise((done, fail) => {
@@ -114,6 +115,7 @@ export function openPlan(setup: { readonly home: Home; readonly changed: () => v
             // Said yes to signing in, and no to the plan being used.
             if (grant.scope !== undefined && !grant.scope.split(' ').includes(USES_PLAN)) {
               void signOut(grant, ask);
+              withheld = true;
               throw new SignInTrouble('denied', 'the plan may not be used: this was not allowed on the sign-in page');
             }
             if (waiting !== stop) return void signOut(grant, ask);
@@ -125,7 +127,7 @@ export function openPlan(setup: { readonly home: Home; readonly changed: () => v
             const trouble = error instanceof SignInTrouble ? error : new SignInTrouble('failed', (error as Error).message);
             if (waiting === stop) {
               waiting = undefined;
-              if (trouble.kind !== 'stopped') why = { kind: trouble.kind, detail: trouble.message };
+              if (trouble.kind !== 'stopped') why = { kind: withheld ? 'withheld' : trouble.kind, detail: trouble.message };
               changed();
             }
             // Nobody hears this once the address was given.
