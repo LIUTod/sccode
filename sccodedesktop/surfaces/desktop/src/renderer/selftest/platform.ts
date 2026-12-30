@@ -427,10 +427,11 @@ export const walk: AreaWalk = {
     toggleSmallWindow('settings');
     await step('platform-contrast-settings');
     openSettings('connect');
-    await until(() => present('[data-service="example-cloud"]'), 6000);
-    document.querySelector<HTMLElement>('[data-service="example-cloud"]')?.click();
+    await until(() => present('[data-service]'), 6000);
+    // The made-up list of services is gone once the settings' walk has cleared what can be made again: then it is the program's own.
+    (document.querySelector<HTMLElement>('[data-service="example-cloud"]') ?? document.querySelector<HTMLElement>('[data-service]'))?.click();
     await until(() => present('.model-list'), 3000);
-    await step('platform-contrast-models', [['contrast-ticks', () => ['true', 'false'].every((on) => getComputedStyle(document.querySelector(`.set-tick[data-on="${on}"]`)!).borderTopStyle === 'solid')]]);
+    await step('platform-contrast-models', [['contrast-ticks', () => ['true', 'false'].every((on) => present(`.set-tick[data-on="${on}"]`) && getComputedStyle(document.querySelector(`.set-tick[data-on="${on}"]`)!).borderTopStyle === 'solid')]]);
     press('Escape');
     await quits();
     await step('platform-contrast-quit');
