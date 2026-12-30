@@ -11,7 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { belongsTo, readLines, rebuild, type Line, type Part, type SessionFact, type ShownPage } from '@sccode/home/format';
 import { AGENT, VERSION } from '@sccode/home/identity';
-import { addRule, BadSettings, changeModels, defaultHome, due, homeModels, lastTurn, listSessions, removeRule, rulesNow, settleAfterSleep, markMissed, markRan, openHistory, openHome, readRecord, readSchedules, removeSchedule, openSearch, sessionFolder, type Home, type Models, type ModelSettings, keepSession, localZone, noteRun, readRuns, type ReadRecord, type Rule, type RulesNow, type Schedule } from '@sccode/home/store';
+import { addRule, BadSettings, changeModels, defaultHome, due, homeModels, lastTurn, listSessions, removeRule, rulesNow, settleAfterSleep, markMissed, markRan, openHistory, openHome, readRecord, readRecordInParts, readSchedules, removeSchedule, openSearch, sessionFolder, type Home, type Models, type ModelSettings, keepSession, localZone, noteRun, readRuns, type ReadRecord, type Rule, type RulesNow, type Schedule } from '@sccode/home/store';
 import { browserOn, defaultShell, describeRule, endAsked, findConfinement, findPython, keep, onPath, personsEnvironment, Terminals, textIn, type Confinement, type Environment, type Mode, real } from '@sccode/hands';
 import type { Cost, Model } from '@sccode/kernel';
 import { endedBy, openAllowance, spentThen } from './allowance.ts';
@@ -20,7 +20,7 @@ import { isNear, type FetchJson } from './connecting.ts';
 import { MOST_AHEAD_MS } from './cutoff.ts';
 import { commandsIn, goesOn } from './doing.ts';
 import { goalGoesOn, goalOf } from './goal.ts';
-import { exportMarkdown, type ExportAbout } from './export.ts';
+import { exportInSlices, othersGoOn, type ExportAbout } from './export.ts';
 import { lastSaid } from './folders.ts';
 import { catalogueOf, keepCatalogue, keptCatalogue } from './catalogue.ts';
 import { openLevels } from './levels.ts';
@@ -623,27 +623,41 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     };
   };
 
-  /** What there is of a session's record; undefined for one that is gone. */
-  const readOf = (id: string): ReadRecord | undefined => {
+  /** A session's record as it is now, read while others go on; undefined for one that is gone. */
+  const readOf = async (id: string): Promise<ReadRecord | undefined> => {
     const folder = sessionFolder(home, id);
-    return existsSync(folder.records) ? readRecord(folder) : undefined;
+    return existsSync(folder.records) ? readRecordInParts(folder, othersGoOn) : undefined;
+  };
+  /** What a session that is not open may do, by its record; of a fork also by those it goes on from. */
+  const modeIn = async (read: ReadRecord): Promise<Mode> => {
+    const others = new Map<string, ReadRecord>();
+    for (let its: ReadRecord | undefined = read; its !== undefined; ) {
+      const [head] = its.lines;
+      const from = head?.kind === 'session' ? head.from : null;
+      if (from === null || !('session' in from) || others.has(from.session)) break;
+      its = await readOf(from.session);
+      if (its !== undefined) others.set(from.session, its);
+    }
+    return (rebuild(read, (id) => others.get(id)).settings['permission'] as Mode | undefined) ?? 'ask';
   };
   /**
-   * A session as it stands, opened or not: an export does not open it. A member's record is its lead's session to
-   * write, and it may do what its lead may.
+   * A session as it stands now, opened or not: an export does not open it, and what comes while it is read and written
+   * is not in it. A member's record is its lead's session to write, and it may do what its lead may.
    */
-  const asItIs = (id: string): Pick<ExportAbout, 'running' | 'model' | 'mode'> & { readonly lines: readonly Line[] } => {
+  const asItIs = async (id: string): Promise<Pick<ExportAbout, 'running' | 'model' | 'mode'> & { readonly lines: readonly Line[] }> => {
     const lead = open.has(id) ? undefined : leadOf(id)?.lead;
     const entry = open.get(lead ?? id);
     const now = entry === undefined || lead !== undefined ? entry?.session.member(id) : { lines: entry.session.lines(), working: entry.session.running, model: entry.model };
-    const read = now === undefined ? readOf(id) : undefined;
-    const lines = now?.lines ?? read?.lines ?? [];
-    const kept = entry !== undefined ? undefined : lead === undefined ? read : readOf(lead);
+    const [had, mode, model] = [now === undefined ? undefined : [...now.lines], entry?.session.mode(), entry?.model];
+    // Both begun before anything is waited for.
+    const [read, leads] = await Promise.all([now === undefined ? readOf(id) : undefined, entry === undefined && lead !== undefined ? readOf(lead) : undefined]);
+    const lines = had ?? read?.lines ?? [];
+    const kept = lead === undefined ? read : leads;
     return {
       lines,
       running: now?.working ?? false,
-      model: now?.model ?? modelSaid(lines) ?? entry?.model,
-      mode: entry?.session.mode() ?? (kept === undefined ? undefined : ((rebuild(kept, readOf).settings['permission'] as Mode | undefined) ?? 'ask')),
+      model: now?.model ?? modelSaid(lines) ?? model,
+      mode: mode ?? (kept === undefined ? undefined : await modeIn(kept)),
     };
   };
   /** What an export says of the model a session goes on with, and what of the person's it leaves out, by the settings. */
@@ -1416,11 +1430,10 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             waiting.get(request.question)?.(request.value, request.remember, request.words);
             return { id, ok: true };
           case 'export': {
-            const machine = await machineHere();
             if (!existsSync(sessionFolder(home, request.session).records)) throw new Error(`there is no session ${request.session}`);
             const { title } = summary(request.session);
-            const { lines, ...now } = asItIs(request.session);
-            const markdown = exportMarkdown(lines, title, request.language, { version: VERSION, machine, ...now, ...aboutFrom(now.model) });
+            const { lines, ...now } = await asItIs(request.session);
+            const markdown = await exportInSlices(lines, title, request.language, { version: VERSION, machine: await machineHere(), ...now, ...aboutFrom(now.model) });
             return { id, ok: true, markdown, ...(title === '' ? {} : { title: markdown.slice(2, markdown.indexOf('\n')) }) };
           }
           case 'tidy': {

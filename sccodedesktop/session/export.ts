@@ -211,7 +211,7 @@ const accountIn = (folder: string): string[] => (/^(?:[a-z]:|[\\/]+(?:mnt|cygdri
  * a prompt in a terminal. They are `known` from then on. What was typed where a password goes may be any word: that
  * is given back by the call that typed it.
  */
-function given(turns: readonly TurnView[], known: Set<string>): ReadonlyMap<string, string> {
+function* given(turns: readonly TurnView[], known: Set<string>): Generator<void, ReadonlyMap<string, string>> {
   const typed = new Map<string, string>();
   const learn = (asked: string, answer: unknown): void => {
     const key = typeof answer === 'string' ? keyGiven(asked, answer) : undefined;
@@ -237,6 +237,7 @@ function given(turns: readonly TurnView[], known: Set<string>): ReadonlyMap<stri
         learn(typed.has(id) ? 'password' : asked, text);
       }
       last = lastLine(came);
+      yield;
     }
   }
   return typed;
@@ -299,8 +300,8 @@ function ran({ command, end }: OwnCommand, writing: Writing): string {
 
 // ─── The whole ───
 
-/** The session's record as Markdown, `# ` and its title on the first line; `title`: what it is listed as, else its first words. */
-export function exportMarkdown(lines: readonly Line[], title = '', language: Language = 'en', about: ExportAbout = {}): string {
+/** The text of an export, written a little at a time: between two pieces of it whoever has it written may do something else. */
+function* written(lines: readonly Line[], title: string, language: Language, about: ExportAbout): Generator<void, string> {
   const words = WORDS[language];
   const head = lines.find((line) => line.kind === 'session');
   const { turns } = transcript(lines);
@@ -310,7 +311,7 @@ export function exportMarkdown(lines: readonly Line[], title = '', language: Lan
   const known = new Set<string>();
   const person: Person = { ...about.person, names: [...(about.person?.names ?? []), ...(head === undefined ? [] : accountIn(head.project))] };
   const hide = hidingOf(person, known);
-  const writing: Writing = { words, person, known, hide, typed: given(turns, known) };
+  const writing: Writing = { words, person, known, hide, typed: yield* given(turns, known) };
   const model = (label: string): string => hide(modelSaid(label, words));
 
   /** The title, and what the session was done with, a line each. */
@@ -354,7 +355,7 @@ export function exportMarkdown(lines: readonly Line[], title = '', language: Lan
   };
 
   /** What did not get done, then the turns. */
-  const rest = (): string[] => {
+  function* body(): Generator<void, string[]> {
     const out: string[] = [];
     const undone: string[] = [];
     const from = head?.at ?? lines[0]?.at ?? '';
@@ -381,11 +382,15 @@ export function exportMarkdown(lines: readonly Line[], title = '', language: Lan
       ].sort((a, b) => a.line - b.line);
       return (line) => notes.splice(0, notes.filter((note) => note.line < line).length).flatMap((note) => note.said());
     };
-    const ownOf = (n: number): void => {
-      for (const one of own) if (one.turn === n) out.push(ran(one, writing), '');
-    };
+    function* ownOf(n: number): Generator<void> {
+      for (const one of own) {
+        if (one.turn !== n) continue;
+        out.push(ran(one, writing), '');
+        yield;
+      }
+    }
 
-    ownOf(0);
+    yield* ownOf(0);
     for (const turn of turns) {
       const goesOn = about.running !== false && turn === turns.at(-1) && turn.state === 'running';
       const modelsTo = modelsOf(turn.n);
@@ -402,6 +407,7 @@ export function exportMarkdown(lines: readonly Line[], title = '', language: Lan
             const [on, list, came] = [onWhat(call, writing), listOf(call, writing), cameOf(call, saidOf(call, writing), writing, goesOn)];
             out.push(`- ${String(turn.n)}.${String(k)} ${timeBeside(at, turn.started)} ${list === undefined ? told(name, on, came, words, true) : `${name}${list}`}`);
             if (came.end !== undefined && came.end.open !== true) notDone(words.at(turn.n, k), at, list !== undefined || on === '' ? name : `${name} ${inline(cut(oneLine(firstLine(on)), ON))}`, came.end);
+            yield;
           }
           out.push('');
           continue;
@@ -421,21 +427,58 @@ export function exportMarkdown(lines: readonly Line[], title = '', language: Lan
       const used = usedIn(asked.questions.get(turn.n) ?? []);
       const spent = [words.asked(used.asked), ...(used.came === 0 ? [] : [words.came(counted(used.came, language), used.near, used.hit)]), ...(used.out === 0 ? [] : [words.wrote(counted(used.out, language), used.near)])].join(words.comma);
       out.push(`*${[capital(plain(endSaid(end, words))), ...(used.asked === 0 ? [] : [spent])].join(words.stop)}*`, '');
-      ownOf(turn.n);
+      yield* ownOf(turn.n);
+      yield;
     }
     // Changed since, and nothing asked of it yet.
     if (had !== undefined && about.model !== undefined && about.model !== '') out.push(...switched(about.model));
     return undone.length === 0 ? out : [`## ${words.notDone}`, '', row(words.heads), row(words.heads.map(() => '---')), ...undone, '', ...out];
-  };
+  }
 
   const before = known.size;
-  let [above, below] = [top(), rest()];
+  let [above, below] = [top(), yield* body()];
   // A key said by its name further on may stand alone before that: known by now, it is found there as well.
-  if (known.size > before) [above, below] = [top(), rest()];
-  const [its, others] = [readable(above.join('\n')), readable(below.join('\n'))];
-  const hidden = (Object.keys(words.kinds) as (keyof Hidden)[]).flatMap((kind) => {
-    const n = its.hidden[kind] + others.hidden[kind];
-    return n === 0 ? [] : [words.places(words.kinds[kind], n)];
-  });
-  return [its.text, `- ${words.hidden}${words.colon}${hidden.length === 0 ? words.noneHidden : `${hidden.join(words.comma)}${words.aside(words.byForm)}`}`, '', others.text].join('\n');
+  if (known.size > before) [above, below] = [top(), yield* body()];
+
+  const hidden = { key: 0, link: 0, ip: 0, name: 0 };
+  /** With words in the place of what was taken out, which is counted: none of it goes on from one piece to the next. */
+  const shown = (piece: string): string => {
+    const its = readable(piece);
+    for (const kind of Object.keys(hidden) as (keyof Hidden)[]) hidden[kind] += its.hidden[kind];
+    return its.text;
+  };
+  const first = shown(above.join('\n'));
+  const pieces: string[] = [];
+  for (const piece of below) {
+    pieces.push(shown(piece));
+    yield;
+  }
+  const places = (Object.keys(words.kinds) as (keyof Hidden)[]).flatMap((kind) => (hidden[kind] === 0 ? [] : [words.places(words.kinds[kind], hidden[kind])]));
+  return [first, `- ${words.hidden}${words.colon}${places.length === 0 ? words.noneHidden : `${places.join(words.comma)}${words.aside(words.byForm)}`}`, '', pieces.join('\n')].join('\n');
+}
+
+/** The session's record as Markdown, `# ` and its title on the first line; `title`: what it is listed as, else its first words. */
+export function exportMarkdown(lines: readonly Line[], title = '', language: Language = 'en', about: ExportAbout = {}): string {
+  const work = written(lines, title, language, about);
+  for (;;) {
+    const piece = work.next();
+    if (piece.done === true) return piece.value;
+  }
+}
+
+/** Lets whatever else waits have its turn. */
+export const othersGoOn = (): Promise<void> => new Promise((done) => setImmediate(done));
+/** So long at a time (ms): a long session takes seconds, and whoever writes it has others to answer. */
+const SLICE_MS = 10;
+/** The same text, `rest` waited for after each `slice` ms of the work. `lines` are to stay as they are until it is there. */
+export async function exportInSlices(lines: readonly Line[], title = '', language: Language = 'en', about: ExportAbout = {}, rest = othersGoOn, slice = SLICE_MS): Promise<string> {
+  const work = written(lines, title, language, about);
+  let since = performance.now();
+  for (;;) {
+    const piece = work.next();
+    if (piece.done === true) return piece.value;
+    if (performance.now() - since < slice) continue;
+    await rest();
+    since = performance.now();
+  }
 }

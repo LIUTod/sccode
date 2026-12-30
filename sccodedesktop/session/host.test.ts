@@ -2,6 +2,7 @@
 
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 
+import type { Fact } from '@sccode/home/format';
 import { VERSION } from '@sccode/home/identity';
 import { openHistory, openHome, openWriter, readRecord, sessionFolder } from '@sccode/home/store';
 import { tmpdir } from 'node:os';
@@ -1618,5 +1619,43 @@ describe('exporting a session, from a face', () => {
     expect(markdown).toContain('\n- Model: main (large-2026) · model.test\n- Permission: Full access\n');
     expect(markdown).toMatch(/\*\*Main session:\*\* Look around\.\n\n\*In progress\*\n$/);
     hold!(said('Looked.'));
+  });
+
+  it('others are answered while a long one is written, open or not; it says how things stood when it was asked for', async () => {
+    const { ask, home, project, notices } = setup([said('Hello.')]);
+    await ask({ kind: 'save-settings', models: MAIN });
+    const at = new Date(0).toISOString();
+    const writer = openWriter(home, 'long', { kind: 'session', at, format: 1, id: 'long', project, app: 'test', parent: null, from: null } as Fact);
+    writer.append({ kind: 'turn-start', at, n: 1, after: 0, by: 'person' });
+    writer.append({ kind: 'said', at, who: 'person', text: 'Look at all of it.' });
+    for (let k = 1; k <= 60; k += 1) {
+      writer.append({ kind: 'call', at, id: `c1.${String(k)}`, tool: 'shell', args: { command: 'cat a.log' } });
+      writer.append({ kind: 'result', at, call: `c1.${String(k)}`, ok: true, text: 'fetched 192.168.1.20 in 12 ms, all of it was there\n'.repeat(400) });
+    }
+    writer.append({ kind: 'turn-end', at, n: 1, reason: 'done' });
+    writer.close();
+    const exported = (): Promise<Exported> => ask<Exported>({ kind: 'export', session: 'long' });
+    /** Asked for once the export is under way; whether it was answered first, and the export. */
+    const beside = async (request: Record<string, unknown>): Promise<{ readonly first: boolean; readonly its: Exported }> => {
+      let over = false;
+      const its = exported().finally(() => (over = true));
+      await new Promise(setImmediate);
+      await ask(request);
+      const first = !over;
+      return { first, its: await its };
+    };
+    // What this computer is has been asked for by then.
+    const closed = await exported();
+    expect(await beside({ kind: 'questions' })).toMatchObject({ first: true, its: { markdown: closed.markdown } });
+    await ask({ kind: 'open', session: 'long' });
+    const { markdown } = await exported();
+    expect(markdown).toContain('\n- Permission: Auto\n');
+    const asked = exported();
+    await ask({ kind: 'mode', session: 'long', mode: 'trust' });
+    expect((await asked).markdown).toBe(markdown);
+    const later = await beside({ kind: 'send', session: 'long', text: 'One more thing.' });
+    expect([later.first, later.its.markdown]).toEqual([true, markdown.replace('Permission: Auto', 'Permission: Full access')]);
+    await over(notices);
+    expect((await exported()).markdown).toContain('**User:** One more thing.');
   });
 });

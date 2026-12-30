@@ -6,7 +6,7 @@ import { fenced } from '@sccode/hands';
 import type { Fact, FailureKind, GateFact, Line, ModelFact, ResultFact, TurnEndFact, TurnLeft, TurnReason } from '@sccode/home/format';
 import { describe, expect, it } from 'vitest';
 
-import { exportMarkdown, type ExportAbout } from './export.ts';
+import { exportInSlices, exportMarkdown, type ExportAbout } from './export.ts';
 import { WORDS } from './exportwords.ts';
 import { MODE_NAMES } from './prompt.ts';
 import { ASK_NO_ONE, ASK_SKIPPED } from './words.ts';
@@ -886,7 +886,20 @@ describe('what is the person\'s alone', () => {
 
 // ─── A long one ───
 
+it('written while others go on it is the same text, and they have their turn after each turn and each step of a long one', async () => {
+  // Keys told by their name, which are looked for in all of it again.
+  const long = turn(...Array.from({ length: 40 }, (_, n) => did(`c1.${String(n + 1)}`, 2 + n / 10, 'shell', { command: `DB_PASSWORD=Abc${String(n)}xyz pnpm test` }, { text: `${String(n)} passed` })));
+  for (const [lines, about] of [[WHOLE, ABOUT], [long, ADA], [[], {}]] as const)
+    for (const language of ['zh', 'en'] as const) {
+      let rests = 0;
+      const said = await exportInSlices(lines, '', language, about, async () => void (rests += 1), 0);
+      expect(said).toBe(exportMarkdown(lines, '', language, about));
+      expect(rests).toBeGreaterThanOrEqual(steps(said).length + (said.match(/^## (?:第 |Turn )/gm) ?? []).length);
+    }
+});
+
 it('takes as long as the session is: eight times the turns, not sixty-four times the time', () => {
+  // The same few keys however long it is: each text is looked through for all there are.
   const long = (turns: number): Line[] =>
     record(
       session({ project: '/Users/ada/shop' }),
@@ -894,7 +907,7 @@ it('takes as long as the session is: eight times the turns, not sixty-four times
         begins(i * 10 + 1, i + 1),
         says(i * 10 + 1, 'person', `Step ${String(i)}: look at the orders again.`),
         asks(i * 10 + 2, { asked: `main (large-${String(i % 3)})`, in: 900, cacheRead: 14_080, out: 200 }),
-        ...did(`c${String(i + 1)}.1`, i * 10 + 3, 'shell', { command: `DB_PASSWORD=Abc${String(i)}xyz pnpm test` }, { ok: i % 2 === 0, text: `/Users/ada/shop/src/orders.ts:${String(i)}\n${'one two three '.repeat(20)}\n(exit code 1)` }),
+        ...did(`c${String(i + 1)}.1`, i * 10 + 3, 'shell', { command: `DB_PASSWORD=Abc${String(i % 5)}xyz pnpm test` }, { ok: i % 2 === 0, text: `/Users/ada/shop/src/orders.ts:${String(i)}\n${'one two three '.repeat(20)}\n(exit code 1)` }),
         says(i * 10 + 5, 'agent', 'Looked.'),
         ends(i * 10 + 6, i + 1),
       ]).flat(),
