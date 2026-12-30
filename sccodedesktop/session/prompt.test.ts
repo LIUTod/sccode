@@ -168,6 +168,20 @@ describe('the system text', () => {
     expect(asTold({ system: `${as.system}\n\n${as.here}`, here: '' }, before)).toBeUndefined();
   });
 
+  it('how a server is reached from code is told as it is on this system', () => {
+    const on = (platform: NodeJS.Platform): string => {
+      const own = Object.getOwnPropertyDescriptor(process, 'platform')!;
+      Object.defineProperty(process, 'platform', { ...own, value: platform });
+      try {
+        return told({ seed: '', notes: {}, surroundings: { ...surroundings, servers: [{ name: 'web-1', address: 'web-1.example' }] } });
+      } finally {
+        Object.defineProperty(process, 'platform', own);
+      }
+    };
+    expect(on('linux')).toContain("`ssh <name> '<command>'` runs a command there, also from code; scp, ");
+    expect(on('win32')).toContain("`ssh <name> '<command>'` runs a command there, from code by way of a shell (`shell=True`): started directly, `ssh` is the system's own program, which does not know these names; scp, ");
+  });
+
   it('the lock as it is: not shut in, read-only, trust', () => {
     expect(told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined: false, why: 'sandbox_apply: Operation not permitted', mode: 'ask' } } })).toContain(
       '- Commands are not sandboxed on this computer (sandbox_apply: Operation not permitted): what a command writes outside the project is not refused. writable and unconfined have no effect here, except that the person is asked.',
