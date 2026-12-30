@@ -83,6 +83,23 @@ export function recordedChanges(lines: readonly Line[]): { readonly turn: number
   return found;
 }
 
+/**
+ * The same with what its members' file tools changed, each in the turn of the session's it came in: for a project no
+ * snapshots are kept of (`farground.ts`), where nothing else tells of it.
+ */
+export function changedByAll(lines: readonly Line[], members: readonly { readonly lines: readonly Line[] }[]): { readonly turn: number; readonly change: Change }[] {
+  if (members.length === 0) return recordedChanges(lines);
+  const stood: { readonly at: string; readonly turn: number }[] = [];
+  const found: { readonly at: string; readonly turn: number; readonly change: Change }[] = [];
+  let turn = 0;
+  for (const line of lines) {
+    if (line.kind === 'turn-start' || line.kind === 'undo') stood.push({ at: line.at, turn: (turn = line.kind === 'undo' ? line.to : line.n) });
+    else if (line.kind === 'result') for (const change of line.changed ?? []) found.push({ at: line.at, turn, change });
+  }
+  for (const member of members) for (const line of member.lines) if (line.kind === 'result') for (const change of line.changed ?? []) found.push({ at: line.at, turn: stood.findLast((one) => one.at <= line.at)?.turn ?? 0, change });
+  return found.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).filter((one) => one.turn > 0);
+}
+
 /** The turns an undo from `from` to `to` passes through: back along this branch, then forward along the other. */
 export function turnsBetween(lines: readonly Line[], from: number, to: number): number[] {
   const { after } = treeOf(lines);

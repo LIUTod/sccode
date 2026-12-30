@@ -13,7 +13,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 
 import type { Mode } from '@sccode/hands';
 import { textIn } from '@sccode/hands/encoding';
-import { readNote, type SessionFact, type ShownPart, type Told } from '@sccode/home/format';
+import { readNote, thereIn, type SessionFact, type ShownPart, type Told } from '@sccode/home/format';
 import { readGrowth, type Home } from '@sccode/home/store';
 import { sameSentence } from '@sccode/ruler/memory';
 
@@ -33,6 +33,8 @@ export interface Surroundings {
   readonly computer: string;
   readonly shell: string;
   readonly project: string;
+  /** It lies on a server of the person's (`farground.ts`): `project` is its folder there, and so are the paths of its files. */
+  readonly on?: OnServer;
   /** The branch, when the project is a git repository; `null` when it is not one. */
   readonly git: { readonly branch?: string } | null;
   /** The project is a copy of another folder's, made for this session (`copies.ts`). */
@@ -75,6 +77,12 @@ interface Server {
   readonly address: string;
   readonly system?: string;
   readonly apart?: true;
+}
+/** `shell`, `user`: the account's own there, once that was read; `away`: why nothing of it could be read. */
+export interface OnServer extends Server {
+  readonly shell?: string;
+  readonly user?: string;
+  readonly away?: string;
 }
 
 export interface Layers {
@@ -132,7 +140,8 @@ export const MODE_NAMES: Readonly<Record<Mode, string>> = {
 /** The project, the folders beside it, and how the person has set this session. */
 function project(s: Surroundings): string {
   const at = (path: string, git: Surroundings['git']): string => `${path}${git === null ? NO_GIT : `${GIT}${git.branch === undefined ? '' : ` on branch ${git.branch}`}`}.`;
-  const lines = [`${OF_PROJECT}${at(s.project, s.git)}`];
+  const lines = [`${OF_PROJECT}${at(s.on === undefined ? s.project : placed(s.project, s.on.name), s.git)}`];
+  if (s.on !== undefined) lines.push(...onServer(s.on));
   if (s.copy !== undefined) {
     const { of, left = [], more = 0, waiting } = s.copy;
     const lacks = [...(left.length === 0 ? [] : [`what git ignores there (${left.join(', ')}${more === 0 ? '' : `, and ${String(more)} more`})`]), ...(waiting === undefined ? [] : [`what was not committed there (${String(waiting)} ${waiting === 1 ? 'file' : 'files'})`])];
@@ -146,7 +155,13 @@ function project(s: Surroundings): string {
   const lost = '(deleting what an undo does not bring back, a force push, a dropped database, publishing)';
   const keys = 'A file that holds keys (.env, a private key) is opened only with their yes; a search passes over it.';
   const its = (mode: Mode): string => `The mode is 「${MODE_NAMES[mode]}」`;
-  const MODES: Readonly<Record<Mode, string>> = {
+  const more = `more of ${s.on?.name ?? ''} than the project (a service started again, sudo, containers, packages, files elsewhere)`;
+  const MODES: Readonly<Record<Mode, string>> = s.on !== undefined ? {
+    'read-only': `${its('read-only')}: nothing is written, and a command that would do more than look is asked about. ${keys}`,
+    trust: `${its('trust')}: what would need the person's yes runs without asking them.`,
+    careful: `${its('careful')}: every change, command, action on a page and address on the network waits for the person's yes, unless one of their rules answers; reading files does not, nor do commands that only look (ls, rg, git status). No rule answers for a command that cannot be taken back ${lost}. ${keys}`,
+    ask: `${its('ask')}: work in the project is not asked about. sccode asks the person about a command that changes ${more}, or something beyond that server (a push), unless one of their rules answers, and each time about one that cannot be taken back ${lost}; no rule answers for that. ${keys}`,
+  } : {
     'read-only': `${its('read-only')}: the project and caches are not written, and nothing is changed beyond this computer; pages can be searched for and read. ${keys}`,
     trust: `${its('trust')}: what would need the person's yes runs without asking them (sccode's home stays closed).`,
     careful: `${its('careful')}: every change, command, action on a page and address on the network waits for the person's yes, unless one of their rules answers; reading files does not${s.lock.confined ? ', nor do commands that only look (ls, rg, git status)' : ''}. No rule answers for a command that cannot be taken back ${lost}. ${keys}`,
@@ -157,10 +172,23 @@ function project(s: Surroundings): string {
   return lines.join('\n');
 }
 
+/** How such a project is named, in what is told and for whoever reads that again (`partsTold`). */
+export const placed = (folder: string, server: string): string => `${folder} on the server ${server}`;
+function onServer({ name, address, system, shell, user, away }: OnServer): string[] {
+  const its = [address, ...(system === undefined || system === '' ? [] : [system])].join(', ');
+  return [
+    `- ${name} (${its}) is where the project is, and where shell, read, write and edit work: by its paths${shell === undefined ? '' : `, commands in ${shell}`}${user === undefined ? '' : `, ~ being ${user}`}. Nothing shuts commands in there, and a command ends with the connection, one in the background too: what is to stay is started as a service of the system's own. sccode is not on that server: Python, the browser and the pictures are of this computer, where the project's files are not. From Python, \`ssh ${name} '<command>'\` runs a command there.`,
+    '- An undo puts back the files that write and edit changed; what commands changed there stays as it is.',
+    ...(away === undefined ? [] : [`- ${name} was not reached as this was told: ${away}. What is in the project is not known here.`]),
+  ];
+}
+
 function where(s: Surroundings): string {
   const lines: string[] = [
-    `- This computer: ${s.computer}; commands run in ${s.shell}.`,
-    s.lock.confined
+    `- This computer: ${s.computer}; ${s.on === undefined ? `commands run in ${s.shell}` : 'the project is on a server, and commands run there'}.`,
+    s.on !== undefined
+      ? `- Python runs on this computer${s.lock.confined ? ', in a system sandbox: it can write in temporary folders and tool caches' : `, not sandboxed (${s.lock.why ?? 'no sandbox'})`}. writable and unconfined have no effect on commands.`
+      : s.lock.confined
       ? '- Commands run in a system sandbox: they can write in the project, temporary folders and tool caches. Writing anywhere else is refused, including a program\'s own folder in the user\'s home. writable opens the folders it names, unconfined all but sccode\'s home; both ask the person.'
       : `- Commands are not sandboxed on this computer (${s.lock.why ?? 'no sandbox'}): what a command writes outside the project is not refused. writable and unconfined have no effect here, except that the person is asked.`,
     ...(s.face === 'window' && s.member === undefined
@@ -175,7 +203,11 @@ function where(s: Surroundings): string {
     lines.push(`- Models a member can be given (member's model): ${s.models.map((one) => `${one.name} (${one.model}${one.window === undefined ? '' : `, ${one.window.toLocaleString('en-US')} tokens`})`).join(', ')}.`);
   }
   if (s.library !== undefined && s.library.length > 0) {
-    lines.push("- The `sccode` command, in the shell, reaches the library: `sccode call <name> '<json arguments>'` calls one, `sccode list <name, or how it begins>` shows its arguments. In Python: sccode.call(name, args). Only what is printed comes back to you.");
+    lines.push(
+      s.on === undefined
+        ? "- The `sccode` command, in the shell, reaches the library: `sccode call <name> '<json arguments>'` calls one, `sccode list <name, or how it begins>` shows its arguments. In Python: sccode.call(name, args). Only what is printed comes back to you."
+        : '- In Python, sccode.call(name, args) reaches the library, and sccode.list(name, or how it begins) shows the arguments of one. Only what is printed comes back to you.',
+    );
     for (const entry of s.library) lines.push(`  - ${entry}`);
   }
   return lines.join('\n');
@@ -450,6 +482,8 @@ export function gitOf(project: string): { branch?: string } | null {
 
 /** The folders from the root of the repository the project is in (the project itself when in none) down to it. */
 export function foldersTo(project: string): string[] {
+  // What stands here for a folder on a server is in no repository of this computer.
+  if (thereIn(project) !== undefined) return [project];
   const chain: string[] = [];
   for (let at = project; ; at = dirname(at)) {
     chain.unshift(at);
@@ -476,10 +510,18 @@ export function instructionsFor(project: string, user?: string, folders: readonl
       const text = writtenIn(path)?.trim();
       return text === undefined || text === '' ? [] : [{ path, text }];
     });
-  const ofProject = [...(user !== undefined && existsSync(join(user, '.agents', 'AGENTS.md')) ? [join(user, '.agents', 'AGENTS.md')] : []), ...named(project)];
+  const ofProject = [...theirs(user), ...named(project)];
   const own = read(ofProject);
   // Folders of one repository share what is above them.
   const beside = read([...new Set(folders.flatMap(named))].filter((path) => !ofProject.includes(path)));
+  return within(own, beside);
+}
+/** The person's own. */
+const theirs = (user: string | undefined): string[] => (user !== undefined && existsSync(join(user, '.agents', 'AGENTS.md')) ? [join(user, '.agents', 'AGENTS.md')] : []);
+/** The person's own, then those a project on a server has, as they were read there. */
+export const instructionsThere = (user: string | undefined, its: readonly { readonly path: string; readonly text: string }[]): Instructions | undefined =>
+  within([...theirs(user).flatMap((path) => ((text) => (text === undefined || text === '' ? [] : [{ path, text }]))(writtenIn(path)?.trim())), ...its], []);
+function within(own: { path: string; text: string }[], beside: { path: string; text: string }[]): Instructions | undefined {
   const left: string[] = [];
   let total = [...own, ...beside].reduce((sum, file) => sum + file.text.length, 0);
   while (own.length + beside.length > 1 && total > INSTRUCTIONS_CHARACTERS) {
@@ -514,32 +556,39 @@ export const besideHolds = (folder: string, many: number): string | undefined =>
  * a project has, so is one that does not fit with what it holds.
  */
 export function inFolder(folder: string, characters = IN_FOLDER_CHARACTERS): string | undefined {
+  const entries = (path: string): Entry[] | undefined => {
+    try {
+      return readdirSync(path, { withFileTypes: true }).map((entry) => ({ name: entry.name, dir: entry.isDirectory() }));
+    } catch {
+      return undefined;
+    }
+  };
+  return holds(entries(folder), (name) => entries(join(folder, name)), characters);
+}
+export interface Entry {
+  readonly name: string;
+  readonly dir: boolean;
+}
+/** Whether what is in a folder of the project is said with it. */
+export const isLookedIn = ({ name, dir }: Entry): boolean => dir && !name.startsWith('.') && name !== 'node_modules';
+/** The same out of what is in it, wherever it lies; `inside`: what is in a folder of it, undefined when that cannot be read. */
+export function holds(its: readonly Entry[] | undefined, inside: (name: string) => readonly Entry[] | undefined, characters = IN_FOLDER_CHARACTERS): string | undefined {
   // A name with a line break in it would read as a line of its own.
-  const entries = (path: string): { name: string; dir: boolean }[] =>
-    readdirSync(path, { withFileTypes: true })
-      .filter((entry) => entry.name !== '.git' && entry.name !== '.DS_Store' && !/[\p{Cc}\u2028\u2029]/u.test(entry.name))
-      .map((entry) => ({ name: entry.isDirectory() ? `${entry.name}/` : entry.name, dir: entry.isDirectory() }))
+  const named = (entries: readonly Entry[]): { name: string; entry: Entry }[] =>
+    entries
+      .filter(({ name }) => name !== '.git' && name !== '.DS_Store' && !/[\p{Cc}\u2028\u2029]/u.test(name))
+      .map((entry) => ({ name: entry.dir ? `${entry.name}/` : entry.name, entry }))
       .sort((a, b) => (a.name < b.name ? -1 : 1));
-  let all: { name: string; dir: boolean }[];
-  try {
-    all = entries(folder);
-  } catch {
-    return undefined;
-  }
+  if (its === undefined) return undefined;
+  const all = named(its);
   if (all.length === 0) return 'nothing.';
   const said: string[] = [];
   let length = 0;
-  for (const { name, dir } of all) {
-    let inside = '';
-    if (dir && !name.startsWith('.') && name !== 'node_modules/') {
-      try {
-        const its = entries(join(folder, name));
-        inside = its.length === 0 ? ' (empty)' : its.length > IN_FOLDER_NAMED ? ` (${String(its.length)} entries)` : ` (${its.map((entry) => entry.name).join(', ')})`;
-      } catch {
-        // Not to be read: only named.
-      }
-    }
-    const whole = `${name}${inside}`;
+  for (const { name, entry } of all) {
+    // One that cannot be read is only named.
+    const within = isLookedIn(entry) ? inside(entry.name) : undefined;
+    const has = within === undefined ? undefined : named(within);
+    const whole = `${name}${has === undefined ? '' : has.length === 0 ? ' (empty)' : has.length > IN_FOLDER_NAMED ? ` (${String(has.length)} entries)` : ` (${has.map((one) => one.name).join(', ')})`}`;
     const next = characters < IN_FOLDER_CHARACTERS && length + whole.length > characters ? name : whole;
     if (length + next.length > characters) break;
     said.push(next);
@@ -571,7 +620,7 @@ export function computerName(says: SystemSays = systemSays()): string {
 export function notesOf(home: Home, project: string): { readonly key: keyof Notes; readonly file: NotesFile; readonly shown: string }[] {
   const files = ([['person', join(home.notes, 'person.md')], ['self', join(home.notes, 'self.md')], ['project', projectNotesFile(home, project)]] as const).flatMap(([key, path]) => {
     const text = readIfThere(path);
-    return text === undefined ? [] : [{ key, file: { path, text, ...(key === 'project' ? { base: project } : {}) } satisfies NotesFile }];
+    return text === undefined ? [] : [{ key, file: { path, text, ...(key === 'project' ? { base: thereIn(project) === undefined ? project : null } : {}) } satisfies NotesFile }];
   });
   const shown = notesShown(files.map(({ file }) => file));
   return files.map((one, at) => ({ ...one, shown: shown[at]! }));
@@ -587,10 +636,17 @@ function seededBy(home: Home, since: string): string | undefined {
   return (line?.kind === 'verdict' && line.to === 'person') || (line?.kind === 'seed' && line.by === 'person') ? 'changed by the person' : undefined;
 }
 
-/** The layers for a session, read from the home and this computer. */
-export function layersFor(home: Home, surroundings: Omit<Surroundings, 'skills' | 'git' | 'instructions'>, user?: string): Layers {
-  const instructions = instructionsFor(surroundings.project, user, surroundings.folders?.map((one) => one.path));
-  const files = notesOf(home, surroundings.project);
+/** What was read of a project on a server, where it lies: its folder there, and the rest by the paths there. */
+export interface Elsewhere {
+  readonly folder: string;
+  readonly git: Surroundings['git'];
+  readonly instructions: readonly { readonly path: string; readonly text: string }[];
+}
+/** The layers for a session, read from the home and this computer; what is of the project itself from where it lies (`far`). */
+export function layersFor(home: Home, surroundings: Omit<Surroundings, 'skills' | 'git' | 'instructions'>, user?: string, far?: Elsewhere): Layers {
+  const { project } = surroundings;
+  const instructions = far === undefined ? instructionsFor(project, user, surroundings.folders?.map((one) => one.path)) : instructionsThere(user, far.instructions);
+  const files = notesOf(home, project);
   const notes: Notes = Object.fromEntries(files.map(({ key, shown }) => [key, shown]));
   const noted: Notes = Object.fromEntries(files.map(({ key, file }) => [key, file.text]));
   return {
@@ -601,8 +657,9 @@ export function layersFor(home: Home, surroundings: Omit<Surroundings, 'skills' 
     seeded: (since) => seededBy(home, since),
     surroundings: {
       ...surroundings,
-      git: gitOf(surroundings.project),
-      skills: findSkills({ home, folders: foldersTo(surroundings.project), user }),
+      ...(far === undefined ? {} : { project: far.folder }),
+      git: far === undefined ? gitOf(project) : far.git,
+      skills: findSkills({ home, folders: far === undefined ? foldersTo(project) : [], user }),
       ...(instructions === undefined ? {} : { instructions }),
     },
   };

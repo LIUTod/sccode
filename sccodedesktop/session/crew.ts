@@ -95,6 +95,8 @@ export interface CrewSetup {
   readonly project: string;
   /** The folders beside it the lead works in now. */
   readonly folders?: () => readonly string[];
+  /** The project lies on a server: what stands here for a folder the model names there, when there is one in the project; else why not. */
+  readonly far?: (folder: string) => Promise<{ readonly path: string } | string>;
   readonly lines: () => readonly Line[];
   readonly now: () => Date;
   /** The models a member can be given. */
@@ -390,11 +392,16 @@ export function openCrew(setup: CrewSetup): Crew {
     // As the turn left them: one it made for itself and removed again is nothing to look at.
     const made = new Set<string>();
     const paths = new Set<string>();
+    const gone = new Set<string>();
     for (const change of turn.flatMap((line) => (line.kind === 'result' ? (line.changed ?? []) : []))) {
       if (!paths.has(change.path) && change.before === undefined) made.add(change.path);
       paths.add(change.path);
+      if (change.after === undefined) gone.add(change.path);
+      else gone.delete(change.path);
     }
-    const edited = [...paths].flatMap((path) => (existsSync(path) ? [shown(path)] : made.has(path) ? [] : [`${shown(path)} (gone now)`]));
+    // On a server, as the file tools left it.
+    const isThere = (path: string): boolean => (setup.far === undefined ? existsSync(path) : !gone.has(path));
+    const edited = [...paths].flatMap((path) => (isThere(path) ? [shown(path)] : made.has(path) ? [] : [`${shown(path)} (gone now)`]));
     const files = edited.length === 0 ? '' : ` It edited ${edited.slice(0, EDITED_SHOWN).join(', ')}${edited.length > EDITED_SHOWN ? ` and ${String(edited.length - EDITED_SHOWN)} more` : ''}.`;
     // One cut off with sccode was ended in its record when that was next opened: no time to tell.
     const time = end.reason === 'lost' ? undefined : timeOf(worked(turn, setup.now().getTime()));
@@ -475,8 +482,9 @@ export function openCrew(setup: CrewSetup): Crew {
   };
 
   /** A folder inside this project, or a folder beside it, as a member's project; or why not. Never one outside: this session may not write there either. */
-  const folderFor = (folder: unknown): { readonly path: string } | string => {
+  const folderFor = async (folder: unknown): Promise<{ readonly path: string } | string> => {
     if (typeof folder !== 'string' || folder === '') return { path: project };
+    if (setup.far !== undefined) return setup.far(folder);
     const asked = resolve(project, folder);
     if (!existsSync(asked) || !statSync(asked).isDirectory()) return `there is no folder ${asked}.`;
     // As the system names both: one folder may be written in several ways (another case, a short name on Windows).
@@ -518,7 +526,7 @@ export function openCrew(setup: CrewSetup): Crew {
         const name = given('name') ? String(args['name']).trim() : freeName(members());
         if (!NAME.test(name)) return refused('a name is up to 40 letters, digits, spaces, dots, dashes or underscores.');
         if (named(name) !== undefined) return refused(`there is already a member ${name}; to give it more, name it in to.`);
-        const folder = folderFor(args['folder']);
+        const folder = await folderFor(args['folder']);
         if (typeof folder === 'string') return refused(folder);
         const model = given('model') ? String(args['model']) : undefined;
         if (model !== undefined && !setup.models().some((one) => one.name === model)) {

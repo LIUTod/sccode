@@ -5,7 +5,7 @@
 
 import { NOTE_KINDS, readNote, type Line } from '@sccode/home/format';
 import { ownChange, type History, type Home } from '@sccode/home/store';
-import { toGate, type Lock, type Places } from '@sccode/hands';
+import { toGate, type Disk, type Lock, type Opened, type Places } from '@sccode/hands';
 import type { Hand, HandResult } from '@sccode/kernel';
 
 import { checkNote, keepNote, letGo, linesOfNote, NOTE_CHARACTERS, notesFileOf, squash, type About } from './notes.ts';
@@ -21,10 +21,28 @@ export interface MemorySetup {
   readonly history?: History;
   /** The lock's places: the files a fact about the project rests on are read as the read hand would read them. */
   readonly places?: Places;
+  /** Where they are read, when the project is not on this computer. */
+  readonly disk?: Disk;
   /** Done once what was in the home before the turn is kept, or once the signal ends the wait: a note is a change of its own. */
   readonly ready?: (signal: AbortSignal) => Promise<void>;
 }
 
+/** What the files a note names hold, for a project that lies elsewhere. */
+async function readFrom(disk: Disk | undefined, raw: unknown): Promise<Pick<Parameters<typeof checkNote>[1], 'read'>> {
+  const { files } = (raw ?? {}) as { readonly files?: unknown };
+  if (disk === undefined || !Array.isArray(files)) return {};
+  const read = new Map<string, { path: string; said: string; opened: Opened }>();
+  for (const file of files) {
+    if (typeof file !== 'string' || file === '') continue;
+    try {
+      const path = await disk.at(file);
+      read.set(file, { path, said: disk.named(path), opened: await disk.open(path, 64 * 1024 * 1024) });
+    } catch (error) {
+      read.set(file, { path: file, said: file, opened: { kind: 'refused', why: error instanceof Error ? error.message : String(error) } });
+    }
+  }
+  return { read };
+}
 /** The files of notes a session is told of. */
 const filesOf = ({ home, project }: Pick<MemorySetup, 'home' | 'project'>): string[] => (['person', 'together', 'project'] as const).map((about: About) => notesFileOf(home, about, project));
 
@@ -54,7 +72,7 @@ export function rememberHand(setup: MemorySetup): Hand {
     async run(raw, ctx): Promise<HandResult> {
       await setup.ready?.(ctx.signal);
       if (ctx.signal.aborted) return { ok: false, text: 'Not kept: stopped before it began.' };
-      const checked = checkNote(raw, { home: setup.home, project: setup.project, session: setup.session, lines: setup.lines(), today: setup.today(), ...(setup.places === undefined ? {} : { places: setup.places }) });
+      const checked = checkNote(raw, { ...(await readFrom(setup.disk, raw)), home: setup.home, project: setup.project, session: setup.session, lines: setup.lines(), today: setup.today(), ...(setup.places === undefined ? {} : { places: setup.places }) });
       if ('why' in checked) return { ok: false, text: `Not kept: ${checked.why}` };
       const { note } = checked;
       const file = notesFileOf(setup.home, checked.about, setup.project);

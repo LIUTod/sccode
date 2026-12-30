@@ -13,6 +13,7 @@ import { along, type Change, type Line } from '@sccode/home/format';
 import { holderOf } from '@sccode/home/within';
 import { hashOf, identities, inside, keep, oneAtATime, readable, readRegular, real, writeVerdict } from '@sccode/hands';
 
+import type { FarFiles } from './farground.ts';
 import { SIDE_BYTES, sideOf, type FileSide } from './fileside.ts';
 import { compare } from './linediff.ts';
 import { putInPlace, type Restoring } from './restore.ts';
@@ -48,8 +49,9 @@ export interface EditDone {
   readonly change?: { readonly path: string; readonly before?: Buffer; readonly after: Buffer };
 }
 
-export async function editing({ project, folders, places }: Pick<Restoring, 'project' | 'folders' | 'places'>, what: Edit): Promise<EditDone> {
+export async function editing({ project, folders, places, far }: Pick<Restoring, 'project' | 'folders' | 'places' | 'far'>, what: Edit): Promise<EditDone> {
   const refused = (said: string): EditDone => ({ edited: { why: 'refused', said } });
+  if (far !== undefined) return editingThere(project, far, what);
   // Where it really is: a link is followed, and may not lead out of the project and the folders beside it, nor to what is kept shut.
   const path = real(resolve(project, what.path));
   const root = path.includes('\0') ? undefined : holderOf(path, [project, ...folders]);
@@ -63,24 +65,45 @@ export async function editing({ project, folders, places }: Pick<Restoring, 'pro
     const opened = readRegular(path, identities(places.unreadable), SIDE_BYTES);
     if (opened.kind === 'refused') return refused(opened.why);
     if (opened.kind === 'missing' && what.was !== undefined) return { edited: { why: 'gone' } };
-    const before = opened.kind === 'file' ? opened.bytes : undefined;
-    if (before !== undefined && hashOf(before) !== what.was) {
-      // What it would become is what it is: someone else did the same.
-      const read = textIn(before);
-      if (read !== undefined && toEdit(read.text) === what.text) return { edited: { hash: hashOf(before) } };
-      return { edited: { why: 'changed', hash: hashOf(before), now: sideOf(before, path) } };
-    }
-    if (before !== undefined && !editable(before)) return refused('its bytes would not all come back as they are');
-    const after = written(before ?? Buffer.alloc(0), what.text);
-    if (typeof after === 'string') return { edited: { why: 'letters', said: after } };
-    const bytes = Buffer.from(after);
-    if (before?.equals(bytes) === true) return { edited: { hash: hashOf(before) } };
-    if (bytes.length > SIDE_BYTES) return refused(`it would be ${String(bytes.length)} bytes, more than is edited here (${String(SIDE_BYTES)})`);
-    if (before === undefined) mkdirSync(dirname(path), { recursive: true });
-    const failed = await putInPlace(path, bytes, places);
-    if (failed !== undefined) return refused(failed);
-    return { edited: { hash: hashOf(bytes) }, change: { path, ...(before === undefined ? {} : { before }), after: bytes } };
+    return into(path, opened.kind === 'file' ? opened.bytes : undefined, what, (bytes, isNew) => {
+      if (isNew) mkdirSync(dirname(path), { recursive: true });
+      return putInPlace(path, bytes, places);
+    });
   });
+}
+
+/** The same in a project on a server: whether it leads elsewhere is not known here, and what keeps it shut there is the account's rights. */
+async function editingThere(project: string, far: FarFiles, what: Edit): Promise<EditDone> {
+  const refused = (said: string): EditDone => ({ edited: { why: 'refused', said } });
+  const path = resolve(project, what.path);
+  if (path.includes('\0') || path === project || !inside(path, project)) return refused('it is not a file of the project');
+  if (inside(path, join(project, '.git'))) return refused("it is git's own");
+  return oneAtATime(path, async () => {
+    const found = await far.at(path);
+    if (found !== undefined && 'why' in found) return refused(found.why);
+    if (found === undefined && what.was !== undefined) return { edited: { why: 'gone' } };
+    return into(path, found?.bytes, what, (bytes) => far.put(path, bytes));
+  });
+}
+
+/** Puts it in the place of what is there, when that is what the person had in front of them. */
+async function into(path: string, before: Buffer | undefined, what: Edit, put: (bytes: Buffer, isNew: boolean) => Promise<string | undefined>): Promise<EditDone> {
+  const refused = (said: string): EditDone => ({ edited: { why: 'refused', said } });
+  if (before !== undefined && hashOf(before) !== what.was) {
+    // What it would become is what it is: someone else did the same.
+    const read = textIn(before);
+    if (read !== undefined && toEdit(read.text) === what.text) return { edited: { hash: hashOf(before) } };
+    return { edited: { why: 'changed', hash: hashOf(before), now: sideOf(before, path) } };
+  }
+  if (before !== undefined && !editable(before)) return refused('its bytes would not all come back as they are');
+  const after = written(before ?? Buffer.alloc(0), what.text);
+  if (typeof after === 'string') return { edited: { why: 'letters', said: after } };
+  const bytes = Buffer.from(after);
+  if (before?.equals(bytes) === true) return { edited: { hash: hashOf(before) } };
+  if (bytes.length > SIDE_BYTES) return refused(`it would be ${String(bytes.length)} bytes, more than is edited here (${String(SIDE_BYTES)})`);
+  const failed = await put(bytes, before === undefined);
+  if (failed !== undefined) return refused(failed);
+  return { edited: { hash: hashOf(bytes) }, change: { path, ...(before === undefined ? {} : { before }), after: bytes } };
 }
 
 /** The change as the record names it, its contents kept in the session's folder. */

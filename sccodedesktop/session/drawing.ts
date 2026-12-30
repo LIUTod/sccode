@@ -8,10 +8,10 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { extname, join, resolve } from 'node:path';
+import { extname, join } from 'node:path';
 import type { Readable } from 'node:stream';
 
-import { keep, killGroup, onPath, PICTURE_BYTES, real, toGate, writeReplacing, type Environment, type Lock } from '@sccode/hands';
+import { keep, killGroup, onPath, PICTURE_BYTES, toGate, type Disk, type Environment, type Lock } from '@sccode/hands';
 import type { Hand, HandResult } from '@sccode/kernel';
 
 import { homeOf, insideOf, otherAgents } from './import/catalog.ts';
@@ -142,7 +142,8 @@ function takenFrom(folder: string): Buffer | undefined {
 export interface DrawingSetup {
   readonly draws: Draws;
   readonly lock: Lock;
-  readonly project: string;
+  /** Where the project's files are. */
+  readonly disk: Disk;
   /** The session's `files/`. */
   readonly files: string;
   readonly environment: () => Promise<Environment>;
@@ -173,8 +174,10 @@ export function pictureHand(setup: DrawingSetup): Hand {
       if (prompt === '') return no('say what is to be in it.');
       if (prompt.length > PROMPT_CHARACTERS) return no(`${String(prompt.length)} characters; ${String(PROMPT_CHARACTERS)} at most.`);
       if (typeof args?.path !== 'string' || extname(args.path).toLowerCase() !== '.png') return no('give a path that ends in .png.');
-      const path = real(resolve(setup.project, args.path));
-      if (existsSync(path)) return no(`${path} exists; give a new one.`);
+      const { disk } = setup;
+      const path = await disk.at(args.path);
+      const named = disk.named(path);
+      if ((await disk.open(path, 0)).kind !== 'missing') return no(`${named} exists; give a new one.`);
       const decision = await lock.check({ kind: 'write', path }, ctx.signal);
       await ctx.gate(toGate(decision));
       if (!decision.allow) return no(decision.note ?? 'the lock said no.');
@@ -192,9 +195,9 @@ export function pictureHand(setup: DrawingSetup): Hand {
         return no(`${came.how === 'slow' ? `${draws.name} did not finish in time.` : `${draws.name} made none.`}${its === '' ? '' : ` It said: ${its}`}${came.wrong !== '' || came.how === 'slow' ? '' : ' (Where it has no tool for it: it draws only when signed in to ChatGPT, and not on the free plan.)'}`);
       }
       const kept = keep(setup.files, bytes, '.png');
-      const refused = await writeReplacing(path, bytes, { confinement: lock.confinement, within: decision.within ?? lock.places });
-      if (refused !== undefined) return no(`${path}: ${refused}.`);
-      const text = `Made ${path} (${String(Math.ceil(bytes.length / 1024))} KB).`;
+      const refused = await disk.replace(path, bytes, undefined, decision);
+      if (refused !== undefined) return no(`${named}: ${refused}.`);
+      const text = `Made ${named} (${String(Math.ceil(bytes.length / 1024))} KB).`;
       return { ok: true, parts: [{ type: 'text', text }, ...(bytes.length > PICTURE_BYTES ? [] : [{ type: 'image' as const, path: kept.path, mime: 'image/png' }])], changed: [{ path, after: kept.path }] };
     },
   };

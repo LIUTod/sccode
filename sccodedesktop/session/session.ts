@@ -10,10 +10,10 @@ import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
-import { mend, openHistory, openWriter, readRecord, rulesNow, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
+import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, thereIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
+import { farAt, mend, openHistory, openWriter, readRecord, rulesNow, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
-import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
+import { badArguments, browserHands, type Browsing, defaultShell, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
 import { withoutWritten } from '@sccode/model/written';
 
@@ -52,9 +52,10 @@ import { noticeSeed } from './grow.ts';
 import { goalFileIn, goalSaidIn, keepGoalSaid } from './nextgoal.ts';
 import { judgeTrial, seedHand, seedNow } from './trial.ts';
 import { badBudget, goesByItself, goalHands, goalNews, goalOf, goalStandsNews, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal, limitsOf, CHECK_SECONDS, checkCame, checkIn, sameGoal, textIn, type Checked, type GoalMeant, restBeside, idleTurns, MOST_IDLE, NO_STEP } from './goal.ts';
-import { asTold, changedSections, computerName, foldersTo, gitOf, besideHolds, hereText, inFolder, layersFor, partsShown, partsSince, partsTold, sectionsOf, systemText, type Section, type ToldSection } from './prompt.ts';
+import { asTold, changedSections, computerName, foldersTo, gitOf, besideHolds, hereText, inFolder, layersFor, partsShown, partsSince, partsTold, placed, sectionsOf, systemText, type OnServer, type Section, type ToldSection } from './prompt.ts';
 import { commandNews } from './owncommands.ts';
 import { openOwnRuns } from './ownrun.ts';
+import { farGround } from './farground.ts';
 import { restoring, type Otherwise, type Restoring, type StillRunning, type Undone, type UndoPlan } from './restore.ts';
 import { openServices, type ServiceNow } from './services.ts';
 import { openSnapshots, shared, takenIn, type Snapshots, type Taken } from './snapshot.ts';
@@ -242,6 +243,8 @@ export interface Session {
   lines(): readonly Line[];
   /** The snapshots of its project (`snapshot.ts`); undefined when it takes none (a member's: its lead does). */
   snapshots(): Snapshots | undefined;
+  /** Its project lies on a server: there are no snapshots of it, and what its members changed there is in their records (`changedByAll`). */
+  readonly elsewhere?: () => readonly { readonly session: string; readonly lines: readonly Line[] }[];
   /** Every fact as it is written, what the model writes as it comes, a turn beginning and ending. Returns: stop listening. */
   on(listener: (event: SessionEvent) => void): () => void;
   /**
@@ -536,6 +539,12 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const copy = copyAt(setup.home, project);
   const writer: Writer = openWriter(setup.home, id, { kind: 'session', at: clock().toISOString(), format: 1, id, project, ...(copy === undefined ? {} : { copy: copyFact(copy) }), app, parent: setup.member === undefined ? null : { session: setup.member.session, call: setup.member.call, name: setup.member.name }, from: setup.from ?? null }, setup.io, had);
   const folder = writer.folder;
+  // The project may lie on a server: its files and commands are there then (`farground.ts`), all else of the session here.
+  const place = farAt(setup.home, project);
+  const far =
+    place === undefined
+      ? undefined
+      : farGround({ place, folder: thereIn(project) ?? place.folder, machine: setup.servers?.machine(place) ?? farMachine(place.server, () => Promise.reject(new FarError('gone', 'there are no servers here'))), lines: () => writer.lines() });
   // Whose member it is: as it is opened, or as its record says when a face opens a member's session on its own.
   const head = writer.lines()[0];
   const parent = head?.kind === 'session' ? head.parent : null;
@@ -637,6 +646,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         fact = { ...fact, ...(until === undefined ? {} : { until }), ...(since === undefined ? {} : { since }) };
       }
     }
+    // A path that stands for one on the server is told as it is there.
+    if (far !== undefined && fact.kind === 'said' && fact.who === 'app' && fact.text !== undefined) fact = { ...fact, text: far.said(fact.text) };
     // The model's words say which model said them.
     if (fact.kind === 'said' && fact.who === 'agent' && fact.model === undefined && speaking !== undefined) fact = { ...fact, model: speaking };
     if (fact.kind === 'model') fact = whoAnswered(fact.unseen === undefined ? fact : unseenOnce(fact));
@@ -825,19 +836,23 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   /** The folders the person added beside the project (`folders.ts`), as the record says them; a member's are its lead's. */
   let added: readonly string[] = Array.isArray(settings['folders']) ? (settings['folders'] as unknown[]).filter((path) => typeof path === 'string') : [];
   if (setup.id === undefined && setup.from === undefined && memberOf === undefined) {
-    added = usable(setup.folders ?? [], ground);
+    // Beside a project on a server there is none yet.
+    added = far === undefined ? usable(setup.folders ?? [], ground) : [];
     if (added.length > 0) write({ kind: 'set', what: 'folders', to: added, by: 'app' });
   }
   /** The servers it is joined to (`servers.ts`), by name, as the record says them; a member's are its lead's. */
   let joined: readonly string[] = Array.isArray(settings['servers']) ? (settings['servers'] as unknown[]).filter((name) => typeof name === 'string') : [];
   /** When that was last said, or it went on from another session: a server added since is another, also under the name of one that was taken away. */
   let joinedAt = Date.parse((writer.lines().findLast((line) => line.kind === 'set' && line.what === 'servers') ?? writer.lines()[0])?.at ?? '');
-  const isJoined = ({ name, added }: Pick<SessionServer, 'name' | 'added'>): boolean => joined.includes(name) && !(Date.parse(added) > joinedAt);
+  /** The one its project lies on: the session is joined to it for as long as it is. */
+  const holdsIt = (one: SessionServer): boolean => far !== undefined && one.name === far.place.server && (one.added === far.place.added || one.address === shownAs(far.place));
+  const isIts = (name: string, added: string): boolean => far !== undefined && name === far.place.server && (setup.servers?.all() ?? []).some((one) => one.name === name && one.added === added && holdsIt(one));
+  const isJoined = ({ name, added }: Pick<SessionServer, 'name' | 'added'>): boolean => isIts(name, added) || (joined.includes(name) && !(Date.parse(added) > joinedAt));
   /** Never before one of them was added, by a clock that was ahead then. */
   const joinsAt = (at: number): number => Math.max(at, ...(setup.servers?.all() ?? []).flatMap(({ name, added }) => (joined.includes(name) ? [Date.parse(added) || 0] : [])));
   const joinedNow = (): readonly string[] => {
-    const all = joined.length === 0 ? [] : (setup.servers?.all() ?? []);
-    return joined.filter((name) => all.every((one) => one.name !== name || isJoined(one)));
+    const all = joined.length === 0 && far === undefined ? [] : (setup.servers?.all() ?? []);
+    return [...new Set([...all.filter(holdsIt).map(({ name }) => name), ...joined])].filter((name) => all.every((one) => one.name !== name || isJoined(one)));
   };
   if (setup.id === undefined && setup.from === undefined && memberOf === undefined && (setup.joins ?? []).length > 0) {
     joined = [...new Set(setup.joins)];
@@ -854,7 +869,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const way = (): Way | undefined => (serversNow().length === 0 ? undefined : route?.way());
   /** Those worked in now: one that is not there, or that something has taken the place of, waits until it is back. */
   const folders = (): readonly string[] => (memberOf === undefined ? added.filter(isThere) : usable(setup.leadFolders?.() ?? [], ground));
-  const table = placesFor({ project, home: setup.home.root, ...(copy === undefined ? {} : { alsoWritable: gitsPlaces(copy) }) });
+  const table = placesFor({ project, home: setup.home.root, ...(far === undefined ? {} : { far: far.place.root }), ...(copy === undefined ? {} : { alsoWritable: gitsPlaces(copy) }) });
   /** What is kept of how things were before the turn at work: its snapshot, and what the person changed in the home. Begun with the turn; it never fails. */
   let ready: Promise<unknown> = Promise.resolve();
   const untilReady = async (signal: AbortSignal): Promise<void> => {
@@ -888,6 +903,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
             join: (names) => (setup.leadServers === undefined ? setServers([...joinedNow(), ...names]) : setup.leadServers.join(names)),
           },
         }),
+    ...(far === undefined ? {} : { on: far.on }),
     get undo() {
       return { project, folders: folders(), lost: (paths: readonly string[]) => lost(paths) };
     },
@@ -941,10 +957,11 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   /** Each call's own stop, for the person (`steps.ts`). */
   const steps = openSteps((call) => shell.background(call) || crew?.background(call) === true, (call) => shell.letGo(call) ?? python.letGo(call) ?? crew?.letGo(call), setup.letGoMs);
   const front: Front = { ms: setup.frontMs ?? FRONT_MS, over: () => steps.timeUp() };
-  const shell = shellHand({ lock, project, files: folder.files, ...env, shell: shellPath, library: () => library, front, ...(setup.defaultTimeout === undefined ? {} : { defaultTimeout: setup.defaultTimeout }) });
+  const onIts = far === undefined ? undefined : { machine: far.machine, folder: far.folder };
+  const shell = shellHand({ lock, project, files: folder.files, ...env, shell: shellPath, ...(onIts === undefined ? {} : { far: onIts }), library: () => library, front, ...(setup.defaultTimeout === undefined ? {} : { defaultTimeout: setup.defaultTimeout }) });
   libraryHands.push(...jobHands(shell.jobs));
   /** The commands the person runs themselves. */
-  const ownRuns = openOwnRuns({ project, files: folder.files, shell: shellPath, ...env, way, lines: () => writer.lines(), write: (fact) => void write(fact), owed: (fact) => (owed.push({ ...fact, at: now().toISOString() }), missing(refused)), heard: (id, text) => emit({ kind: 'live', event: { kind: 'progress', call: id, text } }) });
+  const ownRuns = openOwnRuns({ project, files: folder.files, shell: shellPath, ...env, ...(onIts === undefined ? {} : { far: onIts }), way, lines: () => writer.lines(), write: (fact) => void write(fact), owed: (fact) => (owed.push({ ...fact, at: now().toISOString() }), missing(refused)), heard: (id, text) => emit({ kind: 'live', event: { kind: 'progress', call: id, text } }) });
   // The browser (this computer's Chrome): pages of this session's own, its profile in the home so sign-ins stay. A
   // member's pages are among its lead's, where the person sees them.
   const browser = browserHands({
@@ -969,9 +986,12 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   // Terminals (`hands/terminal/`): this session's own, and the person's to read. A member reads them, and opens none.
   const terminals = setup.terminals ?? new Terminals();
   // One opened before a server is joined goes there as well once it is.
-  libraryHands.push(...terminalHands({ lock, terminals, project, session: id, shell: shellPath, ...env, way: () => route?.way(), place: join(setup.home.root, 'run', 'shell'), ...(memberOf === undefined ? {} : { reads: true }) }));
+  if (far === undefined) libraryHands.push(...terminalHands({ lock, terminals, project, session: id, shell: shellPath, ...env, way: () => route?.way(), place: join(setup.home.root, 'run', 'shell'), ...(memberOf === undefined ? {} : { reads: true }) }));
   const python = pythonHand({ lock, project, files: folder.files, ...env, library: () => library, background: { front, jobs: shell.jobs } });
-  const { read: readHand, write: writeHand, edit } = fileHands({ lock, project, files: folder.files, shown: (text) => inFront(text) });
+  /** What the model was told of by its path on this computer: what sccode keeps, and what the person handed over. */
+  const isHere = (path: string): boolean => holderOf(path, [setup.home.root, real(setup.home.root), ...(setup.user === undefined ? [] : [join(setup.user, '.agents')])]) !== undefined || writer.lines().some((line) => line.kind === 'said' && line.who === 'person' && (line.parts ?? []).some((part) => part.type === 'file' && part.path === path));
+  const disk = ((here) => (far === undefined ? here : far.disk(here, isHere)))(ownDisk({ lock, project }));
+  const { read: readHand, write: writeHand, edit } = fileHands({ lock, project, disk, files: folder.files, shown: (text) => inFront(text) });
   const ask: Hand = {
     name: 'ask',
     description: 'Ask the person one question and wait for the answer; questions asked in one step are put to them together. Says so when no one can answer.',
@@ -1001,11 +1021,11 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     },
   };
   const environment = async (): Promise<Environment> => setup.env ?? (await personsEnvironment());
-  if (setup.draws !== undefined) libraryHands.push(pictureHand({ draws: setup.draws, lock, project, files: folder.files, environment, still: spared }));
+  if (setup.draws !== undefined) libraryHands.push(pictureHand({ draws: setup.draws, lock, disk, files: folder.files, environment, still: spared }));
   const history = setup.history ?? openHistory(setup.home, environment);
   const timeZone = setup.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
-  const remember = rememberHand({ home: setup.home, project, session: id, lines: () => writer.lines(), today, history, places: lock.places, ready: untilReady });
+  const remember = rememberHand({ home: setup.home, project, session: id, lines: () => writer.lines(), today, history, places: lock.places, ...(far === undefined ? {} : { disk }), ready: untilReady });
   if (memberOf === undefined) libraryHands.push(dropHand({ home: setup.home, project, history, lock, ready: untilReady }));
   // It opens nothing until it is asked (`home/store/search.ts`).
   const search = setup.search ?? openSearch(setup.home, { now: clock });
@@ -1199,6 +1219,20 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
           id,
           project,
           folders,
+          ...(far === undefined
+            ? {}
+            : {
+                far: async (asked) => {
+                  try {
+                    const path = await disk.at(asked);
+                    if (holderOf(path, [project]) === undefined) return `${disk.named(path)} is not inside this project (${far.folder}).`;
+                    const found = await disk.entries(path);
+                    return found === undefined || found === 'file' ? `there is no folder ${disk.named(path)}.` : { path };
+                  } catch (error) {
+                    return `${far.place.server} cannot be reached: ${farWhy(error)}.`;
+                  }
+                },
+              }),
           lines: () => writer.lines(),
           now,
           models: () => setup.modelChoices?.list() ?? [],
@@ -1485,7 +1519,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     () => undefined,
   );
 
-  const snapshots = setup.snapshots === false ? undefined : (setup.snapshots ?? openSnapshots(join(folder.dir, 'snapshots'), project, { folders, env: environment }));
+  const snapshots = setup.snapshots === false || far !== undefined ? undefined : (setup.snapshots ?? openSnapshots(join(folder.dir, 'snapshots'), project, { folders, env: environment }));
   let gitRuns_: Run | undefined;
   const gitRuns: Run = (...args) => (gitRuns_ ??= repositories({ env: environment }).run)(...args);
   /** What the turn at work began from: its snapshot, once it is there. */
@@ -1533,6 +1567,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
   /** The finished files of a turn that its snapshots do not show, before its last one: with that in the record, what the turn left behind is complete. */
   const noteMade = async (turn: number, since: number, taken: Taken | undefined): Promise<void> => {
+    if (far !== undefined) return;
     const lines = writer.lines();
     const files = await madeIn(lines.slice(lines.findLastIndex((line) => line.kind === 'turn-start')), {
       project,
@@ -1547,7 +1582,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
 
   /** Going back: worked out, and done (`restore.ts`). */
-  const disk: Restoring = {
+  const files: Restoring = {
+    ...(far === undefined ? {} : { far: far.files }),
     environment,
     lines: () => writer.lines(),
     get running() {
@@ -1568,7 +1604,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       return lock.places;
     },
   };
-  const back = restoring(disk);
+  const back = restoring(files);
 
   /** What is in the project, as told at the start of a stretch: what the work changes in it meanwhile is not told again. */
   let inProject: string | undefined;
@@ -1576,11 +1612,18 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   let instructed: readonly string[] | undefined;
   /** The same of each folder beside it, from when it was first told; of one taken away and added again, afresh. */
   const seen = new Map<string, { readonly holds?: string; readonly instructed?: readonly string[] }>();
+  /** The server its project lies on, as the model is told of it. */
+  const onNow = (): OnServer => {
+    const one = (setup.servers?.all() ?? []).find(holdsIt);
+    const { shell, user, away } = far!.seen;
+    return { name: far!.place.server, address: one?.address ?? shownAs(far!.place), ...(one?.system === undefined ? {} : { system: one.system }), ...(shell === undefined ? {} : { shell }), ...(user === undefined ? {} : { user }), ...(away === undefined ? {} : { away }) };
+  };
   /** What the model would be told now, part by part: the four layers, read afresh. */
   const sectionsNow = (): Section[] => {
     const outside = services.told();
     // Not known before the first look at the project is done: told then.
-    instructed ??= snapshots?.instructed();
+    instructed ??= snapshots?.instructed() ?? far?.seen.instructed;
+    inProject ??= far?.seen.inProject;
     const beside = folders();
     for (const path of seen.keys()) if (!beside.includes(path)) seen.delete(path);
     for (const path of beside) {
@@ -1602,7 +1645,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         ...(inProject === undefined ? {} : { inProject }),
         ...(instructed === undefined ? {} : { instructed }),
         ...(beside.length === 0 ? {} : { folders: beside.map((path) => ({ path, git: gitOf(path), ...seen.get(path) })) }),
-        ...((its) => (its.length === 0 ? {} : { servers: its }))(serversNow()),
+        ...(far === undefined ? {} : { on: onNow() }),
+        ...((all) => (all.length === 0 ? {} : { servers: all }))(serversNow().filter((one) => !holdsIt(one))),
         ...((its) => (its.length === 0 ? {} : { serversNear: its }))(serversNear()),
         lock: { confined: confinement.working, ...(confinement.why === undefined ? {} : { why: confinement.why }), mode },
         home: setup.home.root,
@@ -1615,7 +1659,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         ...(memberOf === undefined ? {} : { member: { name: memberOf.name, others: (others ??= memberOf.others?.() ?? []) } }),
         ...(setup.face === undefined ? {} : { face: setup.face }),
         ...(memberOf === undefined && setup.modelChoices !== undefined ? { models: setup.modelChoices.list() } : {}),
-      }, setup.user),
+      }, setup.user, far?.seen),
     );
   };
 
@@ -1680,7 +1724,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const tools = hands.map(declaration);
     if (rebuilt.tools.length !== tools.length || !tools.every((tool) => rebuilt.tools.some((had) => sameTool(had, tool)))) return;
     const lines = writer.lines();
-    const parts = partsTold(rebuilt.told, project);
+    const parts = partsTold(rebuilt.told, far === undefined ? project : placed(far.folder, far.place.server));
     if (parts !== undefined) {
       const { session, line } = rebuilt.told!.source;
       const after = session === id ? lines.findIndex((one) => one.line > line) : 0;
@@ -1702,8 +1746,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     let rebuilt = rebuildNow();
     const tools = hands.map(declaration);
     if (full || stretch === undefined) {
-      inProject = inFolder(project);
-      instructed = snapshots?.instructed();
+      inProject = far === undefined ? inFolder(project) : far.seen.inProject;
+      instructed = snapshots?.instructed() ?? far?.seen.instructed;
       seen.clear();
       const sections = sectionsNow();
       write({ kind: 'shown', system: systemText(sections), here: hereText(sections), tools, parts: partsShown(sections) });
@@ -2396,13 +2440,15 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       const before = quietly(snapshot(n, 'start'));
       ready = Promise.all([
         before,
-        ...[project, ...folders()].map((one) => quietly(setup.before?.(one) ?? Promise.resolve())),
+        ...(far === undefined ? [project, ...folders()] : []).map((one) => quietly(setup.before?.(one) ?? Promise.resolve())),
         // A member's turn runs within others: where nothing shuts commands in, what is found then may be their doing.
         quietly(history.keep(`changes found ${shutIn || memberOf === undefined ? 'before' : 'during'} turn ${String(n)} of session ${id}`)),
       ]);
       await Promise.all([
         // Which folders have instructions of their own is told with the first question where it is known in that time; else with a later one.
         snapshots === undefined ? undefined : Promise.race([quietly(snapshots.told(LOOK_BACK_MS)), before]),
+        // Of a project on a server nothing is known before it was asked; later, what is different is told once it is there.
+        far === undefined ? undefined : quietly(far.look(signal)),
         n === 1 && by === 'person' && only === undefined ? quietly(lookBack(text)) : undefined,
       ]);
       // An imported conversation is handed over at the start of the session's first turn, before the words.
@@ -2528,6 +2574,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     folder,
     lines: () => writer.lines(),
     snapshots: () => snapshots,
+    ...(far === undefined ? {} : { elsewhere: () => crew?.records() ?? [] }),
     on(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -2852,7 +2899,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       setServers([...joinedNow(), name], only);
       return true;
     },
-    leaveServer: (name) => setServers(joinedNow().filter((one) => one !== name)),
+    leaveServer: (name) => (name === far?.place.server ? undefined : setServers(joinedNow().filter((one) => one !== name))),
     async addFolder(path) {
       const why = (): FolderWhy | undefined => cannotAdd(path, { ...ground, folders: added });
       if (why() !== undefined) return why();
@@ -2938,7 +2985,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       undoing = new Promise<void>((resolve) => (done = resolve));
       try {
         await before;
-        const { changed, part, ...said } = await takingBack(disk)(what);
+        const { changed, part, ...said } = await takingBack(files)(what);
         if (changed.length === 0) return said;
         write({ kind: 'restore', by: 'person', changed, ...(part === undefined ? {} : { part }) });
         return { ...said, line: writer.lines().at(-1)!.line };
@@ -2953,7 +3000,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       undoing = new Promise<void>((resolve) => (done = resolve));
       try {
         await before;
-        const result = await editing(disk, what);
+        const result = await editing(files, what);
         if (result.change !== undefined) session.edited(result.change);
         return result;
       } finally {

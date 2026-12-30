@@ -8,12 +8,11 @@
  */
 
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 
-import { hashOf, inside, type Lost } from '@sccode/hands';
+import { hashOf, HERE, type Lookup, type Lost } from '@sccode/hands';
 import type { Line } from '@sccode/home/format';
 
-import { foundAt } from './fileside.ts';
 import { LOOK, LOOK_ENV, oneThread, passingOver } from './gitlook.ts';
 import type { Run } from './repository.ts';
 
@@ -24,13 +23,14 @@ const MOST = 500;
 
 const listed = (out: Buffer): string[] => out.toString('utf8').split('\0').filter((one) => one !== '');
 
-/** Of these paths in `root`, what its repository does not hold; undefined when it cannot say. */
-export async function notCommitted(run: Run, root: string, paths: readonly string[]): Promise<readonly Lost[] | undefined> {
-  const ask = (args: readonly string[]) => run(root, 'git', [...LOOK, ...oneThread(root), '--literal-pathspecs', ...args], { env: LOOK_ENV, timeout: MS });
+/** Of these paths in `root`, what its repository does not hold; undefined when it cannot say. `disk`: that of the server they are on, where `run` runs git there. */
+export async function notCommitted(run: Run, root: string, paths: readonly string[], disk: Lookup = HERE): Promise<readonly Lost[] | undefined> {
+  const { inside } = disk;
+  const ask = (args: readonly string[]) => run(root, 'git', [...LOOK, ...(disk === HERE ? oneThread(root) : []), '--literal-pathspecs', ...args], { env: LOOK_ENV, timeout: MS });
   try {
     const top = await ask(['rev-parse', '--show-toplevel']);
     if (top.code !== 0) return undefined;
-    const names = ['--', ...paths.map((path) => relative(root, path) || '.')];
+    const names = ['--', ...paths.map((path) => disk.path.relative(root, path) || '.')];
     const over = await passingOver(ask);
     const [tracked, status] = await Promise.all([
       ask(['ls-files', '-v', '-s', '-z', '--full-name', ...names]),
@@ -38,22 +38,26 @@ export async function notCommitted(run: Run, root: string, paths: readonly strin
     ]);
     if (tracked.code !== 0 || status.code !== 0) return undefined;
     const folder = top.out.toString('utf8').trim();
-    const at = (name: string): string => join(folder, ...name.split('/').filter((part) => part !== ''));
+    const at = (name: string): string => disk.path.join(folder, ...name.split('/').filter((part) => part !== ''));
     // `H 100644 <blob> 0<tab>path`. Another letter: git was told not to look at its changes; 160000: a repository of its own.
     const files = listed(tracked.out).map((entry) => ({ path: at(entry.slice(entry.indexOf('\t') + 1)), known: /^H (?!160000)/.test(entry) }));
     // One said to be deleted that is not there has nothing left to lose.
-    const states = listed(status.out)
-      .map((entry) => ({ path: at(entry.slice(3)), ignored: entry.startsWith('!!'), gone: entry.slice(0, 2).includes('D') }))
-      .filter((one) => !one.gone || foundAt(one.path) !== undefined);
-    return paths.flatMap((path): Lost[] => {
+    const said = await Promise.all(
+      listed(status.out)
+        .map((entry) => ({ path: at(entry.slice(3)), ignored: entry.startsWith('!!'), gone: entry.slice(0, 2).includes('D') }))
+        .map(async (one) => (one.gone && (await disk.kind(one.path)) === undefined ? [] : [one])),
+    );
+    const states = said.flat();
+    const each = paths.map(async (path): Promise<Lost[]> => {
       const own = (its: string): Lost => ({ path: its, why: 'not-kept', own: true });
       const about = states.filter((one) => inside(one.path, path) || inside(path, one.path)).map(({ path: its, ignored }) => ({ path: inside(path, its) ? path : its, ignored }));
       const passed = files.filter((one) => !one.known && inside(one.path, path)).map((one) => own(one.path));
       if (about.length > 0 || passed.length > 0) return [...about.map(({ path: its, ignored }): Lost => (ignored ? { path: its, why: 'ignored' } : own(its))), ...passed];
       // Nothing said of it: it is held when git lists it, not when git does not look there (inside another repository).
-      const empty = lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true && readdirSync(path).length === 0;
+      const empty = (await disk.kind(path)) === 'folder' && (await disk.names(path))?.length === 0;
       return empty || files.some((one) => inside(one.path, path)) ? [] : [own(path)];
     });
+    return (await Promise.all(each)).flat();
   } catch {
     return undefined;
   }

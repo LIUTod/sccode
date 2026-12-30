@@ -14,6 +14,8 @@ import { hashOf, readRegular, writeReplacing, type Confinement, type Environment
 
 import { byHandSince } from './byhand.ts';
 import { changesByTurn, edgesOf } from './changes.ts';
+import type { FarFiles } from './farground.ts';
+import { farRestoring } from './farrestore.ts';
 import { foundAt } from './fileside.ts';
 import { everIn, stands } from './folders.ts';
 import { puttingBack, type PutBack } from './putback.ts';
@@ -118,6 +120,8 @@ export interface Restoring {
   /** The session's folder: what the hands kept is in it. */
   readonly folder: string;
   readonly places: Lock['places'];
+  /** Its project lies on a server: the files are asked for and put back there (`farrestore.ts`). */
+  readonly far?: FarFiles;
   /** The person's environment: git is found where their own terminal finds it. */
   environment(): Promise<Environment>;
 }
@@ -164,7 +168,8 @@ export interface Otherwise {
 export const rootsOf = (session: Pick<Restoring, 'lines' | 'project' | 'folders'>): readonly string[] => [session.project, ...new Set([...session.folders, ...everIn(session.lines())])];
 
 export function restoring(session: Restoring): { plan(to: number): Promise<UndoPlan>; apply(to: number, otherwise: Otherwise): Promise<Undone> } {
-  const { snapshots } = session;
+  const { snapshots, far } = session;
+  if (far !== undefined) return farRestoring(session, far);
   /** A file as it is now, named the way `like` is: a kept content's hash, or the snapshot store's name for it. */
   const nameNow = async (path: string, like: string | undefined): Promise<string | undefined> => {
     try {

@@ -19,6 +19,7 @@ import { foundAt } from './fileside.ts';
 import { stands } from './folders.ts';
 import { gitProgram, linkText, LOOK, LOOK_ENV } from './gitlook.ts';
 import { puttingBack } from './putback.ts';
+import { keptAt, membersOf } from './farrestore.ts';
 import { LINK_OVER, linkOver, OTHER_CASE, otherAt, putInPlace, relinked, removed, rootsOf, type KeptReason, type Restoring } from './restore.ts';
 import { exec, link } from './snapshot.ts';
 import { replaced, type Stretch } from './stretch.ts';
@@ -74,7 +75,7 @@ function fileAt(path: string): Found {
 }
 
 export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done> {
-  const { snapshots, project } = session;
+  const { snapshots, project, far } = session;
   const files = join(session.folder, 'files');
   const nothing: Done = { changed: [] };
   const left = (kept: KeptReason, why: string): Done => ({ changed: [], kept, why });
@@ -82,17 +83,17 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
   /** Whether what the disk gives for a name is another file: one of `among` (`otherAt`), or one of the place a link leads to (`linkOver`). */
   const another = (path: string, among: ReadonlySet<string>): boolean => otherAt(path, among) !== undefined || linkOver(path, rootsOf(session)) !== undefined;
   /** The file as it is. */
-  const foundNow = (path: string, among: ReadonlySet<string>): Found => (another(path, among) ? undefined : fileAt(path));
+  const foundNow = async (path: string, among: ReadonlySet<string>): Promise<Found> => (far !== undefined ? far.at(path) : another(path, among) ? undefined : fileAt(path));
   /** Whether the file is what `ref` names; undefined: that there is none. */
   const isAs = async (path: string, ref: string | undefined, among: ReadonlySet<string>): Promise<boolean> => {
     if (ref?.startsWith('git:') === true) return !another(path, among) && (await snapshots?.refOf(path)) === ref;
-    const now = foundNow(path, among);
+    const now = await foundNow(path, among);
     if (ref === undefined || !isWhole(now)) return ref === undefined && now === undefined;
     return ref.replace(/^files\//, '').slice(0, 64) === hashOf(now.bytes) && (now.mark === '+link') === link(ref);
   };
   const contentOf = async (ref: string | undefined): Promise<Found> => {
     if (ref === undefined) return undefined;
-    const kept = join(session.folder, ref.replace(/\+(x|link)$/, ''));
+    const kept = far === undefined ? join(session.folder, ref.replace(/\+(x|link)$/, '')) : (keptAt(session, ref) ?? '');
     const bytes = ref.startsWith('git:') ? (await snapshots?.contents([ref]))?.get(ref) : existsSync(kept) ? readFileSync(kept) : undefined;
     return bytes === undefined ? { why: 'its earlier contents are not kept any more' } : { bytes, mark: markOf(ref) };
   };
@@ -102,7 +103,7 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
   /** Puts these files as given, each kept first as it is; what changed, for the record. */
   const put = async (all: readonly { readonly path: string; readonly to: Found }[], among: ReadonlySet<string>): Promise<Done> => {
     // What goes, first: another may be in its place under its name in another case.
-    const now = all.map(({ path, to }) => ({ path, to, now: foundNow(path, among) })).sort((a, b) => Number(a.to !== undefined) - Number(b.to !== undefined));
+    const now = (await Promise.all(all.map(async ({ path, to }) => ({ path, to, now: await foundNow(path, among) })))).sort((a, b) => Number(a.to !== undefined) - Number(b.to !== undefined));
     // All of them can be read, and what they should be is known, before the first is touched.
     for (const each of now) for (const one of [each.now, each.to]) if (one !== undefined && 'why' in one) return left('refused', one.why);
     const changed: Change[] = [];
@@ -110,7 +111,7 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
       if (same(each.now, each.to)) continue;
       const before = isWhole(each.now) ? keeping(each.now) : undefined;
       const after = isWhole(each.to) ? keeping(each.to) : undefined;
-      const refused = linkOver(each.path, rootsOf(session)) !== undefined ? LINK_OVER : !isWhole(each.to) ? removed(each.path) : otherAt(each.path, among) !== undefined ? OTHER_CASE : each.to.mark === '+link' ? relinked(each.path, each.to.bytes.toString('utf8')) : await putInPlace(each.path, each.to.bytes, session.places, each.to.mark === '+x');
+      const refused = far !== undefined ? await (isWhole(each.to) ? far.put(each.path, each.to.bytes) : far.remove(each.path)) : linkOver(each.path, rootsOf(session)) !== undefined ? LINK_OVER : !isWhole(each.to) ? removed(each.path) : otherAt(each.path, among) !== undefined ? OTHER_CASE : each.to.mark === '+link' ? relinked(each.path, each.to.bytes.toString('utf8')) : await putInPlace(each.path, each.to.bytes, session.places, each.to.mark === '+x');
       if (refused !== undefined) return { ...left('refused', refused), changed };
       changed.push({ path: each.path, ...(before === undefined ? {} : { before }), ...(after === undefined ? {} : { after }) });
     }
@@ -119,13 +120,14 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
 
   /** The project, or the folder beside it, a file is in: only files of theirs, by their own names; what is asked for here is named by the window. */
   const rootOf = (path: string): string | undefined => {
+    if (far !== undefined) return inside(path, project) && path !== project && !inside(path, join(project, '.git')) ? project : undefined;
     const root = holderOf(path, rootsOf(session));
     return root !== undefined && (root === project || stands(root)) && !inside(path, join(root, '.git')) && linkOver(path, [root]) === undefined ? root : undefined;
   };
 
   async function part({ path, part: stretch }: Extract<TakeBack, { part: Stretch }>): Promise<Done> {
     if (rootOf(path) === undefined) return left('refused', 'it is not a file of the project');
-    const now = foundNow(path, ALONE);
+    const now = await foundNow(path, ALONE);
     if (now === undefined) return left('gone', 'it is gone');
     if (!isWhole(now)) return left('refused', now.why);
     if (now.mark === '+link') return left('refused', 'it is a link');
@@ -141,7 +143,7 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
     const names = from === undefined ? [path] : [path, from];
     const branch = turnsBetween(lines, standsAt(lines), 0).sort((a, b) => a - b);
     const looked = turn === undefined ? branch : branch.filter((n) => n >= turn);
-    const changed = await changesByTurn(lines, snapshots, looked, { folder: session.folder, lines: false, renames: false });
+    const changed = await changesByTurn(lines, snapshots, looked, { folder: session.folder, lines: false, renames: false, ...(far === undefined ? {} : { members: membersOf(session) }) });
     const byHand = byHandSince(lines, looked);
     const putBack = puttingBack(lines, session.folder);
     const among = new Set([...changed.values()].flatMap((turn) => turn.files.map((change) => change.path)));
@@ -155,7 +157,7 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
       if (to === 'head') {
         const root = rootOf(name);
         if (root === undefined) return left('refused', 'it is not a file of the project');
-        const kept = await inHead(root, name, foundNow(name, among), await session.environment());
+        const kept = await inHead(relative(root, name).split(sep).join('/'), await foundNow(name, among), far?.git ?? gitIn(root, await session.environment()));
         // Changes from before the session, or from beside it, are in it too: nobody but the person knows what they are worth.
         const first = mine === undefined ? undefined : await contentOf(mine.change.before);
         if (mine === undefined || !same(first, kept)) since ??= 'changed';
@@ -169,12 +171,12 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
       const wasLeft = steps.at(-1)!.change.after;
       let as = await isAs(name, wasLeft, among);
       if (!as) for (const state of putBack.since(name, wasLeft)?.states ?? []) as ||= await isAs(name, state, among);
-      if (!as) since = foundNow(name, among) === undefined ? 'gone' : 'changed';
+      if (!as) since = (await foundNow(name, among)) === undefined ? 'gone' : 'changed';
       // Changed by hand between two of the turns: that would go unsaid.
       else if (byHand.has(name) || steps.some((step, i) => i > 0 && apart(steps[i - 1]!.change.after, step.change.before) && !putBack.between(name, steps[i - 1]!.change.after, step.change.before))) since ??= 'changed';
     }
     if (goals.length === 0) return left('refused', turn === undefined ? 'no turn of this session changed it' : `turn ${String(turn)} did not change it`);
-    if (goals.every((goal) => same(foundNow(goal.path, among), goal.to))) return nothing;
+    if ((await Promise.all(goals.map(async (goal) => same(await foundNow(goal.path, among), goal.to)))).every((one) => one)) return nothing;
     if (force !== true && (since !== undefined || later.size > 0)) return { ...left(since ?? 'changed', since === 'gone' ? 'it is gone' : 'it holds changes made since, or not by this session'), ...(later.size === 0 ? {} : { turns: [...later] }), ...(since === 'changed' ? { byHand: true as const } : {}) };
     return put(goals, among);
   }
@@ -185,7 +187,7 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
     if (restores.length !== wanted.size) throw new Error('there is no such restore in the record');
     const changes = together(restores);
     const among = new Set(changes.map((change) => change.path));
-    if (force !== true) for (const { path, after } of changes) if (!(await isAs(path, after, among))) return left(foundNow(path, among) === undefined ? 'gone' : 'changed', 'it was changed since');
+    if (force !== true) for (const { path, after } of changes) if (!(await isAs(path, after, among))) return left((await foundNow(path, among)) === undefined ? 'gone' : 'changed', 'it was changed since');
     const goals = await Promise.all(changes.map(async ({ path, before }) => ({ path, to: await contentOf(before) })));
     return { ...(await put(goals, among)), ...(changes.some((change) => change.part) ? { part: true as const } : {}) };
   }
@@ -200,16 +202,17 @@ export function takingBack(session: Restoring): (what: TakeBack) => Promise<Done
 /** Two names of contents that are surely not one content; a snapshot's and the hands' own cannot be told apart. */
 const apart = (a: string | undefined, b: string | undefined): boolean => a !== b && (a === undefined || b === undefined || a.startsWith('git:') === b.startsWith('git:'));
 
+/** Git asked in a folder of this computer. */
+const gitIn = (folder: string, env: Environment) => (args: readonly string[]): Promise<Buffer | undefined> =>
+  new Promise((done) => {
+    execFile(gitProgram(env), ['--literal-pathspecs', ...LOOK, ...args], { cwd: folder, encoding: 'buffer', maxBuffer: 512 * 1024 * 1024, timeout: 15_000, windowsHide: true, env: { ...env, ...LOOK_ENV } }, (error, out) => done(error === null ? out : undefined));
+  });
+
 /**
  * A file as the last commit of the project, or of the folder beside it, has it. Git is asked, never told: nothing of the repository is changed, and no
  * program it names is run, so a file kept through a filter (large files kept elsewhere) is not known here.
  */
-async function inHead(project: string, path: string, now: Found, env: Environment): Promise<Found> {
-  const name = relative(project, path).split(sep).join('/');
-  const git = (args: readonly string[]): Promise<Buffer | undefined> =>
-    new Promise((done) => {
-      execFile(gitProgram(env), ['--literal-pathspecs', ...LOOK, ...args], { cwd: project, encoding: 'buffer', maxBuffer: 512 * 1024 * 1024, timeout: 15_000, windowsHide: true, env: { ...env, ...LOOK_ENV } }, (error, out) => done(error === null ? out : undefined));
-    });
+async function inHead(name: string, now: Found, git: (args: readonly string[]) => Promise<Buffer | undefined>): Promise<Found> {
   const [entry, filter] = await Promise.all([git(['ls-tree', '-z', 'HEAD', '--', name]), git(['check-attr', '-z', 'filter', '--', name])]);
   if (entry === undefined || filter === undefined) return { why: 'git could not be asked for it' };
   const said = /^(\d+) blob ([0-9a-f]+)\t/.exec(entry.toString('utf8'));

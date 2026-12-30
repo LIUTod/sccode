@@ -9,4 +9,5 @@ export { isKind, readLines, Unsure, writeLine, type Line, type Read } from './li
 export { KEPT_STEPS, LOST_RESULT, rebuild, rebuilding, type Context, type ContextCall, type Loader, type Message, type Source, type Thought, type Told } from './context.ts';
 export { check, type Checked } from './check.ts';
 export { bothUsed, paidFor, tokensOf, type AskedBefore, type Used } from './used.ts';
+export { thereIn } from './standin.ts';
 export { NOTE_KINDS, readNote, writeNote, type Note, type NoteKind } from './notes.ts';

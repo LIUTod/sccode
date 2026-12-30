@@ -8,7 +8,7 @@
  */
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import type { Change, Line } from '@sccode/home/format';
 import { holderOf } from '@sccode/home/within';
@@ -19,7 +19,7 @@ import { countOf, lineDiff } from './linediff.ts';
 import type { Session } from './session.ts';
 import { mostOf, SIDE_BYTES, sideOf, type FileSide } from './fileside.ts';
 import { shared, takenIn, type Differs, type Snapshots, type Taken } from './snapshot.ts';
-import { recordedChanges, standsAt, turnsBetween } from './undo.ts';
+import { changedByAll, standsAt, turnsBetween } from './undo.ts';
 
 /** A file that was changed. `before`, `after`: what to ask its two sides by (`side`); absent: it did not exist. */
 export interface FileChange extends Differs {
@@ -47,7 +47,7 @@ export interface TurnChanged extends Changed {
 /** How many files of one change a face is given; the rest are counted. */
 export const MOST_FILES = 2000;
 /** What changes are read from: a session, or a member's record, which its lead holds. */
-export type ChangesOf = Pick<Session, 'folder' | 'lines' | 'snapshots' | 'running'>;
+export type ChangesOf = Pick<Session, 'folder' | 'lines' | 'snapshots' | 'running'> & Partial<Pick<Session, 'elsewhere'>>;
 
 export interface Changes {
   turns(turns: readonly number[]): Promise<TurnChanged[]>;
@@ -57,6 +57,8 @@ export interface Changes {
   side(ref: string, path: string): Promise<FileSide>;
 }
 
+/** Why what a turn changed may not be all, where the project lies on a server. */
+export const ON_SERVER = 'the project is on a server, where no snapshots are kept';
 /** The snapshots around each turn. */
 export function edgesOf(lines: readonly Line[]): ReadonlyMap<number, { readonly start?: Taken; readonly end?: Taken }> {
   const edges = new Map<number, { start?: Taken; end?: Taken }>();
@@ -64,10 +66,11 @@ export function edgesOf(lines: readonly Line[]): ReadonlyMap<number, { readonly 
   return edges;
 }
 
+type ByMembers = readonly { readonly session?: string; readonly lines: readonly Line[] }[];
 /** What the hands recorded in one turn, each file once: as it was before the first change and after the last. */
-function recordedIn(lines: readonly Line[], turn: number): Change[] {
+function recordedIn(lines: readonly Line[], turn: number, members: ByMembers = []): Change[] {
   const files = new Map<string, Change>();
-  for (const { turn: n, change } of recordedChanges(lines)) {
+  for (const { turn: n, change } of changedByAll(lines, members)) {
     if (n !== turn) continue;
     const had = files.get(change.path);
     files.set(change.path, had === undefined ? change : { path: change.path, ...(had.before === undefined ? {} : { before: had.before }), ...(change.after === undefined ? {} : { after: change.after }) });
@@ -81,7 +84,7 @@ function recordedIn(lines: readonly Line[], turn: number): Change[] {
  * `folder`: the session's. A file only the person changed while the turn ran is not the turn's (`byhand.ts`).
  * `unseen`: folders beside the project the snapshots of a turn do not both have, those not there now left out.
  */
-export async function changesByTurn(lines: readonly Line[], snapshots: Snapshots | undefined, turns: readonly number[], options: { readonly folder: string; readonly lines: boolean; readonly renames: boolean }, now?: Taken): Promise<Map<number, { readonly files: readonly Differs[]; readonly seen: boolean; readonly unseen: readonly string[] }>> {
+export async function changesByTurn(lines: readonly Line[], snapshots: Snapshots | undefined, turns: readonly number[], options: { readonly folder: string; readonly lines: boolean; readonly renames: boolean; readonly members?: ByMembers }, now?: Taken): Promise<Map<number, { readonly files: readonly Differs[]; readonly seen: boolean; readonly unseen: readonly string[] }>> {
   const edges = edgesOf(lines);
   const beside = saidAt(lines);
   const out = new Map<number, { files: readonly Differs[]; seen: boolean; unseen: readonly string[] }>();
@@ -91,7 +94,7 @@ export async function changesByTurn(lines: readonly Line[], snapshots: Snapshots
     const pair = edges.get(turn);
     const to = pair?.end ?? (last?.kind === 'turn-start' && last.n === turn ? now : undefined);
     if (snapshots !== undefined && pair?.start !== undefined && to !== undefined) pairs.push({ turn, from: pair.start, to });
-    else out.set(turn, { files: recordedIn(lines, turn), seen: false, unseen: [] });
+    else out.set(turn, { files: recordedIn(lines, turn, options.members), seen: false, unseen: [] });
   }
   if (snapshots !== undefined && pairs.length > 0) {
     const compared = await snapshots.compare(pairs, options);
@@ -113,7 +116,11 @@ export async function changesByTurn(lines: readonly Line[], snapshots: Snapshots
 
 export function changesIn(session: ChangesOf): Changes {
   const known = new Map<number, Promise<TurnChanged>>();
-  const kept = (ref: string): string => join(session.folder.dir, ref);
+  /** What a member's file tools kept is in its own folder, by the same names. */
+  const kept = (ref: string): string => {
+    const own = join(session.folder.dir, ref);
+    return existsSync(own) ? own : ((session.elsewhere?.() ?? []).flatMap(({ session: id }) => (id === undefined ? [] : [join(dirname(session.folder.dir), id, ref)])).find((path) => existsSync(path)) ?? own);
+  };
 
   /** Lines of what the hands kept, counted here: they are not in the snapshots' store. */
   const counted = (file: Differs): Differs => {
@@ -132,7 +139,7 @@ export function changesIn(session: ChangesOf): Changes {
     return { files: all.slice(0, MOST_FILES), count: all.length, added: sum('added'), removed: sum('removed'), ...(why === undefined ? {} : { why }), ...(unseen.length === 0 ? {} : { unseen }) };
   };
   /** `begins`: the turn at work has none yet, and it is being taken, unless it is said why not. */
-  const whyNot = (begins = false): string | undefined => (session.snapshots() === undefined ? 'snapshots are off for this session' : (session.snapshots()!.why() ?? (begins ? undefined : 'no snapshots were taken for it')));
+  const whyNot = (begins = false): string | undefined => (session.elsewhere !== undefined ? ON_SERVER : session.snapshots() === undefined ? 'snapshots are off for this session' : (session.snapshots()!.why() ?? (begins ? undefined : 'no snapshots were taken for it')));
 
   /** Turns asked for in the same moment are compared together, by one run of git. */
   let asked: { readonly turns: Set<number>; readonly answer: Promise<Map<number, TurnChanged>> } | undefined;
@@ -140,7 +147,7 @@ export function changesIn(session: ChangesOf): Changes {
     const lines = session.lines();
     const running = session.running && edgesOf(lines).get(turns.at(-1) ?? 0)?.end === undefined;
     const now = running ? await session.snapshots()?.glance() : undefined;
-    const found = await changesByTurn(lines, session.snapshots(), turns, { folder: session.folder.dir, lines: true, renames: true }, now);
+    const found = await changesByTurn(lines, session.snapshots(), turns, { folder: session.folder.dir, lines: true, renames: true, ...((members) => (members === undefined ? {} : { members }))(session.elsewhere?.()) }, now);
     return new Map([...found].map(([turn, { files, seen, unseen }]) => [turn, { turn, ...gathered(files, seen ? undefined : whyNot(running && turn === turns.at(-1)), unseen) }]));
   };
   const one = (turn: number): Promise<TurnChanged> => {
@@ -159,7 +166,7 @@ export function changesIn(session: ChangesOf): Changes {
     const edges = edgesOf(session.lines()).get(turn);
     const over = edges?.end !== undefined || !session.running;
     // Over and pictured: it will not change any more. One that failed is tried again.
-    if (over) {
+    if (over && session.elsewhere === undefined) {
       known.set(turn, answer);
       answer.catch(() => known.delete(turn));
     }
@@ -179,7 +186,7 @@ export function changesIn(session: ChangesOf): Changes {
       const branch = turnsBetween(lines, standsAt(lines), 0).sort((a, b) => a - b);
       const first = lines.find((line) => line.kind === 'snapshot');
       const now = first === undefined ? undefined : await snapshots?.glance();
-      const key = [now?.tree, ...(now?.also ?? []).map((one) => `${one.folder} ${one.tree}`), lines.at(-1)?.line].join('\n');
+      const key = [now?.tree, ...(now?.also ?? []).map((one) => `${one.folder} ${one.tree}`), lines.at(-1)?.line, ...(session.elsewhere?.() ?? []).map((member) => member.lines.length)].join('\n');
       if (whole?.key === key) return whole.changed;
       const changed = (async (): Promise<Changed> => {
         const each = await turnsOf(branch);

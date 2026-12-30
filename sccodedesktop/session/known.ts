@@ -24,7 +24,7 @@ export interface NotesFile {
   readonly path: string;
   readonly text: string;
   /** The project the notes are about: what their files are named from. Without it, only whole paths are looked at. */
-  readonly base?: string;
+  readonly base?: string | null;
 }
 
 /** What files held when last looked into, by path: read again only when their size or time changed. */
@@ -50,13 +50,14 @@ function since(path: string, hash: string): 'changed' | 'gone' | undefined {
 }
 
 /** What became of a file a note rests on; undefined when it holds what it did, or cannot be told. */
-export function fileState(file: { readonly path: string; readonly hash: string }, base: string | undefined): 'changed' | 'gone' | undefined {
+export function fileState(file: { readonly path: string; readonly hash: string }, base: string | null | undefined): 'changed' | 'gone' | undefined {
+  if (base === null) return undefined;
   const whole = resolve(base ?? '/', file.path);
   return base === undefined && whole !== file.path ? undefined : since(whole, file.hash);
 }
 
 /** A line of notes as the model is given it: with what became of its files, when that is something. */
-function marked(line: string, base: string | undefined): string {
+function marked(line: string, base: string | null | undefined): string {
   const files = readNote(line)?.files;
   if (files === undefined) return line;
   const states = files.map((file) => fileState(file, base));

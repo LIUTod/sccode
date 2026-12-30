@@ -5,7 +5,7 @@
  * two lines of the record, and a fact for the model (`owncommands.ts`).
  */
 
-import { personsCommand, type Environment, type Way } from '@sccode/hands';
+import { personsCommand, type Environment, type ShellSetup, type Way } from '@sccode/hands';
 import { Unsure, type CommandEndFact, type CommandFact, type Line } from '@sccode/home/format';
 
 export interface OwnRuns {
@@ -29,6 +29,8 @@ export function openOwnRuns(setup: {
   readonly files: string;
   readonly shell: string;
   readonly env?: Environment;
+  /** The project lies on a server, and so its commands run there. */
+  readonly far?: ShellSetup['far'];
   /** How the servers the session is joined to are reached. */
   readonly way?: () => Way | undefined;
   readonly lines: () => readonly Line[];
@@ -76,6 +78,7 @@ export function openOwnRuns(setup: {
         files: setup.files,
         shell: setup.shell,
         ...(setup.env === undefined ? {} : { env: setup.env }),
+        ...(setup.far === undefined ? {} : { far: setup.far }),
         way: setup.way?.(),
         name: id,
         signal: controller.signal,

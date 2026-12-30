@@ -16,7 +16,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import { NOTE_KINDS, readNote, writeNote, type Line, type Note } from '@sccode/home/format';
 import type { Home } from '@sccode/home/store';
-import { identities, readRegular, type Places } from '@sccode/hands';
+import { identities, readRegular, type Opened, type Places } from '@sccode/hands';
 import { sameSentence } from '@sccode/ruler/memory';
 
 import { projectNotesFile } from './prompt.ts';
@@ -156,6 +156,8 @@ export interface Ground {
   readonly today: string;
   /** The lock's places: the files a fact about the project rests on are read as the read hand would read them. */
   readonly places?: Places;
+  /** The files named, where the project lies elsewhere than on this computer: each by its name, with where it is and what was read of it. */
+  readonly read?: ReadonlyMap<string, { readonly path: string; readonly said: string; readonly opened: Opened }>;
 }
 
 /** The file notes about something are kept in. */
@@ -201,11 +203,13 @@ export function checkNote(raw: unknown, ground: Ground): { readonly note: Note; 
     if (named.length === 0) return { why: 'a fact about the project names the files that show it.' };
     const files: { path: string; hash: string }[] = [];
     for (const file of named) {
-      const path = isAbsolute(file) ? file : resolve(ground.project, file);
-      const opened = readRegular(path, ground.places === undefined ? [] : identities(ground.places.unreadable), 64 * 1024 * 1024);
-      if (opened.kind === 'missing') return { why: `there is no file ${path}.` };
-      if (opened.kind !== 'file') return { why: `${path} cannot be read: ${opened.kind === 'refused' ? opened.why : 'it is too big'}.` };
-      const shown = relative(ground.project, path).startsWith('..') ? path : relative(ground.project, path);
+      const its = ground.read?.get(file);
+      const path = its?.path ?? (isAbsolute(file) ? file : resolve(ground.project, file));
+      const named = its?.said ?? path;
+      const opened = its?.opened ?? readRegular(path, ground.places === undefined ? [] : identities(ground.places.unreadable), 64 * 1024 * 1024);
+      if (opened.kind === 'missing') return { why: `there is no file ${named}.` };
+      if (opened.kind !== 'file') return { why: `${named} cannot be read: ${opened.kind === 'refused' ? opened.why : 'it is too big'}.` };
+      const shown = relative(ground.project, path).startsWith('..') ? named : relative(ground.project, path);
       if (breaksLine(shown)) return { why: `the name ${JSON.stringify(shown)} cannot go into a note (a line break, a control character or " · " in it).` };
       files.push({ path: shown, hash: hashOfBytes(opened.bytes) });
     }

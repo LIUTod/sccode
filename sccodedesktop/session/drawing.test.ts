@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import type { HandContext } from '@sccode/kernel';
 import { afterEach, expect, it } from 'vitest';
 
+import { ownDisk } from '@sccode/hands';
 import { openHome } from '@sccode/home/store';
 
 import { pictureHand, whoDraws, type Draws } from './drawing.ts';
@@ -17,7 +18,7 @@ const made: string[] = [];
 afterEach(() => {
   for (const folder of made.splice(0)) rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
-const places = { nowhere: [] };
+const places = { nowhere: [], unreadable: [] };
 const setup = (script: string, allow = true) => {
   const at = realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-drawing-')));
   made.push(at);
@@ -32,7 +33,7 @@ const setup = (script: string, allow = true) => {
     pictures: (env) => env['KEEPS']!,
   };
   const lock = { places, confinement: { kind: 'none', working: false, why: 'test', wrap: (argv: readonly string[]) => [...argv] }, check: async (action: unknown) => (asked.push(action), { allow, by: 'person', ...(allow ? {} : { note: 'The person said no.' }) }) };
-  const hand = pictureHand({ draws, lock: lock as never, project, files: join(at, 'files'), environment: async () => ({ ...process.env, KEEPS: join(at, 'keeps') }), waitMs: 5000 });
+  const hand = pictureHand({ draws, lock: lock as never, disk: ownDisk({ lock: lock as never, project }), files: join(at, 'files'), environment: async () => ({ ...process.env, KEEPS: join(at, 'keeps') }), waitMs: 5000 });
   const make = (args: unknown, signal = new AbortController().signal) => hand.run(args, { signal, call: 'c1.1.1', gate: () => undefined, live: () => undefined } as HandContext);
   return { at, project, asked, make, draws };
 };
