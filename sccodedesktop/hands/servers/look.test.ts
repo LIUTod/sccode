@@ -136,6 +136,16 @@ test.skipIf(shells.length === 0)('a machine that is no Linux says what it is, an
   expect(said).toMatch(/^@m1 other \w+\n$/);
 });
 
+test('what goes through an interface of its own and then through the card is counted once', () => {
+  const its = (names: readonly string[]): string => names.map((name) => `${name}: 1000 1 0 0 0 0 0 0 100 1 0 0 0 0 0 0`).join('\n');
+  const read = (...names: string[]): number => readLook(`${STAT(1, 1)}${MEMORY}up 5 5\nroot /dev/root 100 90 0 100% /\n${its(names)}`.split('\n'))!.net.down;
+  // Two cards as one, with a network of its own on it; a host of virtual machines; tunnels.
+  expect(read('eno1', 'eno2', 'bond0', 'bond0.100')).toBe(2000);
+  expect(read('enp3s0', 'vmbr0', 'tap101i0', 'fwbr101i0', 'fwln101i0', 'fwpr101p0', 'br0')).toBe(1000);
+  expect(read('ens3', 'wg0', 'tun0', 'tailscale0', 'zt7nnig26', 'ppp0', 'podman0', 'lxcbr0')).toBe(1000);
+  for (const card of ['eth0', 'ens160', 'enp0s31f6', 'enx0c37965f8a0a', 'em1', 'p1p1', 'wlan0', 'wlp2s0', 'venet0', 'ib0', 'end0']) expect(read(card), card).toBe(1000);
+});
+
 test('what is not whole is no reading, and an old kernel, a disk and a clock are read as they are', () => {
   const lines = (text: string): string[] => text.split('\n');
   const disk = 'root /dev/root 100 90 0 100% /';

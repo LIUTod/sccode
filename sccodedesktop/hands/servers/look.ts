@@ -105,7 +105,7 @@ export function greetingOf(lines: readonly string[]): Greeting {
 const SYSTEMS =
   /^(?:systemd-.*|getty@.*|serial-getty@.*|user@.*|user-runtime-dir@.*|dbus(?:-broker)?|crond?|anacron|atd|r?syslog(?:-ng)?|rsyslogd|sshd?|sshd?@.*|polkit|networkd-dispatcher|NetworkManager.*|networking|wpa_supplicant|firewalld|ufw|multipathd|snapd.*|ModemManager|udisks2|upower|unattended-upgrades|accounts-daemon|chronyd?|ntpd?|ntpsec|irqbalance|packagekit|fwupd.*|qemu-guest-agent|open-vm-tools|vmtoolsd|vgauth|cloud-.*|containerd|docker|auditd|tuned|thermald|rtkit-daemon|acpid|smartd|lvm2-.*|mdmonitor|iscsid?|rpcbind|gssproxy|sssd.*|nscd|haveged|rngd|kdump|apport|whoopsie|amazon-ssm-agent|snap\.amazon-ssm-agent.*|google-.*|gce-.*|waagent|walinuxagent|hv-.*|aliyun.*|AssistDaemon|aegis|cloudmonitor|tat_agent|YDService)$/;
 /** Interfaces that only pass on what another one of the same machine carries. */
-const INNER = /^(?:lo|docker\d*|br-|veth|virbr|cni|flannel|cali|tunl|kube|vnet|vxlan|ifb|dummy)/;
+const INNER = /^(?:lo|docker\d*|podman|lxc|br-|br\d|vmbr|fw(?:br|ln|pr)|veth|virbr|cni|flannel|cali|tunl|kube|vnet|vxlan|vlan|ifb|dummy|bond|team|tap|tun|wg|tailscale|zt|ppp)|\.\d+$/;
 
 const kilobytes = (text: string | undefined): number => Number(text ?? 0) * 1024;
 
