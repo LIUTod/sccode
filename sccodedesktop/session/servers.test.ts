@@ -379,6 +379,11 @@ describe('the servers', () => {
     servers.retry('web-1');
     await until(() => state('web-1') !== 'ok');
     await until(() => state('web-1') === 'ok');
+    // It cannot be told that the session left one: it reaches none, rather than that one still.
+    const { bin } = its.way()!;
+    its.changed();
+    expect(existsSync(bin)).toBe(false);
+    expect(readFileSync(join(its.way()!.bin, '..', 'config'), 'utf8')).toContain('Host web-1\n');
     servers.remove('web-1');
     expect(servers.one('web-1')).toBeUndefined();
   });

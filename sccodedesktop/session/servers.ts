@@ -949,6 +949,15 @@ export function openServers(setup: ServersSetup): Servers {
       wayFor(joined) {
         const one: Parameters<typeof ways.add>[0] = { joined };
         ways.add(one);
+        const drop = (): void => {
+          const { its } = one;
+          delete one.its;
+          try {
+            if (its !== undefined) rmSync(its.folder, { recursive: true, force: true });
+          } catch {
+            // One of its programs runs still, and Windows keeps it: it goes with all the others when sccode ends.
+          }
+        };
         return {
           way() {
             if (one.its === undefined && held.size > 0 && standing !== undefined && ways.has(one)) {
@@ -959,16 +968,17 @@ export function openServers(setup: ServersSetup): Servers {
             }
             return one.its?.way;
           },
-          changed: () => void (standing !== undefined && writeWay(standing.folder, one)),
-          close() {
-            const { its } = one;
-            ways.delete(one);
-            delete one.its;
+          changed() {
             try {
-              if (its !== undefined) rmSync(its.folder, { recursive: true, force: true });
+              if (standing !== undefined) writeWay(standing.folder, one);
             } catch {
-              // One of its programs runs still, and Windows keeps it: it goes with all the others when sccode ends.
+              // It reaches none now, rather than one it has left; the next command makes them anew.
+              drop();
             }
+          },
+          close() {
+            ways.delete(one);
+            drop();
           },
         };
       },
