@@ -228,6 +228,32 @@ describe('how many steps a turn had', () => {
   });
 });
 
+describe('a goal that ended with the last turn', () => {
+  const goal = (more: object): object => ({ kind: 'set', what: 'goal', to: { text: 'Make the tests pass.', budget: { turns: 4 }, state: 'active', from: 0, ...more }, by: 'app' });
+  const feet = (place: PageElement): readonly string[] => place.querySelectorAll('.foot-line').map((one) => one.textContent);
+
+  it('is said at the foot of that turn, folded or not; gone once the person goes on with something else', async () => {
+    const its = { kind: 'turn-start', n: 2, after: 1, by: 'app' };
+    const place = await beside('goal-done', {}, goal({}), ...begins(1), ...does('a'), ...says('one'), ends(1), its, ...does('b', 'c'), ...says('two'), ends(2), goal({ state: 'done', check: 'npm test', checked: { how: 'passed', times: 2, at: '2026-12-30T08:00:00.000Z' } }));
+    expect(feet(place)).toEqual([expect.stringMatching(/· 1 步$/), '目标已完成，检查已通过']);
+    await act(async () => facts(...begins(3), ...says('three'), ends(3)).forEach((one) => void port.give({ session: 'goal-done', notice: 'fact', line: one })));
+    await settled();
+    expect(feet(place).join()).not.toContain('目标');
+    page.root.removeChild(place);
+  });
+
+  it('stopped for want of a step it says why there; at a turn the person stopped, or that failed, only that it is not done', async () => {
+    const paused = (why: string): object => goal({ state: 'paused', why });
+    const idle = await beside('goal-idle', {}, goal({}), { kind: 'turn-start', n: 1, after: 0, by: 'app' }, ...says('Soon.'), ends(1), paused('three turns in a row took no step, now waiting for the person'));
+    expect(feet(idle)[0]).toMatch(/目标已暂停，尚未完成连续 3 轮没有执行任何步骤，等待处理$/);
+    const stopped = await beside('goal-stopped', {}, goal({}), { kind: 'turn-start', n: 1, after: 0, by: 'app' }, ...says('Look.'), ends(1, 'stopped'), paused('the person stopped it'));
+    expect(feet(stopped)[0]).toMatch(/已停止.*目标已暂停，尚未完成$/);
+    const failed = await beside('goal-failed', {}, goal({}), { kind: 'turn-start', n: 1, after: 0, by: 'app' }, ...says('Look.'), { ...ends(1, 'failed'), error: 'overloaded' }, paused('the last turn failed: overloaded'));
+    expect(failed.querySelector('.failure')?.textContent).toContain('目标已暂停，尚未完成。');
+    for (const place of [idle, stopped, failed]) page.root.removeChild(place);
+  });
+});
+
 describe('words selected in what was said on the way', () => {
   it('are of one answer however many pieces it is drawn in, and not of two', async () => {
     const long = Array.from({ length: 40 }, (_, n) => `${String(n)} ${'word '.repeat(100)}`).join('\n\n');

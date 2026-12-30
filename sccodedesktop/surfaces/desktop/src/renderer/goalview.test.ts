@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Goal } from '@sccode/session/goal';
 
-import { checkWords, goalIn, goalMarks, goalNow, goalPill, goalState, goalTurnOf, goalWhy } from './goalview.ts';
+import { checkWords, goalEnded, goalEndWords, goalIn, goalMarks, goalNow, goalPill, goalState, goalTurnOf, goalWhy } from './goalview.ts';
 import { setPrefs } from './prefs.ts';
 import type { Line } from './store.ts';
 
@@ -78,5 +78,34 @@ describe('a goal in the window (prototype 3.2)', () => {
   it('a turn the goal began, from the program’s words that begin it', () => {
     expect(goalTurnOf('The goal the person set: Make the tests pass.\nTurn 3 of it. Left: 7 turns after this one.')).toBe(3);
     expect(goalTurnOf('Something else.')).toBeUndefined();
+  });
+});
+
+describe('how a goal ended, with the turn it ended with', () => {
+  const at = '2026-12-30T08:00:00.000Z';
+  const turn = (by: 'app' | 'person'): Line => ({ kind: 'turn-start', line: ++n, at, n, after: 0, by }) as Line;
+  const said = (more: Partial<Goal>, ...since: readonly Line[]): string | undefined => {
+    const its = goalEnded({ lines: [set(goal()), turn('app'), set(goal(more)), ...since] });
+    return its === undefined ? undefined : Object.values(goalEndWords(its)).join(' · ');
+  };
+  it('reached, by its check or by the Agent\'s word; it needs the person; at a limit; stopped: each its own words, with why where that is said nowhere else', () => {
+    expect(said({ state: 'done', why: 'Green.', check: 'npm test', checked: { how: 'passed', times: 2, at } })).toBe('目标已完成，检查已通过');
+    expect(said({ state: 'done', why: 'Green.' })).toBe('目标已完成（Agent 的判断，未设检查）');
+    expect(said({ state: 'blocked', why: 'Which branch?' })).toBe('目标需要你处理');
+    expect(said({ state: 'out', why: 'its 10 turns are used' })).toBe('目标已到上限，尚未完成 · 10 轮已用完');
+    expect(said({ state: 'paused' })).toBe('目标已暂停，尚未完成');
+    expect(said({ state: 'paused', why: 'three turns in a row took no step, now waiting for the person' })).toBe('目标已暂停，尚未完成 · 连续 3 轮没有执行任何步骤，等待处理');
+  });
+  it('nothing of one that goes on, is over, or is to begin; nor once the person has begun a turn since, or the last was taken back', () => {
+    expect([said({}), said({ state: 'ended' })]).toEqual([undefined, undefined]);
+    expect(goalEnded({ lines: [set(goal({ state: 'done' }))], goalNext: { text: 'Next.', budget: {} } })).toBeUndefined();
+    expect(goalEnded(undefined)).toBeUndefined();
+    const done: Partial<Goal> = { state: 'done' };
+    expect(said(done, turn('person'))).toBeUndefined();
+    expect(said(done, { kind: 'undo', line: ++n, at, to: 0, by: 'person' } as unknown as Line)).toBeUndefined();
+    // A turn of the program's, as when a command ended, says no less of it.
+    expect(said(done, turn('app'))).toBe('目标已完成（Agent 的判断，未设检查）');
+    // Said again of it after that: it is as it is now.
+    expect(said(done, turn('person'), set(goal({ state: 'paused' })))).toBe('目标已暂停，尚未完成');
   });
 });

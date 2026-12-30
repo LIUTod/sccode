@@ -89,3 +89,22 @@ export function goalWhy(goal: Goal): string | undefined {
   if (out !== null) return out[2] === 'tokens are spent' ? t('{n} token 已用完', { n: out[1]! }) : out[2] === 'turns are used' ? t('{n} 轮已用完', { n: out[1]! }) : t('{n} 分钟已用完', { n: out[1]! });
   return why;
 }
+
+/** Whether the conversation has gone on with something else since the goal was last set: a turn the person began, or turns taken back. */
+const goneOn = scanned(() => ({ since: false }), (seen, line) => {
+  if (line.kind === 'set' && line.what === 'goal') seen.since = false;
+  else if (line.kind === 'undo' || (line.kind === 'turn-start' && line.by !== 'app')) seen.since = true;
+});
+/** The goal that ended, or stopped, with the last turn: none while one goes on or is to begin, nor once the conversation is about something else. */
+export function goalEnded(session: Pick<SessionState, 'lines' | 'goalNext'> | undefined): Goal | undefined {
+  if (session === undefined || session.goalNext !== undefined) return undefined;
+  const goal = goalIn(session.lines);
+  return goal === undefined || goal.state === 'active' || goneOn(session.lines).since ? undefined : goal;
+}
+/** How it did, for the line that turn ends with; and why, where the program stopped it. What the model needs, or did, it has said there itself. */
+export function goalEndWords(goal: Goal): { readonly said: string; readonly why?: string } {
+  if (goal.state === 'done') return { said: goal.check === undefined ? t('目标已完成（Agent 的判断，未设检查）') : t('目标已完成，检查已通过') };
+  if (goal.state === 'blocked') return { said: t('目标需要你处理') };
+  const why = goalWhy(goal);
+  return { said: goal.state === 'out' ? t('目标已到上限，尚未完成') : t('目标已暂停，尚未完成'), ...(why === undefined ? {} : { why }) };
+}

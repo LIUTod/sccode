@@ -1,13 +1,13 @@
 /**
- * How a turn ended, at its foot: how long it took and its steps, the rest (when, its tokens, copying the answer) once
- * the pointer or the keyboard is there; and, for one that failed or was cut off, what happened, the one thing that
- * helps, going on with it, and asking again from where it stood.
+ * How a turn ended, at its foot: how long it took and its steps, how the goal did that ended with it, the rest (when, its
+ * tokens, copying the answer) once the pointer or the keyboard is there; and, for one that failed or was cut off, what
+ * happened, the one thing that helps, going on with it, and asking again from where it stood.
  */
 
 import { memo, useState } from 'react';
 
 import { canWaitUntil, cutOff, goesOnAt, notWritten } from '@sccode/session/cutoff';
-import { goesByItself } from '@sccode/session/goal';
+import { goesByItself, type Goal } from '@sccode/session/goal';
 import type { TurnView } from '@sccode/session/transcript';
 import { tookWords, turnLine } from '@sccode/session/words';
 
@@ -17,7 +17,7 @@ import { endedWell } from './endwords.ts';
 import { failureWords, type Remedy } from './failures.ts';
 import { Manage, usePlanTrouble } from './settings/plan.tsx';
 import { holding } from './find.ts';
-import { goalIn } from './goalview.ts';
+import { goalEnded, goalEndWords, goalIn } from './goalview.ts';
 import { phrase, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { useKept } from './kept.ts';
@@ -76,10 +76,15 @@ const useCanSayOn = (session: string, turn: TurnView, last: boolean): boolean =>
     return turn.state === 'stopped' || lines.findLast((line) => (line.kind === 'set' && line.what === 'budget') || line.kind === 'turn-end')?.kind === 'set';
   });
 
+/** The goal that ended, or stopped, with the last turn. */
+const useGoalEnd = (session: string, last: boolean): Goal | undefined => useStore((state) => (last ? goalEnded(state.sessions[session]) : undefined));
+
 export const Foot = memo(function Foot({ turn, last, said: told = false, answer }: FootProps) {
   const session = useStore((state) => state.active);
   const goes = useCanGoOn(session, turn, last);
   const says = useCanSayOn(session, turn, last);
+  const goal = useGoalEnd(session, last);
+  const goalEnd = goal === undefined ? undefined : goalEndWords(goal);
   const took = turn.ended === undefined ? undefined : tookWords(Date.parse(turn.ended) - Date.parse(turn.started), getPrefs().language);
   const steps = stepsTold(turn);
   const line = endedWell(turn) ? [took, ...(steps > 0 ? [t('{n} 步', { n: steps })] : [])].join(' · ') : turnLine({ ...turn, steps }, getPrefs().language);
@@ -89,6 +94,9 @@ export const Foot = memo(function Foot({ turn, last, said: told = false, answer 
     <div className={`foot${endedWell(turn) ? '' : ' told'}`}>
       <div className="foot-line">
         {told ? null : <span>{line}</span>}
+        {goalEnd === undefined ? null : <span className="foot-goal">{goalEnd.said}</span>}
+        {/* One that ended otherwise says why itself. */}
+        {goalEnd?.why === undefined || !endedWell(turn) ? null : <span className="ell">{goalEnd.why}</span>}
         {turn.error === undefined ? null : <span className="ell">{turn.error}</span>}
         {goes ? <GoOnButton look="link" /> : null}
         {says ? <SayOnButton /> : null}
@@ -157,6 +165,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
   const titled = useModelTitle();
   const goes = useCanGoOn(session, turn, last);
   const goesAt = useStore((state) => (last ? goesOnAt(state.sessions[session]?.lines ?? [])?.at : undefined));
+  const goal = useGoalEnd(session, last);
   const { title: named, what, remedy } = failureWords(turn.failure, turn.error);
   const planned = usePlanTrouble(model, turn.failure);
   // A plan signed in to has no key that could be wrong.
@@ -199,6 +208,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
         {goesAt !== undefined ? t('将于 {time} 自动继续。', { time: clock(goesAt) }) : turn.until !== undefined ? t('服务给出的可用时间：{time}。', { time: clock(turn.until) }) : turn.since !== undefined ? t('自 {time} 起未能连接。', { time: clock(turn.since) }) : null}
         {steps > 0 ? t('已完成的 {n} 步保留，将从中断处继续。', { n: steps }) : null}
         {turn.changed.length === 0 && !record ? t('本轮未修改文件。') : null}
+        {goal?.state !== 'paused' ? null : goal.resumeAt === undefined ? t('目标已暂停，尚未完成。') : t('目标等待模型服务，{time} 重试。', { time: clock(goal.resumeAt) })}
       </p>
       {turn.error === undefined ? null : <Raw text={turn.error} name={`${session}:${turn.started}`} />}
       <div className="row start" data-told="">
