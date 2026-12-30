@@ -613,11 +613,14 @@ export class OpenAIResponsesStreamedMessage implements StreamedMessage {
     const outputTokens = readNumberField(usage, 'output_tokens') ?? 0;
     const details = readObjectField(usage, 'input_tokens_details');
     const cached = details ? (readNumberField(details, 'cached_tokens') ?? 0) : 0;
+    // Both are parts of `input_tokens`: what is left was read anew and not kept.
+    const anew = Math.max(0, inputTokens - cached);
+    const kept = Math.min(anew, details ? (readNumberField(details, 'cache_write_tokens') ?? 0) : 0);
     this._usage = {
-      inputOther: Math.max(0, inputTokens - cached),
+      inputOther: anew - kept,
       output: outputTokens,
       inputCacheRead: cached,
-      inputCacheCreation: 0,
+      inputCacheCreation: kept,
     };
   }
 

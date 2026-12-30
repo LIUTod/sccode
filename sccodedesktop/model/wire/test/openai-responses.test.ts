@@ -1185,6 +1185,21 @@ describe('OpenAIResponsesChatProvider', () => {
       });
     });
 
+    it('what was written to the cache is told apart from what was read anew: the three parts come to the input', async () => {
+      const of = async (details: Record<string, number>): Promise<unknown> => {
+        const provider = createProvider();
+        const events = [{ type: 'response.completed', response: { id: 'r', output: [], usage: { input_tokens: 12_000, output_tokens: 10, input_tokens_details: details } } }];
+        ((provider as any)._client.responses as unknown as Record<string, unknown>)['create'] = vi.fn().mockImplementation(() => Promise.resolve(makeAsyncIterable(events)));
+        const stream = await provider.generate('', [], [{ role: 'user', content: [{ type: 'text', text: 'Hi' }], toolCalls: [] }]);
+        for await (const _ of stream) void _;
+        return stream.usage;
+      };
+      expect(await of({ cached_tokens: 4000, cache_write_tokens: 7000 })).toEqual({ inputOther: 1000, output: 10, inputCacheRead: 4000, inputCacheCreation: 7000 });
+      // Models that say nothing of it, and a service whose parts come to more than the whole.
+      expect(await of({ cached_tokens: 4000 })).toEqual({ inputOther: 8000, output: 10, inputCacheRead: 4000, inputCacheCreation: 0 });
+      expect(await of({ cached_tokens: 9000, cache_write_tokens: 7000 })).toEqual({ inputOther: 0, output: 10, inputCacheRead: 9000, inputCacheCreation: 3000 });
+    });
+
     it('streams tool call with arguments delta', async () => {
       const events = [
         {
