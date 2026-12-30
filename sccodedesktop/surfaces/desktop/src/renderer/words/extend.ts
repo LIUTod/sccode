@@ -294,7 +294,7 @@ export const words: Readonly<Record<string, string>> = {
   '处理中': 'In progress',
   'mcp.json 无法读取': 'mcp.json cannot be read',
   '其中的服务未启用': 'Its servers are not in use',
-  'sccode 的 mcp.json 无法读取：{why}。查明原因并修复，保留其中的服务。': 'The mcp.json of sccode cannot be read: {why}. Find out why and fix it, keeping the servers in it.',
+  'sccode 的 mcp.json 无法读取：{why}。此文件只能由用户修改。查明原因，说明需要修改的位置和内容。': 'The mcp.json of sccode cannot be read: {why}. Only the user can change this file. Find the cause, and say what needs to change in it and where.',
   '首次启动时下载 MCP 服务及其依赖，用时取决于网络。': 'The first start downloads the MCP server and what it needs; how long that takes depends on the network.',
   '地址已连接，登录后可用。登录在浏览器中完成，登录信息保存在本机，不发送给模型。': 'The address answered; the server is available after sign-in. Sign-in happens in the browser and is kept on this computer; it is not sent to the model.',
   '已允许|tools': 'Allowed',

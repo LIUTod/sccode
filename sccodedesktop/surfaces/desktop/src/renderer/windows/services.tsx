@@ -161,7 +161,7 @@ function Unread({ why }: { readonly why: string }) {
       <Head tile={<Tile icon="plug" />} name={FILE} words={goes?.words ?? t('其中的服务未启用')} dot={DOT[goes?.look ?? 'bad']} />
       <div className="ext-page">
         <Handled of={THE_FILE} broken />
-        <Broken of={THE_FILE} trouble={{ title, words: cause, lacks: [] }} may={t(MAY.file)} words={t('sccode 的 mcp.json 无法读取：{why}。查明原因并修复，保留其中的服务。', { why: cause })} />
+        <Broken of={THE_FILE} trouble={{ title, words: cause, lacks: [] }} may={t(MAY.file)} words={t('sccode 的 mcp.json 无法读取：{why}。此文件只能由用户修改。查明原因，说明需要修改的位置和内容。', { why: cause })} />
       </div>
     </div>
   );

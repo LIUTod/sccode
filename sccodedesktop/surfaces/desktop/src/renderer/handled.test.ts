@@ -21,6 +21,8 @@ let place: PageElement;
 let root: { render: (what: unknown) => void };
 let asked: Thing[] = [];
 let servers: readonly Thing[] = [];
+/** Why the file they are written in cannot be read, where it cannot. */
+let unread: string | undefined;
 let skills: readonly Thing[] = [];
 /** What there is once the server was tested. */
 let tested: readonly Thing[] | undefined;
@@ -56,7 +58,7 @@ const says = (request: Asked): object => {
     case 'skill-open':
       return { skillOpened: { start: '# x', files: [], versions: [] } };
     case 'services':
-      return { serviceList: { services: servers, presets: [], confined: true } };
+      return { serviceList: { services: servers, presets: [], confined: true, ...(unread === undefined ? {} : { problem: unread }) } };
     case 'service-test':
       servers = tested ?? servers;
       return { serviceTested: { ms: 1, tools: [] } };
@@ -133,7 +135,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   clock += 10 * ARMED_MS;
-  [asked, tested, running, left] = [[], undefined, false, undefined];
+  [asked, tested, running, left, unread] = [[], undefined, false, undefined, undefined];
 });
 
 /** The window opened on the skills or the servers, those before it forgotten. */
@@ -147,6 +149,18 @@ const open = async (part: 'skills' | 'services', more: Thing = {}): Promise<void
   await act(async () => root.render(createElement(Fragment, {}, createElement(SkillsHead), createElement(Skills))));
   await settle();
 };
+
+describe('the file the servers are written in, which no tool of the agent’s reads or writes', () => {
+  it('the agent is given why it cannot be read, and to say what in it is to be changed, not to change it', async () => {
+    [servers, skills, unread] = [[], [], '/h/mcp.json is not valid JSON: Unexpected token } in JSON at position 214'];
+    await open('services');
+    expect(text('.ext-why p.quiet')).toBe('在本页查明原因，权限为「自动」；Agent 不能修改此文件');
+    await press('由 sccode 处理');
+    await settle();
+    const given = 'sccode 的 mcp.json 无法读取：mcp.json 不是有效的 JSON。此文件只能由用户修改。查明原因，说明需要修改的位置和内容。';
+    expect(asked.flatMap((one) => (one['kind'] === 'send' ? [one['text']] : []))).toEqual([given]);
+  });
+});
 
 describe('a server the agent looks into, on its page', () => {
   beforeEach(async () => {
