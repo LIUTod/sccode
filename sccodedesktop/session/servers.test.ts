@@ -454,6 +454,29 @@ describe('the servers', () => {
     expect(readFileSync(made.log, 'utf8').trim().split('\n')).toHaveLength(1);
   });
 
+  test('with another address, nothing of the server before is said to be of this one', async () => {
+    const units = 'Id=old-shop.service\nActiveState=failed\n\nId=old-queue.service\nActiveState=active';
+    const { servers, made, home, state, pass, news } = begin({ 'db.example': { disk: 0.8 }, 'db.moved': { system: 'Alpine 3.20', disk: 0.2, slow: 400, services: 'Id=new-cache.service\nActiveState=failed' } });
+    servers.add('db.example');
+    await until(() => state('db') === 'ok');
+    made.set({ 'db.example': { disk: 0.8, services: units } });
+    pass(60_000);
+    await until(() => state('db') === 'over');
+    expect(news).toEqual(['db failed old-shop']);
+    // By hand as well as in the window.
+    const file = join(home.root, 'servers.json');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('db.example', 'db.moved'));
+    servers.beat(new Date());
+    const coming = servers.one('db')!;
+    expect(coming).toMatchObject({ state: 'comes', address: 'db.moved', services: [], others: 0, readings: [] });
+    for (const its of ['ip', 'system', 'by', 'cores', 'trouble'] as const) expect(coming[its], its).toBeUndefined();
+    await until(() => state('db') !== 'comes');
+    // What is wrong there as it is found is no news, as with one that is added.
+    expect(servers.one('db')).toMatchObject({ state: 'ok', system: 'Alpine 3.20', services: [{ name: 'new-cache', is: 'bad' }] });
+    expect(news).toHaveLength(1);
+    expect(servers.one('db')!.readings[2]!.past.filter((one) => one !== null)).toEqual([0.2]);
+  });
+
   test('a server the file does not hold any more is not watched; one written into it is', async () => {
     const { servers, home, state, now } = begin({ 'web-1.example': {}, 'db.example': {} });
     servers.add('web-1.example');

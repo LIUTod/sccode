@@ -43,14 +43,14 @@ export interface ServerLog {
   readonly notes: readonly ServerNote[];
   /** When it was read last. */
   readonly last?: string;
-  /** Services and containers not well when they were last looked at. */
-  readonly ailing: readonly string[];
+  /** Services and containers not well when they were last looked at; none: they were not looked at yet. */
+  readonly ailing?: readonly string[];
   /** The day it was last looked through at its time (`2026-12-30`). */
   readonly patrolled?: string;
   /** How often the agent was given it to look into, on the day that was last. Of the notes only the latest are kept. */
   readonly checked?: { readonly day: string; readonly times: number };
 }
-export const NO_LOG: ServerLog = { parts: [], notes: [], ailing: [] };
+export const NO_LOG: ServerLog = { parts: [], notes: [] };
 
 const READINGS: readonly ServerReading[] = ['cpu', 'memory', 'disk'];
 const folder = (home: Home): string => join(home.derived, 'servers');
@@ -94,7 +94,7 @@ export function readLog(home: Home, name: string): ServerLog {
       parts: (parts ?? []).filter((one) => isNumber(one?.n) && isNumber(one.count) && one.count > 0 && READINGS.every((id) => isNumber(one.sums?.[id]))),
       notes: (notes ?? []).filter((one) => typeof one?.kind === 'string' && typeof one.at === 'string'),
       ...(typeof last === 'string' ? { last } : {}),
-      ailing: (ailing ?? []).filter((one) => typeof one === 'string'),
+      ...(Array.isArray(ailing) ? { ailing: ailing.filter((one) => typeof one === 'string') } : {}),
       ...(typeof patrolled === 'string' ? { patrolled } : {}),
       ...(typeof checked?.day === 'string' && isNumber(checked.times) ? { checked: { day: checked.day, times: checked.times } } : {}),
     };

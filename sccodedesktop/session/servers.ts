@@ -400,11 +400,10 @@ export function openServers(setup: ServersSetup): Servers {
     }
   };
   const listen = (one: Held, list: readonly ServiceNow[], others: number, at: number): void => {
-    const first = one.services === undefined;
     one.services = { list, others };
     const ailing = list.filter(({ is }) => is === 'bad').map(({ name }) => name);
     // Those that were so when it was added, or when sccode last looked, are no news.
-    const known = new Set(first ? (one.log.last === undefined ? ailing : one.log.ailing) : one.log.ailing);
+    const known = new Set(one.log.ailing ?? ailing);
     for (const { name, kind, is } of list) {
       if (is !== 'bad') continue;
       if (!one.failed.has(name)) {
@@ -664,6 +663,14 @@ export function openServers(setup: ServersSetup): Servers {
       } else {
         const moved = had.its.to !== its.to || had.its.port !== its.port;
         const [was, is] = [had.its.paused !== undefined, its.paused !== undefined];
+        if (moved) {
+          // Another machine, for all that is known: what was read and given there was of the one before. What happened to it stays.
+          forget(had);
+          stop(had);
+          for (const key of ['ip', 'system', 'key', 'stood', 'services'] as const) delete had[key];
+          const { parts: _parts, last: _last, ailing: _ailing, ...log } = had.log;
+          had.log = { ...NO_LOG, ...log };
+        }
         had.its = its;
         had.alias = alias;
         if (is && !was) stop(had);
