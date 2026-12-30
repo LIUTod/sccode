@@ -35,6 +35,7 @@ describe('a branch', () => {
     const now = given('Member api is working on it; you are told when it ends.');
     expect(branchOf(now, api, false, false)).toMatchObject({ state: 'running', behind: true });
     expect(branchOf(given('Member api is working on it; you are told when it ends. So far: 4 steps in 2 min.'), { ...api, inLine: true }, false, true)).toMatchObject({ state: 'line', behind: true });
+    expect(branchOf(given('Member api is working on it; you are told when it ends. The person moved it to the background after 7 s. So far: 1 step in 7 s.'), api, false, true)).toMatchObject({ state: 'running', behind: true });
     expect(branchOf(now, { ...api, working: false, ended: 'done' }, false, false)).not.toHaveProperty('behind');
     // Told more at its work, by a call that waits for it: the turn waits for it again.
     expect(branchOf(now, { ...api, latest: { who: 'lead', text: 'And the retries.', joins: true }, awaited: true }, false, true)).not.toHaveProperty('behind');

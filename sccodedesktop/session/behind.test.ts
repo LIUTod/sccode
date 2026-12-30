@@ -94,7 +94,8 @@ const FRONT_MS = 400;
 const FRONT = { frontMs: FRONT_MS };
 const HOLDS = 'echo early; while [ ! -e go ]; do sleep 0.05; done; echo late';
 const ADD = `sccode call schedule.add '{"task":"tidy","every":{"kind":"day","at":"09:00"}}'`;
-const ON_IT = (name: string): RegExp => new RegExp(`^Member ${name} is working on it; you are told when it ends\\. So far: \\d+ steps?(?: in [^.]+)?\\.$`);
+/** A member let go of: by the time it was waited for, or by the person's hand. */
+const ON_IT = (name: string, why = 'Still at work after \\d+ s, it goes on in the background'): RegExp => new RegExp(`^Member ${name} is working on it; you are told when it ends\\. ${why}\\. So far: \\d+ steps?(?: in [^.]+)?\\.$`);
 const MOVED = (call: string, more = ''): RegExp => new RegExp(`\\(still running after \\d+ s: it goes on in the background as job ${call.replace('.', '\\.')}; its whole output is in .*${call.replace('.', '\\.')}\\.txt,${more} and you are told when it ends, by a turn of its own if none runs then\\)$`);
 
 describe('the time a turn waits for what only waits', { timeout: atLeast(3 * LONG_MS) }, () => {
@@ -202,7 +203,7 @@ describe('the time a turn waits for what only waits', { timeout: atLeast(3 * LON
     expect(back(session)).toEqual(['c1.1']);
     answer!('Yes.');
     expect(await within(turn)).toEqual({ reason: 'done' });
-    expect(textOf(session, 'c2.1')).toMatch(/^Member api is working on it; you are told when it ends\. So far: 1 step/);
+    expect(textOf(session, 'c2.1')).toMatch(ON_IT('api'));
   });
 
   it('beside a question of its own to the person, nothing is let go of before they have answered; then at once', async () => {
@@ -314,7 +315,7 @@ describe('a member sent to the background by the person', { timeout: atLeast(3 *
     // Pressed again before it is seen: nothing more comes of it.
     session.steps.background('c1.1');
     expect(await within(turn)).toEqual({ reason: 'done' });
-    expect(textOf(session, 'c1.1')).toMatch(ON_IT('api'));
+    expect(textOf(session, 'c1.1')).toMatch(ON_IT('api', 'The person moved it to the background after \\d+ s'));
     expect(session.members()).toMatchObject([{ working: true }]);
     expect(session.members()[0]).not.toHaveProperty('awaited');
     expect(session.steps.background('c1.1')).toBe(false);

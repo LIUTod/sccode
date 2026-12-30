@@ -725,9 +725,12 @@ describe('how what a step left at work in the background ended', () => {
     ['one the turn had waited for as long as it does', 'shell', `step 1\nstep 2\n(still running after 120 s: it ${MOVED})`, `120 秒后转到后台\n${shown('step 1', 'step 2')}`, `Moved to the background after 120 s\n${shown('step 1', 'step 2')}`],
     ['with what the lock kept it from', 'shell', `(still running after 120 s: it ${MOVED})\n(the lock lets nothing be written at /opt)`, '120 秒后转到后台：(the lock lets nothing be written at /opt)', 'Moved to the background after 120 s: (the lock lets nothing be written at /opt)'],
     ['one the person moved there', 'shell', `(the person moved it to the background after 7 s: it goes on as job c1.1; its whole output is in /tmp/c1.1.txt, and ${TOLD}, by a turn of its own if none runs then)`, '用户在 7 秒后转到后台', 'Moved to the background by the user after 7 s'],
+    ['one with a time of its own the person moved there', 'shell', `(the person moved it to the background after 7 s: it goes on as job c1.1, with no time limit now; its whole output is in /tmp/c1.1.txt, and ${TOLD}, by a turn of its own if none runs then)`, '用户在 7 秒后转到后台', 'Moved to the background by the user after 7 s'],
     ['code in Python', 'python', `50%\n(still running after 120 s: it ${MOVED}; until then this Python runs nothing else)`, '120 秒后转到后台：50%', 'Moved to the background after 120 s: 50%'],
     ['a member', 'member', `Member api is working on it; ${TOLD}.`, '成员 api 在后台运行', 'Member api is running in the background'],
     ['one that was waited for', 'member', `Member api is working on it; ${TOLD}. So far: 3 steps in 2 min.`, '成员 api 在后台运行', 'Member api is running in the background'],
+    ['and says why it goes on there', 'member', `Member api is working on it; ${TOLD}. Still at work after 120 s, it goes on in the background. So far: 3 steps in 2 min.`, '成员 api 在后台运行', 'Member api is running in the background'],
+    ['or that the person moved it', 'member', `Member api is working on it; ${TOLD}. The person moved it to the background after 7 s. So far: 0 steps.`, '成员 api 在后台运行', 'Member api is running in the background'],
     ['one that goes on with something', 'member', `Member api goes on with it; ${TOLD}.`, '成员 api 在后台运行', 'Member api is running in the background'],
     ['one that is told more', 'member', `Member api is told: it sees it before its next question; ${TOLD}.`, '已补充给成员 api', 'Added to the work of member api'],
   ] as const)('the step itself says for a person that it goes on there: %s', (_what, tool, text, zh, en) => {

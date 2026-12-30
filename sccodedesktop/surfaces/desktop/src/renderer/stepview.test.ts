@@ -175,6 +175,8 @@ describe('steps by their words', () => {
     expect(wordOf(stopped, 'stopped')).toEqual({ text: '已停止' });
     const moved = bare('shell', { command: 'x' }, { ok: true, text: 'half\n(the person moved it to the background after 3 s: it goes on as job c1.1; its whole output is in /x, and you are told when it ends)' });
     expect(printedOf(moved)).toEqual({ output: 'half', job: 'c1.1' });
+    const untimed = bare('shell', { command: 'x' }, { ok: true, text: 'half\n(the person moved it to the background after 3 s: it goes on as job c1.1, with no time limit now; its whole output is in /x, and you are told when it ends)' });
+    expect(printedOf(untimed)).toEqual({ output: 'half', job: 'c1.1' });
     const time = bare('shell', { command: 'x' }, { ok: true, text: '(still running after 120 s: it goes on in the background as job c1.1; its whole output is in /x, and you are told when it ends)' });
     expect(printedOf(time)).toEqual({ output: '', job: 'c1.1' });
     const spoken = bare('shell', { command: 'x' }, { ok: true, text: 'half\n(still running after 6 s: it goes on in the background as job c1.1; its whole output is in /x, it is stopped after 60 s, and you are told when it ends, by a turn of its own if none runs then)' });

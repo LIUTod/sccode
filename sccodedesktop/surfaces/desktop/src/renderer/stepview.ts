@@ -97,7 +97,7 @@ export function printedOf(call: CallView): Printed {
     const code = /^exit code (\d+)$/.exec(words);
     const signal = /^ended by (\w+)$/.exec(words);
     const time = /^(?:stopped|interrupted) after (\d+) s: it ran past its time/.exec(words);
-    const job = /goes on(?: in the background)? as job ([\w.-]+);/.exec(words);
+    const job = /goes on(?: in the background)? as job ([\w.-]+)[,;]/.exec(words);
     const start = /^could not run: (.*)$/.exec(words) ?? /^Python could not start: (.*)$/.exec(words);
     if (code !== null) found.code = Number(code[1]);
     else if (signal !== null) found.signal = signal[1]!;

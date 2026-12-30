@@ -233,7 +233,7 @@ const BEHIND: Readonly<Record<string, readonly Noted[]>> = {
   shell: [STARTED, MOVED],
   python: [MOVED],
   member: [
-    [/^Member (.+?) (?:is working on it|goes on with it); you are told when it ends\.(?: So far: [^\n]*)?$/, ([, name], words) => words.memberBehind(name!)],
+    [/^Member (.+?) (?:is working on it|goes on with it); you are told when it ends\.(?: [^\n]*)?$/, ([, name], words) => words.memberBehind(name!)],
     [/^Member (.+?) is told: it sees it before its next question; you are told when it ends\.$/, ([, name], words) => words.memberTold(name!)],
   ],
 };

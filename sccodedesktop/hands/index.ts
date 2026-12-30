@@ -51,5 +51,5 @@ export { MOST_PERSON, Terminals, type Colors, type Terminal, type TerminalEvent,
 export { endAsked, endTogether } from './ending.ts';
 export { findPython, onPath } from './findpython.ts';
 export { pythonHand, type PythonHand, type PythonSetup } from './python.ts';
-export { commandLine, defaultShell, FRONT_MS, killGroup, personsCommand, personsEnvironment, programMissed, shellHand, type Environment, type Front, type LetGo, type ShellHand, type ShellSetup } from './shell.ts';
+export { commandLine, defaultShell, FRONT_MS, killGroup, personsCommand, personsEnvironment, programMissed, shellHand, type Environment, type Front, type LetGo, type Mover, type ShellHand, type ShellSetup } from './shell.ts';
 export { badArguments, fitted, lineOf, listed, usageOf } from './usage.ts';

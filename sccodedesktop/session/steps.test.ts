@@ -121,7 +121,7 @@ describe('moving a running command to the background', () => {
     expect(await turn).toEqual({ reason: 'done' });
     const moved = result(session.lines(), 'c1.1');
     expect(moved).toMatchObject({ ok: true });
-    expect(moved?.text).toMatch(/^early\n\(the person moved it to the background after \d+ s: it goes on as job c1\.1; its whole output is in .*jobs[\\/]c1\.1\.txt, and you are told when it ends, by a turn of its own if none runs then\)$/);
+    expect(moved?.text).toMatch(/^early\n\(the person moved it to the background after \d+ s: it goes on as job c1\.1, with no time limit now; its whole output is in .*jobs[\\/]c1\.1\.txt, and you are told when it ends, by a turn of its own if none runs then\)$/);
     expect(JSON.stringify(requests[1]!.messages)).toContain('the person moved it to the background');
     // As the person sees it: when it began, not when it was moved.
     const [job] = session.jobList();
@@ -241,7 +241,7 @@ describe('the person speaks while a step runs', () => {
     await until(() => requests.length >= 3);
     void session.send('What is it at?');
     expect(await turn).toEqual({ reason: 'done' });
-    expect(result(session.lines(), 'c1.1')?.text).toMatch(/^Member api is working on it; you are told when it ends\. So far: 1 step(?: in \d+ s)?\.$/);
+    expect(result(session.lines(), 'c1.1')?.text).toMatch(/^Member api is working on it; you are told when it ends\. Still at work after \d+ s, it goes on in the background\. So far: 1 step(?: in \d+ s)?\.$/);
     expect(saidTo(requests[3]!)).toContain('What is it at?');
     expect(session.members()).toMatchObject([{ name: 'api', working: true }]);
     answer();

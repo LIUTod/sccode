@@ -540,7 +540,7 @@ export function run(argv: readonly string[], how: Running): Promise<HandResult> 
       if (moved !== undefined) {
         const taken = Date.now() - began.getTime();
         const after = movedBy === 'time' && !stops ? String(how.timeout) : String(Math.round(taken / 1000));
-        const where = movedBy === 'person' ? `the person moved it to the background after ${after} s: it goes on as job ${moved.id}` : `still running after ${after} s: it goes on in the background as job ${moved.id}`;
+        const where = movedBy === 'person' ? `the person moved it to the background after ${after} s: it goes on as job ${moved.id}${limit === undefined ? '' : ', with no time limit now'}` : `still running after ${after} s: it goes on in the background as job ${moved.id}`;
         // Counted as the time before it is, with what its own stood still for; not known while it does.
         const until = movedBy === 'person' || limit === undefined || limit.held ? '' : ` it is stopped after ${String(Math.round((taken + limit.left()) / 1000))} s,`;
         notes.push(`(${where}; its whole output is in ${moved.output},${until} and you are told when it ends, by a turn of its own if none runs then)`);

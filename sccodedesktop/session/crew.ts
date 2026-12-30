@@ -13,7 +13,7 @@ import { Allowed, endOf, inside, real, waitedFor } from '@sccode/hands';
 import { telling, tellingLine } from '@sccode/hands/telling';
 import { mends, type FailureKind, type Line, type Part, type TurnLeft, type TurnReason } from '@sccode/home/format';
 import { listSessions, readRecord, sessionFolder, type Home } from '@sccode/home/store';
-import type { Front, JobView, LetGo } from '@sccode/hands';
+import type { Front, JobView, LetGo, Mover } from '@sccode/hands';
 import type { Hand, HandResult, TurnEnd } from '@sccode/kernel';
 
 import { LEFT_SAID } from './cutoff.ts';
@@ -186,8 +186,8 @@ interface Member {
   view?: MemberView;
 }
 
-/** What a call that does not wait comes back with, or one let go of. */
-const GIVEN = /^Member .+ (?:is working on it|goes on with it|is told: it sees it before its next question); you are told when it ends\.(?: So far: .+\.)?$/;
+/** What a call that does not wait comes back with, or one let go of: why it was, and how far the member is, follow. */
+const GIVEN = /^Member .+ (?:is working on it|goes on with it|is told: it sees it before its next question); you are told when it ends\.(?: .+\.)?$/;
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,39}$/u;
 /** Files named in a report; the rest are counted. */
 const EDITED_SHOWN = 20;
@@ -564,18 +564,20 @@ export function openCrew(setup: CrewSetup): Crew {
       const clock = new Allowed(setup.front.ms, setup.front.over);
       for (const one of asked) if (one.member === member.name) one.goOn.push(clock.hold());
       try {
-        let gone = false;
+        let gone: Mover | undefined;
         const began = performance.now();
         // One that has just ended is not let go of: the call has what it came to.
-        const letGo = new Promise<void>((done) => waits.set(ctx.call, { member, clock, letGo: () => (session.running ? { began, over: clock.over, go: () => done(void (gone = true)) } : undefined) }));
+        const letGo = new Promise<void>((done) => waits.set(ctx.call, { member, clock, letGo: () => (session.running ? { began, over: clock.over, go: (by) => done(void (gone = by)) } : undefined) }));
         const work = session.send(task);
         await Promise.race([work, letGo]);
-        if (gone && session.running) {
+        if (gone !== undefined && session.running) {
           // From here on it is as one not waited for.
           [member.stays, member.wake] = [true, true];
           const turn = session.lines().slice(session.lines().findLastIndex((line) => line.kind === 'turn-start'));
           const time = timeOf(worked(turn, setup.now().getTime()));
-          return { ok: true, text: `Member ${member.name} is working on it; you are told when it ends. So far: ${counted(stepsIn(turn), 'step')}${time === undefined ? '' : ` in ${time}`}.`, session: member.id };
+          const after = `after ${String(Math.round((performance.now() - began) / 1000))} s`;
+          const why = gone === 'person' ? `The person moved it to the background ${after}.` : `Still at work ${after}, it goes on in the background.`;
+          return { ok: true, text: `Member ${member.name} is working on it; you are told when it ends. ${why} So far: ${counted(stepsIn(turn), 'step')}${time === undefined ? '' : ` in ${time}`}.`, session: member.id };
         }
         const end = await work;
         return { ok: end.reason === 'done', text: member.report?.text ?? reportOf(member, session.lines(), end), session: member.id };
