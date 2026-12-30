@@ -2,6 +2,7 @@
 
 import { setPrefs } from '../prefs.ts';
 import { bridge } from '../bridge.ts';
+import { levelsFor } from '../levels.ts';
 import { changeConnections } from '../settings/models.tsx';
 import { actions, getState } from '../store.ts';
 import { toggleSmallWindow } from '../panels.tsx';
@@ -71,7 +72,7 @@ export const walk: AreaWalk = {
     'budget-narrow': '400 寬的窗口', 'narrow-fits': '沒有超出窗口',
     'budget-rest': '沒有從緩存讀的部分去了哪裡：每個原因一項，合起來就是未命中的全部', 'rest-told': '新內容、服務取整、改過強度、換過模型、服務未命中，各是該有的數', 'rest-why': '每一項懸停都寫著為什麼',
     'budget-rest-en': '同一處，英文、淺色',
-    'again-model': '模型選單：換模型之前寫明已有的內容要重新讀取多少', 'again-lower': '窗口較矮', 'again-low': '窗口再矮：列表和那幾行說明之外，這一句讓出位置', 'again-other': '換回原來的模型', 'again-en': '同一處，英文、淺色', 'again-whole': '那一句整句看得見，不多於兩行', 'again-keeps': '這個模型改強度不影響緩存，寫明', 'again-may': '換到另一個模型：寫明改強度後可能也會', 'again-room': '窗口矮的時候，選單整個在窗口裡，最後一行看得見',
+    'again-model': '模型選單：換模型之前寫明已有的內容要重新讀取多少', 'again-lower': '窗口較矮', 'again-low': '窗口再矮：列表和那幾行說明之外，這一句讓出位置', 'again-other': '換到一個會思考、改強度會丟緩存的模型', 'again-en': '同一處，英文、淺色', 'again-whole': '那一句整句看得見，不多於兩行', 'again-keeps': '這個模型改強度不影響緩存，寫明', 'again-may': '換到另一個模型：寫明改強度後可能也會', 'again-room': '窗口矮的時候，選單整個在窗口裡，最後一行看得見',
   },
   async run({ step }) {
     const was = [window.innerWidth, window.innerHeight] as const;
@@ -215,7 +216,6 @@ export const walk: AreaWalk = {
     // Where the rest went that did not come from the cache, and what a change comes to before it is made.
     await changeConnections({ put: 'six', settings: { protocol: 'openai_responses', model: 'gpt-6-sol' }, key: 'sk-made-up', add: true });
     await actions.newSession(bridge.selftestProject);
-    const usual = getState().settings!.default;
     await actions.choose('thinking', 'low');
     await turn('load: read 12000 0');
     await turn('load: read 20000 11264');
@@ -261,7 +261,9 @@ export const walk: AreaWalk = {
     await openModels();
     await step('again-low', [['again-room', inRoom]]);
     await sizeTo(1000, 860);
-    await actions.choose('model', usual, getState().active);
+    // Of those there are, whatever the one new sessions use: it thinks, and takes its cache for as long as it thinks the same.
+    const { models } = getState().settings!;
+    await actions.choose('model', Object.keys(models).find((name) => models[name]!.keeps !== true && levelsFor(models[name], undefined).fixed === undefined)!, getState().active);
     await openModels();
     await step('again-other', [['again-may', () => again().includes('改思考强度后可能也会')], ['again-whole', saidWhole], ['again-room', inRoom]]);
     setPrefs({ language: 'en', theme: 'light' });
