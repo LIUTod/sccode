@@ -105,7 +105,7 @@ export function GoalLine({ session, draft, onChange, onEnter, onLeave }: { reado
     onLeave();
   };
   const auto = draft.auto
-    ? sentences(shutIn ? t('项目内的修改和命令直接执行；写入项目外、对外操作、无法撤销时仍请求批准。') : t('项目内的修改和命令直接执行；对外操作、无法撤销时仍请求批准。本机没有沙箱：命令可写入项目外。'), t('目标停止后恢复为「默认」。'))
+    ? sentences(shutIn ? t('项目内的修改和命令直接执行；写入项目外、推送或发布等、无法撤销的操作仍请求批准。') : t('项目内的修改和命令直接执行；推送或发布等、无法撤销的操作仍请求批准。本机没有沙箱：命令可写入项目外。'), t('目标停止后恢复为「默认」。'))
     : t('当前权限为「默认」：修改文件、运行命令前需要批准，未批准时目标暂停在该处。');
   return (
     <>
@@ -132,7 +132,7 @@ export function GoalLine({ session, draft, onChange, onEnter, onLeave }: { reado
       {/* Beside the line, not in it: what that has room for is seen by where its last part stands. */}
       <label className="goal-check" onKeyDown={leave}>
         <span>{t('完成检查')}</span>
-        <input type="text" autoComplete="off" spellCheck={false} title={t('Agent 说完成时，由 sccode 运行这条命令；通过，目标才结束')} placeholder={t('可不填：填一条命令，通过才算完成')} value={draft.check ?? ''} onChange={(event) => onChange({ check: event.target.value })} onKeyDown={enter} />
+        <input type="text" autoComplete="off" spellCheck={false} title={t('Agent 报告完成后，由 sccode 运行此命令；通过后目标才结束')} placeholder={t('可选：一条命令，运行通过才算完成')} value={draft.check ?? ''} onChange={(event) => onChange({ check: event.target.value })} onKeyDown={enter} />
       </label>
     </>
   );

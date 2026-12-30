@@ -70,6 +70,6 @@ describe('removing several', () => {
   });
 
   it('says how many and why, the same reason once', () => {
-    expect(leftWords([{ id: 'a', why: 'running' }, { id: 'b', why: 'running' }, { id: 'c', why: 'carried' }])).toBe('2 个正在运行、1 个有另开的会话');
+    expect(leftWords([{ id: 'a', why: 'running' }, { id: 'b', why: 'running' }, { id: 'c', why: 'carried' }])).toBe('2 个正在运行、1 个有后续会话');
   });
 });

@@ -42,7 +42,7 @@ describe('a turn as it reads', () => {
     expect(news(ended({ left: 'written' }))).toContain('held a tool call written as words');
     expect(news(ended({ left: 'empty' }))).toContain('had no words');
     expect(news(ended({ left: 'commentary' }))).toBe('Turn 1 was cut off at 2026-12-17T09:00:03.000Z: the answer that ended it was words on the way, as the model service marks them.');
-    expect(turnLine(ended({ left: 'commentary' }), 'zh')).toMatch(/^最后的回复只是中途说明，没有最终回复 · /);
+    expect(turnLine(ended({ left: 'commentary' }), 'zh')).toMatch(/^只有中途说明，没有最终回复 · /);
     // The answer reached the output limit each time it was asked for the rest of it.
     expect(cutOff(ended({ reason: 'cut' }))).toBe('limit');
     expect(news(ended({ reason: 'cut' }))).toContain('reached the output limit');

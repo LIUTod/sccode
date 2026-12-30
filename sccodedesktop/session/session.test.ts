@@ -131,7 +131,7 @@ describe('a turn', () => {
     const text = told.parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
     expect(text).toContain('# How you work (your seed, adjusted over time to this person)\n\nAnswer in one line.');
     // The comment in the app's seed is for the person, never the model.
-    expect(text).not.toContain('種子');
+    expect(text).not.toContain('注释标记');
   });
 });
 

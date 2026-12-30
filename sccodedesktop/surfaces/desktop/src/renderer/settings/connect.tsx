@@ -260,7 +260,7 @@ function ModelList({ label, models, chosen, there = [], query: start = '', typed
               <Tick on={on} />
               <span className="set-name">
                 <span className="ell">{model.name ?? model.id}</span>
-                <small className="ell">{model.deprecated === true ? t('即将下线') : model.tools === false ? t('不支持工具调用，无法执行任务') : factsOf({ ...model, thinks: model.thinking }).join(' · ')}</small>
+                <small className="ell">{model.deprecated === true ? t('即将下线') : model.tools === false ? t('只能对话，不能操作文件和运行命令') : factsOf({ ...model, thinks: model.thinking }).join(' · ')}</small>
               </span>
               {already ? <span className="kind">{t('已接入')}</span> : model.id === usual ? <span className="kind">{t('默认')}</span> : null}
             </button>
@@ -277,7 +277,7 @@ function ModelList({ label, models, chosen, there = [], query: start = '', typed
   );
 }
 
-const keyWords = (fault: ReturnType<typeof keyFault>): string | undefined => (fault === undefined ? undefined : fault === 'spaces' ? t('密钥中间有空格或换行，需重新复制') : t('密钥中有不属于密钥的字符，需只复制密钥本身'));
+const keyWords = (fault: ReturnType<typeof keyFault>): string | undefined => (fault === undefined ? undefined : fault === 'spaces' ? t('密钥中间有空格或换行，需重新复制') : t('内容中有不属于密钥的字符，应只复制密钥本身'));
 const listOf = (names: readonly string[]): string => (names.length > 3 ? t('{names} 等 {n} 个模型', { names: names.slice(0, 2).join(t('、')), n: names.length }) : names.join(t('、')));
 
 /** The key a form goes by: the one the service has here already, unless another is asked for. */
@@ -318,7 +318,7 @@ function KeyField({ its, to, onChange, wrong, names, autoFocus, stands, page = t
         </div>
       )}
       {!fresh ? null : (
-        <Field label={its.saved.length === 0 ? t('密钥') : t('新的密钥')} aside={page} wrong={wrong} hint={stands !== undefined ? <><i className="dot ok" />{stands}</> : name === undefined ? t('只保存在本机，保存后仅显示掩码') : t('只保存在本机，保存后仅显示掩码。服务商处的名称通常是 {name}', { name })}>
+        <Field label={its.saved.length === 0 ? t('密钥') : t('新的密钥')} aside={page} wrong={wrong} hint={stands !== undefined ? <><i className="dot ok" />{stands}</> : name === undefined ? t('只保存在本机，保存后只显示最后 4 位') : t('只保存在本机，保存后只显示最后 4 位。在服务商处通常叫 {name}', { name })}>
           <input ref={input} type="password" name="key" autoComplete="off" value={its.typed} placeholder={t('粘贴密钥')} onChange={(event) => (its.type(event.target.value), onChange())} />
         </Field>
       )}
@@ -382,7 +382,7 @@ function Service({ provider, query, first, onKept }: { readonly provider: Provid
       ))}
       <KeyField its={key} to={to} onChange={adding.clear} wrong={wrong} names={provider.keyNames} stands={!('key' in key.use) || passed === undefined ? undefined : t('密钥可用 · {seconds}，只保存在本机', { seconds: seconds(passed.firstMs ?? passed.ms) })} autoFocus={blanks.length === 0} {...(first ? { page: null } : {})} />
       <ModelList label={first ? t('模型') : t('模型（可多选）')} short={first && found === undefined ? SHORTEST : SHORT} usual={first ? usual?.id : undefined} models={models} chosen={chosen} there={there} query={found === undefined ? '' : query} autoFocus={blanks.length === 0 && key.from !== undefined} onToggle={(model) => (setChosen(toggled(chosen, model.id)), adding.clear())} />
-      {first && usual?.released !== undefined ? <p className="set-hint">{t('默认为模型目录中最新发布的模型，之后可更换。')}</p> : null}
+      {first && usual?.released !== undefined ? <p className="set-hint">{t('默认为最新发布的模型，之后可更换。')}</p> : null}
       <Finish adding={adding} ready={ready} count={picked.length} passed={passed !== undefined} onAdd={add} />
     </form>
   );
@@ -546,12 +546,12 @@ function Few({ onWay }: { readonly onWay: (way: Way) => void }) {
   const { usual, all } = useMemo(() => listedBy(list ?? [], []), [list]);
   return (
     <div className="services few">
-      <p className="set-hint">{t('sccode 使用你自己的模型账号，费用由服务商收取。')}</p>
+      <p className="set-hint">{t('sccode 不提供模型，使用已有的服务商账号；费用由服务商收取。')}</p>
       <Sponsor onChoose={(preset) => onWay({ at: 'address', preset })} />
       {/* Side by side, as the usual ones are in the whole list: every way is seen without scrolling. */}
       <div className="service-group usual">
         {list === undefined && problem === undefined ? (
-          <div className="service-wait" aria-busy="true" aria-label={t('正在加载模型目录')}>
+          <div className="service-wait" aria-busy="true" aria-label={t('正在加载服务商列表')}>
             {Array.from({ length: FEW }, (_, index) => (
               <i key={index} />
             ))}
@@ -561,7 +561,7 @@ function Few({ onWay }: { readonly onWay: (way: Way) => void }) {
         )}
       </div>
       <div className="service-group">
-        <Choice data-way="services" name={t('更多服务')} note={all.length === 0 ? t('按名称或模型搜索') : t('模型目录中有 {n} 家，按名称或模型搜索', { n: all.length })} does={t('打开')} onPress={() => onWay({ at: 'services' })} />
+        <Choice data-way="services" name={t('更多服务')} note={all.length === 0 ? t('按名称或模型搜索') : t('共 {n} 家，按名称或模型搜索', { n: all.length })} does={t('打开')} onPress={() => onWay({ at: 'services' })} />
         <Choice data-way="chatgpt" name={t('ChatGPT 接入')} note={t('使用已有的 ChatGPT 套餐，不需要密钥')} does={t('登录|act')} onPress={() => onWay({ at: 'chatgpt' })} />
         <AddressChoice onWay={onWay} />
       </div>
@@ -618,7 +618,7 @@ function Services({ start, onQuery, onWay }: { readonly start?: string; readonly
   const stale =
     behind !== true || at === undefined ? null : (
       <span className="service-stale">
-        {t('模型目录日期 {day}，未能更新', { day: at.slice(0, 10) })}
+        {t('{day} 的列表，未能更新', { day: at.slice(0, 10) })}
         <button type="button" className="link" disabled={busy} onClick={() => void pull(true).then(() => setList(catalog.get().list))}>
           {busy ? t('正在更新…') : t('重试')}
         </button>
@@ -675,14 +675,14 @@ function Services({ start, onQuery, onWay }: { readonly start?: string; readonly
       </div>
       {searching ? null : <Sponsor onChoose={(preset) => onWay({ at: 'address', preset })} />}
       {list === undefined && problem === undefined ? (
-        <div className="service-wait" aria-busy="true" aria-label={t('正在加载模型目录')}>
+        <div className="service-wait" aria-busy="true" aria-label={t('正在加载服务商列表')}>
           {Array.from({ length: 5 }, (_, index) => (
             <i key={index} />
           ))}
         </div>
       ) : problem !== undefined ? (
         <div className="set-empty" role="alert">
-          <p>{t('未能加载模型目录。检查网络或代理，也可手动填写服务地址。')}</p>
+          <p>{t('未能加载服务商列表。检查网络或代理，也可手动填写服务地址。')}</p>
           <div className="set-acts start">
             <button type="button" className="btn quiet small" disabled={busy} onClick={() => void pull(true)}>
               {busy ? t('正在加载…') : t('重试')}
@@ -692,7 +692,7 @@ function Services({ start, onQuery, onWay }: { readonly start?: string; readonly
       ) : searching ? (
         hits.length === 0 && typed === undefined ? (
           <div className="set-empty">
-            <p>{t('模型目录中没有「{query}」，可手动填写服务地址。', { query: asked.trim() })}</p>
+            <p>{t('列表中没有「{query}」，可手动填写服务地址。', { query: asked.trim() })}</p>
             <div className="set-acts start">
               <button type="button" className="btn quiet small" onClick={() => onWay({ at: 'address' })}>
                 {t('手动填写')}

@@ -153,7 +153,7 @@ describe('a session, whole', () => {
         '| 第 3 轮第 2 步 | @323 | 运行命令 `curl -sS -H "Authorization: Bearer •••" http://192.168.1.20:8080/deploy` | 失败 | 退出码 22：{"error":"login required","open":"https://login.shop.test/authorize?•••"} |',
         '| 第 3 轮第 3 步 | @332 | 运行命令 `cp -R ~/Projects/shop/dist /Volumes/release` | 未批准 | 用户拒绝（先不要动发布盘） |',
         '| 第 3 轮 | @640 | 整轮 | 失败 | 无法连接模型服务（connect ETIMEDOUT •••:443） |',
-        '| 第 4 轮 | @706 | 整轮 | 未完成 | 最后一条回复只说了下一步，没有执行 |',
+        '| 第 4 轮 | @706 | 整轮 | 未完成 | 只说了下一步，没有执行 |',
         '',
         '## 第 1 轮 · @2 · 1 分 10 秒',
         '',
@@ -224,7 +224,7 @@ describe('a session, whole', () => {
         '',
         '**Agent：** 先确认测试环境的登录状态，再重新部署。',
         '',
-        '*未完成：最后一条回复只说了下一步，没有执行。1 次请求，读取 2.3 万 token（93% 来自缓存），写出 70*',
+        '*未完成：只说了下一步，没有执行。1 次请求，读取 2.3 万 token（93% 来自缓存），写出 70*',
         '',
       ),
     );
@@ -254,7 +254,7 @@ describe('a session, whole', () => {
         '| Turn 3, step 2 | @323 | Run command `curl -sS -H "Authorization: Bearer •••" http://192.168.1.20:8080/deploy` | Failed | Exit code 22: {"error":"login required","open":"https://login.shop.test/authorize?•••"} |',
         '| Turn 3, step 3 | @332 | Run command `cp -R ~/Projects/shop/dist /Volumes/release` | Not approved | Refused by the user (先不要动发布盘) |',
         '| Turn 3 | @640 | The whole turn | Failed | The model service could not be reached (connect ETIMEDOUT •••:443) |',
-        '| Turn 4 | @706 | The whole turn | Not finished | The last reply named a next step that was not carried out |',
+        '| Turn 4 | @706 | The whole turn | Not finished | Next step named, not carried out |',
         '',
         '## Turn 1 · @2 · 1m 10s',
         '',
@@ -325,7 +325,7 @@ describe('a session, whole', () => {
         '',
         '**Agent:** 先确认测试环境的登录状态，再重新部署。',
         '',
-        '*Not finished: The last reply named a next step that was not carried out. 1 request, 22.9K tokens read (93% from the cache), 70 written*',
+        '*Not finished: Next step named, not carried out. 1 request, 22.9K tokens read (93% from the cache), 70 written*',
         '',
       ),
     );
@@ -447,7 +447,7 @@ describe('what is said of the session', () => {
 
   it('another it was forked from, or the application it was imported from: what is there is not here', () => {
     const forked = record(session({ from: { session: 's-0', turn: 3 } }), begins(1), says(1, 'person', 'Go.'), ends(2));
-    expect(exportMarkdown(forked, '', 'zh')).toContain('- 会话编号：s-1\n- 来源：从会话 s-0 第 3 轮后另开，此前的内容不在此文件中\n');
+    expect(exportMarkdown(forked, '', 'zh')).toContain('- 会话编号：s-1\n- 来源：由会话 s-0 第 3 轮继续而来，此前的内容不在此文件中\n');
     const imported = record(session({ from: { imported: 'Another Agent', title: `Deploy with ${keyed(1)}` } }));
     const said = exportMarkdown(imported, '', 'en');
     expect(said).toContain('- Origin: imported from Another Agent; the imported conversation is not in this file\n');
@@ -479,14 +479,14 @@ describe('how each turn ended', () => {
     cut: [{ reason: 'cut' }, '未完成：回复达到模型的输出上限', 'Not finished: The reply reached the model’s output limit'],
     stopped: [{ reason: 'stopped', by: 'person' }, '已停止：用户停止', 'Stopped: The user stopped it'],
     app: [{ reason: 'stopped', by: 'app' }, '中断：sccode 关闭', 'Interrupted: sccode was closed'],
-    budget: [{ reason: 'budget' }, '已停止：用量上限已用完', 'Stopped: The usage limit is used up'],
+    budget: [{ reason: 'budget' }, '已停止：已达到用量上限', 'Stopped: The usage limit is reached'],
     lost: [{ reason: 'lost' }, '中断：运行时程序停止', 'Interrupted: sccode stopped while it ran'],
   };
   const LEFT: Readonly<Record<TurnLeft, readonly [zh: string, en: string]>> = {
-    named: ['未完成：最后一条回复只说了下一步，没有执行', 'Not finished: The last reply named a next step that was not carried out'],
-    written: ['未完成：工具调用写成了文字，没有执行', 'Not finished: A tool call was written as text and not run'],
-    empty: ['未完成：模型没有给出最后的回复', 'Not finished: The model gave no final reply'],
-    commentary: ['未完成：最后一条回复只是中途说明，没有给出最后的回复', 'Not finished: The last reply was a note on the way; no final reply came'],
+    named: ['未完成：只说了下一步，没有执行', 'Not finished: Next step named, not carried out'],
+    written: ['未完成：工具调用写成了文字，没有执行', 'Not finished: Tool call written as text, not run'],
+    empty: ['未完成：没有最终回复', 'Not finished: No final reply'],
+    commentary: ['未完成：只有中途说明，没有最终回复', 'Not finished: Only a note on the way, no final reply'],
   };
   it.each([
     ...Object.entries(OTHERWISE).map(([name, [how, zh, en]]) => [name, how, zh, en] as const),
@@ -594,7 +594,7 @@ describe('how each step came out', () => {
     ['and why', { by: 'person', note: 'The person said no: run a command: git push\nThey said: 先跑\n测试', words: '先跑\n测试' }, '用户拒绝（先跑 测试）', 'Refused by the user (先跑 测试)'],
     ['and why, in an older record', { by: 'person', note: 'The person said no: run a command: git push\nThey said: 先跑测试' }, '用户拒绝（先跑测试）', 'Refused by the user (先跑测试)'],
     ['no one was there to say yes', { by: 'rule', rule: 'no-one-to-ask', note: "Needs the person's yes, and no one can be asked now: run" }, '需要批准，当时无人处理', 'Approval was needed, but no one was available'],
-    ['what the session may spend', { by: 'budget', note: 'The budget is spent.' }, '用量上限已用完', 'The usage limit is used up'],
+    ['what the session may spend', { by: 'budget', note: 'The budget is spent.' }, '已达到用量上限', 'The usage limit is reached'],
   ])('one that was refused: %s', (_what, gate, zh, en) => {
     const facts = did('c1.1', 2, 'shell', { command: 'git push' }, { ok: false, text: `Not run. ${gate.note}` }, { allow: false, ...gate } as Partial<GateFact>);
     expect(of(facts)).toEqual([`未批准：${zh}`, '未批准', zh]);
@@ -656,7 +656,7 @@ describe('how each step came out', () => {
   it('the names of what each does, as the window has them', () => {
     const lines = turn(did('c1.1', 2, 'seed', { text: 'Tests first.' }, { text: 'Noted.' }), did('c1.2', 3, 'member', { task: 'Write the tests.' }, { text: 'Done.' }), did('c1.3', 4, 'terminal.type', { terminal: 1, text: 'ls' }, { text: 'a.ts' }));
     expect(steps(exportMarkdown(lines, '', 'zh')).map((line) => line.split(' ').slice(3).join(' '))).toEqual(['更新长期要求 `{"text":"Tests first."}` — Noted.', '派给成员 `Write the tests.` — Done.', '`terminal.type` `{"terminal":1,"text":"ls"}` — a.ts']);
-    expect(steps(exportMarkdown(lines))[0]).toContain('Update the standing requests');
+    expect(steps(exportMarkdown(lines))[0]).toContain('Update the standing instructions');
   });
 
   it('a command of the person\'s own as it ended', () => {
@@ -959,7 +959,7 @@ describe('nothing in the texts breaks what is around them', () => {
 
   it('a handoff whole, set apart from what was said; one still being written is not words of the agent\'s', () => {
     const lines = turn({ kind: 'forgot', at: at(2), keep_from: 4, by: 'agent', note: '## Handoff\n\nThe cart is done.\n```\nopen' });
-    expect(exportMarkdown(lines)).toContain('**Handoff summary of earlier content:**\n\n> ## Handoff\n>\n> The cart is done.\n> ```\n> open\n> ```\n');
+    expect(exportMarkdown(lines)).toContain('**Summary of earlier content:**\n\n> ## Handoff\n>\n> The cart is done.\n> ```\n> open\n> ```\n');
     expect(exportMarkdown(lines, '', 'zh')).toContain('**较早内容的摘要：**\n\n> ## Handoff\n');
     const writing = record(session(), begins(1), says(1, 'person', 'Go.'), says(2, 'agent', '## Handoff so far', { handoff: true }));
     expect(exportMarkdown(writing)).not.toContain('Handoff so far');

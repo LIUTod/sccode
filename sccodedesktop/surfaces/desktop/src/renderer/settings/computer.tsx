@@ -37,11 +37,11 @@ function factsOf(computer: ComputerView): Fact[] {
           name: t('沙箱'),
           state: 'wait',
           value: t('未开启：命令可写入项目以外的位置'),
-          more: { means: t('命令及其启动的进程（包括 Python）不受系统限制：可写入项目以外的位置和 sccode 的数据目录，可读取已保存的密钥。权限规则、批准和文件工具的检查仍然生效。'), ...howSandbox(bridge.platform, sandbox.needs), raw: [['kind', sandbox.kind], ...(sandbox.why === undefined ? [] : [['why', sandbox.why] as const])] },
+          more: { means: t('命令及其启动的程序（包括 Python）不受系统限制：可写入项目以外的位置和 sccode 的数据目录，可读取已保存的密钥。权限规则和批准仍然生效。'), ...howSandbox(bridge.platform, sandbox.needs), raw: [['kind', sandbox.kind], ...(sandbox.why === undefined ? [] : [['why', sandbox.why] as const])] },
         },
     git
       ? { id: 'git', name: 'git', state: 'ok', value: t('已安装：撤销可还原命令修改的文件') }
-      : { id: 'git', name: 'git', state: 'wait', value: t('未安装：撤销仅还原通过文件工具修改的文件'), more: { means: t('命令修改的文件无法撤销，记忆和技能的变更记录也不保存。'), how: t('安装 git 后重新启动 sccode。') } },
+      : { id: 'git', name: 'git', state: 'wait', value: t('未安装：命令修改的文件无法撤销'), more: { means: t('命令修改的文件无法撤销，自进化记录也不保存。'), how: t('安装 git 后重新启动 sccode。') } },
     python === undefined
       ? { id: 'python', name: 'Python', state: 'wait', value: t('未安装：无法使用 Python'), more: { means: t('数据处理和计算改用命令行完成。'), how: t('安装 Python 3 后重新启动 sccode。') } }
       : { id: 'python', name: 'Python', state: 'ok', value: t('已安装：可运行 Python 代码'), detail: shortPath(python, bridge.platform) },
@@ -84,7 +84,7 @@ export function Computer() {
   const box = usePointed<HTMLUListElement>('computer');
   if (computer === undefined) return <p className="set-hint">{t('无法读取。')}</p>;
   return (
-    <Part name={t('组件')} foot={t('沙箱在后台服务启动时检测；其他项在打开此页时读取。')}>
+    <Part name={t('组件')} foot={t('沙箱在 sccode 启动时检测，其他项目在打开此页时检测。')}>
       <ul className="set-facts" ref={box} data-row="computer" aria-busy={computer === null}>
         {(computer === null ? [] : factsOf(computer)).map((fact) => (
           <li key={fact.id} data-fact={fact.id}>

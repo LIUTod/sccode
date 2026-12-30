@@ -65,7 +65,7 @@ function Marks({ open: opened, active, marks }: { readonly open: Tool | undefine
     <nav
       ref={box}
       className={`side-strip${named ? '' : ' tight'}`}
-      aria-label={t('后台窗口')}
+      aria-label={t('最小化的窗口')}
       onKeyDown={(event) => {
         const to = event.key === 'ArrowDown' ? at + 1 : event.key === 'ArrowUp' ? at - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? marks.length - 1 : undefined;
         if (to === undefined) return;

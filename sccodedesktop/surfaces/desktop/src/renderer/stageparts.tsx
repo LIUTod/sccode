@@ -83,7 +83,7 @@ export function SaidLast({ said, asks = false }: { readonly said: Said | undefin
         {withIt('doc', files, t('{n} 个文件', { n: files }))}
         {text}
       </q>
-      {said.waits === true ? <small>{asks ? t('批准后加入') : t('下一步前加入')}</small> : null}
+      {said.waits === true ? <small>{asks ? t('批准后发出') : t('下一步前发出')}</small> : null}
     </p>
   );
 }

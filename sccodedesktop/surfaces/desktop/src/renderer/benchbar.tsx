@@ -212,7 +212,7 @@ function Open() {
           className="round go"
           disabled={!ready || (!something && fn === undefined) || its.length === 0 || noGoalYet}
           aria-label={commanding ? t('运行') : goal !== undefined ? t('开始') : t('发送')}
-          title={commanding ? t('运行（{keys}）', { keys: sendKeys.enter }) : goal !== undefined ? t('开始（{keys}）', { keys: sendKeys.enter }) : its.length === 0 ? t('先选择会话') : chip === undefined && running ? t('补充，下一步前加入（{keys}）', { keys: sendKeys.enter }) : t('发送（{keys}）', { keys: sendKeys.enter })}
+          title={commanding ? t('运行（{keys}）', { keys: sendKeys.enter }) : goal !== undefined ? t('开始（{keys}）', { keys: sendKeys.enter }) : its.length === 0 ? t('先选择会话') : chip === undefined && running ? t('补充说明，下一步前发出（{keys}）', { keys: sendKeys.enter }) : t('发送（{keys}）', { keys: sendKeys.enter })}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => now.send()}
         >

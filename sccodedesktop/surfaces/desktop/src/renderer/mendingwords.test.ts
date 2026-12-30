@@ -16,9 +16,9 @@ const CUT: readonly (readonly [Partial<TurnView>, string])[] = [
   [{ state: 'stopped', endedBy: 'person' }, '已停止'],
   [{ state: 'stopped', endedBy: 'app' }, '已中断'],
   [{ state: 'lost' }, '已中断'],
-  [{ state: 'budget' }, '预算已用完'],
+  [{ state: 'budget' }, '已达到上限'],
   [{ state: 'cut' }, '回复达到输出上限'],
-  [{ left: 'named' }, '未执行下一步'],
+  [{ left: 'named' }, '只说了下一步，没有执行'],
 ];
 
 describe('what came of something given to the agent', () => {
@@ -57,9 +57,9 @@ describe('what came of something given to the agent', () => {
 describe('something given to the agent, while it is at work', () => {
   const at = (is: Shown['is']): Shown => ({ ...over(undefined, 'ok'), is, found: undefined });
   it('says what the person is asked for, each by its own dot', () => {
-    expect(headOf(at('waits'), 'key')).toEqual({ dot: 'waiting', title: 'sccode 需要你批准' });
-    expect(headOf(at('waits'), 'answer')).toEqual({ dot: 'waiting answer', title: 'sccode 需要你回答' });
-    expect(headOf(at('waits'), 'page')).toEqual({ dot: 'waiting', title: 'sccode 需要你完成人工验证' });
+    expect(headOf(at('waits'), 'key')).toEqual({ dot: 'waiting', title: 'sccode 等待批准' });
+    expect(headOf(at('waits'), 'answer')).toEqual({ dot: 'waiting answer', title: 'sccode 等待回答' });
+    expect(headOf(at('waits'), 'page')).toEqual({ dot: 'waiting', title: 'sccode 等待人工验证' });
   });
   it('is not over while it is at work or is tested, on its page and in the list', () => {
     expect([headOf(at('works'), undefined).title, headOf(at('tries'), undefined).title]).toEqual(['sccode 正在处理', '正在重新测试']);

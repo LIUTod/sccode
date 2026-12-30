@@ -109,7 +109,7 @@ export function PlanAgain() {
   return (
     <>
     <p className="plan-quota plan-none">
-      <span>{view.state === 'waiting' ? t('登录在 ChatGPT 的网页中完成，sccode 不经手密码。登录凭据只保存在本机。') : t('重新登录后继续使用，已添加的模型和设置不变。')}</span>
+      <span>{view.state === 'waiting' ? t('登录在 ChatGPT 的网页中完成，sccode 不接收密码。登录凭据只保存在本机。') : t('重新登录后继续使用，已添加的模型和设置不变。')}</span>
       <button type="button" className="link" data-act="plan-again" onClick={() => void signInToPlan()}>
         {view.state === 'waiting' ? t('重新打开浏览器') : t('重新登录')}
       </button>
@@ -177,7 +177,7 @@ export function PlanQuota() {
         })}
       </div>
       <p>
-        <span>{left.resets === 0 ? '' : t('可用重置 {n} 次', { n: left.resets })}</span>
+        <span>{left.resets === 0 ? '' : t('还可重置用量 {n} 次', { n: left.resets })}</span>
         <span className="spacer" />
         <span>{t('来自本机的 {program}', { program: left.program })}</span>
       </p>
@@ -242,7 +242,7 @@ export function PlanSignIn() {
     return (
       <div className="plan-wait">
         <Stands how="busy">{t('等待在浏览器中完成登录')}</Stands>
-        <p className="set-hint">{t('登录在 ChatGPT 的网页中完成，sccode 不经手密码。登录凭据只保存在本机。')}</p>
+        <p className="set-hint">{t('登录在 ChatGPT 的网页中完成，sccode 不接收密码。登录凭据只保存在本机。')}</p>
         <div className="set-acts start">
           <button type="button" className="btn quiet small" disabled={page === undefined} onClick={() => page !== undefined && void openPage(page)}>
             {t('重新打开浏览器')}
@@ -260,7 +260,7 @@ export function PlanSignIn() {
     <div className="services">
       <section className="sponsor plan-card" aria-label="ChatGPT">
         <span className="set-name">
-          <span>{t('ChatGPT 订阅')}</span>
+          <span>{t('ChatGPT 套餐')}</span>
           <small>{view?.state === 'ended' ? t('登录已过期') : t('使用已有的 ChatGPT 套餐，不需要密钥')}</small>
         </span>
         <span className="sponsor-acts">

@@ -320,7 +320,7 @@ function Ended({ session, project, onAgain }: { readonly session: string; readon
   return (
     <section className="tended" aria-label={t('已结束的终端')}>
       <header>
-        <span className="grow">{t('后台服务停止，{n} 个终端已结束', { n: all.length })}</span>
+        <span className="grow">{t('sccode 后台停止，{n} 个终端已结束', { n: all.length })}</span>
         <button type="button" className="icon" aria-label={t('关闭')} title={t('关闭')} onClick={() => forget(all)}>
           <Icon name="x" />
         </button>
@@ -450,12 +450,12 @@ function Facts({ one, session }: { readonly one: TerminalView; readonly session:
   const facts: { readonly text: ReactNode; readonly title?: string | undefined; /** Gives way when there is no room for all. */ readonly long?: true }[] = [];
   if (whose === 'person') facts.push({ text: t('手动打开') });
   if (whose === 'other') facts.push({ text: t('来自「{title}」', { title: titleOf(one.session) }), long: true });
-  facts.push(one.confined ? { text: t('沙箱中') } : { text: t('不在沙箱中') });
+  facts.push(one.confined ? { text: t('在沙箱中') } : { text: t('不在沙箱中') });
   if (one.exited !== undefined) facts.push({ text: t('已退出（退出码 {code}）', { code: one.exited.code }) });
   else if (whose === 'person') facts.push({ text: t('Agent 可读，不可输入') });
   else if (one.taken) facts.push({ text: t('Agent 的输入已暂停') });
   else if (one.busy) {
-    facts.push({ text: t('前台 {program}', { program: one.name }), title: one.title, long: true });
+    facts.push({ text: t('正在运行 {program}', { program: one.name }), title: one.title, long: true });
     if (one.using !== 'typing') facts.push({ text: <Quiet key={one.printed} since={one.printed ?? one.opened} /> });
   }
   const using = one.using === undefined ? undefined : one.using === 'typing' ? t('Agent 正在输入') : one.using === 'waiting' ? t('Agent 正在等待') : t('Agent 正在读取画面');

@@ -30,7 +30,7 @@ export interface Uses {
   readonly background?: string | undefined;
   readonly fallback?: string | undefined;
 }
-const usesOf = (name: string, uses: Uses): string[] => [...(uses.usual === name ? [t('新会话|model')] : []), ...(uses.background === name ? [t('后台|model')] : []), ...(uses.fallback === name ? [t('备用|model')] : [])];
+const usesOf = (name: string, uses: Uses): string[] => [...(uses.usual === name ? [t('新会话|model')] : []), ...(uses.background === name ? [t('辅助|model')] : []), ...(uses.fallback === name ? [t('备用|model')] : [])];
 
 /** Asks through some of these how their service stands. What the others answered before no longer counts: `anew`. */
 function askAgain(names: readonly string[], uses: Uses, anew = false): void {
@@ -55,7 +55,7 @@ function NewKey({ names, connection, uses, onDone }: { readonly names: readonly 
   const save = async (): Promise<void> => {
     if (cleanKey(key) === '') return;
     const fault = keyFault(key);
-    if (fault !== undefined) return setWrong(fault === 'spaces' ? t('密钥中间有空格或换行，需重新复制') : t('密钥中有不属于密钥的字符，需只复制密钥本身'));
+    if (fault !== undefined) return setWrong(fault === 'spaces' ? t('密钥中间有空格或换行，需重新复制') : t('内容中有不属于密钥的字符，应只复制密钥本身'));
     const [first, ...others] = names;
     const models = getState().settings?.models ?? {};
     let why = await changeConnections({ put: first!, settings: settingsOf(models[first!] ?? connection), key });
@@ -70,7 +70,7 @@ function NewKey({ names, connection, uses, onDone }: { readonly names: readonly 
       label={connection.hasKey ? t('新的密钥') : t('密钥')}
       aside={isLocal(connection.baseUrl) ? undefined : <KeyPage to={connection} />}
       wrong={wrong}
-      hint={also.length === 0 ? t('只保存在本机，保存后仅显示掩码') : t('与 {names} 共用，更换后一起生效', { names: also.join(t('、')) })}
+      hint={also.length === 0 ? t('只保存在本机，保存后只显示最后 4 位') : t('与 {names} 共用，更换后一起生效', { names: also.join(t('、')) })}
       side={
         <button type="button" className="btn primary" disabled={cleanKey(key) === ''} onClick={() => void save()}>
           {connection.hasKey ? t('更换') : t('保存')}
@@ -226,7 +226,7 @@ function Details({ name, connection, uses, said, onKey, only }: { readonly name:
               <span className="set-aside">
                 <button type="button" className="depth-follow" aria-pressed={levels.now === undefined} onClick={() => think(levels.now === undefined ? 'medium' : undefined)}>
                   {levels.now === undefined ? <Icon name="check" /> : null}
-                  {t('由服务决定')}
+                  {t('由模型服务决定')}
                 </button>
               </span>
             )}
@@ -234,9 +234,9 @@ function Details({ name, connection, uses, said, onKey, only }: { readonly name:
           </>
         )}
         {levels.fixed !== undefined ? null : connection.levels === undefined ? (
-          <small>{t('模型目录中没有此模型：所选强度原样发送，由服务决定是否接受')}</small>
+          <small>{t('没有此模型的资料：按所选强度发送，模型服务可能不接受')}</small>
         ) : connection.like === undefined ? null : (
-          <small>{t('模型目录中没有此名称，按「{like}」的强度提供', { like: connection.like })}</small>
+          <small>{t('没有此模型的资料，可选强度与「{like}」相同', { like: connection.like })}</small>
         )}
       </div>
       <div className="set-field turned">

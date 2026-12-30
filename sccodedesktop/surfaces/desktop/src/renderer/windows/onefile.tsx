@@ -196,7 +196,7 @@ export function OneFile({ session, path, mark, turns, onBack }: One) {
           />
         ) : null}
         {compared && draft !== undefined ? (
-          <div className="fs-compare" role="region" tabIndex={0} aria-label={t('磁盘上的版本与你的修改')}>
+          <div className="fs-compare" role="region" tabIndex={0} aria-label={t('磁盘上的版本与编辑器中的修改')}>
             <Difference before={ended(clash.theirs)} after={ended(draft.text)} path={path} />
           </div>
         ) : null}
@@ -297,7 +297,7 @@ export function Clash({ gone, state, compared, busy, atOnce = false, onCompare, 
   const both = state?.both;
   return (
     <div className="fs-clash" role="alert">
-      <p>{gone ? t('该文件已从磁盘上删除，你的修改尚未保存。') : state?.theirs === undefined ? t('该文件在磁盘上已不是可编辑的文本，你的修改尚未保存。') : compared ? t('该文件在磁盘上已被修改。− 为磁盘上的版本，+ 为你的修改。') : t('该文件在磁盘上已被修改，你的修改尚未保存。')}</p>
+      <p>{gone ? t('该文件已从磁盘上删除，编辑器中的修改尚未保存。') : state?.theirs === undefined ? t('该文件在磁盘上已不是可编辑的文本，编辑器中的修改尚未保存。') : compared ? t('该文件在磁盘上已被修改。− 为磁盘上的版本，+ 为编辑器中的修改。') : t('该文件在磁盘上已被修改，编辑器中的修改尚未保存。')}</p>
       <span className="fs-ways">
         {both === undefined ? null : (
           <button type="button" className="btn primary small" data-act="both" disabled={busy} title={atOnce ? t('两处修改没有重叠') : t('两处修改没有重叠，合并后仍需保存')} onClick={() => onBoth(both)}>

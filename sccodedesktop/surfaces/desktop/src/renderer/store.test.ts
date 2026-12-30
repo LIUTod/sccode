@@ -457,10 +457,10 @@ describe('the model', () => {
     };
     await choose();
     expect(getState().sessions['a']!.model).toBe(was);
-    expect(getState().message?.text).toMatch(/^当前对话接近或超过 b 的上下文上限：先由当前模型生成交接摘要，再切换$/);
+    expect(getState().message?.text).toMatch(/^当前对话接近或超过 b 的上下文上限：先由当前模型压缩为摘要，再切换$/);
 
     port.give({ notice: 'model', session: 'a', name: 'b', stays: 'stopped' });
-    expect(getState().message?.text).toBe('已停止生成交接摘要，模型未更换');
+    expect(getState().message?.text).toBe('已停止编写摘要，模型未更换');
     expect(getState().sessions['a']!.model).toBe(was);
 
     port.give({ notice: 'model', session: 'a', name: 'b', stays: 'failed', error: 'the key was refused' });
@@ -477,7 +477,7 @@ describe('the model', () => {
     const port = attach();
     const open = { session: 'a', lines: [{ line: 0, at: '2026-01-01T00:00:00Z', kind: 'session', project: '/work' }, { line: 1, at: '2026-01-01T00:00:01Z', kind: 'turn-start' }], running: false, mode: 'careful', model: 'main (m)', window: 1000 };
     await answers(port, { said: { settings: models('main', 'main', 'b'), open: { ...open, modelNext: 'b' } } });
-    expect(getState().message?.text).toMatch(/^当前对话接近或超过 b 的上下文上限：先由当前模型生成交接摘要，再切换$/);
+    expect(getState().message?.text).toMatch(/^当前对话接近或超过 b 的上下文上限：先由当前模型压缩为摘要，再切换$/);
     expect(getState().sessions['a']!.model).toBe('main (m)');
 
     port.give({ notice: 'model', session: 'a', name: 'b', stays: 'removed', error: 'the model "b" is no longer in the settings' });
@@ -783,7 +783,7 @@ describe('a turn that ended while something at work in it is to begin the next',
   it('one whose last answer named a step that was not done is told as that, not as done', async () => {
     const { said, over } = await away();
     over({ end: { reason: 'done', left: 'named' } });
-    expect(said).toEqual(['最后的回复只说明了下一步，未执行']);
+    expect(said).toEqual(['只说了下一步，没有执行']);
   });
 
   it('a turn that failed is told of all the same', async () => {

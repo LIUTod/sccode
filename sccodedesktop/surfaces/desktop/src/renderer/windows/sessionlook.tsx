@@ -86,7 +86,7 @@ function Stands({ summary, waits, asking }: { readonly summary: SessionSummary; 
 }
 
 /** Nothing was answered in it yet. One that was imported or forked began with answers, which are read by opening it. */
-const noneYet = ({ from }: SessionSummary): string => (from === undefined ? t('暂无回复') : 'imported' in from ? t('导入后暂无新回复') : t('另开后暂无新回复'));
+const noneYet = ({ from }: SessionSummary): string => (from === undefined ? t('暂无回复') : 'imported' in from ? t('导入后暂无新回复') : t('继续后暂无新回复'));
 
 /** `summary`: of the row gone to; undefined where that is no session. `children`: what can be done here. */
 export function SessionLook({ summary, waits, asking, children }: { readonly summary: SessionSummary | undefined; readonly waits: ReadonlyMap<string, Waits>; readonly asking: Asking; readonly children: ReactNode }) {
@@ -102,7 +102,7 @@ export function SessionLook({ summary, waits, asking, children }: { readonly sum
   const person = ready ? (doing ?? how?.person) : how?.person;
   const said = how?.said ?? its?.said ?? '';
   return (
-    <aside className="ses-look" aria-label={t('看一眼')} aria-busy={!ready} data-of={its?.id}>
+    <aside className="ses-look" aria-label={t('预览')} aria-busy={!ready} data-of={its?.id}>
       {its === undefined ? (
         <div className="look-body">{shown.current === undefined ? null : <p className="look-none">{t('未选中会话')}</p>}</div>
       ) : (

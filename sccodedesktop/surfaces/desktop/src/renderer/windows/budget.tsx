@@ -32,11 +32,11 @@ function Speed({ session }: { readonly session: SessionState }) {
   const { firstMs, speed, hit } = metersOf(session.lines, session.window);
   const none = (value: string | undefined): string => value ?? '—';
   return (
-    <Line of="speed" name={t('响应')} title={t('服务商未提供的数据显示为「—」。')}>
-      <span title={t('最近一次请求')}>
-        {t('首字延迟')} <b>{none(firstMs === undefined ? undefined : seconds(firstMs))}</b>
+    <Line of="speed" name={t('速度')} title={t('服务商未提供的数据显示为「—」。')}>
+      <span title={t('最近一次')}>
+        {t('开始回复用时')} <b>{none(firstMs === undefined ? undefined : seconds(firstMs))}</b>
       </span>
-      <span title={t('输出速度：最近 5 次请求，不含首字等待')}>
+      <span title={t('输出速度：最近 5 次，从开始回复算起')}>
         <b>{none(speed === undefined ? undefined : String(Math.round(speed)))}</b> tok/s
       </span>
       <span title={t('占本会话读取量的比例')}>
@@ -48,12 +48,12 @@ function Speed({ session }: { readonly session: SessionState }) {
 
 /** What came between, in the order it is told: the reasons there are, and what each comes to. */
 const WHYS: readonly (readonly [Exclude<Why, 'new'>, string, string])[] = [
-  ['step', phrase('服务取整'), phrase('服务按固定大小的段读取缓存，不足一段的部分重新读取')],
-  ['pause', phrase('停顿较久'), phrase('距上一次请求超过 5 分钟，服务可能已清除缓存')],
+  ['step', phrase('不足一段'), phrase('服务按固定大小的段读取缓存，不足一段的部分重新读取')],
+  ['pause', phrase('间隔较长'), phrase('距上一步超过 5 分钟，服务可能已清除缓存')],
   ['model', phrase('换过模型'), phrase('每个模型的缓存是分开的，换模型后之前的内容重新读取')],
   ['level', phrase('改过思考强度'), phrase('思考强度改变后，服务重新读取之前的内容')],
-  ['begun', phrase('开头有变化'), phrase('工具、项目文件夹或 sccode 的版本变化后，请求的开头不同，之前的内容重新读取')],
-  ['packed', phrase('压缩过'), phrase('压缩后开头换成摘要，重新读取')],
+  ['begun', phrase('请求开头有变化'), phrase('工具、项目文件夹或 sccode 的版本变化后，请求的开头不同，之前的内容重新读取')],
+  ['packed', phrase('压缩过'), phrase('压缩后，请求开头换成摘要，重新读取')],
   ['other', phrase('服务未命中'), phrase('内容没有变化，服务没有从缓存中读取')],
 ];
 
@@ -63,9 +63,9 @@ function Rest({ session }: { readonly session: SessionState }) {
   const { parts } = missedOf(session.lines);
   if (hit === undefined || Object.values(parts).every((one) => one.tokens === 0)) return null;
   return (
-    <Line of="missed" name={t('未命中')} title={t('没有从缓存中读取的部分，和它的原因')}>
+    <Line of="missed" name={t('未命中')} title={t('没有从缓存中读取的部分及其原因')}>
       {parts.new.tokens === 0 ? null : (
-        <span data-why="new" title={t('每一步新增的话和结果，第一次读取，不在缓存中')}>
+        <span data-why="new" title={t('每一步新增的对话和结果，首次读取，不在缓存中')}>
           {t('新内容')} <b>{tokens(parts.new.tokens)}</b>
         </span>
       )}
@@ -95,11 +95,11 @@ function Purse({ session }: { readonly session: SessionState }) {
   const setTo = async (value: number | null): Promise<void> => {
     const answer = await actions.ask({ kind: 'budget', session: session.id, tokens: value });
     const problem = 'error' in answer ? answer.error : undefined;
-    actions.fail(t('未能更改预算'), problem);
+    actions.fail(t('未能更改用量上限'), problem);
     if (problem === undefined) (setTyped(undefined), setClosed(false));
   };
   return (
-    <Line of="purse" name={t('预算')} title={t('达到上限时，在下一次请求前停止。成员的用量计入。')}>
+    <Line of="purse" name={t('用量上限')} title={t('达到上限后，当前步骤完成即停止。包含成员的用量。')}>
       {limit === undefined ? (
         <>
           <span>{t('已用 {used} token', { used: tokens(spent) })}</span>
@@ -163,7 +163,7 @@ function Purse({ session }: { readonly session: SessionState }) {
 function Readings() {
   const { readings } = usePrefs();
   return (
-    <Line of="readings" name={t('工具栏数据')} title={readings === 'few' ? t('显示上下文和已设定的预算') : t('另外显示首字延迟、速度、缓存，以及 DeepSeek 和 todapi 的余额')}>
+    <Line of="readings" name={t('工具栏数据')} title={readings === 'few' ? t('显示上下文和已设定的用量上限') : t('另外显示开始回复用时、输出速度、缓存命中，以及 DeepSeek 和 todapi 的余额')}>
       <Segmented
         label={t('工具栏数据')}
         options={[

@@ -61,7 +61,7 @@ export const TOPICS: readonly Topic[] = [
       'On macOS, and on Linux with bubblewrap, the system shuts commands in: they write only in the project, temporary folders and tool caches. On Windows it does not. What this computer does is under "Where you are".',
       'The person runs a command of their own with ! or /sh in the input: nothing is asked, it is not shut in, and you are told what came of it.',
       '「项目 / Projects」, from the title bar: the folders worked in; a session begins in one of them.',
-      'AGENTS.md (or CLAUDE.md) in the project is read as each session begins; /init has you write one. So is the person\'s own, for every project: ~/.agents/AGENTS.md, 「个人说明 / Personal instructions」 under 「记忆 / Memory」 in 「设置 / Settings」.',
+      'AGENTS.md (or CLAUDE.md) in the project is read as each session begins; /init has you write one. So is the person\'s own, for every project: ~/.agents/AGENTS.md, 「给 Agent 的说明 / Instructions for the agent」 under 「记忆 / Memory」 in 「设置 / Settings」.',
       '/add-dir adds another folder to a session; only the person can.',
       '「文件 / Files」 (/files) shows the project\'s files, which can be changed there, and those a session made.',
     ],
@@ -72,7 +72,7 @@ export const TOPICS: readonly Topic[] = [
     lines: () => [
       'What the person sends while you work joins the turn before its next step (what only waits by then, for commands and members, is let go of and goes on in the background), or waits until it ends, as they choose; one that waits has 「立即插入 / Insert now」 and 「撤回 / Take back」. Files and pictures can go with it, and @ names a file, a folder, a session or a note.',
       '/stop, or Esc twice, stops the turn. /find looks for words in the conversation, /copy copies your last answer; from the fourth turn on the turns are listed at its left, to go to one. While the network is away a turn waits, about ten minutes, and goes on by itself.',
-      '/btw, 「顺便问 / Side question」: answered beside the conversation, also while you work, by reading only; it does not enter the conversation.',
+      '/btw, 「单独问 / Ask separately」: answered beside the conversation, also while you work, by reading only; it does not enter the conversation.',
       'When the context is nearly full you write a handoff that takes the place of what was before; /compact does it at once, and what is typed after it is kept in mind. The record stays whole, and recall finds what was in it.',
       'A session is named by itself, after the first thing asked in it that says what it is about; a name the person gives stays.',
       `「会话 / Sessions」 (/resume): every session, to open, rename, pin, archive or delete; a deleted one can be brought back for ${String(TRASH_DAYS)} days. Its field finds what was said in any of them, and notes, projects, functions and settings by name.`,
@@ -91,20 +91,20 @@ export const TOPICS: readonly Topic[] = [
         'By itself, once a night after 3:00 when the notes changed, sccode has them tidied: a note is moved to the file it belongs in, those that say the same are merged, one that no longer holds is retired. No word is changed; what the person wrote is never merged away or retired, a correction only retired when a later note in their own words takes its place. It can also be begun by hand.',
         `The notes about the person, the two of you and this project are told as a session begins, up to ${count(NOTES_CHARACTERS)} characters, the person's own first. recall finds all the others, those of other projects and the retired, and what was said in earlier sessions.`,
         `As a session begins, sccode looks for earlier ones it is about and tells you of them (「自动查找以前的会话 / Look for earlier sessions automatically」). ${looks}; without it they are found by their words alone.`,
-        '「记忆 / Memory」 (/memory), 「Agent 笔记 / Agent notes」: the person reads, changes, adds and deletes notes there. 「变更记录 / Change history」 beside it has every change, who made it, and takes one back.',
+        '「记忆 / Memory」 (/memory), 「Agent 笔记 / Agent notes」: the person reads, changes, adds and deletes notes there. 「自进化记录 / Self-evolution history」 beside it has every change, who made it, and takes one back.',
       ];
     },
   },
   {
     name: 'trials',
-    says: 'the working style (your seed): how it changes, what a trial is and how it ends; skills set aside; tasks offered as schedules',
+    says: 'the standing instructions (your seed): how they change, what a trial is and how it ends; skills set aside; tasks offered as schedules',
     lines: ({ home }) => {
       const trial = trialOf(home);
       return [
-        'Your seed is 「工作方式 / Working style」 in 「记忆 / Memory」: what you are told of how to work with this person, in every session. What the person changes in it holds at once.',
-        `What you change (seed), or sccode drafts, goes on trial, one at a time; a line the person wrote is changed only with their yes. After ${String(TRIAL_TURNS)} turns of the person's the turns that were undone, stopped or corrected are compared with the ${String(TRIAL_TURNS)} before: more than ${String(WORSE_BY * 100)} in a hundred more, and the one before comes back by itself; otherwise the new one stays. It ends early only when so much went badly that it could not stay, when the person presses 「立即恢复原样 / Revert now」, or when they change the text themselves. "Stays" means no clear harm was seen.`,
+        'Your seed is 「长期要求 / Standing instructions」 in 「记忆 / Memory」: what you are told of how to work with this person, in every session. What the person changes in it holds at once.',
+        `What you change (seed), or sccode drafts, goes on trial, one at a time; a line the person wrote is changed only with their yes. After ${String(TRIAL_TURNS)} turns of the person's the turns that were undone, stopped or corrected are compared with the ${String(TRIAL_TURNS)} before: more than ${String(WORSE_BY * 100)} in a hundred more, and the one before comes back by itself; otherwise the new one stays. It ends early only when so much went badly that it could not stay, when the person presses 「立即改回 / Revert now」, or when they change the text themselves. "Stays" means no clear harm was seen.`,
         trial === undefined ? 'Nothing is on trial now.' : `On trial now, since ${trial.started.slice(0, 10)}.`,
-        `By itself sccode drafts a change when the person had to correct the same thing twice, or after ${String(FRESH_NOTES)} new corrections and decisions about working together; at most once a day, and once there are ${String(TRIAL_TURNS)} turns to compare with (「自动改进工作方式 / Improve the working style automatically」). ${draftingOf(home)}. After ${String(BACK_IN_A_ROW)} trials taken back in a row it stops until the person turns it on again.`,
+        `By itself sccode drafts a change when the person had to correct the same thing twice, or after ${String(FRESH_NOTES)} new corrections and decisions about working together; at most once a day, and once there are ${String(TRIAL_TURNS)} turns to compare with (「自动更新长期要求 / Update standing instructions automatically」). ${draftingOf(home)}. After ${String(BACK_IN_A_ROW)} trials taken back in a row it stops until the person turns it on again.`,
         `A skill you wrote or changed is on trial as long as it is used: when its scripts did not work in three turns in a row (on two days, for one that worked before), or at least ${String(LEAST_USES)} turns used it and they went clearly worse than others, it is taken out of use by itself: one you changed goes back to the version before, a new one is set aside. You are told once, with the reason. The person has every version in 「技能 / Skills」 and can put any of them back. Skills the person brought or changed are not judged.`,
         'A task the person asked for on several days at about the same time is offered as a schedule on 「工作台 / Workbench」; it is set up only when they accept.',
       ];
@@ -121,14 +121,14 @@ export const TOPICS: readonly Topic[] = [
       `「${MODE_NAMES['read-only']}」: the project and caches are not written, and nothing is changed beyond this computer; pages can still be searched for and read. It is not among the ones offered in the window; a scheduled task can be set to it.`,
       `In every mode but 「${MODE_NAMES.trust}」 a file that holds keys is opened only with their yes, and what cannot be taken back (deleting what an undo does not bring back, a force push, a dropped database, publishing) asks each time, whatever the rules.`,
       'In every mode sccode\'s home stays closed to tools, but for your skills, and a rule of the person\'s that forbids something holds.',
-      'On the card the person answers 「批准 / Approve」, 「本会话批准 / Approve for this session」, 「始终批准 / Always approve」, which keeps a rule, or 「拒绝 / Deny」. 「规则 / Rules」 in 「设置 / Settings」 has them all.',
+      'On the card the person answers 「批准 / Approve」, for this once, 「本会话 / This session」 or 「始终 / Always」, which keeps a rule, or 「拒绝 / Deny」. 「规则 / Rules」 in 「设置 / Settings」 has them all.',
     ],
   },
   {
     name: 'undo',
     says: 'going back to a turn with its files; changes, commits, pushes; a copy of the project to work in',
     lines: () => [
-      '「回退点 / Checkpoints」 (/undo): the person takes the conversation and the files back to where they stood before any turn, and can take the undo back. What commands changed comes back too, where git is on this computer; the project need not be a repository.',
+      '「回退 / Rewind」 (/undo): the person takes the conversation and the files back to where they stood before any turn, and can take the undo back. What commands changed comes back too, where git is on this computer; the project need not be a repository.',
       'Not brought back: what was sent or published, and of what commands changed, files git ignores and very big ones. A file someone changed since is left as it is and named.',
       '「改动 / Changes」 (/diff): what each turn did to each file, and what is not committed. The person writes comments on lines there, which come to you, and commits, pushes, pulls and opens a request to merge; the message is drafted by a model.',
       '「独立副本 / Separate copy」, on a new session\'s page: it works in a worktree of its own, with a branch of its own, until the person brings the work over. Only the person begins one.',
@@ -184,11 +184,11 @@ export const TOPICS: readonly Topic[] = [
   },
   {
     name: 'models',
-    says: 'models, thinking, what stands in when one fails, tokens and budgets',
+    says: 'models, thinking, what stands in when one fails, tokens and limits',
     lines: () => [
       'The person connects models in 「设置 / Settings」 (/providers). You cannot read or use the keys. /model and /think choose for a session, from the next request on.',
-      '「默认模型 / Default model」 is for new sessions; 「后台模型 / Background model」 for names, notes, drafts and other work of sccode\'s own; 「备用模型 / Fallback model」 goes on with a turn when the session\'s own keeps failing.',
-      '「上下文和预算 / Context and budget」 (/context): how full the context is and of what, and a budget of tokens for the session, members included, at which it stops. 「用量 / Usage」 (/usage): tokens by day, model, project and session. sccode knows no prices; of some services the window for usage shows what is left in the account (「余额 / Balance」).',
+      '「默认模型 / Default model」 is for new sessions; 「辅助模型 / Helper model」 for names, notes, drafts and other work of sccode\'s own; 「备用模型 / Fallback model」 goes on with a turn when the session\'s own keeps failing.',
+      '「上下文和用量上限 / Context and usage limit」 (/context): how full the context is and of what, and a limit of tokens for the session, members included, at which it stops. 「用量 / Usage」 (/usage): tokens by day, model, project and session. sccode knows no prices; of some services the window for usage shows what is left in the account (「余额 / Balance」).',
     ],
   },
   {
@@ -198,7 +198,7 @@ export const TOPICS: readonly Topic[] = [
       '「设置 / Settings」 (/settings) is the person\'s alone. 「通用 / General」: the window\'s language, the key that sends and all others (/shortcuts), notifications when something waits or a turn ends, an icon by the clock with a small window, running on with the window closed, at login, keeping awake.',
       '「外观 / Appearance」: 「主题 / Theme」 (/theme: light, dark, as the system, or 「壁纸 / Wallpaper」, which alone opens what follows about the wallpaper), 「强调色 / Accent color」, wallpaper (how it lies, the shade over it, a shadow for the words on it; the words are light or dark as the picture asks), sizes of the window, the conversation and code, spacing, 「减少动态效果 / Reduce motion」, the system\'s title bar (Linux).',
       '「模型 / Models」 connects models and has those for each use, and thinking for new sessions. 「权限 / Permissions」: the mode of new sessions, 「规则 / Rules」. 「记忆 / Memory」: what sccode keeps, looks up and changes by itself.',
-      '「数据 / Data」: 「从其他平台导入 / Import from other apps」 (sessions, model connections, MCP servers, skills and schedules of other agents on this computer), 「导出全部数据 / Export all data」, the room it takes.',
+      '「数据 / Data」: 「从其他应用导入 / Import from other apps」 (sessions, model connections, MCP servers, skills and schedules of other agents on this computer), 「导出全部数据 / Export all data」, the room it takes.',
       '「关于 / About」: the version and updates, 「本机环境 / This computer」 (/doctor), whether the sandbox, Git, Python and a browser are there, and facts to send with a report. A new version is fetched by itself unless that is off, previews only for who asks for them; then 「更新 / Update」 stands over the settings at the left: now, not for a day, or no more such reminders (「更新提醒 / Update reminders」 turns them on again).',
       `Sessions, notes, skills and settings are files on this computer, in ${home.root}. What leaves it goes to the model services the person connected and to the pages and services used in a task; sccode also asks for its updates and the public list of models.`,
       '/help lists the commands of the input.',
@@ -212,7 +212,7 @@ const everything = (): string =>
   [
     'sccode is an app for this computer: an agent, you, that works in the person\'s projects with models they connect. By topic (`sccode call about \'{"topic":"memory"}\'` has all of one):',
     ...TOPICS.map((topic) => `- ${topic.name}: ${topic.says}`),
-    `${HEAD} At its side: 「工作台 / Workbench」, 「会话 / Sessions」, 「任务 / Tasks」, 「记忆 / Memory」, 「技能 / Skills」, 「模型 / Models」 (that part of the settings), 「设置 / Settings」. Above a session: 「改动 / Changes」, 「回退点 / Checkpoints」, 「成员 / Members」, 「浏览器 / Browser」, 「终端 / Terminal」, 「文件 / Files」. In the input: / lists the commands.`,
+    `${HEAD} At its side: 「工作台 / Workbench」, 「会话 / Sessions」, 「任务 / Tasks」, 「记忆 / Memory」, 「技能 / Skills」, 「模型 / Models」 (that part of the settings), 「设置 / Settings」. Above a session: 「改动 / Changes」, 「回退 / Rewind」, 「成员 / Members」, 「浏览器 / Browser」, 「终端 / Terminal」, 「文件 / Files」. In the input: / lists the commands.`,
   ].join('\n');
 
 export function aboutHand(setup: AboutSetup): Hand {

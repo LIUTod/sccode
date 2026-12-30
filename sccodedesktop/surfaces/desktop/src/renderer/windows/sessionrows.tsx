@@ -95,7 +95,7 @@ function SessionRow({ item, tab, shown, acts }: { readonly item: SessionItem; re
   const stands = stateOf(summary, shown.asking, shown.unread);
   const run = item.run === true;
   const line = run ? '' : lineOf(summary, shown.waits.get(id), shown.doing[id]);
-  const from = summary.from === undefined ? undefined : 'imported' in summary.from ? t('已导入') : t('另开');
+  const from = summary.from === undefined ? undefined : 'imported' in summary.from ? t('已导入') : t('续');
   const on = shown.picked.has(id);
   const name = summary.title === '' ? t('新会话') : summary.title;
   const put = summary.archived === undefined ? t('归档') : t('取消归档');
@@ -130,7 +130,7 @@ function SessionRow({ item, tab, shown, acts }: { readonly item: SessionItem; re
       <End iso={summary.updated} today={item.today} {...(run ? {} : { path: projectOf(summary) })} shown={shown}>
         <span className="more-acts">
           {shown.choosing ? null : (
-            <button type="button" className="icon" data-act="look" tabIndex={-1} aria-label={t('看一眼')} aria-pressed={shown.look && tab === 0} title={t('看一眼（→）')} onClick={() => acts.look(item)}>
+            <button type="button" className="icon" data-act="look" tabIndex={-1} aria-label={t('预览')} aria-pressed={shown.look && tab === 0} title={t('预览（→）')} onClick={() => acts.look(item)}>
               <Icon name="eye" />
             </button>
           )}

@@ -531,11 +531,11 @@ async function awayFrom({ step }: Walk): Promise<void> {
   await ended();
   await actions.ask({ kind: 'presence', away: false });
   const said = (): readonly string[] => all('.asked-card .asked-a').map((one) => one.textContent ?? '');
-  await step('answer-away', [['answer-away-all', () => said().map((words) => words === '离开期间收到的问题不等待回答，已按无人回答处理' ? 'why' : words).join() === 'why,why,无人回答,无人回答,why'], ['answer-away-goes-on', () => !present('.capsule .ask') && (all('.msg.agent .md').at(-1)?.textContent ?? '') !== '']]);
+  await step('answer-away', [['answer-away-all', () => said().map((words) => words === '无人值守期间的问题没有等待回答，Agent 已继续' ? 'why' : words).join() === 'why,why,无人回答,无人回答,why'], ['answer-away-goes-on', () => !present('.capsule .ask') && (all('.msg.agent .md').at(-1)?.textContent ?? '') !== '']]);
   await sizeTo(480);
   setPrefs({ theme: 'light', language: 'en' });
   await pause(700);
-  await step('answer-away-narrow', [['answer-away-english', () => said().length > 0 && said().every((words) => /^(No one available to answer|Questions asked while you are away)/.test(words))], ['answer-acts-line', () => all('.msg.person .acts').every((one) => one.clientHeight < 30 && one.getBoundingClientRect().left >= 0)], ['answer-fits', () => document.documentElement.scrollWidth <= innerWidth]]);
+  await step('answer-away-narrow', [['answer-away-english', () => said().length > 0 && said().every((words) => /^(No one available to answer|Asked while unattended)/.test(words))], ['answer-acts-line', () => all('.msg.person .acts').every((one) => one.clientHeight < 30 && one.getBoundingClientRect().left >= 0)], ['answer-fits', () => document.documentElement.scrollWidth <= innerWidth]]);
   setPrefs({ theme: 'dark', language: 'zh' });
   await sizeTo();
 }

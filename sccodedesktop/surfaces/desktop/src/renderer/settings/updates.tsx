@@ -140,7 +140,7 @@ function Now({ state }: { readonly state: UpdateState }) {
       : phase === 'fetching'
         ? { dot: 'running', what: t('正在下载 {version}', { version }), act: <span className="num" aria-hidden="true">{`${megabytes(state.got ?? 0)} / ${megabytes(state.size ?? 0)} MB`}</span>, why: undefined }
         : phase === 'ready'
-          ? { dot: 'ok', what: t('有新版本 {version}，重启后生效', { version }), act: button(t('立即重启'), 'install'), why: sentences(bridge.platform === 'win32' ? t('已下载。安装时后台服务需要退出，因此在运行中的任务结束后安装。') : t('已下载。重启会重新打开窗口，后台服务在运行中的任务结束后更新。'), !state.held && t('不重启时，下次打开 sccode 时安装。')) }
+          ? { dot: 'ok', what: t('有新版本 {version}，重启后生效', { version }), act: button(t('立即重启'), 'install'), why: sentences(bridge.platform === 'win32' ? t('已下载，运行中的任务结束后安装。') : t('已下载。重启只重新打开窗口，运行中的任务不中断，结束后再更新其余部分。'), !state.held && t('不重启时，下次打开 sccode 时安装。')) }
           : phase === 'waiting'
             ? { dot: 'running', what: t('等待任务结束后重启，安装 {version}', { version }), act: button(t('取消'), 'wait', false), why: t('有任务在运行或有待处理项，全部结束后自动重启。') }
             : phase === 'failed' && trouble !== undefined

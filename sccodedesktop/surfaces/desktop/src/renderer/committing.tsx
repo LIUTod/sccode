@@ -172,7 +172,7 @@ export function Halted({ project, of, busy }: Next) {
     <div className="git-ask merging" role="group" aria-label={t(DOING[repository.doing])}>
       <p>{said}</p>
       <div className="row">
-        <button type="button" className="btn quiet small" data-act="hand-halted" title={t('将以上内容放入输入框')} disabled={busy} onClick={() => actions.putDraft(`${said}\n${t('请查看 git status，完成或结束这项操作。')}\n`)}>
+        <button type="button" className="btn quiet small" data-act="hand-halted" title={t('将以上内容放入输入框')} disabled={busy} onClick={() => actions.putDraft(`${said}\n${t('通过 git status 查看状态，然后完成或结束这项操作。')}\n`)}>
           {t('交给 Agent 处理')}
         </button>
       </div>
@@ -193,8 +193,8 @@ export function CommitWords({ project, files, of, busy }: Next) {
       <div className="commit-words">
         <textarea rows={1} value={words} disabled={doing === 'commit'} aria-label={t('提交说明')} placeholder={message ?? t('提交说明')} spellCheck={false} onChange={(event) => change(project, { words: event.target.value, before: undefined })} onKeyDown={keysIn(send)} />
         <div className="row">
-          <button type="button" className="link" disabled={files.length === 0 || doing !== undefined} title={t('由后台模型根据所选改动和以往的提交说明起草')} onClick={() => void draftWords(project, files)}>
-            {doing === 'draft' ? t('正在起草…') : t('起草说明')}
+          <button type="button" className="link" disabled={files.length === 0 || doing !== undefined} title={t('由辅助模型根据所选改动和以往的提交说明编写')} onClick={() => void draftWords(project, files)}>
+            {doing === 'draft' ? t('正在更新…') : t('起草说明')}
           </button>
           {before === undefined ? null : (
             <button type="button" className="link quiet" onClick={() => change(project, { words: before, before: undefined })}>
@@ -296,8 +296,8 @@ export function RequestBox({ project }: { readonly project: string }): ReactNode
         <textarea rows={3} value={body} aria-label={t('说明')} placeholder={t('说明')} onChange={(event) => changeRequest(project, { body: event.target.value })} onKeyDown={keysIn(send)} />
         <p className="muted small">{by === 'tool' ? t('将通过 {tool} 在 {host} 上创建。', { tool: tool ?? '', host: host ?? '' }) : t('本机没有已登录 {host} 的命令行工具：将在浏览器中打开预填的页面，需手动提交。', { host: host ?? '' })}</p>
         <div className="row">
-          <button type="button" className="link" disabled={doing !== undefined} title={t('由后台模型根据分支上的提交和改动起草')} onClick={() => void draftRequest(project)}>
-            {doing === 'draft' ? t('正在起草…') : t('起草说明')}
+          <button type="button" className="link" disabled={doing !== undefined} title={t('由辅助模型根据分支上的提交和改动编写')} onClick={() => void draftRequest(project)}>
+            {doing === 'draft' ? t('正在更新…') : t('起草说明')}
           </button>
           <span className="spacer" />
           <button type="button" className="btn quiet small" onClick={close}>

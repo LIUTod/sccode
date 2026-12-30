@@ -285,7 +285,7 @@ function Lacking() {
   if (computer === undefined || computer.git) return null;
   return (
     <p className="bench-lacks" data-sec="computer">
-      {t('未安装 git：撤销仅还原文件工具修改的文件')}
+      {t('未安装 git：命令修改的文件无法撤销')}
       <button type="button" className="link" onClick={() => openSettings('computer')}>
         {t('详情')}
       </button>

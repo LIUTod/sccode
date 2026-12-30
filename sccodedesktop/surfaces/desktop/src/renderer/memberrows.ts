@@ -33,7 +33,7 @@ function endOf(turn: TurnView): string | undefined {
   if (turn.state === 'failed' && notWritten(turn.error)) return missing(turn.error!);
   if (turn.state === 'failed') return turn.failure === undefined ? t('未完成：{error}', { error: turn.error === undefined ? t('发生错误') : causeOf(turn.error) }) : t(failureWords(turn.failure, turn.error).title);
   if (turn.left !== undefined) return leftLine(turn.left, getPrefs().language);
-  return turn.state === 'stopped' ? t('已停止') : turn.state === 'budget' ? t('预算已用完，已停止') : turn.state === 'cut' ? t('回复被截断，已停止') : turn.state === 'lost' ? t('已中断') : undefined;
+  return turn.state === 'stopped' ? t('已停止') : turn.state === 'budget' ? t('已达到上限，已停止') : turn.state === 'cut' ? t('回复被截断，已停止') : turn.state === 'lost' ? t('已中断') : undefined;
 }
 
 const made = new WeakMap<TurnView, readonly Told[]>();

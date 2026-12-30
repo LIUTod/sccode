@@ -29,7 +29,7 @@ export function doingOf(step: StepView): { readonly what: string; readonly name?
     close: t('关闭页面'),
     dialog: t('回应对话框'),
     files: t('上传文件'),
-    held: t('由你操作'),
+    held: t('手动操作中'),
   };
   const address = step.what === 'open' || (step.what === 'save' && /^https?:/.test(step.name ?? ''));
   const name = step.what === 'type' ? step.text : address && step.name !== undefined ? hostOf(step.name) + partsOf(step.name).after : step.name === undefined || step.name === '' ? undefined : t('「{name}」', { name: step.name });

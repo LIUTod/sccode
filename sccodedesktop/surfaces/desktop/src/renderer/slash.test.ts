@@ -70,7 +70,7 @@ describe('the menu', () => {
     expect(first('/mc')).toBe('mcp');
     expect(first('/上下文')).toBe('context');
     expect(first('/ys')).toBe('compact');
-    expect(first('/shunbian')).toBe('aside');
+    expect(first('/danduwen')).toBe('aside');
     expect(first('/sz')).toBe('settings');
     expect(first('/REL')).toBe('skill:release-notes');
     expect(first('/回滚')).toBe('skill:db-migrate');

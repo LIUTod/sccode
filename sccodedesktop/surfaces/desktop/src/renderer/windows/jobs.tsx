@@ -32,7 +32,7 @@ export function endingOf(job: Job): { readonly word: string; readonly bad: boole
   const { ended } = job;
   if (ended === undefined) return { word: t('运行中'), bad: false };
   if (ended.lost === 'unknown') return { word: t('状态不明'), bad: true };
-  if (ended.lost === 'ended') return { word: t('随后台服务停止'), bad: false };
+  if (ended.lost === 'ended') return { word: t('随 sccode 后台停止'), bad: false };
   if (ended.error !== undefined) return { word: t('无法运行'), bad: true };
   if (ended.stopped !== undefined) return { word: ended.stopped === 'the session ended' ? t('随会话停止') : t('已停止'), bad: false };
   if (job.moved === 'left') return { word: t('已结束'), bad: false };
@@ -69,7 +69,7 @@ function Row({ job, now, elsewhere }: { readonly job: Job; readonly now: number;
   const facts = [
     running ? t('已运行 {time}', { time: tookBy(job, now) }) : t('用时 {time}', { time: tookBy(job, now) }),
     running ? t('{time} 开始', { time: clock(job.began) }) : t('{time} 结束', { time: clock(job.ended?.at) }),
-    job.moved === 'person' ? t('由用户转到后台') : job.moved === 'heard' ? t('收到新消息后转到后台') : job.moved === 'time' ? t('运行时间较长，自动转到后台') : job.moved === 'left' ? t('命令结束后留下的程序，输出不收集') : undefined,
+    job.moved === 'person' ? t('由用户转到后台') : job.moved === 'heard' ? t('收到新消息后转到后台') : job.moved === 'time' ? t('运行时间较长，自动转到后台') : job.moved === 'left' ? t('命令结束后仍在运行的程序，不显示输出') : undefined,
     job.member === undefined ? undefined : t('成员 {name}', { name: job.member.name }),
     elsewhere,
   ].filter((fact) => fact !== undefined);
@@ -144,7 +144,7 @@ export function Jobs({ session }: { readonly session: string }) {
           </ul>
         </section>
       ))}
-      <Hint>{t('后台命令由后台服务运行，关闭窗口不影响；后台服务停止时一并结束。命令结束时告知模型。')}</Hint>
+      <Hint>{t('关闭窗口或退出 sccode 后，后台命令继续运行；关机时一并结束。命令结束后，Agent 会收到结果。')}</Hint>
     </>
   );
 }

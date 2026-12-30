@@ -40,7 +40,7 @@ export default async function seed({ home: root, project }) {
   await life.note(moment(17, '14:03'), 'self.md', 'correction', '修改多个文件前，先列出将修改的文件。', '先列出要改的文件，别直接改', 'second#1');
   await life.beat(moment(17, '15:10'));
   life.session('third', moment(13, '10:30'), ['重构通知模块', ...some(5, 2)], { bad: [5] });
-  answer('- 修改 3 个以上文件前，先列出将修改的文件。', '改动多个文件前先列出文件：两次更正都指向这一点。');
+  answer('- 修改 3 个以上文件前，先列出将修改的文件。', '改动多个文件前先列出文件：两次纠正都指向这一点。');
   await life.note(moment(13, '10:34'), 'self.md', 'correction', '修改多个文件之前，先列出将修改的文件。', '我说过先列出要改的文件', 'third#1 · again second#1');
   // Said again: drafted, on trial, and after thirty turns kept.
   await life.beat(moment(13, '11:05'));
@@ -67,7 +67,7 @@ export default async function seed({ home: root, project }) {
   await life.beat(moment(6, '15:40'));
   life.session('trial-b', moment(5, '09:40'), ['为什么这样改', '依据是什么', '接口超时怎么处理', '列一下影响范围', '跑一下测试', '说明一下原因', '写出改动的文件', '再检查一遍'], { bad: [1, 2, 4, 6, 8], back: 6 });
   // Taken back; asked again the same day, the model finds nothing for it in the same notes.
-  life.answer({ seed: null, why: '更正只涉及回答的顺序，工作方式中没有需要改的内容。' });
+  life.answer({ seed: null, why: '纠正只涉及回答的顺序，长期要求中没有需要改的内容。' });
   await life.beat(moment(5, '10:20'));
 
   // Notes tidied in the night; then the person writes a line of their own.

@@ -68,7 +68,7 @@ export function Personal() {
             : t('二进制文件，不支持预览。');
   const compared = comparing && clash?.theirs !== undefined && draft !== undefined;
   return (
-    <Part name={t('个人说明')} foot={t('全部项目的会话都会读取。修改后，新会话按新内容开始，进行中的会话会收到更改通知。其他使用此文件的 Agent 同样读取。停止输入后自动保存。')} bare>
+    <Part name={t('给 Agent 的说明')} foot={t('在所有项目中生效：新会话直接使用，进行中的会话会收到修改。其他使用此文件的 Agent 也会读取。停止输入后自动保存。')} bare>
       <div className="personal" data-row="personal" ref={box}>
         <div className="personal-head on-line">
           <Path path={shortPath(path, bridge.platform)} whole={path} />
@@ -95,7 +95,7 @@ export function Personal() {
         ) : !shown ? null : (
           <textarea
             className="personal-text"
-            aria-label={t('个人说明')}
+            aria-label={t('给 Agent 的说明')}
             placeholder={t('例如：回答使用简体中文；提交说明使用英文')}
             spellCheck={false}
             readOnly={why !== undefined && draft === undefined}

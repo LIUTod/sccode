@@ -78,10 +78,10 @@ export function useWords(draft: Draft, { opens, put, wrong = {} }: { readonly op
     },
     mode: { label: t('权限'), value: draft.mode, options: RUN_MODES.map((value) => ({ value, name: modeWords(value) })), onChange: (mode) => put({ mode: mode as RunMode }) },
     budget: {
-      label: t('每次的预算（token）'),
+      label: t('每次的用量上限（token）'),
       shown: budget === undefined ? draft.budget : budgetWords(budget),
       typed: draft.budget,
-      hint: t('用完即停止。'),
+      hint: t('达到上限即停止。'),
       refuse: (typed) => (amountOf(typed) === undefined ? t('填写 token 数，例如 200,000') : undefined),
       onChange: (typed) => put({ budget: grouped(amountOf(typed)!) }),
     },

@@ -156,11 +156,11 @@ describe('the members under the line of their session', () => {
   });
   it.each([
     ['done', {}, 'ok', undefined],
-    ['done, its last answer naming a step', { left: 'named' }, 'unread', '未执行下一步'],
-    ['done without an answer', { left: 'empty' }, 'unread', '无最终回复'],
+    ['done, its last answer naming a step', { left: 'named' }, 'unread', '只说了下一步，没有执行'],
+    ['done without an answer', { left: 'empty' }, 'unread', '没有最终回复'],
     ['cut off at the output limit', { ended: 'cut' }, 'unread', '回复达到输出上限'],
     ['stopped', { ended: 'stopped' }, 'unread', '已停止'],
-    ['at the end of its budget', { ended: 'budget' }, 'unread', '预算已用完'],
+    ['at the end of its budget', { ended: 'budget' }, 'unread', '已达到上限'],
     ['failed', { ended: 'failed' }, 'bad', '未完成'],
     ['lost, as sccode stopped', { ended: 'lost' }, 'unread', '已中断'],
     ['ended in a way this window does not know', { ended: 'later' }, 'bad', '未完成'],
@@ -234,7 +234,7 @@ describe('the head of all of them', () => {
     const blocked = row('b', 0, { kind: 'goal', card: undefined });
     expect(headOf([reading, edited], [blocked, row('a', 12)])).toMatchObject({ session: 'a', words: '待批准 · A' });
     expect(headOf([reading, over('b', 60)], [blocked])).toMatchObject({ kind: 'busy', session: 'a' });
-    expect(headOf([over('a', 60), over('b', 60)], [blocked])).toEqual({ kind: 'waiting', id: 'q0', session: 'b', words: '目标受阻 · B', whole: '目标受阻 · B' });
+    expect(headOf([over('a', 60), over('b', 60)], [blocked])).toEqual({ kind: 'waiting', id: 'q0', session: 'b', words: '目标需要处理 · B', whole: '目标需要处理 · B' });
     // Of a session that is not on the stage.
     expect(headOf([reading], [row('z', 1)])?.kind).toBe('busy');
   });

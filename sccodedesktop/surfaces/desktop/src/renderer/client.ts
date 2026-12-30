@@ -30,7 +30,7 @@ export function connectClient(handlers: { readonly notice: (notice: Notice) => v
     for (const [id, done] of waiting) {
       if (unsent.has(id)) continue;
       waiting.delete(id);
-      done({ id, ok: false, error: t('与后台服务的连接已恢复') });
+      done({ id, ok: false, error: t('已重新连接，可重试') });
     }
     port = given;
     given.onmessage = (event: MessageEvent<unknown>) => {
@@ -67,7 +67,7 @@ export function connectClient(handlers: { readonly notice: (notice: Notice) => v
 }
 
 /** The way to the service fell before it answered: whether it was done is not known. */
-export const cutOff = (response: Response): boolean => failure(response) === t('与后台服务的连接已恢复');
+export const cutOff = (response: Response): boolean => failure(response) === t('已重新连接，可重试');
 
 /** The failure in a response, if it is one. */
 export const failure = (response: Response): string | undefined => (response.ok ? undefined : response.error);

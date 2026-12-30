@@ -10,10 +10,10 @@ const step = (over: Partial<GrowthStep>): GrowthStep => ({ id: 'x', at: '2026-12
 
 describe('how it grows, in words', () => {
   it('why a draft was not used; the model\'s own reason as it wrote it, one not known here as unreadable', () => {
-    expect(refusedWords('nothing in the notes belongs in it: 只和一个项目有关')).toBe('笔记中没有需要修改工作方式的内容：只和一个项目有关');
-    expect(refusedWords('it takes out a line the person wrote: "- Mine."')).toBe('删除了手动编写的内容');
+    expect(refusedWords('nothing in the notes belongs in it: 只和一个项目有关')).toBe('笔记中没有需要更新的内容：只和一个项目有关');
+    expect(refusedWords('it takes out a line the person wrote: "- Mine."')).toBe('会删除手动编写的内容');
     expect(refusedWords('it adds 1200 characters; at most 1000')).toBe('改动过大');
-    expect(refusedWords('stopped before the draft was done')).toBe('起草中断');
+    expect(refusedWords('stopped before the draft was done')).toBe('更新中断');
     expect(refusedWords('no draft could be read from the answer')).toBe('内容无法读取');
   });
 
@@ -24,11 +24,11 @@ describe('how it grows, in words', () => {
     const trial = { id: 't', at: '', by: 'program', began: 'again', why: 'w', words: [], of: 30, against: [] } as const;
     expect(stepTitle(step({ kind: 'seed', trial: { ...trial, lines: [{ put: '- 先说结论。', notes: [0] }, { put: '- 再说依据。', notes: [0] }, { take: '- 旧的。' }] } }))).toBe('先说结论，等 2 处');
     expect(stepTitle(step({ kind: 'seed', trial: { ...trial, lines: [{ take: '- 旧的。' }] } }))).toBe('删除：旧的。');
-    expect(stepTitle(step({ kind: 'seed', by: 'person', message: 'the person changed the seed' }))).toBe('手动修改工作方式');
+    expect(stepTitle(step({ kind: 'seed', by: 'person', message: 'the person changed the seed' }))).toBe('手动修改长期要求');
     const found = step({ kind: 'seed', message: 'changes found after turn 3 of session s' });
-    expect([stepTitle(found), foundWhen(found)]).toEqual(['工作方式有变更', '第 3 轮后发现']);
+    expect([stepTitle(found), foundWhen(found)]).toEqual(['长期要求有修改', '在第 3 轮后发现']);
     expect(foundWhen({ ...found, by: 'person' })).toBeUndefined();
-    expect(foundWhen({ kind: 'note', message: 'changes found during turn 3 of session s' })).toBe('第 3 轮期间发现');
+    expect(foundWhen({ kind: 'note', message: 'changes found during turn 3 of session s' })).toBe('在第 3 轮期间发现');
     const file = (lines: { kind: 'add' | 'del'; text: string }[]) => ({ path: 'skills/release/SKILL.md', lines, more: 0 });
     expect(stepTitle(step({ kind: 'skill', skill: 'release', files: [file([{ kind: 'add', text: '---' }, { kind: 'add', text: 'name: release' }])] }))).toBe('新增技能 release');
     expect(stepTitle(step({ kind: 'skill', skill: 'release', files: [file([{ kind: 'add', text: '4. One more.' }])] }))).toBe('修改技能 release');
@@ -48,11 +48,11 @@ describe('how it grows, in words', () => {
   it('how a trial ended and why, in turns; ended early when it is clear already', () => {
     const count = (turns: number, bad: number) => ({ turns, bad, undone: 0, stopped: bad, corrected: 0 });
     const ended = (to: 'kept' | 'back' | 'person', by: 'ruler' | 'person') => ({ at: '', to, by });
-    expect(endedWords({ ended: ended('kept', 'ruler'), before: count(30, 2), after: count(30, 1), of: 30 })).toBe('试用 30 轮，撤销、停止或更正 1 次（试用前 30 轮 2 次），未达到恢复标准，已保留。');
-    expect(endedWords({ ended: ended('back', 'ruler'), before: count(30, 0), after: count(10, 5), of: 30 })).toBe('试用到第 10 轮，已撤销、停止或更正 5 次（试用前 30 轮 0 次），达到恢复标准，提前恢复原样。');
-    expect(endedWords({ ended: ended('back', 'ruler'), before: count(0, 0), after: count(30, 3), of: 30 })).toContain('（试用前没有可比较的轮次），达到恢复标准，已恢复原样。');
-    expect(endedWords({ ended: ended('back', 'person'), before: count(30, 0), after: count(3, 1), of: 30 })).toBe('试用到第 3 轮时，已手动恢复原样。');
-    expect(endedWords({ ended: ended('person', 'person'), before: count(30, 0), after: count(4, 0), of: 30 })).toContain('以手动修改的为准');
+    expect(endedWords({ ended: ended('kept', 'ruler'), before: count(30, 2), after: count(30, 1), of: 30 })).toBe('试行 30 轮，撤销、停止或纠正 1 次（试行前 30 轮 2 次），已保留。');
+    expect(endedWords({ ended: ended('back', 'ruler'), before: count(30, 0), after: count(10, 5), of: 30 })).toBe('试行到第 10 轮，撤销、停止或纠正已达 5 次（试行前 30 轮 0 次），次数过多，提前改回。');
+    expect(endedWords({ ended: ended('back', 'ruler'), before: count(0, 0), after: count(30, 3), of: 30 })).toContain('（试行前没有可比较的对话），次数过多，已改回。');
+    expect(endedWords({ ended: ended('back', 'person'), before: count(30, 0), after: count(3, 1), of: 30 })).toBe('试行到第 3 轮时手动改回。');
+    expect(endedWords({ ended: ended('person', 'person'), before: count(30, 0), after: count(4, 0), of: 30 })).toContain('使用修改后的内容');
     // Still running: nothing to say of how it ended.
     expect(endedWords({ before: count(30, 0), after: count(3, 1), of: 30 })).toBeUndefined();
   });
@@ -92,16 +92,17 @@ describe('the way of working, line by line', () => {
   it('where a line comes from: its trial and how that went; none for one written by hand, or still on trial', () => {
     const count = (bad: number, turns = 30) => ({ turns, undone: 0, stopped: 0, corrected: bad, bad });
     const from = { id: 't', at: '2025-03-01T10:00:00Z', by: 'program' as const, began: 'again' as const, words: [], of: 30 };
-    expect(lineWords({ at: 0, text: '- a' })).toBeUndefined();
-    expect(lineWords({ at: 0, text: '- a', from })).toBeUndefined();
-    expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'kept', by: 'ruler' }, before: count(3), after: count(1) } })).toMatch(/ 试用后保留 · 撤销、停止、更正占比 10% → 3%$/);
+    expect(lineWords({ at: 0, text: '- a' })).toEqual([]);
+    expect(lineWords({ at: 0, text: '- a', from })).toEqual([]);
+    expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'kept', by: 'ruler' }, before: count(3), after: count(1) } })).toEqual([expect.stringMatching(/ 起保留$/), '撤销、停止、纠正：每 30 轮 3 次 → 1 次']);
+    expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'kept', by: 'ruler' }, before: count(3), after: count(1, 5) } })[1]).toBe('撤销、停止、纠正的比例：10% → 20%');
     // Ended by a change of the person's: it stands, and nothing was found out about it.
-    expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'person', by: 'person' }, before: count(3), after: count(1, 5) } })).toMatch(/ 试用提前结束，无比较结果$/);
+    expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'person', by: 'person' }, before: count(3), after: count(1, 5) } })).toEqual([expect.stringMatching(/ 提前结束试行，没有比较结果$/)]);
   });
 
   it('why a line could not be changed, in the window\'s words; one not known here as it was said', () => {
     expect(lineRefusal('that line is not there any more')).toBe('该行已不在文件中');
-    expect(lineRefusal('the seed would be 9000 characters; at most 8000')).toBe('工作方式最多 8000 个字符');
+    expect(lineRefusal('the seed would be 9000 characters; at most 8000')).toBe('长期要求最多 8000 个字符');
     expect(lineRefusal('disk full')).toBe('disk full');
   });
 });

@@ -63,15 +63,15 @@ export const walk: AreaWalk = {
     'budget-unlimited': '取消上限', 'unlimited-said': '寫著未設上限',
     'budget-turns': '鋪滿：左邊同小窗，右邊一輪一根', 'turns-each': '每一輪一根，末尾一根是現在', 'turns-tall': '圖和左邊差不多高，那條線在它寫的那個百分比上', 'course-held': '放不下的在自己的框裡橫着滾，標題和 80% 還在右端', 'turns-keys': '左鍵走到前一輪，寫出那一輪之後的佔用',
     'budget-turn-gone': '按下一根：回到對話裡的那一輪', 'gone-there': '對話裡是那一輪',
-    'budget-handed': '壓縮以後：液面落下，寫明是估的', 'handed-falls': '對話那一行比壓縮前少', 'handed-near': '寫「约」和「下一次请求后更新」',
+    'budget-handed': '壓縮以後：液面落下，寫明是估的', 'handed-falls': '對話那一行比壓縮前少', 'handed-near': '寫「约」和「下一步后更新」',
     'budget-handed-turns': '鋪滿時標出交接的地方', 'handed-mark': '那一輪前面一道虛線，寫「交接」',
-    'budget-near': '過了 80%：線和百分比變色，寫明下一次請求前壓縮', 'near-warn': '窗裡和工具行都變色', 'near-said': '寫明「下一次请求前压缩」',
+    'budget-near': '過了 80%：線和百分比變色，寫明下一次請求前壓縮', 'near-warn': '窗裡和工具行都變色', 'near-said': '寫明「下一步前压缩」',
     'budget-missed': '過了 80%、模型沒有寫出摘要：對話裡一行說明，工作照常完成', 'missed-line': '對話裡寫明模型未寫出、稍後自動重試', 'missed-said': '窗裡寫明上次未能壓縮', 'missed-goes-on': '這一輪照常有回答',
     'budget-missed-en': '同一處，英文、淺色',
     'budget-english': '英文、淺色', 'budget-english-wide': '英文、鋪滿', 'english-fits': '沒有一處超出或疊在一起',
     'budget-narrow': '400 寬的窗口', 'narrow-fits': '沒有超出窗口',
     'budget-rest': '沒有從緩存讀的部分去了哪裡：每個原因一項，合起來就是未命中的全部', 'rest-told': '新內容、服務取整、改過強度、換過模型、服務未命中，各是該有的數', 'rest-why': '每一項懸停都寫著為什麼',
-    'budget-rest-en': '同一處，英文、淺色',
+    'budget-rest-en': '同一處，英文、淺色', 'budget-rest-narrow': '小窗旁邊最窄的一欄', 'acts-whole': '消息下面那排按鍵整排看得見，沒有伸出頁面',
     'again-model': '模型選單：換模型之前寫明已有的內容要重新讀取多少', 'again-lower': '窗口較矮', 'again-low': '窗口再矮：列表和那幾行說明之外，這一句讓出位置', 'again-other': '換到一個會思考、改強度會丟緩存的模型', 'again-en': '同一處，英文、淺色', 'again-whole': '那一句整句看得見，不多於兩行', 'again-keeps': '這個模型改強度不影響緩存，寫明', 'again-may': '換到另一個模型：寫明改強度後可能也會', 'again-room': '窗口矮的時候，選單整個在窗口裡，最後一行看得見',
   },
   async run({ step }) {
@@ -118,12 +118,12 @@ export const walk: AreaWalk = {
     await pause(100);
     click('[data-act="set-budget"]');
     await until(() => !present('#budget-more') && present('.of-purse .meter'), 5000);
-    await step('budget-limited', [['limited-said', () => /已用 \d+%/.test(words('.of-purse')) && words('.of-purse').includes('20 万')], ['limited-tools', () => words('.tools .meters').includes('预算')], ['budget-columns', columnsStand]]);
+    await step('budget-limited', [['limited-said', () => /已用 \d+%/.test(words('.of-purse')) && words('.of-purse').includes('20 万')], ['limited-tools', () => words('.tools .meters').includes('用量')], ['budget-columns', columnsStand]]);
     click('[data-act="budget-edit"]');
     await until(() => present('[data-act="no-limit"]'), 3000);
     click('[data-act="no-limit"]');
     await until(() => words('.of-purse').includes('未设上限'), 5000);
-    await step('budget-unlimited', [['unlimited-said', () => words('.of-purse').includes('未设上限') && !present('#budget-more') && !words('.tools .meters').includes('预算')]]);
+    await step('budget-unlimited', [['unlimited-said', () => words('.of-purse').includes('未设上限') && !present('#budget-more') && !words('.tools .meters').includes('用量')]]);
 
     for (const n of [2, 3, 4]) await turn(`load: turn ${String(n)}`);
     click('.panel [data-act="full"]');
@@ -163,13 +163,13 @@ export const walk: AreaWalk = {
 
     const stood = talked();
     click('.panel [data-act="compact"]');
-    await until(() => words('.ctx-now').includes('下一次请求后更新') && !running(), 30_000);
+    await until(() => words('.ctx-now').includes('下一步后更新') && !running(), 30_000);
     await pause(600);
     await step('budget-handed', [['handed-falls', () => talked() > 0 && talked() < stood], ['handed-near', () => words('.ctx-now b').startsWith('约')], ['level-stands', stands]]);
     await turn('load: turn 5');
     click('.panel [data-act="full"]');
     await until(() => present('.ctx-course .handed'), 5000);
-    await step('budget-handed-turns', [['handed-mark', () => words('.ctx-course .handed > span') === '交接']]);
+    await step('budget-handed-turns', [['handed-mark', () => words('.ctx-course .handed > span') === '摘要']]);
     setPrefs({ language: 'en', theme: 'light' });
     await until(() => words('.ctx-course').includes('Handoff'), 5000);
     const apart = (): boolean => inside() && columnsStand() && all('.budget-line').every((line) => [...line.children].every((one, at, of) => at === 0 || one.getBoundingClientRect().left >= of[at - 1]!.getBoundingClientRect().right));
@@ -178,7 +178,7 @@ export const walk: AreaWalk = {
     await until(() => present('.budget:not(.wide)'), 5000);
     await step('budget-english', [['english-fits', apart], ['budget-whole', () => whole('.panel .panel-body')]]);
     setPrefs({ language: 'zh', theme: 'dark' });
-    await until(() => words('.budget').includes('预算'), 5000);
+    await until(() => words('.budget').includes('用量上限'), 5000);
     await sizeTo(400, 820);
     await until(() => present('.budget'), 3000);
     await step('budget-narrow', [['narrow-fits', () => inside() && (document.querySelector('.panel')?.getBoundingClientRect().right ?? 999) <= window.innerWidth]]);
@@ -196,13 +196,13 @@ export const walk: AreaWalk = {
     await pause(900);
     await step('budget-near', [
       ['near-warn', () => full() >= 80 && present('.level-whole.warn') && present('.tools .level-dot.warn') && present('.tools .context.warn')],
-      ['near-said', () => words('.level-said').includes('下一次请求前压缩')],
+      ['near-said', () => words('.level-said').includes('下一步前压缩')],
       ['level-stands', stands],
     ]);
     await turn('压缩：没有写出摘要');
     await pause(900);
     await step('budget-missed', [
-      ['missed-line', () => all('.msg, .note, .row').some((one) => (one.textContent ?? '').includes('上下文接近上限，模型未写出交接摘要，稍后自动重试'))],
+      ['missed-line', () => all('.msg, .note, .row').some((one) => (one.textContent ?? '').includes('上下文接近上限，模型没有写出摘要，稍后自动重试'))],
       ['missed-said', () => words('.level-said').includes('上次未能压缩') && wholeMark()],
       ['missed-goes-on', () => (document.querySelector('main')?.textContent ?? '').includes('接口的超时设置已核对')],
     ]);
@@ -236,7 +236,12 @@ export const walk: AreaWalk = {
     ]);
     setPrefs({ language: 'en', theme: 'light' });
     await until(() => words('.of-missed').includes('Not cached'), 5000);
-    await step('budget-rest-en', [['english-fits', apart], ['budget-whole', () => whole('.panel .panel-body')]]);
+    // The keys under what was said, in the longest words and the narrowest column there is beside a panel.
+    const keysWhole = (): boolean => all('.msg.person .acts').length > 0 && all('.msg.person .acts').every((one) => one.getBoundingClientRect().left >= document.querySelector('.page-main')!.getBoundingClientRect().left - 0.5);
+    await step('budget-rest-en', [['english-fits', apart], ['budget-whole', () => whole('.panel .panel-body')], ['acts-whole', keysWhole]]);
+    await sizeTo(960, 860);
+    await step('budget-rest-narrow', [['acts-whole', keysWhole]]);
+    await sizeTo(1000, 860);
     setPrefs({ language: 'zh', theme: 'dark' });
     toggleSmallWindow('budget');
     await until(() => !present('.panel'), 3000);
@@ -265,9 +270,9 @@ export const walk: AreaWalk = {
     const { models } = getState().settings!;
     await actions.choose('model', Object.keys(models).find((name) => models[name]!.keeps !== true && levelsFor(models[name], undefined).fixed === undefined)!, getState().active);
     await openModels();
-    await step('again-other', [['again-may', () => again().includes('改思考强度后可能也会')], ['again-whole', saidWhole], ['again-room', inRoom]]);
+    await step('again-other', [['again-may', () => again().includes('改思考强度后也可能重新读取')], ['again-whole', saidWhole], ['again-room', inRoom]]);
     setPrefs({ language: 'en', theme: 'light' });
-    await until(() => again().includes('may as well'), 5000);
+    await until(() => again().includes('may do the same'), 5000);
     await step('again-en', [['again-whole', saidWhole], ['again-room', inRoom]]);
     setPrefs({ language: 'zh', theme: 'dark' });
     click('.pick.model');

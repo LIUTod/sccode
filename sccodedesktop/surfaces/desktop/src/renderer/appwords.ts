@@ -45,8 +45,8 @@ export function appWords(text: string): string | undefined {
   const job = /^Background job \S+ (?:\(left [^)]*\) )?(.+?)(?: after [\d.]+ s)?: (.*)$/m.exec(text);
   if (job !== null) {
     if (job[1]!.startsWith('was stopped')) return t('后台命令已停止：{command}', { command: job[2]! });
-    if (job[1] === 'ended when sccode stopped') return t('后台命令随后台服务停止：{command}', { command: job[2]! });
-    if (job[1]!.startsWith('was running when')) return t('后台服务停止时后台命令仍在运行，状态不明：{command}', { command: job[2]! });
+    if (job[1] === 'ended when sccode stopped') return t('sccode 后台停止，命令随之结束：{command}', { command: job[2]! });
+    if (job[1]!.startsWith('was running when')) return t('sccode 后台停止时命令仍在运行，结果不明：{command}', { command: job[2]! });
     const code = /^ended with exit code (\d+)$/.exec(job[1]!)?.[1];
     return code === undefined || code === '0' ? t('后台命令已结束：{command}', { command: job[2]! }) : t('后台命令失败（退出码 {code}）：{command}', { code, command: job[2]! });
   }

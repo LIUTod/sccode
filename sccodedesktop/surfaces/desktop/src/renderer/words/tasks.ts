@@ -27,7 +27,7 @@ export const words: Readonly<Record<string, string>> = {
   '{n} 次未完成': '{n} not finished',
   '{n} 次失败': '{n} failed',
   '{n} 次中断': '{n} interrupted',
-  '{n} 次预算用完': '{n} out of budget',
+  '{n} 次达到上限': '{n} reached the limit',
   '{n} 次错过': '{n} missed',
   '{n} 次停止': '{n} stopped',
   '{n} 次已运行': '{n} run',
@@ -36,7 +36,7 @@ export const words: Readonly<Record<string, string>> = {
   '{n} 个已启用': '{n} on',
   '{n} 个已停用': '{n} off',
   '今天已用 {spent}，每日上限{cap}。': '{spent} used today. Daily limit: {cap}.',
-  '今天已用 {spent}，已达到每日上限{cap}；今天之后的任务不运行。': '{spent} used today: the daily limit of {cap} is reached. Tasks due later today will not run.',
+  '今天已用 {spent}，已达到每日上限{cap}；今天不再运行任务。': '{spent} used today: the daily limit of {cap} is reached. No more tasks run today.',
   '不限|cap': 'none',
   '留空为不限。': 'Empty means no limit.',
 };

@@ -27,7 +27,7 @@ export function PageCard({ card, cards, row, writing }: { readonly card: Card; r
         <Pager card={card} cards={cards} row={row} />
       </div>
       <p className="q-text">{t('{site} 要求确认由真人操作', { site: question.text })}</p>
-      <p className="rule">{held ? t('网页由你操作。完成验证后交还，Agent 从该网页继续。') : t('Agent 不处理此类验证，正在等待。接手网页，完成验证后交还。')}</p>
+      <p className="rule">{held ? t('网页已转为手动操作。完成验证后交还，Agent 从该网页继续。') : t('Agent 不处理此类验证，正在等待。接手网页，完成验证后交还。')}</p>
       <div className="row">
         <button type="button" className="btn quiet" data-act="skip" onClick={() => actions.answer(question.question, null)}>
           {t('跳过')} <kbd>Esc</kbd>

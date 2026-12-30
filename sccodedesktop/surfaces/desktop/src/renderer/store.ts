@@ -359,7 +359,7 @@ const inSession = (what: string, session: string): string => {
 };
 
 /** A model chosen that waits for the one in use to write a handoff. */
-const waitsFor = (model: string): string => t('当前对话接近或超过 {model} 的上下文上限：先由当前模型生成交接摘要，再切换', { model: modelTitle(model, state.settings?.models) });
+const waitsFor = (model: string): string => t('当前对话接近或超过 {model} 的上下文上限：先由当前模型压缩为摘要，再切换', { model: modelTitle(model, state.settings?.models) });
 
 const remember = (project: string): void => set({ projects: [project, ...state.projects.filter((known) => known !== project)] });
 
@@ -645,8 +645,8 @@ function heard(notice: Notice): void {
       if (notice.stays === 'removed') return fail(inSession(t('未能切换模型'), notice.session), notice.error);
       if (state.sessions[notice.session] === undefined) return;
       if (notice.model !== undefined && notice.window !== undefined) return patchSession(notice.session, { model: notice.model, window: notice.window });
-      if (notice.stays === 'stopped') return say(t('已停止生成交接摘要，模型未更换'));
-      return fail(t('未能切换模型'), notice.error ?? t('发生错误'), t('当前模型未能生成交接摘要，模型未更换。再次选择 {model} 时，由它根据缩略的对话生成。', { model: notice.name }));
+      if (notice.stays === 'stopped') return say(t('已停止编写摘要，模型未更换'));
+      return fail(t('未能切换模型'), notice.error ?? t('发生错误'), t('当前模型没有写出摘要，模型未更换。再次选择 {model} 时，由该模型根据精简后的对话编写。', { model: notice.name }));
     }
     case 'live': {
       const session = state.sessions[notice.session];
@@ -668,7 +668,7 @@ function heard(notice: Notice): void {
       // A member's end is its lead's news. Where it goes on, what was asked for is not done yet.
       if (!notice.running && notice.end !== undefined && notice.end.reason !== 'stopped' && !(goesOn && notice.end.reason === 'done') && state.sessions[notice.session]?.member === undefined) {
         const end = notice.end;
-        tell('tellDone', notice.session, end.reason === 'done' ? (end.left === undefined ? t('已完成') : leftLine(end.left, getPrefs().language)) : end.reason === 'budget' ? t('预算已用完，已停止') : end.reason === 'cut' ? t('回复被截断，已停止') : t('未完成：{error}', { error: notWritten(end.error) ? t(failureWords(end.failure, end.error).title) : (end.error === undefined ? t('发生错误') : causeOf(end.error)) }));
+        tell('tellDone', notice.session, end.reason === 'done' ? (end.left === undefined ? t('已完成') : leftLine(end.left, getPrefs().language)) : end.reason === 'budget' ? t('已达到上限，已停止') : end.reason === 'cut' ? t('回复被截断，已停止') : t('未完成：{error}', { error: notWritten(end.error) ? t(failureWords(end.failure, end.error).title) : (end.error === undefined ? t('发生错误') : causeOf(end.error)) }));
       }
       return;
     }
@@ -951,7 +951,7 @@ export const actions = {
     if (id === BENCH || lines === undefined) return;
     const answer = await ask({ kind: 'fork', session: id, turn: transcript(lines).current });
     const problem = failure(answer);
-    if (problem !== undefined) return fail(t('未能另开会话'), problem);
+    if (problem !== undefined) return fail(t('未能在新会话中继续'), problem);
     await actions.open((answer as { forked: string }).forked);
   },
 
@@ -964,7 +964,7 @@ export const actions = {
     }
     const answer = await ask({ kind: 'fork', session: id, turn: after });
     const problem = failure(answer);
-    if (problem !== undefined) return fail(t('未能另开会话'), problem);
+    if (problem !== undefined) return fail(t('未能在新会话中继续'), problem);
     const { forked } = answer as { forked: string };
     await actions.open(forked);
     if (state.active === forked) then();
@@ -978,7 +978,7 @@ export const actions = {
     if (problem !== undefined) return fail(t('未能压缩上下文'), problem);
     const compacting = (answer as { compacting?: string }).compacting;
     if (compacting === 'nothing') say(t('暂无可压缩的内容'));
-    else if (compacting === 'next') say(t('将在下一次请求模型前压缩'));
+    else if (compacting === 'next') say(t('将在下一步前压缩'));
   },
 
   /**
@@ -1048,7 +1048,7 @@ export const actions = {
   /** What a session may use from now on, in tokens; false: it stays as it was. */
   async setBudget(session: string, tokens: number): Promise<boolean> {
     const problem = failure(await askOf({ kind: 'budget', session, tokens }));
-    fail(t('未能更改预算'), problem);
+    fail(t('未能更改用量上限'), problem);
     return problem === undefined;
   },
 

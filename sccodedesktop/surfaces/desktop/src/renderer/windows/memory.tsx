@@ -61,7 +61,7 @@ function Tidied({ view }: { readonly view: NotesView }) {
   return (
     <div className="page-parts mem-tidied">
       <p className="mem-outcome">
-        {[dayAndTime(tidy.at), tidyLine(tidy), left > 0 ? t('{n} 项未通过检查，未应用', { n: left }) : '', tidy.tokens === 0 ? '' : t('用量 {n} token', { n: tokens(tidy.tokens) })].filter((part) => part !== '').join(' · ')}
+        {[dayAndTime(tidy.at), tidyLine(tidy), left > 0 ? t('{n} 处整理不符合规则，未采用', { n: left }) : '', tidy.tokens === 0 ? '' : t('用量 {n} token', { n: tokens(tidy.tokens) })].filter((part) => part !== '').join(' · ')}
       </p>
       {merged.length === 0 ? null : (
         <Part name={t('合并|tidy')} count={merged.length}>
@@ -98,7 +98,7 @@ function Tidied({ view }: { readonly view: NotesView }) {
           ))}
         </Part>
       )}
-      <p className="part-foot">{t('整理只合并、移动或停用笔记，不改写内容。更正不会被合并，仅在被更晚的笔记取代时停用。手动添加的笔记不会被合并或停用。')}</p>
+      <p className="part-foot">{t('整理只合并、移动或停用笔记，不改写内容。手动添加的笔记不合并、不停用；纠正不合并，有更新的说法时才停用。')}</p>
     </div>
   );
 }
@@ -151,8 +151,8 @@ function Upkeep({ view }: { readonly view: NotesView }) {
         {corrections.total === 0 ? null : (
           <div className="mem-rate">
             <span className="set-name">
-              <span>{t('更正重复率')}</span>
-              <small>{t('重复出现的更正所占比例')}</small>
+              <span>{t('重复纠正的比例')}</span>
+              <small>{t('同一件事被再次纠正的比例，越低越好')}</small>
             </span>
             <span className="st">{t('{share}%（{n} / {total}）', { share, n: corrections.repeated, total: corrections.total })}</span>
           </div>
@@ -186,9 +186,9 @@ function Find({ query, kind, many }: { readonly query: string; readonly kind: Ki
   );
 }
 
-const nameOf = (section: Section): string => ({ project: t('本项目'), self: t('协作'), person: t('用户'), retired: t('已停用|notes') })[section];
+const nameOf = (section: Section): string => ({ project: t('本项目'), self: t('协作约定'), person: t('用户信息'), retired: t('已停用|notes') })[section];
 /** Where the notes of a place are used. */
-const useOf = (section: Section): string => ({ project: t('仅用于此项目'), self: t('沟通和协作的约定，用于所有项目'), person: t('背景和偏好，用于所有项目'), retired: t('不再提供给 Agent') })[section];
+const useOf = (section: Section): string => ({ project: t('仅用于此项目'), self: t('关于沟通和做事方式的笔记，用于所有项目'), person: t('背景和偏好，用于所有项目'), retired: t('不再提供给 Agent') })[section];
 
 /** The notes of one place; or, looked for by words, those of every place, each under its name. `onGo`: what was written elsewhere, or of a new one, is gone on with. */
 function Notes({ view, section, project, fresh, form, onGo }: { readonly view: NotesView; readonly section: Section; readonly project: string | undefined; readonly fresh: ReadonlySet<string>; readonly form: ReactNode; readonly onGo: (one: KeptNote, section: Section) => void }) {
@@ -237,7 +237,7 @@ function Notes({ view, section, project, fresh, form, onGo }: { readonly view: N
           </button>
         </div>
       ) : (
-        <p className="part-none">{view.keep && section !== 'retired' ? t('暂无笔记。对话中的偏好、决定和更正会自动记录在此。') : t('暂无笔记。')}</p>
+        <p className="part-none">{view.keep && section !== 'retired' ? t('暂无笔记。对话中的偏好、决定和纠正会自动记录在此。') : t('暂无笔记。')}</p>
       )}
     </div>
   );
@@ -267,7 +267,7 @@ export function MemoryHead() {
   if (!(part === 'notes' ? read : part === 'ways' && told)) return null;
   return (
     <span className="head-acts">
-      {part === 'notes' ? <HeadAdd name={t('添加笔记')} act="add" on={adding} onPress={beginNote} /> : <HeadAdd name={t('添加工作方式')} act="add" on={adding} onPress={() => place.set({ adding: true })} />}
+      {part === 'notes' ? <HeadAdd name={t('添加笔记')} act="add" on={adding} onPress={beginNote} /> : <HeadAdd name={t('添加要求')} act="add" on={adding} onPress={() => place.set({ adding: true })} />}
     </span>
   );
 }
@@ -343,11 +343,11 @@ export function Memory() {
   const week = there === undefined || there.week.sessions === 0 ? [] : [t('近 7 天 {kept} 条 · {n} token', { kept: there.week.kept, n: tokens(there.week.tokens) })];
   const options: readonly SectionOf<At>[] = [
     ...PLACES.filter((one) => (one === 'project' ? project !== undefined : one !== 'retired' || (there?.retired.entries.length ?? 0) > 0)).map((one, at) => ({ value: one, name: called(one), ...count(one), ...(at === 0 ? { cap: t('Agent 笔记') } : {}) })),
-    { value: 'ways', name: t('工作方式'), cap: t('成长'), said: trial ? t('试用中|nav') : undefined },
-    { value: 'grown', name: t('变更记录') },
+    { value: 'ways', name: t('长期要求'), cap: t('自进化'), said: trial ? t('试行中|nav') : undefined },
+    { value: 'grown', name: t('自进化记录') },
     { value: 'keep', name: t('记录和整理'), low: there === undefined ? [] : [there.keep ? t('自动记录已开启') : t('自动记录已关闭'), ...week] },
   ];
-  const names = { ways: t('工作方式'), grown: t('变更记录'), keep: tidied ? t('整理结果') : t('记录和整理') } as const;
+  const names = { ways: t('长期要求'), grown: t('自进化记录'), keep: tidied ? t('整理结果') : t('记录和整理') } as const;
 
   return (
     <Sectioned
@@ -407,7 +407,7 @@ export function Memory() {
               <NoteForm
                 first={section === 'retired' ? 'person' : section}
                 project={project}
-                abouts={[...(view.project === undefined ? [] : [{ value: 'project' as const, name: t('项目|memory') }]), { value: 'self', name: t('协作') }, { value: 'person', name: t('用户') }]}
+                abouts={[...(view.project === undefined ? [] : [{ value: 'project' as const, name: t('项目|memory') }]), { value: 'self', name: t('协作约定') }, { value: 'person', name: t('用户信息') }]}
                 onDone={added}
               />
             ) : null

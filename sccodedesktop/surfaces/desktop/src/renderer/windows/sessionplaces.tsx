@@ -114,9 +114,9 @@ export function SessionsHead() {
   const { project, page } = view.use((now) => now);
   return (
     <span className="head-acts">
-      <button type="button" className="btn quiet small" data-act="import" aria-current={page === undefined ? undefined : 'page'} title={t('从其他平台导入会话和配置')} onClick={() => change({ page: {} })}>
+      <button type="button" className="btn quiet small" data-act="import" aria-current={page === undefined ? undefined : 'page'} title={t('从其他应用导入会话和配置')} onClick={() => change({ page: {} })}>
         <AppMarks />
-        <span className="head-word">{t('从其他平台导入')}</span>
+        <span className="head-word">{t('从其他应用导入')}</span>
       </button>
       <HeadAdd name={t('新建会话')} act="new" onPress={() => (leave(), void actions.newSession(project === '' ? undefined : project))} />
     </span>

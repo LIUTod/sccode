@@ -49,7 +49,7 @@ export function SeedChanges({ trial }: { readonly trial: TrialView }) {
   );
 }
 
-const WHY: Readonly<Record<AgainstView['why'][number], string>> = { undone: phrase('撤销|count'), stopped: phrase('停止|count'), corrected: phrase('更正|count'), broke: phrase('脚本出错') };
+const WHY: Readonly<Record<AgainstView['why'][number], string>> = { undone: phrase('撤销|count'), stopped: phrase('停止|count'), corrected: phrase('纠正|count'), broke: phrase('脚本出错') };
 
 /** The turns that counted against it: which, why, and which of them are one thing; each opens. `folds`: listed when opened. */
 export function Against({ against, folds }: { readonly against: readonly AgainstView[]; readonly folds?: true }) {
@@ -57,7 +57,7 @@ export function Against({ against, folds }: { readonly against: readonly Against
   const Holds = folds === true ? 'details' : 'div';
   return (
     <Holds className={folds === true ? 'g-against g-how' : 'g-against'}>
-      {folds === true ? <summary><Icon name="right" />{t('计入的 {n} 轮', { n: against.length })}</summary> : <span className="muted small">{t('计入的轮次')}</span>}
+      {folds === true ? <summary><Icon name="right" />{t('参与比较的 {n} 轮', { n: against.length })}</summary> : <span className="muted small">{t('参与比较的轮')}</span>}
       <ul>
         {together(against).map((one) => (
           <li key={`${one.session} ${String(one.turn)}`}>
@@ -66,7 +66,7 @@ export function Against({ against, folds }: { readonly against: readonly Against
             </button>
             <span className="muted">
               {one.why.map((why) => t(WHY[why])).join(t('、'))}
-              {one.with ? t('（与上一轮计为 1 次）') : ''}
+              {one.with ? t('（与上一轮合计 1 次）') : ''}
             </span>
             {one.said === undefined ? null : <code>{one.said}</code>}
           </li>
@@ -80,11 +80,11 @@ export function Against({ against, folds }: { readonly against: readonly Against
 function soFar(before: NonNullable<TrialView['before']>, after: NonNullable<TrialView['after']>): string {
   const its =
     after.turns === 0
-      ? t('试用开始后暂无完成的轮次。')
+      ? t('试行后还没有完成的对话。')
       : after.bad === 0
-        ? t('试用开始后的 {n} 轮中没有撤销、停止或更正。', { n: after.turns })
-        : t('试用开始后的 {n} 轮中有 {bad} 轮被撤销、停止或更正（{share}）。', { n: after.turns, bad: after.bad, share: percentOf(after) });
-  const was = before.turns === 0 ? '' : t('试用前 {n} 轮中有 {bad} 轮（{share}）。', { n: before.turns, bad: before.bad, share: percentOf(before) });
+        ? t('试行后的 {n} 轮中没有撤销、停止或纠正。', { n: after.turns })
+        : t('试行后的 {n} 轮中，撤销、停止或纠正 {bad} 次（{share}）。', { n: after.turns, bad: after.bad, share: percentOf(after) });
+  const was = before.turns === 0 ? '' : t('试行前的 {n} 轮中 {bad} 次（{share}）。', { n: before.turns, bad: before.bad, share: percentOf(before) });
   return sentences(its, was);
 }
 
@@ -96,14 +96,14 @@ function Side({ name, turns, bad, of = turns.length }: { readonly name: string; 
       <span className="g-turns">
         {turns.map((one) => {
           if (one.why === undefined) return <i key={`${one.session} ${String(one.turn)}`} className="ok" />;
-          const why = `${one.why.map((why) => t(WHY[why])).join(t('、'))}${one.same === undefined ? '' : t('（与上一轮计为 1 次）')}${t('：')}${plain(one.words ?? t('第 {n} 轮', { n: one.turn }))}`;
+          const why = `${one.why.map((why) => t(WHY[why])).join(t('、'))}${one.same === undefined ? '' : t('（与上一轮合计 1 次）')}${t('：')}${plain(one.words ?? t('第 {n} 轮', { n: one.turn }))}`;
           return <button key={`${one.session} ${String(one.turn)}`} type="button" aria-label={why} title={why} onClick={() => openWords(one.session, one.turn)} />;
         })}
         {Array.from({ length: Math.max(0, of - turns.length) }, (_, at) => (
           <i key={at} />
         ))}
       </span>
-      <span className="r">{t('{bad} 次 / {n} 轮', { bad, n: turns.length })}</span>
+      <span className="r">{t('{n} 轮中 {bad} 次', { bad, n: turns.length })}</span>
     </>
   );
 }
@@ -114,9 +114,9 @@ export function Sides({ trial }: { readonly trial: TrialView }) {
   if (sides === undefined || before === undefined || after === undefined) return null;
   return (
     <div className="g-sides" role="group" aria-label={soFar(before, after)}>
-      <Side name={t('试用|side')} turns={sides.after} bad={after.bad} of={of} />
-      {sides.before.length === 0 ? null : <Side name={t('此前|side')} turns={sides.before} bad={before.bad} />}
-      <small>{sentences(t('红点为被撤销、停止或更正的轮次。'), most === undefined ? t('满 {of} 轮后保留。', { of }) : t('试用中达到 {most} 次时恢复原样；满 {of} 轮未达到则保留。', { most, of }))}</small>
+      <Side name={t('试行后|side')} turns={sides.after} bad={after.bad} of={of} />
+      {sides.before.length === 0 ? null : <Side name={t('试行前|side')} turns={sides.before} bad={before.bad} />}
+      <small>{sentences(t('红点表示被撤销、停止或纠正的一轮。'), most === undefined ? t('满 {of} 轮后保留。', { of }) : t('{of} 轮内达到 {most} 次则改回，否则保留。', { most, of }))}</small>
     </div>
   );
 }
@@ -128,12 +128,12 @@ export function Numbers({ before, after, names }: { readonly before: NonNullable
       <thead>
         <tr>
           <td />
-          <th scope="col">{t('轮次')}</th>
+          <th scope="col">{t('轮数')}</th>
           <th scope="col">{t('撤销|count')}</th>
           <th scope="col">{t('停止|count')}</th>
-          <th scope="col">{t('更正|count')}</th>
-          <th scope="col">{t('次数|count')}</th>
-          <th scope="col">{t('占比')}</th>
+          <th scope="col">{t('纠正|count')}</th>
+          <th scope="col">{t('合计|count')}</th>
+          <th scope="col">{t('比例')}</th>
         </tr>
       </thead>
       <tbody>

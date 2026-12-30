@@ -76,7 +76,7 @@ export function DayCap() {
     <div className={over ? 'day-cap over' : 'day-cap'}>
       <Sentence
         label={t('每日上限')}
-        text={over ? t('今天已用 {spent}，已达到每日上限{cap}；今天之后的任务不运行。') : t('今天已用 {spent}，每日上限{cap}。')}
+        text={over ? t('今天已用 {spent}，已达到每日上限{cap}；今天不再运行任务。') : t('今天已用 {spent}，每日上限{cap}。')}
         words={{
           // As exact as the cap beside it.
           spent: t('{n} token', { n: cap === undefined || isRound(cap) ? tokens(spent) : grouped(spent) }),

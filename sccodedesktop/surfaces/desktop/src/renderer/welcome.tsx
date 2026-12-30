@@ -108,7 +108,7 @@ export function Welcome({ model, folder }: { readonly model: boolean; readonly f
             {elsewhere !== true ? null : (
               <button type="button" className="link w-import" onClick={() => openSessions({ page: {} })}>
                 <AppMarks />
-                {t('从其他平台导入')}
+                {t('从其他应用导入')}
                 <Icon name="right" />
               </button>
             )}

@@ -225,7 +225,7 @@ function WebHits({ call }: { readonly call: CallView }) {
 /** `told`: its report, where it was not waited for: how that task ended, whatever the member has been given since. */
 const standingOf = (now: MemberView | undefined, call: CallView, told: Report | undefined): string => {
   const member = taskStands(call, now, told);
-  return member?.inLine === true ? t('排队中') : member?.working === true || (member === undefined && call.result === undefined) ? t('运行中') : (member?.ended ?? 'done') === 'done' || member?.ended === 'cut' ? endWord({ state: member?.ended ?? 'done', left: member?.left }) : member?.ended === 'stopped' ? t('已停止') : member?.ended === 'budget' ? t('预算已用完') : t('未完成');
+  return member?.inLine === true ? t('排队中') : member?.working === true || (member === undefined && call.result === undefined) ? t('运行中') : (member?.ended ?? 'done') === 'done' || member?.ended === 'cut' ? endWord({ state: member?.ended ?? 'done', left: member?.left }) : member?.ended === 'stopped' ? t('已停止') : member?.ended === 'budget' ? t('已达到上限') : t('未完成');
 };
 
 /** At the end of the row that gave a member its task: its model, its folder, how it stands. */

@@ -10,7 +10,7 @@ export function GoalPage({ goal }: { readonly goal: GoalRow }) {
   const { session, name, text, why, act } = goal;
   const facts = [
     [t('状态'), goal.state],
-    [t('轮次'), goal.turns === undefined ? undefined : goal.turns.of === undefined ? String(goal.turns.used) : `${String(goal.turns.used)} / ${String(goal.turns.of)}`],
+    [t('轮数'), goal.turns === undefined ? undefined : goal.turns.of === undefined ? String(goal.turns.used) : `${String(goal.turns.used)} / ${String(goal.turns.of)}`],
     [t('用量'), goal.used],
     [t('项目|memory'), goal.project],
   ].filter((fact): fact is [string, string] => fact[1] !== undefined && fact[1] !== '');

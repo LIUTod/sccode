@@ -118,14 +118,14 @@ export const Foot = memo(function Foot({ turn, last, said: told = false, answer 
         {last && turn.state === 'lost' ? <RetryButton look="link" /> : null}
         {turn.state === 'budget' && last ? (
           <button type="button" className="link" data-act="budget" onClick={() => (limited ? openTasks({ page: 'all' }) : toggleSmallWindow('budget'))}>
-            {limited ? t('调整每日上限') : t('调整预算')}
+            {limited ? t('调整每日上限') : t('调整上限')}
           </button>
         ) : null}
       </div>
       <span className="more">
         {answer !== undefined ? <AnswerLineActs {...answer} /> : said === '' ? null : <CopyWords text={() => said} label={t('将本轮回复复制为 Markdown')} />}
         <time dateTime={turn.ended}>{clock(turn.ended)}</time>
-        {turn.tokens > 0 ? <span title={t('本轮所有请求的输入和输出，含缓存')}>{tokens(turn.tokens)} token</span> : null}
+        {turn.tokens > 0 ? <span title={t('本轮发给模型和模型写出的全部内容，含缓存')}>{tokens(turn.tokens)} token</span> : null}
       </span>
     </div>
   );
@@ -151,9 +151,9 @@ function TurnButton({ look, act, title, name, run }: { readonly look: 'link' | '
     </button>
   );
 }
-const RetryButton = ({ look }: { readonly look: 'link' | 'button' }) => <TurnButton look={look} act="retry-turn" title={t('从中断处重新发送请求')} name={look === 'link' ? t('重试本轮') : t('重试')} run={retryTurn} />;
-const GoOnButton = ({ look }: { readonly look: 'link' | 'button' }) => <TurnButton look={look} act="continue-turn" title={t('开始新一轮，并告知模型中断的时间和原因、没有结果的步骤')} name={t('继续|turn')} run={continueTurn} />;
-const SayOnButton = () => <TurnButton look="link" act="say-on" title={t('发送“继续”')} name={t('继续|turn')} run={(session) => goOn(session, false)} />;
+const RetryButton = ({ look }: { readonly look: 'link' | 'button' }) => <TurnButton look={look} act="retry-turn" title={t('从中断处重试')} name={look === 'link' ? t('重试本轮') : t('重试')} run={retryTurn} />;
+const GoOnButton = ({ look }: { readonly look: 'link' | 'button' }) => <TurnButton look={look} act="continue-turn" title={t('接着执行；中断的时间和原因、没有结果的步骤会告知 Agent')} name={t('继续|turn')} run={continueTurn} />;
+const SayOnButton = () => <TurnButton look="link" act="say-on" title={t('发送「继续」')} name={t('继续|turn')} run={(session) => goOn(session, false)} />;
 
 /** The service's own words: a line or two, all of them on a click. */
 function Raw({ text, name }: { readonly text: string; readonly name: string }) {
@@ -220,7 +220,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
       <p data-told="">
         {why === undefined ? null : t('原因：{why}。', { why })}
         {(planned ?? t(what)).split('{model}').flatMap((part, at) => (at === 0 ? [part] : [model === '' ? t('当前模型') : <code key="model">{titled(model)}</code>, part]))}
-        {goesAt !== undefined ? t('将于 {time} 自动继续。', { time: clock(goesAt) }) : turn.until !== undefined ? t('服务给出的可用时间：{time}。', { time: clock(turn.until) }) : turn.since !== undefined ? t('自 {time} 起未能连接。', { time: clock(turn.since) }) : null}
+        {goesAt !== undefined ? t('将于 {time} 自动继续。', { time: clock(goesAt) }) : turn.until !== undefined ? t('模型服务给出的恢复时间：{time}。', { time: clock(turn.until) }) : turn.since !== undefined ? t('自 {time} 起未能连接。', { time: clock(turn.since) }) : null}
         {steps > 0 ? t('已完成的 {n} 步保留，将从中断处继续。', { n: steps }) : null}
         {turn.changed.length === 0 && !record ? t('本轮未修改文件。') : null}
         {goal === undefined ? null : goal.resumeAt === undefined ? t('{said}。', { said: goalEndWords(goal).said }) : t('目标等待模型服务，{time} 重试。', { time: clock(goal.resumeAt) })}

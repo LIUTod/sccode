@@ -195,7 +195,7 @@ function Brought({ looked, chosen, busy, why, confined, kept }: Extract<Installi
         <div className="risk">
           <Icon name="shield" />
           <span>
-            {replacing ? (kept ? t('同名的技能将被替换，原内容可在变更记录中恢复。') : t('同名的技能将被替换，原内容不保留。')) : ''}
+            {replacing ? (kept ? t('同名的技能将被替换，原内容可在自进化记录中恢复。') : t('同名的技能将被替换，原内容不保留。')) : ''}
             {scripts ? (confined ? t('脚本在沙箱中运行，运行前按权限请求批准。') : t('脚本运行前按权限请求批准；本机没有沙箱，脚本可访问本机文件。')) : ''}
             {t('安装后 Agent 可以读取和修改此文件夹。')}
           </span>

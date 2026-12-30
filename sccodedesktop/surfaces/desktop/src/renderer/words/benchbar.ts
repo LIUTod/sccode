@@ -1,7 +1,7 @@
 /** English of the phrases of the workbench's foot, where words are written for sessions without going to them. */
 
 export const words: Readonly<Record<string, string>> = {
-  '输入 [@] 快速发送指令，[/] 使用功能': 'Type [@] to send instructions, [/] for functions',
+  '输入 [@] 快速发送指令，[/] 使用功能': 'Type [@] to send instructions, [/] for commands',
   '@ 选择会话': '@ Choose a session',
   选择会话: 'Choose a session',
   添加会话: 'Add a session',
@@ -11,11 +11,11 @@ export const words: Readonly<Record<string, string>> = {
   '{n} 个附件': '{n} {n|attachment|attachments}',
   输入指令: 'Instructions',
   '同时发送给 {n} 个会话': 'Goes to {n} sessions',
-  '补充说明，批准后加入': 'Add to it; read once approved',
-  '补充说明，下一步前加入': 'Add to it; read before the next step',
+  '补充说明，批准后发出': 'Add details; sent once approved',
+  '补充说明，下一步前发出': 'Add details; sent before the next step',
   '输入任务，会话继续运行': 'A task; the session goes on',
   '按 [Enter] 执行': '[Enter] to run',
-  '补充，下一步前加入（{keys}）': 'Add; read before the next step ({keys})',
+  '补充说明，下一步前发出（{keys}）': 'Add details; sent before the next step ({keys})',
   引用文件: 'Mention a file',
   所选会话的项目文件: "The chosen session's project files",
   一次只能用于一个会话: 'One session at a time',

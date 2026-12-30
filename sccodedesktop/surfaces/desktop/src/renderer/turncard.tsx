@@ -170,7 +170,7 @@ export const TurnCard = memo(function TurnCard({ id, project, turn, after, chang
           ) : null}
         </ul>
       ) : null}
-      {found?.why === undefined || !open ? null : <p className="cc-why">{t('本轮没有项目快照：通过命令修改的文件未列出。')}</p>}
+      {found?.why === undefined || !open ? null : <p className="cc-why">{t('本轮没有项目备份：命令修改的文件未列出。')}</p>}
       {ways.menu}
       {peek === undefined ? null : <Peek key={peek.file.path} session={session} {...peek} name={name(peek.file.path)} onEnter={() => window.clearTimeout(timer.current)} onLeave={away} onClose={() => setPeek(undefined)} />}
     </div>

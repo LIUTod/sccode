@@ -25,9 +25,9 @@ interface WindowRoom {
 }
 const KINDS: Readonly<Record<string, string>> = {
   sessions: phrase('会话记录'),
-  undo: phrase('撤销用的快照'),
+  undo: phrase('撤销用的备份'),
   copies: phrase('项目的独立副本'),
-  knowledge: phrase('Agent 笔记、技能和变更记录'),
+  knowledge: phrase('Agent 笔记、技能和自进化记录'),
   browser: phrase('浏览器数据'),
   pictures: phrase('壁纸图片'),
   caches: phrase('缓存'),
@@ -100,7 +100,7 @@ export function Data() {
     <>
       <Part name={t('导入和导出')}>
         <div data-row="import" ref={bringing}>
-          <Way act="import" name={t('从其他平台导入')} note={t('会话、模型连接、MCP 服务、技能和定时任务')} onPress={() => openSessions({ page: {} })} />
+          <Way act="import" name={t('从其他应用导入')} note={t('会话、模型连接、MCP 服务、技能和定时任务')} onPress={() => openSessions({ page: {} })} />
         </div>
         <Copy />
       </Part>

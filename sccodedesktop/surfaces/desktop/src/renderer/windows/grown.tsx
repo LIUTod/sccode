@@ -1,20 +1,21 @@
 /**
- * How this sccode became what it is: one line of steps, the latest first, down to the day it began. Each
+ * How this sccode became what it is: what it comes to now, then one line of steps, the latest first, down to the day it began. Each
  * says what is so since, in the words it is kept in, and under it what the person said that it came from; opened, what
  * changed, how its trial went, and the way back. A step taken back stays where it was, faded: it happened too.
  */
 
 import { useState, type ReactNode } from 'react';
 
-import type { GrowthStep } from '@sccode/session/protocol';
+import type { GrowthStep, GrowthView } from '@sccode/session/protocol';
 
 import { Empty, Waiting } from '../controls.tsx';
 import { NOTE_NAMES } from '../grown.ts';
 import { cancelSchedule, endTrial, growth, moreSteps, putBackSkill, revert, useGrowth } from '../growth.ts';
 import { Against, Numbers, Said, SeedChanges } from '../growthparts.tsx';
-import { beganWords, costWords, endedWords, foundWhen, harmWords, madeNow, noteLine, percentOf, stepTitle } from '../growthwords.ts';
+import { beganWords, costWords, effectOf, endedWords, foundWhen, harmWords, isHeading, linesOf, madeNow, noteLine, stepTitle } from '../growthwords.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
+import { notes } from '../notes.ts';
 import { causeOf } from '../problems.ts';
 import { useStore } from '../store.ts';
 import { Told } from '../told.tsx';
@@ -29,7 +30,7 @@ function sort(step: GrowthStep): string {
     }
     case 'seed':
     case 'stopped':
-      return t('工作方式');
+      return t('长期要求');
     case 'skill':
     case 'aside':
       return t('技能');
@@ -44,11 +45,11 @@ function sort(step: GrowthStep): string {
 function standing(step: GrowthStep): string | undefined {
   const { trial } = step;
   if (step.kind === 'began' || step.kind === 'stopped') return undefined;
-  if (step.back !== undefined) return trial?.ended?.to === 'back' ? (trial.ended.by === 'person' ? t('已手动恢复原样') : t('试用后已恢复原样')) : step.kind === 'aside' ? t('已恢复使用') : t('已撤销|step');
+  if (step.back !== undefined) return trial?.ended?.to === 'back' ? (trial.ended.by === 'person' ? t('已手动改回') : t('试行后未保留，已改回')) : step.kind === 'aside' ? t('已恢复使用') : t('已撤销|step');
   if (step.kind === 'note' && step.by === 'app') return t('自动记录|tag');
   if (trial === undefined) return foundWhen(step);
-  if (trial.ended === undefined) return t('试用中，第 {n} / {of} 轮', { n: trial.after?.turns ?? 0, of: trial.of });
-  return trial.ended.to === 'kept' ? t('试用后保留') : trial.ended.to === 'changed' ? t('试用期间有变更') : t('试用期间被手动修改');
+  if (trial.ended === undefined) return t('试行中，第 {n} / {of} 轮', { n: trial.after?.turns ?? 0, of: trial.of });
+  return trial.ended.to === 'kept' ? t('试行后保留') : trial.ended.to === 'changed' ? t('试行期间内容被修改') : t('试行期间手动修改');
 }
 
 /** The way back from a step, or back to it. */
@@ -58,7 +59,7 @@ function wayBack(step: GrowthStep): { readonly name: string; readonly go: () => 
     case 'revert':
       return { name: t('撤销'), go: () => revert(step.id, step.id) };
     case 'trial':
-      return { name: t('立即恢复原样'), go: endTrial };
+      return { name: t('立即改回'), go: endTrial };
     case 'skill':
       return { name: step.aside?.former === undefined ? t('恢复使用') : t('恢复使用新版本'), go: () => putBackSkill(step.skill ?? '') };
     case 'schedule':
@@ -138,7 +139,7 @@ function Detail({ step }: { readonly step: GrowthStep }) {
     if (trial.lines.length > 0) parts.push(<SeedChanges key="lines" trial={trial} />);
     else parts.push(<Files key="files" step={step} />);
     if (ended !== undefined) parts.push(<p key="ended">{ended}</p>);
-    if (trial.before !== undefined && trial.after !== undefined) parts.push(<Numbers key="numbers" before={trial.before} after={trial.after} names={[t('试用前'), trial.ended === undefined ? t('试用中') : t('试用期间')]} />, <Against key="against" against={trial.against} />);
+    if (trial.before !== undefined && trial.after !== undefined) parts.push(<Numbers key="numbers" before={trial.before} after={trial.after} names={[t('试行前'), trial.ended === undefined ? t('试行中') : t('试行期间')]} />, <Against key="against" against={trial.against} />);
     if (trial.tokens !== undefined)
       parts.push(
         <p key="cost" className="muted small">
@@ -147,7 +148,7 @@ function Detail({ step }: { readonly step: GrowthStep }) {
       );
   } else if (aside !== undefined) {
     // Scripts that did not work are told by the lines they ended with; how the other turns went says nothing of them.
-    if (aside.why !== 'broke') parts.push(<Numbers key="numbers" before={aside.others} after={aside.used} names={[t('其他轮次'), t('使用该技能的轮次')]} />);
+    if (aside.why !== 'broke') parts.push(<Numbers key="numbers" before={aside.others} after={aside.used} names={[t('未使用该技能的轮'), t('使用该技能的轮')]} />);
     parts.push(<Against key="against" against={aside.against} />);
   } else if (offer !== undefined) {
     parts.push(
@@ -173,7 +174,7 @@ function Step({ step, open, onOpen }: { readonly step: GrowthStep; readonly open
   const { trial, aside } = step;
   const numbers =
     trial?.ended?.by === 'ruler' && trial.before !== undefined && trial.after !== undefined
-      ? t('撤销、停止、更正占比 {before} → {after}', { before: percentOf(trial.before), after: percentOf(trial.after) })
+      ? effectOf(trial.before, trial.after)
       : aside !== undefined
         ? harmWords(aside)
         : undefined;
@@ -210,7 +211,7 @@ function Step({ step, open, onOpen }: { readonly step: GrowthStep; readonly open
             {step.kind === 'note' ? said.map((words, at) => <Said key={at} words={words} />) : null}
             {step.can === 'trial' ? (
               <button type="button" className="btn quiet small g-keep" disabled={busy !== undefined} onClick={() => void endTrial()}>
-                {busy === 'trial' ? t('正在恢复…') : t('立即恢复原样')}
+                {busy === 'trial' ? t('正在改回…') : t('立即改回')}
               </button>
             ) : null}
           </p>
@@ -225,6 +226,36 @@ function Step({ step, open, onOpen }: { readonly step: GrowthStep; readonly open
         {open ? <Detail step={step} /> : null}
       </div>
     </li>
+  );
+}
+
+/** What it comes to: how much is in use of what the person said, and how much was tried and not kept. */
+function Learnt({ view, steps, more }: { readonly view: GrowthView; readonly steps: readonly GrowthStep[]; readonly more: boolean }) {
+  const kept = notes.use((state) => state.view);
+  const asks = linesOf(view.seed.rows).filter((row) => !isHeading(row.text)).length;
+  const noted = kept === undefined || kept === null ? undefined : [kept.person, kept.self, kept.project].reduce((sum, one) => sum + (one?.entries.length ?? 0), 0);
+  const back = steps.filter((step) => step.trial?.ended?.to === 'back' || step.kind === 'aside').length;
+  const figures: readonly (readonly [name: string, count: string, beside?: string])[] = [
+    view.trial === undefined ? [t('长期要求'), String(asks)] : [t('长期要求'), String(asks), t('{n} 条试行中', { n: 1 })],
+    ...(noted === undefined ? [] : [[t('Agent 笔记'), String(noted)] as const]),
+    ...(view.drafting.state === 'going' ? [[t('Agent 编写的技能'), String(view.skills.length)] as const] : []),
+    [t('试行后未保留'), more ? `${String(back)}+` : String(back)],
+  ];
+  return (
+    <section className="l-sum" aria-label={t('自进化')}>
+      <p>{t('sccode 从对话中的要求、决定和纠正中学习，用于以后的会话。来自对话的条目注明原话；试行得出结果后，注明撤销、停止、纠正的次数变化。')}</p>
+      <dl>
+        {figures.map(([name, count, beside]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>
+              {count}
+              {beside === undefined ? null : <small>{beside}</small>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -251,8 +282,9 @@ export function Grown() {
   }
   return (
     <div className="g-line">
-      {problem === undefined ? null : <p className="muted small">{t('变更记录不可用：{why}', { why: causeOf(problem) })}</p>}
-      {steps.length === 0 ? <Empty>{t('暂无变更。笔记、技能和工作方式的每次变更都记录在此，均可撤销。')}</Empty> : <p className="part-foot">{t('撤销某次变更只还原该次修改，之后的变更保留；撤销后可再次恢复。')}</p>}
+      {problem === undefined ? null : <p className="muted small">{t('自进化记录不可用：{why}', { why: causeOf(problem) })}</p>}
+      {steps.length === 0 || view === null ? null : <Learnt view={view} steps={steps} more={more} />}
+      {steps.length === 0 ? <Empty>{t('暂无记录。笔记、长期要求和技能的变化记录在此，可以撤销。')}</Empty> : <p className="part-foot">{t('带「撤销」的记录可单独撤销，撤销后可再恢复。')}</p>}
       <div className="g-days">
         {days.map(({ day, steps: its }) => (
           <section key={day} className="g-day" aria-label={day}>
@@ -268,7 +300,7 @@ export function Grown() {
       {more ? (
         <button type="button" className="btn quiet small g-more" onClick={() => void moreSteps()}>
           <Icon name="down" />
-          {t('更早的变更')}
+          {t('更早的记录')}
         </button>
       ) : null}
     </div>

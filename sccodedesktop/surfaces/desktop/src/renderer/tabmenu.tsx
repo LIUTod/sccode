@@ -52,7 +52,7 @@ export function TabMenu({ id, at, onClose }: { readonly id: string | undefined; 
           ...projects.slice(1).map((path, at): MenuItem => ({ id: `new:${path}`, icon: 'folder', name: t('在 {name} 新建会话', { name: names[at + 1]! }), hint: path, run: () => void actions.newSession(path) })),
           { id: 'open-folder', icon: 'folder', name: t('打开文件夹'), run: () => void actions.addProject().then((path) => path !== undefined && void actions.newSession(path)) },
           null,
-          { id: 'import', icon: 'download', name: t('从其他平台导入'), run: () => openSessions({ page: {} }) },
+          { id: 'import', icon: 'download', name: t('从其他应用导入'), run: () => openSessions({ page: {} }) },
           ...reopen,
         ]
       : [

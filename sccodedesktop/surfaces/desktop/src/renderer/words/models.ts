@@ -2,8 +2,8 @@
 
 export const words: Readonly<Record<string, string>> = {
   // settings/models.tsx
-  '新会话用 {usual}，思考强度{thinking}；后台工作用 {background}；模型无法使用时{fallback}。': 'New sessions use {usual}, thinking {thinking}; background work uses {background}; while a model is unavailable, {fallback}.',
-  '新会话用 {usual}；后台工作用 {background}；模型无法使用时{fallback}。': 'New sessions use {usual}; background work uses {background}; while a model is unavailable, {fallback}.',
+  '新会话用 {usual}，思考强度{thinking}；笔记、命名等用 {background}；模型无法使用时{fallback}。': 'New sessions use {usual}, thinking {thinking}; {background} handles notes, session names and the like; while a model is unavailable, {fallback}.',
+  '新会话用 {usual}；笔记、命名等用 {background}；模型无法使用时{fallback}。': 'New sessions use {usual}; {background} handles notes, session names and the like; while a model is unavailable, {fallback}.',
   '新会话用 {usual}，思考强度{thinking}。': 'New sessions use {usual}, thinking {thinking}.',
   '新会话用 {usual}。': 'New sessions use {usual}.',
   '跟随模型设置|said': 'as set for the model',

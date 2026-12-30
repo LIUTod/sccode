@@ -153,7 +153,7 @@ function ComputerLine() {
 
 const said = ({ share: of }: Full): string => (of === undefined ? NONE : share(of));
 /** Where it is handed over, in words. */
-const handsOver = ({ line }: Full): string => t('达到 {handoff}% 时先生成交接摘要', { handoff: percent(line) });
+const handsOver = ({ line }: Full): string => t('达到 {handoff}% 时自动压缩', { handoff: percent(line) });
 
 export function Gauges() {
   const doing = bench.use((all) => all.doing);
@@ -173,20 +173,20 @@ export function Gauges() {
       <section className="gg-box gg-single" aria-label={t('仪表')}>
         <Part>
           <Cell name={t('上下文')} title={handsOver(full)}>
-            <One value={said(full)} unit={its === undefined ? undefined : full.share === undefined ? t('已压缩，下一次请求后更新') : `${nearly(its.context.used, its.context.estimated)} / ${tokens(its.context.window)}`} />
+            <One value={said(full)} unit={its === undefined ? undefined : full.share === undefined ? t('已压缩，下一步后更新') : `${nearly(its.context.used, its.context.estimated)} / ${tokens(its.context.window)}`} />
             <Level of={full.share ?? 0} line={full.line} over={full.over} />
           </Cell>
-          <Cell name={t('速度')} title={t('最近几次请求的输出速度，不含首字等待')}>
+          <Cell name={t('速度')} title={t('最近几次的输出速度，从开始回复算起')}>
             <One value={its?.speed === undefined ? NONE : String(Math.round(its.speed))} unit="tok/s" />
             <Dots of={its?.speeds ?? []} />
           </Cell>
         </Part>
         <Part>
-          <Cell name={t('首字延迟')} title={t('最近一次请求；柱形为最近 {n} 次', { n: its?.waits.length ?? 0 })}>
+          <Cell name={t('开始回复用时')} title={t('最近一次；柱形为最近 {n} 次', { n: its?.waits.length ?? 0 })}>
             <One value={its?.firstMs === undefined ? NONE : seconds(its.firstMs)} unit={its === undefined || its.waits.length === 0 ? undefined : t('最近 {n} 次', { n: its.waits.length })} />
             <Bars of={its?.waits.map(([, ms]) => ms) ?? []} most={Math.max(...(its?.waits.map(([, ms]) => ms) ?? [0]))} room={ROOM} />
           </Cell>
-          <Cell name={t('缓存命中')} title={t('本会话的输入中来自缓存的部分')}>
+          <Cell name={t('缓存命中')} title={t('本会话读取的内容中，来自缓存的比例')}>
             <One value={its?.hit === undefined ? NONE : share(its.hit)} unit={t('本会话|cache')} />
             <Level of={its?.hit ?? 0} />
           </Cell>
@@ -209,11 +209,11 @@ export function Gauges() {
         </Cell>
       </Part>
       <Part>
-        <Cell name={t('速度')} title={t('各会话最近几次请求的输出速度相加，不含首字等待')}>
+        <Cell name={t('速度')} title={t('各会话最近几次的输出速度相加，从开始回复算起')}>
           <One value={speed === 0 ? NONE : String(Math.round(speed))} unit={`tok/s · ${t('{n} 个会话', { n: count })}`} />
           <Dots of={speeds} />
         </Cell>
-        <Cell name={t('模型首字延迟')} rows title={t('最近一次请求；柱形为该模型最近的请求')}>
+        <Cell name={t('各模型开始回复用时')} rows title={t('最近一次；柱形为该模型最近几次')}>
           {models.length === 0 ? <One value={NONE} /> : models.map(({ model, waits, late }) => (
             <Row key={model} name={titled(model)} value={seconds(waits.at(-1)!)} late={late}>
               <Bars of={waits} most={most} room={ANSWERS} />

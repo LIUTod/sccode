@@ -33,7 +33,7 @@ export type Fixed = 'none' | 'always' | 'refused';
 export const FIXED: Readonly<Record<Fixed, { readonly name: string; readonly note: string }>> = {
   none: { name: phrase('不支持'), note: phrase('此模型不思考，直接回复。') },
   always: { name: phrase('始终开启'), note: phrase('此模型始终思考，强度不可调节。') },
-  refused: { name: phrase('由服务决定'), note: phrase('服务不接受思考强度设置，强度由服务决定。') },
+  refused: { name: phrase('由模型服务决定'), note: phrase('服务不接受思考强度设置，强度由服务决定。') },
 };
 
 export interface Levels {

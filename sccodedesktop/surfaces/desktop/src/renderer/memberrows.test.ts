@@ -12,7 +12,7 @@ describe('how a turn of it ended', () => {
   it('is said when it was not done, or when its last answer left something undone', () => {
     expect(ends({})).toEqual([]);
     expect(ends({ state: 'stopped' })).toMatchObject([{ kind: 'note', text: '已停止', bad: false }]);
-    expect(ends({ left: 'named' })).toMatchObject([{ kind: 'note', text: '最后的回复只说明了下一步，未执行', bad: false }]);
+    expect(ends({ left: 'named' })).toMatchObject([{ kind: 'note', text: '只说了下一步，没有执行', bad: false }]);
   });
   it('is said where its end, or all of it, could not be written', () => {
     const why = 'the record could not be written (ENOSPC: no space left on device, write)';

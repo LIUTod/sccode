@@ -119,11 +119,11 @@ export function AsideCard({ session }: { readonly session: string }) {
   if (talk === undefined || !open) return null;
   const view = viewOf(talk);
   return (
-    <section className="aside" role="region" aria-label={t('顺便问')}>
+    <section className="aside" role="region" aria-label={t('单独问')}>
       <header className="aside-head">
         <span className="lbl">
           <Icon name="aside" />
-          {t('顺便问')}
+          {t('单独问')}
         </span>
         <AsideNote />
         {view.running ? (
@@ -231,7 +231,7 @@ function Say({ session, view }: { readonly session: string; readonly view: Aside
         <textarea
           ref={box}
           rows={1}
-          aria-label={t('顺便问的输入')}
+          aria-label={t('单独问的输入框')}
           placeholder={view === undefined ? t('提问，不进入对话') : t('继续提问')}
           value={draft.text}
           onChange={(event) => keepDraft(own, { text: event.target.value })}

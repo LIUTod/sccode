@@ -60,7 +60,7 @@ export function tabNames(tabs: readonly TabOf[], now = new Date()): Map<string, 
   for (const group of same.values()) {
     const { title, fork } = group[0]!;
     if (group.length === 1) {
-      names.set(group[0]!.id, fork === true ? { title, beside: t('另开') } : { title });
+      names.set(group[0]!.id, fork === true ? { title, beside: t('续') } : { title });
       continue;
     }
     const paths = [...new Set(group.map((one) => one.project))];
@@ -83,15 +83,15 @@ export function tabNames(tabs: readonly TabOf[], now = new Date()): Map<string, 
       if (clear === undefined) before.set(least, nth);
       const beside = clear?.[at] ?? (startOf(one.id) === undefined ? least : `${least} · ${String(nth)}`);
       const its = pieces.get(one.project)!;
-      const place = its.length > 1 && beside === folders.get(one.project) ? { place: { of: its, ...(fork === true ? { before: `${t('另开')} ` } : {}) } } : {};
-      names.set(one.id, { title, beside: fork === true ? `${t('另开')} ${beside}` : beside, ...place });
+      const place = its.length > 1 && beside === folders.get(one.project) ? { place: { of: its, ...(fork === true ? { before: `${t('续')} ` } : {}) } } : {};
+      names.set(one.id, { title, beside: fork === true ? `${t('续')} ${beside}` : beside, ...place });
     }
   }
   return names;
 }
 
 /** What a list calls a session: a fork nothing was said in yet goes by the one it came from, and says so. */
-export const called = (one: { readonly title: string; readonly titleBy?: string | undefined } | undefined): string => (one === undefined || one.title === '' ? t('新会话') : one.titleBy === 'fork' ? t('{title} · 另开', { title: one.title }) : one.title);
+export const called = (one: { readonly title: string; readonly titleBy?: string | undefined } | undefined): string => (one === undefined || one.title === '' ? t('新会话') : one.titleBy === 'fork' ? t('{title}（续）', { title: one.title }) : one.title);
 
 /** Asked for with every change of the window's state: each line is read once. */
 const READ = new WeakMap<Line, { readonly words: string; readonly greets: boolean }>();

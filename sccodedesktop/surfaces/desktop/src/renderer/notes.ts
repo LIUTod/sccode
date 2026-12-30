@@ -140,7 +140,7 @@ export async function edit(about: NoteAbout, { line, kind }: { readonly line: st
   if (gone) answer = await actions.ask({ kind: 'note-add', ...where(about), noteKind: OWN.find((one) => one === kind) ?? 'fact', text });
   if (!('line' in answer)) return { problem: noteRefusal(failure(answer) ?? '') };
   await fetchNotes();
-  if (gone) actions.say(t('原笔记已变更或停用，修改已另存为新笔记'));
+  if (gone) actions.say(t('原笔记已修改或停用，本次修改另存为新笔记'));
   return { line: answer.line as string };
 }
 

@@ -350,7 +350,7 @@ function Tabs() {
       <button type="button" className="tab-add" aria-label={t('新建会话')} title={t('新建会话')} onClick={() => void actions.newSession()} onContextMenu={(event) => (event.preventDefault(), setMenu({ id: undefined, at: event.currentTarget }))}>
         <Icon name="plus" />
       </button>
-      <button type="button" className="tab-add more" data-act="new-ways" aria-haspopup="menu" aria-expanded={menu !== undefined && menu.id === undefined} aria-label={t('新建会话的方式')} title={t('选择项目，或从其他平台导入')} onClick={(event) => setMenu(menu !== undefined && menu.id === undefined ? undefined : { id: undefined, at: event.currentTarget })}>
+      <button type="button" className="tab-add more" data-act="new-ways" aria-haspopup="menu" aria-expanded={menu !== undefined && menu.id === undefined} aria-label={t('新建会话的方式')} title={t('选择项目，或从其他应用导入')} onClick={(event) => setMenu(menu !== undefined && menu.id === undefined ? undefined : { id: undefined, at: event.currentTarget })}>
         <Icon name="down" />
       </button>
       {/* One opened from another that is open takes its place: the other's closing, heard of later, is not its own. */}
@@ -443,7 +443,7 @@ function Rail() {
   return (
     <nav
       className="rail"
-      aria-label={t('全局')}
+      aria-label={t('主菜单')}
       onKeyDown={(event) => {
         const stops = [...event.currentTarget.querySelectorAll('button')].filter((one) => one.checkVisibility({ visibilityProperty: true }));
         const at = stops.indexOf(document.activeElement as HTMLButtonElement);
@@ -496,12 +496,12 @@ function RailMenu() {
         event.stopPropagation();
       }}
     >
-      <button type="button" className={open ? 'rail-btn on' : 'rail-btn'} title={open ? undefined : t('全局菜单')} aria-label={attention > 0 ? t('全局菜单，{n} 项待处理', { n: attention }) : fresh ? t('全局菜单，有新版本') : t('全局菜单')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
+      <button type="button" className={open ? 'rail-btn on' : 'rail-btn'} title={open ? undefined : t('菜单')} aria-label={attention > 0 ? t('菜单，{n} 项待处理', { n: attention }) : fresh ? t('菜单，有新版本') : t('菜单')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
         <Icon name="list" />
         {count ?? (fresh ? <i className="dot unread" /> : null)}
       </button>
       {open ? (
-        <div className="rail-pop" role="menu" aria-label={t('全局')}>
+        <div className="rail-pop" role="menu" aria-label={t('主菜单')}>
           {[...RAIL, MODELS, SETTINGS].map((item) => (
             <Fragment key={item.id}>
               {item === MODELS ? <span className="rail-sep" aria-hidden="true" /> : null}
@@ -568,7 +568,7 @@ function sessionTools(lines: readonly Line[], working: number | undefined, chang
   const members = view.turns.flatMap(membersOf);
   return [
     { id: 'changes', icon: 'diff', title: phrase('本会话的改动'), label: phrase('改动'), badge: changed, idle: changed === 0 },
-    { id: 'turns', icon: 'undo', title: phrase('回到某一轮之前'), label: phrase('回退点'), idle: view.turns.length === 0 },
+    { id: 'turns', icon: 'undo', title: phrase('回到某一轮之前'), label: phrase('回退'), idle: view.turns.length === 0 },
     { id: 'members', icon: 'members', title: phrase('成员'), label: phrase('成员'), badge: working ?? members.filter((call) => call.result === undefined).length, idle: members.length === 0 },
     { id: 'browser', icon: 'browser', title: phrase('浏览器'), label: phrase('浏览器'), badge: browser?.pages.length ?? 0, live: browser?.working?.now === true },
     { id: 'terminal', icon: 'terminal', title: phrase('终端'), label: phrase('终端'), badge: terminals.open, live: terminals.using },
@@ -597,14 +597,14 @@ function Meters({ id, open, tools }: { readonly id: string; readonly open: boole
   const { used, window: whole, setAside, estimated } = meters.context;
   // Set aside: what is in it now is known with the next request.
   const share = setAside === true ? 0 : used / whole;
-  const context = setAside === true ? t('上下文：已压缩，下一次请求后更新') : t('上下文：{used} / {window} token（{percent}%）。达到 {handoff}% 时先生成交接摘要。', { used: nearly(used, estimated), window: tokens(whole), percent: percent(share), handoff: percent(handoffAt(whole)) });
+  const context = setAside === true ? t('上下文：已压缩，下一步后更新') : t('上下文：{used} / {window} token（{percent}%）。达到 {handoff}% 时自动压缩。', { used: nearly(used, estimated), window: tokens(whole), percent: percent(share), handoff: percent(handoffAt(whole)) });
   const said = [
     context,
-    meters.firstMs === undefined ? undefined : t('首字延迟：{seconds}（最近一次请求）', { seconds: seconds(meters.firstMs) }),
-    meters.speed === undefined ? undefined : t('输出速度：{n} token/s（最近几次请求，不含首字等待）', { n: Math.round(meters.speed) }),
-    meters.hit === undefined ? undefined : t('缓存命中：本会话输入的 {percent}%', { percent: percent(meters.hit) }),
+    meters.firstMs === undefined ? undefined : t('开始回复用时：{seconds}（最近一次）', { seconds: seconds(meters.firstMs) }),
+    meters.speed === undefined ? undefined : t('输出速度：{n} token/s（最近几次，从开始回复算起）', { n: Math.round(meters.speed) }),
+    meters.hit === undefined ? undefined : t('缓存命中：本会话读取内容的 {percent}%', { percent: percent(meters.hit) }),
     balance === '' ? undefined : t('余额：{value}（{model}）', { value: balance, model: titled(model) }),
-    t('预算：{value}', { value: purse.limit === undefined ? t('不限') : t('已用 {percent}%', { percent: percent(purse.spent / purse.limit) }) }),
+    t('用量上限：{value}', { value: purse.limit === undefined ? t('不限') : t('已用 {percent}%', { percent: percent(purse.spent / purse.limit) }) }),
   ].filter((line) => line !== undefined);
   const self = useRef<HTMLButtonElement>(null);
   useReadingsRoom(self, [all, ...said].join('\n'), tools);
@@ -612,7 +612,7 @@ function Meters({ id, open, tools }: { readonly id: string; readonly open: boole
     <button ref={self} type="button" data-tool="budget" className={`tool meters${open ? ' on' : ''}`} aria-pressed={open} aria-label={context} title={said.join('\n')} onClick={() => toggleSmallWindow('budget')}>
       {!all || meters.firstMs === undefined ? null : (
         <span className="m" data-m="first">
-          <small>{t('首字延迟')}</small>
+          <small>{t('开始回复用时')}</small>
           <b>{seconds(meters.firstMs)}</b>
         </span>
       )}
@@ -641,8 +641,8 @@ function Meters({ id, open, tools }: { readonly id: string; readonly open: boole
         </span>
       )}
       {purse.limit === undefined ? null : (
-        <span className="m">
-          <small>{t('预算')}</small>
+        <span className="m" title={t('{used} / {limit} token', { used: tokens(purse.spent), limit: tokens(purse.limit) })}>
+          <small>{t('用量')}</small>
           <b>{percent(purse.spent / purse.limit)}%</b>
         </span>
       )}

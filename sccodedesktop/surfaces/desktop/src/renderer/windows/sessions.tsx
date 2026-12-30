@@ -395,7 +395,7 @@ export function Sessions() {
       ];
     return [
       { id: 'open', icon: 'clock', name: t('打开'), run: () => (leave(), void actions.open(summary.id)) },
-      ...(summary.turn > 0 ? [{ id: 'fork', icon: 'branch', name: t('从末尾另开'), note: t('原会话不变'), run: () => (leave(), void carryOn(summary.id, summary.turn)) } satisfies MenuItem] : []),
+      ...(summary.turn > 0 ? [{ id: 'fork', icon: 'branch', name: t('新会话继续'), note: t('原会话不变'), run: () => (leave(), void carryOn(summary.id, summary.turn)) } satisfies MenuItem] : []),
       null,
       ...ownItems(summary, () => setRenaming(summary.id)),
       null,

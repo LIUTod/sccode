@@ -37,7 +37,7 @@ function Reaching() {
   return (
     <div className="banner" role="status">
       <i className="dot running" aria-hidden="true" />
-      <span>{down ? t('后台服务已停止，正在重启…') : t('正在连接后台服务…')}</span>
+      <span>{down ? t('sccode 后台已停止，正在重新启动…') : t('正在连接 sccode 后台…')}</span>
     </div>
   );
 }
@@ -121,7 +121,7 @@ function Fell() {
     <section className="banner card" role="status">
       <header className="banner-head">
         <i className="dot missed" aria-hidden="true" />
-        <span className="what">{ended.length === 0 ? t('后台服务意外停止，已重新启动') : t('后台服务意外停止，已重新启动；{n} 个终端已结束', { n: ended.length })}</span>
+        <span className="what">{ended.length === 0 ? t('sccode 后台意外停止，已重新启动') : t('sccode 后台意外停止，已重新启动；{n} 个终端已结束', { n: ended.length })}</span>
         {here ? (
           <button type="button" className="link" onClick={() => (actions.closeFell(), actions.showTool(active, 'terminal'))}>
             {t('查看终端')}

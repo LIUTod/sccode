@@ -198,7 +198,7 @@ describe('what is in the line of a turn that is over', () => {
     const course = page.root.querySelectorAll('.course').find((one) => one.textContent.includes('1 步失败'))!;
     await press(course.querySelector('.course-button')!);
     await press(its('.step-line', 'First look.'));
-    expect(its('.course-said', 'First look.').querySelectorAll('button').map((one) => one.textContent)).toEqual(['引用', '顺便问', '复制']);
+    expect(its('.course-said', 'First look.').querySelectorAll('button').map((one) => one.textContent)).toEqual(['引用', '单独问', '复制']);
     expect(course.textContent).toContain('inner.ts');
     await press(course.querySelector('.course-button')!);
     await settled();

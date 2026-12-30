@@ -54,8 +54,8 @@ describe('what a tool answers in fixed sentences', () => {
     expect(resultWords('Noted: the goal is done, as this turn ends. Its check passed.\nnpm test\n12 passed')).toBe('目标已完成，检查已通过；本轮结束时停止');
     expect(resultWords('Noted: the goal is done. Its check passed.\nnpm test\n(no output)')).toBe('目标已完成，检查已通过');
     expect(resultWords('Noted: the goal is done.')).toBe('目标已完成');
-    expect(resultWords('Noted: the goal waits for the person, as this turn ends.')).toBe('目标受阻，需要处理；本轮结束时停止');
-    expect(resultWords('Noted: the goal waits for the person.')).toBe('目标受阻，需要处理');
+    expect(resultWords('Noted: the goal waits for the person, as this turn ends.')).toBe('目标无法继续，需要处理；本轮结束时停止');
+    expect(resultWords('Noted: the goal waits for the person.')).toBe('目标无法继续，需要处理');
     expect(resultWords('Not done yet: its check did not pass.\nnpm test\n1 failed\n(exit code 1)')).toBe('目标未完成：检查未通过');
     expect(resultWords('Not done yet: its check could not be run.\nnpm test\nNot run. The person said no: run: npm test')).toBe('目标未完成：检查未能运行');
     expect(resultWords('Not done yet: its check is running already, in c1.1.')).toBe('目标未完成：检查正在运行');
@@ -66,7 +66,7 @@ describe('what a tool answers in fixed sentences', () => {
 
   it('a reason from the system stands as it came; what is not the program\'s is not touched', () => {
     expect(resultWords('Not opened: EMFILE, too many open files')).toBe('未打开：EMFILE, too many open files');
-    expect(resultWords('Connected as tracker.\ntracker answered in 1.2 s with 3 tools; `sccode list mcp.tracker` has them.')).toBe('已接入 tracker\ntracker 已应答：3 个工具，用时 1.2 秒');
+    expect(resultWords('Connected as tracker.\ntracker answered in 1.2 s with 3 tools; `sccode list mcp.tracker` has them.')).toBe('已接入 tracker\ntracker 连接正常：3 个工具，用时 1.2 秒');
     expect(resultWords('Changed tracker.\ntracker does not work: tracker ended: exit code 1.\nWhat its program printed last: bye')).toBe('已更改 tracker\ntracker 不可用：tracker ended: exit code 1\nWhat its program printed last: bye');
     expect(resultWords('Not connected. The lock said no.')).toBe('未接入');
     expect(resultWords('tidy is as it was at 2026-12-27 01:17 UTC.')).toBe('技能 tidy 已恢复到之前的版本');

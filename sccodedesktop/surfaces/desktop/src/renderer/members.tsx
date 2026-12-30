@@ -55,7 +55,7 @@ export function standing(member: MemberView, asking: Card | undefined): Standing
     return endedWell(end) ? { state: 'done', dot: 'ok' } : { state: 'done', dot: 'unread', word: endWord(end) };
   }
   if (member.ended === 'stopped') return { state: 'stopped', dot: 'unread', word: t('已停止') };
-  if (member.ended === 'budget') return { state: 'budget', dot: 'unread', word: t('预算已用完') };
+  if (member.ended === 'budget') return { state: 'budget', dot: 'unread', word: t('已达到上限') };
   if (member.ended === 'lost') return { state: 'stopped', dot: 'unread', word: t('已中断') };
   return member.ended === undefined ? { state: 'new', dot: 'unread', word: t('未开始') } : { state: 'failed', dot: 'bad', word: t('未完成') };
 }
@@ -68,7 +68,7 @@ export function ToldLast({ member: { latest } }: { readonly member: MemberView }
   return (
     <p className="mb-said" data-told={latest.who}>
       <span title={latest.text}>
-        <b>{latest.who === 'lead' ? t('主会话') : t('你|said')}</b> {t(AGAIN[latest.joins ? 'joins' : 'goesOn'])}{t('：')}{latest.text.split('\n')[0]}
+        <b>{latest.who === 'lead' ? t('主会话') : t('用户|said')}</b> {t(AGAIN[latest.joins ? 'joins' : 'goesOn'])}{t('：')}{latest.text.split('\n')[0]}
       </span>
     </p>
   );
@@ -164,8 +164,8 @@ export function Tell({ lead, member, always = false }: { readonly lead: string; 
         value={written}
         onInput={(event) => setTelling(event.currentTarget.value)}
         aria-label={t('向 {name} 补充说明', { name: member.name })}
-        placeholder={always ? t('向 {name} 补充说明', { name: member.name }) : member.working ? t('在下一步之前加入') : t('成员据此继续，此前的过程保留')}
-        title={member.working ? t('在下一步之前加入') : t('成员据此继续，此前的过程保留')}
+        placeholder={always ? t('向 {name} 补充说明', { name: member.name }) : member.working ? t('下一步前发出') : t('成员据此继续，此前的过程保留')}
+        title={member.working ? t('下一步前发出') : t('成员据此继续，此前的过程保留')}
         onKeyDown={(event) => {
           if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
             event.stopPropagation();
@@ -265,7 +265,7 @@ function Shared({ session }: { readonly session: SessionState }) {
         {t('权限')} <b>{t(MODES[session.mode].name)}</b>
       </span>
       <button type="button" className="link" data-act="budget" title={t('与本会话共用。停止本会话时，成员一并停止。')} onClick={() => toggleSmallWindow('budget')}>
-        {t('预算')} <b>{tokens(spent)}</b> {limit === undefined ? t('token，未设上限') : t('/ {limit} token', { limit: tokens(limit) })}
+        {t('用量')} <b>{tokens(spent)}</b> {limit === undefined ? t('token，未设上限') : t('/ {limit} token', { limit: tokens(limit) })}
       </button>
       {limit === undefined ? null : (
         <span className={share >= NEARLY ? 'meter warn' : 'meter'} role="img" aria-label={`${String(Math.round(share * 100))}%`}>

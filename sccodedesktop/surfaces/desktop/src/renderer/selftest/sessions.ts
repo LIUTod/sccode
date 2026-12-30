@@ -105,7 +105,7 @@ export const walk: AreaWalk = {
     'look-full': '三欄都在；沒有收起，也沒有眼睛鍵',
     'sessions-look-opened': '放大時按一行，再按一次',
     'look-opened': '先換成那一個，再打開它',
-    'sessions-look-en': '看一眼，英文',
+    'sessions-look-en': '预览，英文',
     'look-fits': '沒有超出窗口',
     'sessions-row-menu': '右鍵：打開的方式；改它自己的；收起和刪除，分三段',
     'row-menu': '八項兩條分隔線，第一項有焦點',
@@ -650,7 +650,7 @@ async function listing(step: Parameters<AreaWalk['run']>[0]['step']): Promise<vo
     ['window-few', () => most <= 5],
     ['window-once', () => !twice && seen.size > 10],
     ['window-drawn', () => all('.hist-row').length < today],
-    ['window-head', () => words('.is-sessions .panel-head [data-act="import"]') === '从其他平台导入' && words('.is-sessions .panel-head [data-act="new"]') === '新建会话'],
+    ['window-head', () => words('.is-sessions .panel-head [data-act="import"]') === '从其他应用导入' && words('.is-sessions .panel-head [data-act="new"]') === '新建会话'],
     ['window-lines', () => all('.hist-row.can').filter((one) => line(one) !== '').length >= 3 && all('.hist-row.can .end').every((one) => (one.querySelector('.time')?.textContent ?? '') !== '' && one.querySelector('.proj') !== null)],
   ]);
   place('waiting')?.click();

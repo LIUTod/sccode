@@ -284,7 +284,7 @@ function KeptFiles({ session }: { readonly session: SessionState }) {
           </ul>
         </div>
       )}
-      <p className="muted small">{t('截图、生成的图片和过长的输出保存在本会话的 files/ 目录中，按内容命名，相同内容只保存一份。')}</p>
+      <p className="muted small">{t('截图、生成的图片和过长的输出保存在本会话的 files/ 文件夹中，相同内容只保存一份。')}</p>
       {viewing === undefined ? null : <Viewer session={session.id} paths={pictures.map((one) => one.path)} first={viewing} onClose={() => setViewing(undefined)} />}
     </div>
   );

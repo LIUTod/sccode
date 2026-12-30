@@ -51,7 +51,7 @@ export const walk: AreaWalk = {
     'memory-found': '新會話：找到講同一件事的會話，一行，點開是哪幾個',
     'found-line': '那一行寫著找到幾個',
     'found-open': '點開列出會話、日期、說過的話',
-    'memory-notes': '記憶窗口：左邊是筆記用在哪裡（本項目、協作、用戶、已停用）、成長（工作方式、變更記錄）和最下面的記錄和整理；右邊是一處的筆記，出處在頁邊',
+    'memory-notes': '記憶窗口：左邊是筆記用在哪裡（本項目、協作約定、用戶信息、已停用）、自進化（長期要求、自進化記錄）和最下面的記錄和整理；右邊是一處的筆記，出處在頁邊',
     'notes-pages': '左邊七項，三處筆記和已停用的寫著條數，沒有技能；最下面說自動記錄開著和近 7 天的用量',
     'notes-parts': '名字旁邊寫著用在哪裡；種類、日子、原話、來自哪個會話在每條的頁邊，不用點開；頁邊的字從一條線開始',
     'notes-there': '最近的在前，手動添加的標出來',
@@ -81,7 +81,7 @@ export const walk: AreaWalk = {
     'memory-unsaved': '改到一半去看別處的筆記', 'unsaved-said': '頁頂一行寫著未保存的修改是什麼，可以繼續填寫或放棄',
     'unsaved-back': '繼續填寫：回到那一條，字都在，光標在裡面；保存後那一行沒了',
     'note-edited': '改了內容，原話還在，標「手动修改」',
-    'memory-upkeep': '記錄和整理：自動記錄、查找以前的會話、上次整理、更正重複率、筆記文件',
+    'memory-upkeep': '記錄和整理：自動記錄、查找以前的會話、上次整理、糾正重複率、筆記文件',
     'upkeep-lines': '各一行，說明現在怎樣；自動做的兩件，開關就在行尾',
     'upkeep-failing': '記不成時，頁頂寫著從什麼時候起、為什麼，旁邊能換模型；記得成就沒有這一行',
     'upkeep-retired': '已停用的筆記自成一頁，不能改，頁邊是原話和來自哪個會話',
@@ -211,7 +211,7 @@ export const walk: AreaWalk = {
     await until(() => present('.mem-page[data-place="self"]'), 3000);
     await step('memory-places', [
       ['keys-column', () => went.join(' ') === 'self keep project keep project self'],
-      ['places-in', () => rowOf('用中文交流') !== undefined && rowOf('冒烟测试') === undefined && /沟通和协作的约定/.test(text('.page-title')) && text('.page-name h3') === '协作'],
+      ['places-in', () => rowOf('用中文交流') !== undefined && rowOf('冒烟测试') === undefined && /关于沟通和做事方式的笔记/.test(text('.page-title')) && text('.page-name h3') === '协作约定'],
       ['notes-aligned', () => aligned('.panel')],
     ]);
     await go('retired');
@@ -227,7 +227,7 @@ export const walk: AreaWalk = {
     await openNote('默认每页 20 条');
     rowOf('默认每页 20 条')?.scrollIntoView({ block: 'center' });
     await step('memory-open', [
-      ['notes-files', () => /依据的文件已变更/.test(states) && /依据的文件已删除/.test(states) && /依据 README\.md/.test(rests)],
+      ['notes-files', () => /依据的文件已修改/.test(states) && /依据的文件已删除/.test(states) && /依据 README\.md/.test(rests)],
       ['notes-from', () => /「给列表加分页」第 2 轮/.test(said) && /默认每页 20 条就行/.test(said) && (/来自已删除的会话/.test(gone) || /排查内存上涨/.test(gone))],
       ['notes-aligned', () => aligned('.panel')],
     ]);
@@ -288,7 +288,7 @@ export const walk: AreaWalk = {
       ['line-gone', () => back],
       ['note-back', () => before.length > 5 && before.join('\n') === after.join('\n')],
       ['edit-kept', () => kept2],
-      ['note-editing', () => /原文和出处保留/.test(text('.mem-edit')) && (seen('.mem-edit textarea')[0]?.offsetHeight ?? 0) > 50],
+      ['note-editing', () => /修改后仍保留原话和出处/.test(text('.mem-edit')) && (seen('.mem-edit textarea')[0]?.offsetHeight ?? 0) > 50],
     ]);
     // Half written, another place of the notes is looked at: a line there leads back to it.
     setField('.mem-edit textarea', '浏览器最低支持 Safari 16；构建目标写在 `vite.config.ts` 的 `build.target`');
@@ -345,7 +345,7 @@ export const walk: AreaWalk = {
     await go('keep');
     click('[data-act="tidied"]');
     await until(() => present('.mem-tidied'), 3000);
-    await step('memory-tidied', [['tidied-groups', () => ['合并', '移动', '停用', '1 项未通过检查', '测试环境已换地址'].every((words) => text('.mem-tidied').includes(words))]]);
+    await step('memory-tidied', [['tidied-groups', () => ['合并', '移动', '停用', '1 处整理不符合规则，未采用', '测试环境已换地址'].every((words) => text('.mem-tidied').includes(words))]]);
     click('[data-act="tidy-back"]');
     await until(() => text('.mem-outcome').includes('已撤销'), 8000);
     const undone = text('.mem-outcome').includes('已撤销') && !present('[data-act="tidy-back"]');
@@ -357,7 +357,7 @@ export const walk: AreaWalk = {
     const waits = seen('[data-act="tidy"]').every((one) => (one as HTMLButtonElement).disabled);
     await until(() => notes.get().busy === undefined, 15_000);
     // A note kept by itself just then is not written over: that is said, and it is asked for once more.
-    if (upkeep().includes('整理期间笔记有变更')) {
+    if (upkeep().includes('整理期间笔记有修改')) {
       click('[data-act="tidy"]');
       await until(() => notes.get().busy !== undefined, 2000);
       await until(() => notes.get().busy === undefined, 15_000);
@@ -480,7 +480,7 @@ export const walk: AreaWalk = {
       const none = { ...others, person: { ...view.person, entries: [] }, self: { ...view.self, entries: [] }, retired: { ...view.retired, entries: [] }, project: { ...view.project, entries: [] } };
       notes.set({ view: { ...none, keep: true } });
       await until(() => rows().length === 0, 3000);
-      const kept = /暂无笔记。对话中的偏好、决定和更正会自动记录在此。/.test(text('.panel .part-none'));
+      const kept = /暂无笔记。对话中的偏好、决定和纠正会自动记录在此。/.test(text('.panel .part-none'));
       await step('memory-empty', [['empty-said', () => kept], ['notes-aligned', () => aligned('.panel')]]);
       notes.set({ view: { ...none, keep: false } });
       await pause(100);
@@ -527,7 +527,7 @@ export const walk: AreaWalk = {
     const first = held.includes('入口说明见') && !kept.includes('入口说明见') && kept.includes('冒烟测试');
     await step('memory-drop-ask', [
       ['drop-own', () => first],
-      ['drop-asks', () => text(card).includes('冒烟测试') && text(card).includes('停用手动添加的 Agent 笔记或更正')],
+      ['drop-asks', () => text(card).includes('冒烟测试') && text(card).includes('停用手动添加的笔记或纠正')],
       ['docked-fits', () => document.documentElement.scrollWidth <= innerWidth],
     ]);
     approveAll();

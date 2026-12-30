@@ -120,14 +120,14 @@ export async function serversMended({ step }: Walk): Promise<void> {
   await over();
   hears.disconnect();
   const order = said.join(' · ');
-  if (order !== 'sccode 正在处理 · sccode 需要你批准 · sccode 正在处理 · 正在重新测试 · sccode 已处理') console.warn(`what its head said: ${order}`);
-  await step('hand-done', [['done-order', () => order === 'sccode 正在处理 · sccode 需要你批准 · sccode 正在处理 · 正在重新测试 · sccode 已处理' && line('board').startsWith('可用') && front() === before]]);
+  if (order !== 'sccode 正在处理 · sccode 等待批准 · sccode 正在处理 · 正在重新测试 · sccode 已处理') console.warn(`what its head said: ${order}`);
+  await step('hand-done', [['done-order', () => order === 'sccode 正在处理 · sccode 等待批准 · sccode 正在处理 · 正在重新测试 · sccode 已处理' && line('board').startsWith('可用') && front() === before]]);
   click(`${HAND} [data-act="put-away"]`);
 
   await broken('mail', { command: 'mail-server', args: [], env: { MAIL_TOKEN: '${MAIL_TOKEN}' } });
   click(`${SHOWN} [data-act="hand-over"]`);
   await until(() => present(`${HAND} [data-act="option"]`), 10_000);
-  await step('hand-question', [['question-here', () => all(`${HAND} [data-act="option"]`).length === 2 && !present(`${HAND} [data-act="session"]`) && status() === 'sccode 需要你回答'], ['head-still', () => headAt() === at], ['hand-fits', fits]]);
+  await step('hand-question', [['question-here', () => all(`${HAND} [data-act="option"]`).length === 2 && !present(`${HAND} [data-act="session"]`) && status() === 'sccode 等待回答'], ['head-still', () => headAt() === at], ['hand-fits', fits]]);
   await pause(700);
   click(`${HAND} [data-act="option"]`);
   await say('yes');
@@ -146,7 +146,7 @@ export async function serversMended({ step }: Walk): Promise<void> {
   await back(here);
   await open('service', 'mail');
   await open('service', 'search');
-  await step('hand-back', [['back-asks', () => status() === 'sccode 需要你批准' && present(`${HAND} [data-act="yes"]`) && front() === before]]);
+  await step('hand-back', [['back-asks', () => status() === 'sccode 等待批准' && present(`${HAND} [data-act="yes"]`) && front() === before]]);
   const waits = getState().questions.find((question) => question.session === session());
   if (waits !== undefined) actions.giveAnswer(waits.question, true);
   await over();
@@ -203,7 +203,7 @@ export async function skillMended({ step }: Walk): Promise<void> {
   await until(() => present(`${SHOWN} .ext-why [data-act="hand-over"]`), 5000);
   click(`${SHOWN} .ext-why [data-act="hand-over"]`);
   await until(() => present(`${HAND} [data-act="option"]`), 10_000);
-  await step('hand-skill', [['skill-asks', () => status() === 'sccode 需要你回答' && line('page-compare') === 'sccode 等待批准或回答'], ['hand-fits', fits]]);
+  await step('hand-skill', [['skill-asks', () => status() === 'sccode 等待回答' && line('page-compare') === 'sccode 等待批准或回答'], ['hand-fits', fits]]);
   await pause(700);
   click(`${HAND} [data-act="option"]`);
   await over();
@@ -235,7 +235,7 @@ export async function askedInInputs({ step }: Walk, programs: boolean): Promise<
   await pause(100);
   click('.ext-add [data-act="go-want"]');
   await until(() => present(`${HAND} [data-act="yes"]`), 15_000);
-  await step('extend-new-service', [['service-asks', () => front() === before && status() === 'sccode 需要你批准' && text(HAND).includes('notes-server')], ['hand-fits', fits]]);
+  await step('extend-new-service', [['service-asks', () => front() === before && status() === 'sccode 等待批准' && text(HAND).includes('notes-server')], ['hand-fits', fits]]);
   await say('yes');
   await over();
   await until(() => present(`${HAND} [data-added]`), 5000);

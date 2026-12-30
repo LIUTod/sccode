@@ -54,7 +54,7 @@ export function shortLine(service: ServiceView, program?: string, calls?: string
   const { state, why, tools } = service;
   if (service.covered === true) return t('未使用：同名的个人服务优先');
   if (calls !== undefined) return t('正在调用 {tool}', { tool: calls });
-  if (isMute(service)) return t('{program} 没有应答', { program: program ?? service.name });
+  if (isMute(service)) return t('{program} 没有响应', { program: program ?? service.name });
   if (state === 'failed' && why !== undefined) return shortWhy(why);
   if (state === 'idle') return t('未启动');
   if (state === 'signing-in') return t('正在登录…');
@@ -102,7 +102,7 @@ const nothing: Said = { is: 'rest', words: '' };
 const unasked = (): Said => ({ is: 'rest', words: t('未检测') });
 
 /** The program behind a preset, by what the last call to it came to. */
-const answered = (service: ServiceView): Said | undefined => (!isUp(service) || service.tried === undefined ? undefined : service.tried.ok ? { is: 'ok', words: t('已应答') } : { is: 'bad', words: t('未应答') });
+const answered = (service: ServiceView): Said | undefined => (!isUp(service) || service.tried === undefined ? undefined : service.tried.ok ? { is: 'ok', words: t('正常') } : { is: 'bad', words: t('没有响应') });
 
 const command = (line: string): string => line.split(/[\\/]/).at(-1)?.replace(/\.(?:exe|cmd|bat)$/i, '') ?? line;
 const host = (url: string): string => {
@@ -183,7 +183,7 @@ export function troubleOf(service: ServiceView, preset?: PresetView): Trouble | 
   if (isMute(service)) {
     const program = preset?.program.name ?? service.name;
     return {
-      title: t('{program} 没有应答', { program }),
+      title: t('{program} 没有响应', { program }),
       words: preset === undefined ? t('MCP 服务已启动，但测试调用没有成功。') : t('MCP 服务已启动。使用时 {program} 需处于打开状态，并已启用插件 {part}。', { program, part: preset.part.name }),
       ...(tried === undefined || tried.text === '' ? {} : { said: tried.text }),
       lacks: preset === undefined || preset.program.at !== undefined ? [] : [preset.program],

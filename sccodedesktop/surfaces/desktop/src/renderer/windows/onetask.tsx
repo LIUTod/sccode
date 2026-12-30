@@ -273,7 +273,7 @@ export function OneTask({ schedule, day, last }: { readonly schedule: Schedule; 
   const put = (to: Partial<Draft>): void => {
     if (to.project !== undefined) void change({ word: 'project', label: t('所在项目'), was: called(schedule.project), now: called(to.project), to: { project: to.project }, from: { project: schedule.project } });
     if (to.mode !== undefined) void change({ word: 'mode', label: t('权限'), was: modeWords(draft.mode), now: modeWords(to.mode), to: { mode: to.mode === 'ask' ? null : to.mode }, from: { mode: schedule.mode ?? null } });
-    if (to.budget !== undefined) void change({ word: 'budget', label: t('每次的预算'), was: budgetWords(schedule.budget), now: budgetWords(amountOf(to.budget)!), to: { budget: amountOf(to.budget)! }, from: { budget: schedule.budget } });
+    if (to.budget !== undefined) void change({ word: 'budget', label: t('每次的用量上限'), was: budgetWords(schedule.budget), now: budgetWords(amountOf(to.budget)!), to: { budget: amountOf(to.budget)! }, from: { budget: schedule.budget } });
   };
   /** What was changed of when it runs, against the task as it stands by now: what was changed a moment ago, here or by the agent, stays. False: it cannot be used yet. */
   const count = async (mine: Partial<Draft>): Promise<boolean> => {

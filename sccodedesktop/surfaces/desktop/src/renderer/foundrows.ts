@@ -66,8 +66,8 @@ function openWindow(tool: Tool, words: string): void {
 function saidNote(said: Said | undefined, n: number): { readonly note: string; readonly hint?: string; readonly busy?: true } {
   if (said === undefined) return { note: t('搜索中…'), busy: true };
   if (said.problem !== undefined && said.problem !== '') return { note: t('会话内容无法搜索'), hint: causeOf(said.problem) };
-  if (said.reading !== undefined) return { note: t('正在建立索引：{read}/{of} 个会话', said.reading) };
-  return { note: said.close === true ? t('没有包含全部关键词的结果，以下为最接近的结果') : `${String(n)}${said.hits.length >= ASKED ? '+' : ''}`, hint: t('会话内容按词匹配，最新的在前') };
+  if (said.reading !== undefined) return { note: t('正在读取会话内容：{read} / {of}', said.reading) };
+  return { note: said.close === true ? t('没有包含全部关键词的结果，以下为最接近的结果') : `${String(n)}${said.hits.length >= ASKED ? '+' : ''}`, hint: t('按完整的词查找，最新的在前') };
 }
 
 /** What a member said was said in the session it works for. */
@@ -112,7 +112,7 @@ export function foundRows(looked: Looked): (HistoryItem | FoundItem)[] {
     const title = byId.get(from.session)?.title ?? '';
     return title === '' ? t('来自第 {n} 轮对话', { n: from.turn }) : t('来自「{title}」第 {n} 轮', { title, n: from.turn });
   };
-  const files = memory === undefined ? [] : [[memory.person, t('用户')] as const, [memory.self, t('协作')] as const, [memory.project, nameOf(here ?? '')] as const].flatMap(([file, where]) => (file === undefined ? [] : [{ text: file.text, where }]));
+  const files = memory === undefined ? [] : [[memory.person, t('用户信息')] as const, [memory.self, t('协作约定')] as const, [memory.project, nameOf(here ?? '')] as const].flatMap(([file, where]) => (file === undefined ? [] : [{ text: file.text, where }]));
   group(
     'notes',
     t('Agent 笔记'),

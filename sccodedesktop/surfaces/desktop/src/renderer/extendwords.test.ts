@@ -8,11 +8,11 @@ import { notKeptWords, refusedWords, skillLine, startsOf, tail, whyWords } from 
 describe('changes to skills that are not kept', () => {
   it('git is missing only where it is; anything else is said as it is', () => {
     expect(notKeptWords({ kept: true })).toBeUndefined();
-    expect(notKeptWords({ kept: false, problem: 'git is not installed on this computer' })).toBe('本机未安装 git，变更不会被记录，无法撤销。');
-    expect(notKeptWords({ kept: false, problem: 'git could not make the history: error: could not lock config file' })).toBe('变更记录不可用：git could not make the history: error: could not lock config file');
-    expect(notKeptWords({ kept: false, problem: "the history could not be kept: EACCES: permission denied, open '/x'" })).toBe('变更记录不可用：没有访问权限');
+    expect(notKeptWords({ kept: false, problem: 'git is not installed on this computer' })).toBe('本机未安装 git，修改不会被记录，无法撤销。');
+    expect(notKeptWords({ kept: false, problem: 'git could not make the history: error: could not lock config file' })).toBe('自进化记录不可用：git could not make the history: error: could not lock config file');
+    expect(notKeptWords({ kept: false, problem: "the history could not be kept: EACCES: permission denied, open '/x'" })).toBe('自进化记录不可用：没有访问权限');
     // A service from before this version, still running, does not say why.
-    expect(notKeptWords({ kept: false })).toBe('本机未安装 git，变更不会被记录，无法撤销。');
+    expect(notKeptWords({ kept: false })).toBe('本机未安装 git，修改不会被记录，无法撤销。');
   });
 });
 
@@ -43,7 +43,7 @@ describe('an outside service', () => {
     expect(startsOf('tracker: npx -y tracker-mcp (reads TOKEN, KEY from the environment)\ndocs: https://docs.example/mcp')).toBe('tracker: npx -y tracker-mcp（读取环境变量 TOKEN, KEY）\ndocs: https://docs.example/mcp');
     expect(startsOf('a: x (sets NODE_OPTIONS)\nb: y (sets KEY; reads TOKEN from the environment)')).toBe('a: x（设置环境变量 NODE_OPTIONS）\nb: y（设置环境变量 KEY；读取环境变量 TOKEN）');
     expect(startsOf('a: x (writes in ~/one, C:\\Program Files (x86)\\y; runs without the lock)\nuntil now off, a: https://a.example (sends Authorization)')).toBe('a: x（可写入 ~/one, C:\\Program Files (x86)\\y；不在沙箱中运行）\n更改前（已停用）：a: https://a.example（发送请求头 Authorization）');
-    expect(startsOf('a: x (sets OPTIONS="--one; --two \\"three\\"", KEY; starts in /tmp/it)\nthe keys it has go to it: KEY, one in its arguments\nuntil now a: y (sets KEY)')).toBe('a: x（设置环境变量 OPTIONS="--one; --two \\"three\\"", KEY；在 /tmp/it 中启动）\n已保存的密钥将一并交给它：KEY，启动参数中的密钥\n更改前：a: y（设置环境变量 KEY）');
+    expect(startsOf('a: x (sets OPTIONS="--one; --two \\"three\\"", KEY; starts in /tmp/it)\nthe keys it has go to it: KEY, one in its arguments\nuntil now a: y (sets KEY)')).toBe('a: x（设置环境变量 OPTIONS="--one; --two \\"three\\"", KEY；在 /tmp/it 中启动）\n已保存的密钥将一并提供给该服务：KEY，启动参数中的密钥\n更改前：a: y（设置环境变量 KEY）');
     expect(startsOf('a: x\nuntil now its settings cannot be used (args is no list); what they hold is gone then')).toBe('a: x\n更改前的配置无法使用（args is no list），其中的内容不再保留');
     expect(startsOf('a: its settings cannot be used (args is no list), and may hold keys')).toBe('a：配置无法使用（args is no list），其中可能有密钥');
     // Not of that shape: as it came.
@@ -69,14 +69,14 @@ describe('a skill in a line', () => {
     expect(skillLine(skill({}))).toBe('根据提交记录整理版本说明');
     expect(skillLine(skill({ off: '2026-12-22' }))).toBe('已停用 · 根据提交记录整理版本说明');
     const harm = { id: 'a', at: '2026-12-22', skill: 'release-notes', used: { turns: 9, undone: 4, stopped: 0, corrected: 0, bad: 4 }, others: { turns: 40, undone: 2, stopped: 0, corrected: 0, bad: 2 }, against: [] };
-    expect(skillLine(skill({ aside: '2026-12-22', harm }))).toBe('已自动停用：使用该技能的 9 轮中，撤销、停止或更正 4 次 · 根据提交记录整理版本说明');
+    expect(skillLine(skill({ aside: '2026-12-22', harm }))).toBe('已自动停用：使用该技能的 9 轮中，撤销、停止或纠正 4 次 · 根据提交记录整理版本说明');
     const broke = { ...harm, why: 'broke' as const, former: 'f00', against: [1, 2, 3].map((turn) => ({ session: 's', turn, why: ['broke' as const] })) };
     expect(skillLine(skill({ harm: broke }))).toBe('已恢复到之前的版本：脚本连续 3 轮出错 · 根据提交记录整理版本说明');
     const trial = { skill: 'release-notes', of: 8, used: { ...harm.used, turns: 2 }, others: harm.others, broke: 0, against: [] };
-    expect(skillLine(skill({ trial }))).toBe('试用中 · 已使用 2 / 8 轮 · 根据提交记录整理版本说明');
-    expect(skillLine(skill({ trial: { ...trial, broke: 2 } }))).toBe('试用中 · 脚本最近 2 轮出错 · 根据提交记录整理版本说明');
+    expect(skillLine(skill({ trial }))).toBe('试行中 · 已使用 2 / 8 轮 · 根据提交记录整理版本说明');
+    expect(skillLine(skill({ trial: { ...trial, broke: 2 } }))).toBe('试行中 · 脚本最近 2 轮出错 · 根据提交记录整理版本说明');
     expect(skillLine(skill({ trial: { ...trial, used: { ...harm.used, turns: 8 } } }))).toBe('根据提交记录整理版本说明');
-    expect(skillLine(skill({ named: true }))).toBe('仅在指定名称时使用 · 根据提交记录整理版本说明');
+    expect(skillLine(skill({ named: true }))).toBe('仅在消息中写明名称时使用 · 根据提交记录整理版本说明');
     expect(skillLine(skill({ coveredBy: '.agents/skills/release-notes/' }))).toBe('未使用：同名技能 .agents/skills/release-notes/ 优先');
     expect(skillLine(skill({ problem: 'it has no description' }))).toBe('无法使用：SKILL.md 中没有 description。');
     expect(skillLine(skill({ problem: 'it cannot be read: EACCES' }))).toBe('无法使用：SKILL.md 无法读取（没有访问权限）。');

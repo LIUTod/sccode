@@ -140,7 +140,7 @@ export const walk: AreaWalk = {
     await back();
     await step('turns-en-key', [['line-fits', fits], ['key-seen', seen], onLine]);
     setPrefs({ language: 'zh' });
-    await until(() => words('.panel-title') === '回退点', 5000);
+    await until(() => words('.panel-title') === '回退', 5000);
     await sizeTo(400, 820);
     await back();
     await step('turns-narrow', [['line-fits', fits], ['key-seen', seen], onLine]);

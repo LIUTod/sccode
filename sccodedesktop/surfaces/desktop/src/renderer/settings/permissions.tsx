@@ -43,7 +43,7 @@ function RuleLine({ rule, onRemove }: { readonly rule: Rule; readonly onRemove: 
   const said = [
     rule.at === undefined ? undefined : t('{when} 添加', { when: dayAndTime(rule.at) }),
     rule.session === undefined ? undefined : from === undefined || from === '' ? t('批准时保存') : t('来自「{title}」', { title: from }),
-    unconfined ? t('不经沙箱') : undefined,
+    unconfined ? t('在沙箱外') : undefined,
   ].filter((one) => one !== undefined);
   return (
     <li>
@@ -208,7 +208,7 @@ function Rules() {
       <Part
         name={t('始终允许')}
         count={allowed.length}
-        note={t('不再请求批准的操作：选择「始终批准」时保存，也可手动添加')}
+        note={t('不再请求批准的操作：批准时选择「始终」即保存，也可手动添加')}
         side={
           <button type="button" className="btn quiet small" aria-expanded={adding} onClick={() => setAdding(!adding)}>
             <Icon name="plus" />

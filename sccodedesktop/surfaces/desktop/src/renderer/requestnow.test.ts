@@ -17,7 +17,7 @@ describe('the checks as one line', () => {
 
   it('passed only when nothing says otherwise', () => {
     expect(checksSaid(request({ checks: [check('a', 'passed'), check('b', 'skipped')] }))).toEqual({ mood: 'ok', words: '检查已通过' });
-    expect(checksSaid(request({ checks: [check('a', 'passed'), check('b', 'failed', { allowed: true })] }))).toEqual({ mood: 'ok', words: '检查已通过，1 项允许失败的未通过' });
+    expect(checksSaid(request({ checks: [check('a', 'passed'), check('b', 'failed', { allowed: true })] }))).toEqual({ mood: 'ok', words: '检查已通过；1 项非必需的检查未通过' });
     expect(checksSaid(request({ checks: [check('a', 'passed'), check('b', 'stopped')] }))).toEqual({ mood: 'none', words: '1 项检查已取消' });
     expect(checksSaid(request({ checks: [check('a', 'passed')], more: 40 }))).toEqual({ mood: 'none', words: '已列出的 1 项检查已通过，另有 40 项未列出' });
     expect(checksSaid(request())).toEqual({ mood: 'none', words: '没有检查' });

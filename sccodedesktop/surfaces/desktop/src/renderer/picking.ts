@@ -76,7 +76,7 @@ export function leftWords(left: readonly Left[]): string {
   const of = (why: Left['why']): number => left.filter((one) => one.why === why).length;
   const parts = [
     ...(of('running') > 0 ? [t('{n} 个正在运行', { n: of('running') })] : []),
-    ...(of('carried') > 0 ? [t('{n} 个有另开的会话', { n: of('carried') })] : []),
+    ...(of('carried') > 0 ? [t('{n} 个有后续会话', { n: of('carried') })] : []),
     ...(of('elsewhere') > 0 ? [t('{n} 个正由另一个 sccode 使用', { n: of('elsewhere') })] : []),
     ...(of('failed') > 0 ? [t('{n} 个出错', { n: of('failed') })] : []),
   ];

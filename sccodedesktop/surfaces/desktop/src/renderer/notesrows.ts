@@ -124,7 +124,7 @@ export function tidyWhy(refused: string): string {
     case 'there are no notes to tidy':
       return t('暂无可整理的笔记');
     case 'the notes changed while the draft was made':
-      return t('整理期间笔记有变更');
+      return t('整理期间笔记有修改');
     case 'the notes are being tidied already':
       return t('正在整理…');
     case 'no model is set up':
@@ -133,7 +133,7 @@ export function tidyWhy(refused: string): string {
       return t('模型的回复无法读取');
     default: {
       const failed = /^the model did not answer: (.*)$/s.exec(refused);
-      return failed === null ? t('结果未通过检查') : t('模型没有回复：{why}', { why: causeOf(failed[1]!) });
+      return failed === null ? t('整理结果不符合规则') : t('模型没有回复：{why}', { why: causeOf(failed[1]!) });
     }
   }
 }
@@ -147,8 +147,8 @@ export function failingWords({ since, why, said = '' }: NonNullable<NotesView['f
 
 /** A notes file (its path in the notes folder) by the name of its section; a project's by the project's. */
 export function fileWords(file: string, project: { readonly name: string; readonly path: string } | undefined): string {
-  if (file === 'person.md') return t('用户');
-  if (file === 'self.md') return t('协作');
+  if (file === 'person.md') return t('用户信息');
+  if (file === 'self.md') return t('协作约定');
   const own = project !== undefined && project.path.replaceAll('\\', '/').endsWith(`/${file}`);
   return t('项目 · {name}', { name: own ? project.name : file.replace(/^projects\//, '').replace(/(?:-[0-9a-f]{8})?\.md$/, '') });
 }

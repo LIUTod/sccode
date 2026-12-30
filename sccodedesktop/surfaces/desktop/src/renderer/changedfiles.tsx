@@ -110,9 +110,9 @@ export function ChangedFiles({ files, name, picked, onPick, wide, tree, noted, t
   const drawn = (row: Row, props: RowProps) => {
     if (row.kind === 'head')
       return (
-        <button type="button" {...props} className="files-head" aria-expanded={row.open} title={t('不是由本会话的轮次修改：手动修改、切换分支等')} onClick={() => toggle(row)}>
+        <button type="button" {...props} className="files-head" aria-expanded={row.open} title={t('不是由本会话修改：手动修改、切换分支等')} onClick={() => toggle(row)}>
           <Icon name="right" />
-          <span>{t('轮次之外的改动')}</span>
+          <span>{t('其他改动')}</span>
           <span className="time">{row.files}</span>
         </button>
       );

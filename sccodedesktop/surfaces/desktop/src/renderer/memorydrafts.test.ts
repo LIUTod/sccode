@@ -163,9 +163,9 @@ it('the note is let go of meanwhile: the words stay, and are saved as a note of 
   files.project = files.project.filter((one) => !one.text.includes('第 9 条'));
   const { notes } = await import('./notes.ts');
   await open();
-  expect([notes.get().view?.project?.entries.length, values(), place.textContent.includes('原笔记已变更或停用，保存后为新笔记')]).toEqual([11, ['接口约定第 9 条，改到一半'], true]);
+  expect([notes.get().view?.project?.entries.length, values(), place.textContent.includes('原笔记已修改或停用，保存后为新笔记')]).toEqual([11, ['接口约定第 9 条，改到一半'], true]);
   await enter();
-  expect([files.project.at(-1), values(), kept(), await told()]).toEqual([{ ...note('接口约定第 9 条，改到一半', '28') }, [], [], '原笔记已变更或停用，修改已另存为新笔记']);
+  expect([files.project.at(-1), values(), kept(), await told()]).toEqual([{ ...note('接口约定第 9 条，改到一半', '28') }, [], [], '原笔记已修改或停用，本次修改另存为新笔记']);
 });
 
 it('the same, and this window has not heard of it yet', async () => {

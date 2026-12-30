@@ -27,8 +27,8 @@ describe('the program’s words to the model, in the conversation', () => {
     expect(appWords('Background job j3 was stopped (by the person) after 9.1 s: npm run dev\nIt printed nothing.')).toBe('后台命令已停止：npm run dev');
     expect(appWords('Background job j3 (left running by a command that had exited) was stopped (by the person) after 9 s: npm run dev &\nWhat it printed was not collected.')).toBe('后台命令已停止：npm run dev &');
     expect(appWords('Background job j3 (left running by a command that had exited) ended after 9 s: npm run dev &\nWhat it printed was not collected.')).toBe('后台命令已结束：npm run dev &');
-    expect(appWords('Background job j4 ended when sccode stopped: npm run dev\nIt printed nothing.')).toBe('后台命令随后台服务停止：npm run dev');
-    expect(appWords('Background job j5 was running when sccode stopped; whether it still runs is not known: npm run dev')).toBe('后台服务停止时后台命令仍在运行，状态不明：npm run dev');
+    expect(appWords('Background job j4 ended when sccode stopped: npm run dev\nIt printed nothing.')).toBe('sccode 后台停止，命令随之结束：npm run dev');
+    expect(appWords('Background job j5 was running when sccode stopped; whether it still runs is not known: npm run dev')).toBe('sccode 后台停止时命令仍在运行，结果不明：npm run dev');
     expect(appWords('Background job j2 ended with exit code 0 after 42 s: npm run build\nIts output (120 bytes) is in /tmp/j2.log.')).toBe('后台命令已结束：npm run build');
     expect(appWords('Background job j3 ended with exit code 1 after 3 s: npm test\nIts output (9 bytes) is in /tmp/j3.log.')).toBe('后台命令失败（退出码 1）：npm test');
     expect(appWords('Member api docs: done, 7 steps. It edited a.md.\n\nAll checked.')).toBe('成员 api docs 已结束 · 7 步');

@@ -21,5 +21,5 @@ export const words: Readonly<Record<string, string>> = {
   '备用|model': 'Fallback',
   '{of} 无法使用（{why}），本轮由备用模型 {by} 继续': '{of} was unavailable ({why}); the fallback model {by} continues this turn',
   '{of} 无法使用（{why}），备用模型 {by} 也未能回复': '{of} was unavailable ({why}); the fallback model {by} did not reply either',
-  '备用模型 {by} 的上下文为 {window}，当前对话约 {used}，未能使用': 'The fallback model {by} was not used: its context is {window}, and this conversation takes about {used}',
+  '备用模型 {by} 最多读取 {window}，当前对话约 {used}，因此未使用': 'The fallback model {by} was not used: it reads {window} at most, and this conversation takes about {used}',
 };

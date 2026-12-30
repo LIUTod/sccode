@@ -271,7 +271,7 @@ export const walk: AreaWalk = {
     const away = !marks().includes('members');
     const waits = await until(() => /git status/.test(words('.panel li[data-member] :is(.lately, .mb-said)')), 10_000);
     await step('pan-members', [
-      ['pan-counts', () => document.querySelectorAll('.panel .mb:not([data-over])').length === 2 && /权限 .+预算 /.test(words('.mbs-shared').replaceAll('\n', ' '))],
+      ['pan-counts', () => document.querySelectorAll('.panel .mb:not([data-over])').length === 2 && /权限 .+用量 /.test(words('.mbs-shared').replaceAll('\n', ' '))],
       ['pan-waits', () => waits],
       ['pan-one-place', () => away],
     ]);

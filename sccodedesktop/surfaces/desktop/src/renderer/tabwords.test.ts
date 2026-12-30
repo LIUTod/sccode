@@ -48,7 +48,7 @@ describe('tabs of one name', () => {
     const names = tabNames([tab(id(23, 9, 0), '新会话', '/a/web'), { ...tab(id(23, 9, 1), '新会话', '/b/web') }, tab(id(23, 9, 2), '新会话', '/b/api')], now);
     expect([...names.values()].map((one) => one.place)).toEqual([{ of: ['web', '', 'a'] }, { of: ['web', '', 'b'] }, undefined]);
     const forks = tabNames([{ ...tab(id(23, 9, 0), '登录', '/a/web'), fork: true }, { ...tab(id(23, 9, 1), '登录', '/b/web'), fork: true }], now);
-    expect([...forks.values()].map((one) => one.place)).toEqual([{ of: ['web', '', 'a'], before: '另开 ' }, { of: ['web', '', 'b'], before: '另开 ' }]);
+    expect([...forks.values()].map((one) => one.place)).toEqual([{ of: ['web', '', 'a'], before: '续 ' }, { of: ['web', '', 'b'], before: '续 ' }]);
   });
   it('one folder written in two ways, by a link in its path: as in one project', () => {
     expect(said([tab(id(23, 9, 0), '新会话', '/var/tmp/web'), tab(id(20, 8, 0), '新会话', '/private/var/tmp/web')])).toEqual(['09:00', '12-20']);
@@ -88,13 +88,13 @@ describe('tabs of one name', () => {
   });
   it('a fork nothing was said in yet is called after the one it came from, and says it is a fork; several of them, when each began', () => {
     const fork = (at: string, title: string, project?: string): TabOf => ({ ...tab(at, title, project), fork: true });
-    expect(said([tab(id(23, 9, 0), '修复登录超时'), fork(id(23, 10, 0), '修复登录超时')])).toEqual([undefined, '另开']);
-    expect(said([fork(id(23, 10, 0), '修复登录超时')])).toEqual(['另开']);
-    expect(said([fork(id(23, 10, 0), '修复登录超时'), fork(id(23, 11, 30), '修复登录超时')])).toEqual(['另开 10:00', '另开 11:30']);
+    expect(said([tab(id(23, 9, 0), '修复登录超时'), fork(id(23, 10, 0), '修复登录超时')])).toEqual([undefined, '续']);
+    expect(said([fork(id(23, 10, 0), '修复登录超时')])).toEqual(['续']);
+    expect(said([fork(id(23, 10, 0), '修复登录超时'), fork(id(23, 11, 30), '修复登录超时')])).toEqual(['续 10:00', '续 11:30']);
   });
   it('what a list calls a session: its title, a fork as one, nothing said yet as new', () => {
     expect(called({ title: '修复登录超时' })).toBe('修复登录超时');
-    expect(called({ title: '修复登录超时', titleBy: 'fork' })).toBe('修复登录超时 · 另开');
+    expect(called({ title: '修复登录超时', titleBy: 'fork' })).toBe('修复登录超时（续）');
     expect(called({ title: '' })).toBe('新会话');
     expect(called(undefined)).toBe('新会话');
   });

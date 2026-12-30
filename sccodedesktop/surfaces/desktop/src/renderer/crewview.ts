@@ -52,7 +52,7 @@ export const isGoing = ({ state }: Stands): boolean => state === 'running' || st
 const DOTS: Readonly<Record<BranchState, string>> = { running: 'running', line: 'unread', waiting: 'waiting', done: 'ok', given: 'unread', stopped: 'unread', budget: 'unread', failed: 'bad', refused: 'unread', lost: 'unread' };
 /** Its dot; one that has ended and left something undone is not told as done. */
 export const dotOf = ({ state, left }: Stands): string => (left === undefined ? DOTS[state] : 'unread');
-const WORDS: Readonly<Partial<Record<BranchState, string>>> = { stopped: phrase('已停止'), budget: phrase('预算已用完'), failed: phrase('未完成'), refused: phrase('未获批准'), lost: phrase('已中断'), given: phrase('在后台运行'), line: phrase('排队中') };
+const WORDS: Readonly<Partial<Record<BranchState, string>>> = { stopped: phrase('已停止'), budget: phrase('已达到上限'), failed: phrase('未完成'), refused: phrase('未获批准'), lost: phrase('已中断'), given: phrase('在后台运行'), line: phrase('排队中') };
 /** The word for what its dot, its steps and the time beside them do not say. */
 export function wordOf({ state, left, behind }: Stands): string | undefined {
   if (left !== undefined) return endWord(left === 'limit' ? { state: 'cut' } : { left });

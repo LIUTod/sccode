@@ -535,7 +535,7 @@ async function one(step: Walk['step']): Promise<void> {
   press('Enter', document.querySelector('.sentence-typed input'));
   await until(() => its()?.budget === 200_400, 3000);
   await pause(200);
-  await step('task-near', [['task-near-said', () => /每次最多200,400 token/.test(says()) && /预算原为「20 万 token」/.test(words('.sentence-was'))]]);
+  await step('task-near', [['task-near-said', () => /每次最多200,400 token/.test(says()) && /用量上限原为「20 万 token」/.test(words('.sentence-was'))]]);
   click('[data-act="take-back"]');
   await until(() => its()?.budget === 200_000, 3000);
   await until(() => /权限原为「自动」/.test(words('.sentence-was')), 3000);
@@ -808,7 +808,7 @@ async function seldom(step: Walk['step']): Promise<void> {
   await until(() => present('.task-facts'), 3000);
   await step('tasks-goals', [
     ['task-by-hand', () => byHand && chooses],
-    ['tasks-goals-said', () => /暂停|继续/.test(words('.task-acts')) && /打开会话/.test(words('.task-acts')) && /受阻/.test(words('.task-facts')) && words('.task-call') !== '' && /^受阻 · .*project/.test(words('[data-goal] small'))],
+    ['tasks-goals-said', () => /暂停|继续/.test(words('.task-acts')) && /打开会话/.test(words('.task-acts')) && /需要处理/.test(words('.task-facts')) && words('.task-call') !== '' && /^需要处理 · .*project/.test(words('[data-goal] small'))],
     ['tasks-aligned', () => lined()],
   ]);
   setPrefs({ theme: 'light' });
@@ -1067,7 +1067,7 @@ export const walk: AreaWalk = {
     await until(() => present('.day-cap.over'), 5000);
     document.querySelector('.day-cap')?.scrollIntoView({ block: 'end' });
     await pause(300);
-    await step('cap-reached', [['cap-reached-said', () => bench.get().together.cap === 1000 && /今天已用 \S+.*已达到每日上限1000 token.*不运行/.test(says())]]);
+    await step('cap-reached', [['cap-reached-said', () => bench.get().together.cap === 1000 && /今天已用 \S+.*已达到每日上限1000 token.*不再运行/.test(says())]]);
     const missed = await onceNow('检查拼写');
     // The hidden window has never had the focus: as one the person is at.
     window.dispatchEvent(new Event('focus'));

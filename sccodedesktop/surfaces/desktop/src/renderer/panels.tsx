@@ -40,22 +40,22 @@ import { leadOf } from './work.ts';
 /** Each small window's title, translated where it is shown. */
 export const TITLES: Readonly<Record<Tool, string>> = {
   changes: phrase('改动'),
-  turns: phrase('回退点'),
+  turns: phrase('回退'),
   members: phrase('成员'),
   jobs: phrase('后台命令'),
   browser: phrase('浏览器'),
   terminal: phrase('终端'),
   files: phrase('文件'),
-  budget: phrase('上下文和预算'),
+  budget: phrase('上下文和用量上限'),
   settings: phrase('设置'),
   skills: phrase('技能和 MCP 服务'),
   memory: phrase('记忆'),
   tasks: phrase('任务|window'),
   usage: phrase('用量'),
-  grown: phrase('变更记录'),
+  grown: phrase('自进化记录'),
   sessions: phrase('会话|tabs'),
   projects: phrase('项目'),
-  aside: phrase('顺便问'),
+  aside: phrase('单独问'),
 };
 
 /** What a window holds: the same whether it floats, fills the page or is docked. */
@@ -239,7 +239,7 @@ export function SmallWindow() {
 export function Suspend({ tool, onPress }: { readonly tool: Tool; readonly onPress: () => void }) {
   if (!useWaits(tool)) return null;
   return (
-    <button type="button" className="icon" data-act="suspend" aria-label={t('后台挂起')} title={t('后台挂起，收起至窗口最右侧')} onClick={onPress}>
+    <button type="button" className="icon" data-act="suspend" aria-label={t('最小化')} title={t('最小化到窗口最右侧')} onClick={onPress}>
       <Icon name="suspend" />
     </button>
   );

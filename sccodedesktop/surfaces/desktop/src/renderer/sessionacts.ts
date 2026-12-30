@@ -37,7 +37,7 @@ export async function copyOne(session: string): Promise<void> {
 export async function carryOn(session: string, turn: number): Promise<void> {
   const answer = await actions.ask({ kind: 'fork', session, turn });
   if ('forked' in answer) await actions.open(answer.forked);
-  else actions.fail(t('未能另开会话'), failure(answer));
+  else actions.fail(t('未能在新会话中继续'), failure(answer));
 }
 
 export async function restore(session: string): Promise<void> {

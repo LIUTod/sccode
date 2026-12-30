@@ -129,7 +129,7 @@ export const walk: AreaWalk = {
     'set-bad-key': '密鑰不對：一句話說明該做什麼', 'set-bad-key-said': '寫明密鑰無效', 'set-connected': '第一個模型接好了', 'set-key-gone': '密鑰不再出現在頁面上，只有掩碼',
     'set-levels': '模型的思考強度：只有它自己的幾檔，標著現在用的', 'menu-levels-back': '繪圖中斷時點陣不顯示，恢復後重新畫上', 'set-levels-own': '六檔都在，默認中', 'set-levels-few': '只有三檔的只給三檔', 'set-levels-none': '不思考的寫明', 'set-levels-every': '七檔都有的模型', 'set-levels-seven': '「最低」也在，默認中', 'set-levels-seven-room': '七個名字各佔各的位置', 'set-levels-like': '服務自己起的名字：認出它是哪個模型，寫明依據', 'set-levels-tuned': '帶前綴和後綴的名字，用原模型的六檔', 'set-levels-unheard': '目錄裡沒有的：四檔常用的，寫明由服務決定', 'menu-levels': '輸入框的模型菜單：六檔，選了最高', 'menu-levels-under': '刻度線正對著選中那一檔的字', 'menu-levels-six': '六檔，最高亮著', 'menu-levels-pill': '膠囊寫最高', 'menu-one-name': '膠囊、菜單和設置裡是同一個名稱', 'menu-levels-room': '檔名各在一行，之間不擠', 'menu-levels-near': '換到沒有這一檔的模型：用最接近的，寫明', 'menu-levels-said': '寫了用哪一檔代替', 'menu-levels-none': '換到不思考的模型：滑條和膠囊裡的思考都沒了', 'menu-levels-gone': '都沒了',
     'set-more': '同一家再接模型：沿用已存的密鑰，一次勾兩個，不重貼', 'set-more-ready': '沒有密鑰框，寫著掩碼；接過的標「已接入」不能再選，最新的一個已勾上，光標在它上面', 'set-more-done': '三個模型共用一把密鑰，各自測過', 'set-more-key': '選「使用另一个密钥」才有密鑰框，光標在裡面', 'set-more-kept': '兩個都接上，三個共用一把密鑰', 'set-key-page': '常用服務商：密鑰框右上角有「获取密钥」', 'set-key-page-there': '有直達鏈接；沒有核實過的服務沒有', 'set-here': '自定義：填本機地址，不填密鑰，讀出列表', 'set-here-found': '找到一個服務、兩個模型',
-    'set-late': '地址改對以後，舊地址的測試才超時', 'set-late-kept': '仍寫著連接正常，舊的回答不算', 'set-late-line': '「由服务决定」和「默认思考强度」在一條線上',
+    'set-late': '地址改對以後，舊地址的測試才超時', 'set-late-kept': '仍寫著連接正常，舊的回答不算', 'set-late-line': '「由模型服务决定」和「默认思考强度」在一條線上',
     'set-first-left': '第一個模型還在測試，已改填另一個', 'set-first-typed': '正在填的表單留在前面，填的都在', 'set-left': '測試時離開「添加模型」', 'set-left-kept': '存下了，人留在原來的頁', 'set-left-said': '頂上說已接入', 'set-left-shown': '「查看模型」帶到列表', 'set-left-failed': '離開以後才知道連不上', 'set-left-not-kept': '沒有存，頂上寫著未能接入',
     'set-moved': '填著新密鑰時，把同一把密鑰的另一個模型上移到第一', 'set-moved-typed': '填的還在', 'set-moved-focus': '焦點還在按鈕上',
     'set-size-wrong': '上下文大小填了看不懂的內容（原本沒設）', 'set-size-said': '寫明怎麼填', 'set-size-level': '旁邊的地址框還和它一樣高',
@@ -142,7 +142,7 @@ export const walk: AreaWalk = {
     'set-setup': '導入：舊應用的模型連接、MCP 服務、定時任務，導入前先列出來', 'set-setup-kinds': '三類都在，默認全選', 'set-setup-list': '逐項選擇：舊應用的模型連接', 'set-setup-why': '帶不過來的寫明原因', 'set-setup-no-key': '寫著「含密鑰」和地址，密鑰本身哪裡都沒有', 'set-setup-done': '一次導入以後：每一類各一行，寫著數目，能點過去看', 'set-setup-there': '四類都在；原文件夹不在的一個等著選位置', 'set-setup-models': '兩個連接在模型裡，有密鑰；原有的都在，默認模型不變', 'set-setup-masked': '界面和它收到的設置裡都沒有密鑰', 'set-setup-paused': '定時任務導入後都是暫停的',
     'set-import': '逐項選擇會話：全選是半選的樣子', 'set-import-some': '選了三個，寫著已選 3 / 4', 'set-import-lost': '選了文件夾現在的位置：剩下的那個也導入了', 'set-import-found': '會話三個，不再等著選位置', 'set-imported': '再打開同一個應用', 'set-imported-two': '導入過的標著已導入，不再算在要導入的裡面', 'set-imported-day': '會話的時間是它在原處最後一次的時間',
     'set-wall-wide': '寬 1600，對話後面的壁紙', 'set-wall-even': '頁面自己沒有底，兩邊就是壁紙', 'set-wall-panel': '壁紙上的小窗和輸入框', 'set-wall-clear': '對話旁邊的小窗和輸入框沒有自己的底，跟著頁面透', 'set-wall-panel-light': '淺色主題的小窗和輸入框', 'set-wall-docked': '壁紙上停靠在右側的窗口', 'set-tools-kept': '停靠以後，工具行還是一行、一樣高', 'set-wall-wide-light': '寬 1600，亮的圖', 'set-wall-smooth': '壁紙開著時拖滑塊、換壁紙、縮放窗口',
-    'set-full': '設置鋪滿整頁', 'set-full-fits': '內容居中，控件不超過 320', 'set-narrow': '寬 480 的窗口', 'set-narrow-fits': '七個分區和每一行都在小窗以內', 'set-narrow-connect': '寬 480：添加模型', 'set-nothing-through': '後面的頁面不透出來', 'set-search-even': '搜索框和標題左邊對齊', 'set-english': '英文界面，外觀', 'set-english-fits': '七個分區一行放得下', 'set-english-models': '英文界面，模型', 'set-english-about': '英文界面，關於', 'set-light': '淺色主題的模型分區', 'set-background-kept': '標出「后台」', 'set-light-look': '淺色主題的外觀分區',
+    'set-full': '設置鋪滿整頁', 'set-full-fits': '內容居中，控件不超過 320', 'set-narrow': '寬 480 的窗口', 'set-narrow-fits': '七個分區和每一行都在小窗以內', 'set-narrow-connect': '寬 480：添加模型', 'set-nothing-through': '後面的頁面不透出來', 'set-search-even': '搜索框和標題左邊對齊', 'set-english': '英文界面，外觀', 'set-english-fits': '七個分區一行放得下', 'set-english-models': '英文界面，模型', 'set-english-about': '英文界面，關於', 'set-light': '淺色主題的模型分區', 'set-background-kept': '標出「辅助模型」', 'set-light-look': '淺色主題的外觀分區',
   },
   async run({ step, failed }) {
     // A session of its own: what it counts is only what it did.
@@ -583,7 +583,7 @@ export const walk: AreaWalk = {
     const unheardSaid = under();
     const unheardOwn = document.querySelector('.conn-more .depth-follow')?.getAttribute('aria-pressed') === 'true';
     const tuned = await levelsIn('[k]large-2026-1214-tuned');
-    await step('set-levels-like', [['set-levels-tuned', () => tuned === '关 低 中* 高 极高 最高' && under().includes('按「large-2026」的强度提供')], ['set-levels-unheard', () => unheard === '关 低 中 高' && unheardOwn && unheardSaid.includes('由服务决定是否接受')]]);
+    await step('set-levels-like', [['set-levels-tuned', () => tuned === '关 低 中* 高 极高 最高' && under().includes('可选强度与「large-2026」相同')], ['set-levels-unheard', () => unheard === '关 低 中 高' && unheardOwn && unheardSaid.includes('模型服务可能不接受')]]);
     for (const name of ['tuned', 'unheard', 'every']) await changeConnections({ remove: name });
     await until(() => !present('[data-connection="every"]'), 4000);
     press('Escape');
@@ -694,7 +694,7 @@ export const walk: AreaWalk = {
     await pause(1700);
     click('[data-word="background"]');
     await until(() => present('.choices'), 2000);
-    await step('set-choice', [['set-choice-open', () => all('.choices [role="option"]').length === 6], ['set-choice-says', () => /新会话用 .+，思考强度.+；后台工作用 .*同一个模型.*；模型无法使用时.*不更换.*。/.test(text('.sentence-says'))]]);
+    await step('set-choice', [['set-choice-open', () => all('.choices [role="option"]').length === 6], ['set-choice-says', () => /新会话用 .+，思考强度.+；笔记、命名等用 .*同一个模型.*；模型无法使用时.*不更换.*。/.test(text('.sentence-says'))]]);
     all('.choices [role="option"]')[2]?.click();
     await until(() => getState().settings?.background !== undefined, 3000);
     const names = Object.keys(getState().settings?.models ?? {});
@@ -822,7 +822,7 @@ export const walk: AreaWalk = {
     say('用于新会话');
     await until(() => getState().settings?.default !== was, 3000);
     await inTheme('light');
-    await step('set-light', [['set-background-kept', () => text('.conns').includes('后台')], ['set-default-moved', () => getState().settings?.default !== was && all('.conn-uses').filter((one) => one.textContent?.includes('新会话') === true).length === 1 && text(`[data-connection="${next}"] .conn-uses`).includes('新会话')], ['set-key-gone', () => all('.service-stands').some((one) => one.textContent?.includes('sk-····6789') === true) && !document.body.innerHTML.includes('0123456789')]]);
+    await step('set-light', [['set-background-kept', () => all('.conn-uses').some((one) => one.textContent?.includes('辅助') === true)], ['set-default-moved', () => getState().settings?.default !== was && all('.conn-uses').filter((one) => one.textContent?.includes('新会话') === true).length === 1 && text(`[data-connection="${next}"] .conn-uses`).includes('新会话')], ['set-key-gone', () => all('.service-stands').some((one) => one.textContent?.includes('sk-····6789') === true) && !document.body.innerHTML.includes('0123456789')]]);
     // The four of them by a search, each with its control beside its name.
     lookFor();
     const given = (...ids: readonly string[]): boolean => ids.every((id) => present(`.set-hits ${row(id)} .set-control :is(button, [role="slider"])`));
@@ -1129,7 +1129,8 @@ export const walk: AreaWalk = {
     click('.conn-line');
     await until(() => present('.conn-more'), 2000);
     await pause(300);
-    await step('set-narrow-models', [['set-narrow-fits', () => fits()], ['set-aligned', () => aligned('.is-settings')]]);
+    // A word of the sentence ends where its line has it.
+    await step('set-narrow-models', [['set-narrow-fits', () => fits()], ['set-aligned', () => aligned('.is-settings', ['right: “辅助模型'])]]);
     goTo('connect');
     await until(() => present('.service-group .service'), 6000);
     await step('set-narrow-connect', [['set-narrow-fits', () => fits()], ['set-search-even', () => Math.abs($('.services > .set-search')!.getBoundingClientRect().left - $('.page-name h3')!.getBoundingClientRect().left) <= 1], ['set-aligned', () => aligned('.is-settings')]]);

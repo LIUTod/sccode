@@ -42,7 +42,7 @@ export function reachWords(detail: string): string {
 /** That changes to skills are not kept, and why. A service from before this version, still running, does not say why. */
 export function notKeptWords({ kept, problem = NO_GIT }: { readonly kept: boolean; readonly problem?: string | undefined }): string | undefined {
   if (kept) return undefined;
-  return problem === NO_GIT ? t('本机未安装 git，变更不会被记录，无法撤销。') : t('变更记录不可用：{why}', { why: causeOf(problem) });
+  return problem === NO_GIT ? t('本机未安装 git，修改不会被记录，无法撤销。') : t('自进化记录不可用：{why}', { why: causeOf(problem) });
 }
 /** As the history has it (`home/store/history.ts`). */
 const NO_GIT = 'git is not installed on this computer';
@@ -105,7 +105,7 @@ export function whyWords(why: ServiceWhy, state: ServiceView['state']): string {
 }
 
 const STATES: Readonly<Record<ServiceView['state'], string>> = {
-  idle: phrase('未启动 · 调用时启动'),
+  idle: phrase('未启动 · 使用时自动启动'),
   starting: phrase('正在启动…'),
   connected: phrase('已连接'),
   ready: phrase('可用'),
@@ -139,7 +139,7 @@ export const startsOf = (subject: string): string =>
       });
       return said.includes(undefined) ? whole : t('（{said}）', { said: said.join(t('；')) });
     })
-    .replace(/^the keys it has go to it: (.*)$/gm, (_whole, names: string) => t('已保存的密钥将一并交给它：{names}', { names: names.replace('one in its arguments', t('启动参数中的密钥')).replace('its client secret', t('客户端密钥')).replaceAll(', ', t('，')) }))
+    .replace(/^the keys it has go to it: (.*)$/gm, (_whole, names: string) => t('已保存的密钥将一并提供给该服务：{names}', { names: names.replace('one in its arguments', t('启动参数中的密钥')).replace('its client secret', t('客户端密钥')).replaceAll(', ', t('，')) }))
     .replace(/^until now its settings cannot be used \((.*)\); what they hold is gone then$/gm, (_whole, why: string) => t('更改前的配置无法使用（{why}），其中的内容不再保留', { why }))
     .replace(/^([\w-]+): its settings cannot be used \((.*)\), and may hold keys$/gm, (_whole, name: string, why: string) => t('{name}：配置无法使用（{why}），其中可能有密钥', { name, why }))
     .replace(/^until now (off, )?(.*)$/gm, (_whole, off: string | undefined, line: string) => (off === undefined ? t('更改前：{line}', { line }) : t('更改前（已停用）：{line}', { line })));
@@ -226,5 +226,5 @@ export function skillLine(skill: SkillView): string {
   if (skill.coveredBy !== undefined) return t('未使用：同名技能 {where} 优先', { where: skill.coveredBy });
   const { harm, trial } = skill;
   const its = harm !== undefined ? (harm.former === undefined ? t('已自动停用：{why}', { why: harmWords(harm) }) : t('已恢复到之前的版本：{why}', { why: harmWords(harm) })) : skill.aside !== undefined ? t('已自动停用') : trial === undefined ? undefined : trialWords(trial);
-  return [skill.off !== undefined ? t('已停用') : its, skill.named === true ? t('仅在指定名称时使用') : undefined, skill.description].filter((part) => part !== undefined).join(' · ');
+  return [skill.off !== undefined ? t('已停用') : its, skill.named === true ? t('仅在消息中写明名称时使用') : undefined, skill.description].filter((part) => part !== undefined).join(' · ');
 }

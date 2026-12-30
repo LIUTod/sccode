@@ -175,13 +175,13 @@ export const walk: AreaWalk = {
     await sizeTo(380, 760);
     setPrefs({ theme: 'light' });
     await pause(400);
-    await step('goal-needs', [['goal-end-needs', () => words('.foot .foot-goal') === '目标需要你处理'], ['goal-in', fits('.foot')]]);
+    await step('goal-needs', [['goal-end-needs', () => words('.foot .foot-goal') === '目标需要处理'], ['goal-in', fits('.foot')]]);
     setPrefs({ theme: 'dark' });
     await sizeTo();
 
     await given('逐个核对接口的超时设置', { turns: 2 });
     await over();
-    await step('goal-out', [['goal-end-out', () => words('.foot .foot-goal') === '目标已到上限，尚未完成' && words('.foot').includes('2 轮已用完')], ['goal-in', fits('.foot')]]);
+    await step('goal-out', [['goal-end-out', () => words('.foot .foot-goal') === '目标已达到上限，尚未完成' && words('.foot').includes('2 轮已用完')], ['goal-in', fits('.foot')]]);
     await sizeTo(380, 760);
     setPrefs({ language: 'en' });
     await pause(400);

@@ -118,7 +118,7 @@ describe('the tools of a server', () => {
     return place.querySelectorAll('section').map((one) => [one.getAttribute('data-may'), one.querySelector('h4')!.textContent] as const);
   };
   it('one a rule lets run stands apart from those that are asked about', async () => {
-    expect(await groups(tool('make', 'asks'), tool('comment', 'allowed'), tool('look', 'free'), tool('drop', 'never'))).toEqual([['free', '只读，自动允许1'], ['asks', '需要批准1'], ['allowed', '已允许1'], ['never', '已禁止（规则）1']]);
+    expect(await groups(tool('make', 'asks'), tool('comment', 'allowed'), tool('look', 'free'), tool('drop', 'never'))).toEqual([['free', '只读，自动允许1'], ['asks', '需要批准1'], ['allowed', '已允许1'], ['never', '已按规则禁止1']]);
     expect(await groups(tool('make', 'allowed'), tool('comment', 'allowed'))).toEqual([['allowed', '已允许2']]);
   });
 });

@@ -116,7 +116,7 @@ function PushAsk({ project, its: { repository, pushing, into } }: Of) {
   const send = (follow: boolean): void => void push(project, { remote: pushing.remote, branch: to.branch }, follow);
   return (
     <div className="git-ask" role="group" aria-label={t('推送')}>
-      <p>{t('分支 {branch} 没有上游分支。将推送到 {to}；设为上游后，此后的推送和拉取默认使用它。', { branch: branch ?? '', to: into! })}</p>
+      <p>{t('分支 {branch} 没有上游分支。将推送到 {to}；设为上游后，此后的推送和拉取默认使用该分支。', { branch: branch ?? '', to: into! })}</p>
       {remotes.length < 2 ? null : <Choose small label={t('远端')} value={pushing.remote} options={remotes.map((name) => ({ value: name, name }))} onChange={(remote) => change(project, { pushing: { remote } })} />}
       <div className="row">
         <button type="button" className="btn quiet small" onClick={() => change(project, { pushing: undefined })}>

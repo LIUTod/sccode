@@ -38,7 +38,7 @@ export const askedText = (calls: readonly CallView[]): string =>
 /** A mark as the card in the input has it: a box where several may be chosen, else a ring. */
 export const Mark = ({ on, multiple }: { readonly on: boolean; readonly multiple: boolean }) => <span className={multiple ? 'opt-mark' : 'opt-mark one'}>{!on ? null : multiple ? <Icon name="check" /> : <i />}</span>;
 
-const NO_ONE = (): string => t('离开期间收到的问题不等待回答，已按无人回答处理');
+const NO_ONE = (): string => t('无人值守期间的问题没有等待回答，Agent 已继续');
 /** Not answered: why. `alone`: there is no other question on the card. */
 const noneWords = ({ result }: CallView, alone: boolean): string => (result?.text === ASK_SKIPPED ? t('已跳过') : result?.text !== ASK_NO_ONE ? t('未回答') : alone ? NO_ONE() : t('无人回答'));
 

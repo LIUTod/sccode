@@ -35,7 +35,7 @@ export const walk: AreaWalk = {
     'ends-stopped-key': '有「继续」，沒有「重试本轮」',
     'ends-said-on': '按下去，發出「继续」，新的一輪開始',
     'ends-said-on-gone': '上一輪的「继续」沒了，新的一輪有了回答',
-    'ends-budget': '預算用完的一輪：有「调整预算」，沒有「继续」',
+    'ends-budget': '預算用完的一輪：有「调整上限」，沒有「继续」',
     'ends-budget-more': '提高預算以後，才有「继续」',
     'ends-named': '最後的回覆只說了下一步：末尾一行說出來，有「继续」',
     'ends-said': '寫著最後的回覆只說明了下一步，未執行',
@@ -94,14 +94,14 @@ export const walk: AreaWalk = {
     await actions.choose('mode', 'trust');
     await ask('未完：看一下登录接口的日志');
     await step('ends-named', [
-      ['ends-said', () => words('.foot').includes('最后的回复只说明了下一步，未执行')],
+      ['ends-said', () => words('.foot').includes('只说了下一步，没有执行')],
       ['ends-key', () => present(GOES) && !present('.foot [data-act="retry-turn"]')],
       ['ends-aligned', () => aligned('.foot')],
     ]);
     await sizeTo(380, 760);
     setPrefs({ language: 'en', theme: 'light' });
     await pause(400);
-    await step('ends-english', [['ends-in', () => document.documentElement.scrollWidth <= innerWidth && words('.foot').includes('named a next step')]]);
+    await step('ends-english', [['ends-in', () => document.documentElement.scrollWidth <= innerWidth && words('.foot').includes('Next step named')]]);
     setPrefs({ language: 'zh', theme: 'dark' });
     await sizeTo();
     document.querySelector<HTMLElement>(GOES)?.click();
@@ -116,14 +116,14 @@ export const walk: AreaWalk = {
     await until(() => present('.crew-one .branch-whole'), 3000);
     await pause(300);
     await step('ends-member', [
-      ['ends-member-row', () => (given()?.textContent ?? '').includes('未执行下一步')],
+      ['ends-member-row', () => (given()?.textContent ?? '').includes('只说了下一步，没有执行')],
       ['ends-member-card', () => words('.crew-one .branch-whole').includes('我来看一下登录接口的日志') && !present('.crew-one .dot.ok')],
     ]);
     await ask('成员未完，两个');
     await until(() => present('.crew:not(.crew-one) .limb'), 5000);
     await openCrew('.crew:not(.crew-one)');
     const branches = (): string[] => all('.crew:not(.crew-one) .branch-meta').map((one) => one.textContent ?? '');
-    await step('ends-branch', [['ends-branch-only', () => branches().length === 2 && branches()[0]!.includes('未执行下一步') && !branches()[1]!.includes('未执行') && all('.crew:not(.crew-one) .branch-line > .slot .dot.ok').length <= 1]]);
+    await step('ends-branch', [['ends-branch-only', () => branches().length === 2 && branches()[0]!.includes('只说了下一步，没有执行') && !branches()[1]!.includes('没有执行') && all('.crew:not(.crew-one) .branch-line > .slot .dot.ok').length <= 1]]);
 
     // Left as it ended, for the lists.
     await actions.newSession(bridge.selftestProject);
@@ -132,13 +132,13 @@ export const walk: AreaWalk = {
     openSessions();
     await until(() => present(`.panel [data-session="${session}"], .panel .session-row`), 5000);
     await pause(400);
-    await step('ends-list', [['ends-row', () => all('.panel').some((one) => /未执行下一步 · 我来看一下登录接口的日志/.test(one.textContent ?? ''))]]);
+    await step('ends-list', [['ends-row', () => all('.panel').some((one) => /只说了下一步，没有执行 · 我来看一下登录接口的日志/.test(one.textContent ?? ''))]]);
     closeSmallWindow();
     actions.activate(BENCH);
     const ended = (): HTMLElement | undefined => all(`[data-sec="ended"] li[data-of="${session}"]`)[0];
     await until(() => ended() !== undefined, 5000);
     await pause(600);
-    await step('ends-bench', [['ends-bench-row', () => (ended()?.textContent ?? '').includes('未执行下一步') && ended()!.querySelector('.dot.ok') === null]]);
+    await step('ends-bench', [['ends-bench-row', () => (ended()?.textContent ?? '').includes('只说了下一步，没有执行') && ended()!.querySelector('.dot.ok') === null]]);
 
     const saved = await actions.ask({ kind: 'save-schedule', set: { name: TASK, task: '未完：核对登录日志', project: bridge.selftestProject, every: { kind: 'day', at: '03:00' }, budget: 200_000 } });
     if (!('schedule' in saved)) throw new Error(`the task was not saved: ${JSON.stringify(saved)}`);
@@ -146,9 +146,9 @@ export const walk: AreaWalk = {
     await pause(4000);
     openTasks({ page: 'list' });
     const row = (): HTMLElement | undefined => all('[data-schedule]').find((one) => (one.textContent ?? '').includes(TASK));
-    await until(() => (row()?.textContent ?? '').includes('未执行下一步'), 10_000);
+    await until(() => (row()?.textContent ?? '').includes('只说了下一步，没有执行'), 10_000);
     await step('ends-task', [
-      ['ends-task-row', () => (row()?.textContent ?? '').includes('未执行下一步') && row()?.dataset['stand'] === 'needs'],
+      ['ends-task-row', () => (row()?.textContent ?? '').includes('只说了下一步，没有执行') && row()?.dataset['stand'] === 'needs'],
       ['ends-task-day', () => /：1 次未完成$/.test(document.querySelector(`[data-past="${row()?.dataset['schedule'] ?? ''}"] .days`)?.getAttribute('aria-label') ?? '')],
     ]);
     closeSmallWindow();

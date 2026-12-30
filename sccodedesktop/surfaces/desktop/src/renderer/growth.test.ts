@@ -59,8 +59,8 @@ async function windowWith() {
       await show('panel');
     },
     close: () => show(undefined),
-    more: () => act(async () => button('更早的变更')!.click()),
-    hasMore: () => button('更早的变更') !== undefined,
+    more: () => act(async () => button('更早的记录')!.click()),
+    hasMore: () => button('更早的记录') !== undefined,
     drawn: () => drawn,
     rows: () => place.querySelectorAll('li').length,
   };

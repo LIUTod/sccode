@@ -116,7 +116,7 @@ export function waitingRows(from: { readonly questions: readonly Question[]; rea
   return [...asked, ...refused, ...goals];
 }
 
-export const WAITING_TAGS: Readonly<Record<WaitingRow['kind'], string>> = { key: phrase('待批准'), page: phrase('待人工验证'), answer: phrase('待回答'), refused: phrase('未执行'), goal: phrase('目标受阻') };
+export const WAITING_TAGS: Readonly<Record<WaitingRow['kind'], string>> = { key: phrase('待批准'), page: phrase('待人工验证'), answer: phrase('待回答'), refused: phrase('未执行'), goal: phrase('目标需要处理') };
 export const WAITING_DOTS: Readonly<Record<WaitingRow['kind'], string>> = { key: 'waiting', page: 'waiting', answer: 'waiting answer', refused: 'hold', goal: 'hold' };
 /** What is held on the person comes first: a step on its key, a page on its check, then the model's questions. */
 const FIRST: Readonly<Record<Question['kind'], number>> = { key: 0, page: 1, answer: 2 };
@@ -344,10 +344,10 @@ export function stopsWords(which: readonly { readonly id: string }[], doing: Doi
   const sum = (of: (one: Doings[string]) => number | undefined): number => its.reduce((all, one) => all + (of(one) ?? 0), 0);
   const [turns, goals, members, jobs, later] = [sum((one) => (one.turn === undefined ? 0 : 1)), sum((one) => (one.goal === undefined ? 0 : 1)), sum((one) => one.members?.working), sum((one) => one.jobs), sum((one) => (one.resumeAt === undefined ? 0 : 1))];
   return [
-    turns === 0 ? undefined : which.length === 1 ? t('当前一轮') : t('{n} 个运行中的轮次', { n: turns }),
+    turns === 0 ? undefined : which.length === 1 ? t('当前一轮') : t('{n} 轮正在运行', { n: turns }),
     goals === 0 ? undefined : which.length === 1 ? t('目标') : t('{n} 个目标', { n: goals }),
     members === 0 ? undefined : t('{n} 个成员', { n: members }),
     jobs === 0 ? undefined : t('{n} 条后台命令', { n: jobs }),
-    later === 0 ? undefined : t('已设定的自动继续'),
+    later === 0 ? undefined : t('等待自动继续的一轮'),
   ].filter((part) => part !== undefined).join(t('、'));
 }

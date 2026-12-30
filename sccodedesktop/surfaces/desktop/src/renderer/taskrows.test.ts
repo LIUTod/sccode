@@ -12,12 +12,12 @@ describe('a run, in words', () => {
     expect(runWords({ ...run, session: 'a', state: 'done' })).toEqual({ dot: 'ok', label: '已完成' });
     expect(runWords({ ...run, session: 'a', state: 'done', refused: 2 })).toEqual({ dot: 'ok', label: '已完成', why: '2 项操作未获批准' });
     expect(runWords({ ...run, session: 'a', state: 'failed', error: '仓库拒绝访问（403）\nstack' })).toEqual({ dot: 'bad', label: '失败', why: '仓库拒绝访问（403）', bad: true });
-    expect(runWords({ ...run, session: 'a', state: 'budget' })).toEqual({ dot: 'hold', label: '预算已用完' });
+    expect(runWords({ ...run, session: 'a', state: 'budget' })).toEqual({ dot: 'hold', label: '已达到上限' });
     expect(runWords({ ...run, session: 'a', state: 'budget', capped: true })).toEqual({ dot: 'hold', label: '已达到每日上限' });
     expect(runWords({ ...run, session: 'a', state: 'running' })).toEqual({ dot: 'running', label: '运行中' });
     // Its session is gone: when it ran is known, and no more.
     expect(runWords({ ...run, session: 'a' })).toEqual({ dot: 'unread', label: '已运行' });
-    expect(runWords({ ...run, session: 'a', state: 'done', left: 'named' })).toEqual({ dot: 'unread', label: '未执行下一步' });
+    expect(runWords({ ...run, session: 'a', state: 'done', left: 'named' })).toEqual({ dot: 'unread', label: '只说了下一步，没有执行' });
     expect(runWords({ ...run, why: 'sccode was not running then' })).toEqual({ dot: 'missed', label: '错过', why: 'sccode 未运行' });
     // As late as it was when it was noted, whatever the task allows by now.
     expect(runWords({ ...run, due: '2026-12-22T00:00:00.000Z', at: '2026-12-22T14:40:00.000Z', why: 'sccode was not running then' })).toEqual({ dot: 'missed', label: '错过', why: 'sccode 未运行，已超过 14 小时' });
@@ -82,7 +82,7 @@ describe('the goals, as tasks', () => {
     expect(rows).toEqual([
       { session: 'b', dot: 'running', text: '修好登录', name: '修好登录', state: '进行中', project: 'shop', turns: { used: 3, of: 10 }, used: '4.2 万 token', act: 'pause' },
       { session: 'a', dot: 'unread', text: '清掉告警', name: '清掉告警', state: '已暂停', project: 'shop', why: '已按停止键暂停', act: 'resume' },
-      { session: 'e', dot: 'hold', text: '迁移', name: '迁移', state: '受阻', project: 'shop', why: '旧版还要支持吗？', needs: true, act: 'resume' },
+      { session: 'e', dot: 'hold', text: '迁移', name: '迁移', state: '需要处理', project: 'shop', why: '旧版还要支持吗？', needs: true, act: 'resume' },
     ]);
   });
 });

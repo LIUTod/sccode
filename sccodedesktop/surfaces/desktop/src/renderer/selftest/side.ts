@@ -324,7 +324,7 @@ export const walk: AreaWalk = {
     await until(() => waiting() === 4 && lines().length === 4, 10_000);
     await step('side-approve-kinds', [
       ['side-in-line', () => aligned('.capsule')],
-      ['side-kinds-said', () => text('.capsule .q-head').includes('待批准 3 项 · 对外操作') && lines().slice(1).map((one) => one.querySelector('.wait-end')?.textContent).join() === '运行命令,无法撤销,待回答'],
+      ['side-kinds-said', () => text('.capsule .q-head').includes('待批准 3 项 · 更改本机以外的内容') && lines().slice(1).map((one) => one.querySelector('.wait-end')?.textContent).join() === '运行命令,无法撤销,待回答'],
       ['side-kinds-danger', () => present('.wait-one:nth-child(3) .wait-end .bad') && lines()[2]?.querySelectorAll('.wait-quick button').length === 1],
       ['side-kinds-column', () => new Set([document.querySelector('.wait-one.on .cmd'), ...document.querySelectorAll('.wait-line > :first-child')].map((one) => Math.round((one!.getBoundingClientRect().left + parseFloat(getComputedStyle(one!).paddingLeft)) * 2))).size === 1],
       ['side-kinds-apart', () => !present('.capsule .wait-all')],

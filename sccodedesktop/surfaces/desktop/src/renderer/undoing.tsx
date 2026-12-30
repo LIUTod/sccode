@@ -201,7 +201,7 @@ export function UndoPreview({ session, plan, waiting, onCancel }: { readonly ses
         )}
         {plan.tooBig === undefined ? null : (
           <div className="group">
-            <span className="sub">{t('{n} 个文件过大，不在快照中，保持现状', { n: plan.tooBig.length })}</span>
+            <span className="sub">{t('{n} 个文件过大，没有备份，保持现状', { n: plan.tooBig.length })}</span>
             <FileList
               files={plan.tooBig}
               row={(file) => (
@@ -213,7 +213,7 @@ export function UndoPreview({ session, plan, waiting, onCancel }: { readonly ses
             />
           </div>
         )}
-        {plan.partial === undefined ? null : <p className="undo-note">{plan.partial.folders === undefined ? t('{turns}没有项目快照：通过命令修改的文件不会还原。', { turns: turnsSaid(plan.partial.turns) }) : t('{turns}没有 {names} 的快照：其中通过命令修改的文件不会还原。', { turns: turnsSaid(plan.partial.turns), names: [...folderNames(plan.partial.folders).values()].join(t('、')) })}</p>}
+        {plan.partial === undefined ? null : <p className="undo-note">{plan.partial.folders === undefined ? t('{turns}没有项目备份：命令修改的文件不会还原。', { turns: turnsSaid(plan.partial.turns) }) : t('{turns}没有 {names} 的备份：其中命令修改的文件不会还原。', { turns: turnsSaid(plan.partial.turns), names: [...folderNames(plan.partial.folders).values()].join(t('、')) })}</p>}
         {typeof state === 'object' ? (
           <p className="undo-note" role="alert">
             {t('未能撤销：{error}', { error: causeOf(state.problem) })}
@@ -345,7 +345,7 @@ function RewriteSheet({ session, after, text, pasted, sent, mentions, onClose }:
       {left > 0 ? <p className="muted">{t('{n} 个文件保留当前内容，不还原。', { n: left })}</p> : null}
       {known === undefined ? null : <StopsFirst plan={known} />}
       {known?.jobs === undefined ? null : <StillOn jobs={known.jobs} stopping={stopping} disabled={doing} onChange={setStopping} />}
-      {known?.partial === undefined ? null : <p className="undo-note">{t('{turns}没有项目快照：通过命令修改的文件不会还原。', { turns: turnsSaid(known.partial.turns) })}</p>}
+      {known?.partial === undefined ? null : <p className="undo-note">{t('{turns}没有项目备份：命令修改的文件不会还原。', { turns: turnsSaid(known.partial.turns) })}</p>}
       {problem === undefined ? null : (
         <p className="undo-note" role="alert">
           {t('未能撤销：{error}', { error: causeOf(problem) })}

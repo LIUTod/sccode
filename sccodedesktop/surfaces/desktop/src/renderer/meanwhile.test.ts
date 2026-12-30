@@ -41,7 +41,7 @@ describe('between two steps', () => {
 
   it('the results of the last answer went out with the question, each counted; an answer without steps, or a new turn, has none', () => {
     const two = [{ kind: 'model', finish: 'calls' }, { kind: 'call', id: 'c1.1', tool: 'read', args: {} }, { kind: 'call', id: 'c1.2', tool: 'read', args: {} }, { kind: 'call', id: 'c1.3', tool: 'todo', args: {} }, { kind: 'call', id: 'c1.2.1', tool: 'read', args: {}, parent: 'c1.2' }, { kind: 'result', call: 'c1.1', ok: true }, { kind: 'result', call: 'c1.2', ok: true }];
-    expect(now(record(...TURN, ...two))).toMatchObject({ as: 'waiting', verb: '正在等待模型', more: '已提交 2 步的结果' });
+    expect(now(record(...TURN, ...two))).toMatchObject({ as: 'waiting', verb: '正在等待模型', more: '已把 2 步的结果发给模型' });
     expect(now(record(...TURN, ...two), { slow: true })).toMatchObject({ as: 'waiting', more: '模型服务响应较慢' });
     expect(now(record(...TURN))?.more).toBeUndefined();
     expect(now(record(...TURN, ...two, { kind: 'turn-start', n: 2, after: 1, by: 'person' }))?.more).toBeUndefined();

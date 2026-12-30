@@ -102,7 +102,7 @@ export async function removeSessions(which: readonly SessionSummary[], { told = 
   if (which.length === 1 && left.length === 1) {
     const { why } = left[0]!;
     if (why === 'running' && ask !== undefined) ask();
-    else if (why !== 'failed') actions.say(why === 'running' ? t('会话正在运行，停止后才能删除') : why === 'elsewhere' ? t('另一个 sccode 正在使用此会话，未删除') : t('{by} 从此会话另开，需先删除', { by: by.join(t('、')) }));
+    else if (why !== 'failed') actions.say(why === 'running' ? t('会话正在运行，停止后才能删除') : why === 'elsewhere' ? t('另一个 sccode 正在使用此会话，未删除') : t('{by} 由此会话继续而来，需先删除', { by: by.join(t('、')) }));
   } else if (n === 0) actions.say(t('未删除：{why}', { why: leftWords(left) }));
   else if (left.length > 0) actions.say(t('已删除 {n} 个会话，未删除：{why}', { n, why: leftWords(left) }), undo);
   else actions.done(n === 1 ? t('会话已删除') : t('已删除 {n} 个会话', { n }), { act: undo });

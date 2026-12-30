@@ -74,7 +74,7 @@ export function stateOf(summary: SessionSummary, waiting: Asking, unread: Readon
   if (summary.running) return { dot: 'running', label: t('运行中') };
   if (summary.last?.state === 'failed') return { dot: 'bad', ...(summary.last.error === undefined ? { label: t('失败') } : { label: t('失败：{error}', { error: causeOf(summary.last.error) }), word: t('失败') }) };
   if (summary.last?.state === 'lost') return { dot: 'bad', label: t('已中断|session') };
-  if (goalWaits(summary.goal)) return { dot: 'hold', label: t('目标受阻') };
+  if (goalWaits(summary.goal)) return { dot: 'hold', label: t('目标需要处理') };
   if (asks !== undefined) return { dot: 'hold', label: t(WAITING_TAGS[asks]) };
   if (!unread.has(summary.id)) return undefined;
   return { dot: 'unread', label: summary.last === undefined || endedWell(summary.last) ? t('已完成，未读') : [endWord(summary.last), t('未读')].join(t('，')), word: t('未读') };

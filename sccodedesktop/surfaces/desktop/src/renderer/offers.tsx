@@ -79,13 +79,13 @@ export function GrowthOffers() {
     <>
       {stopped || aside.length > 0 ? (
         <section className="sec" data-growth={stopped ? 'stopped' : 'skills'}>
-          <h3>{t('工作方式')}</h3>
+          <h3>{t('长期要求')}</h3>
           <ul className="rows">
             {stopped ? (
               <li className="g-stopped">
                 <span className="grow">
-                  <span>{t('自动起草已停止')}</span>
-                  <span className="why">{t('连续 {n} 次试用后恢复原样', { n: view.back.length })}</span>
+                  <span>{t('自动更新已停止')}</span>
+                  <span className="why">{t('最近 {n} 次更新均未保留', { n: view.back.length })}</span>
                 </span>
                 <span className="g-row">
                   <button type="button" className="btn quiet small" disabled={busy !== undefined} onClick={() => void setGoing(true)}>

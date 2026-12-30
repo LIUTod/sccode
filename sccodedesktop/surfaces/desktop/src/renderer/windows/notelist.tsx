@@ -56,11 +56,11 @@ function Margin({ entry, words, whole }: { readonly entry: NoteEntry; readonly w
       {whole ? (
         files.map((file) => (
           <span key={file.path} className={file.state === undefined ? undefined : 'mem-stale'}>
-            <Told text={file.state === 'changed' ? t('依据 {path}（已变更）', { path: file.path }) : file.state === 'gone' ? t('依据 {path}（已删除）', { path: file.path }) : t('依据 {path}', { path: file.path })} words={words} />
+            <Told text={file.state === 'changed' ? t('依据 {path}（已修改）', { path: file.path }) : file.state === 'gone' ? t('依据 {path}（已删除）', { path: file.path }) : t('依据 {path}', { path: file.path })} words={words} />
           </span>
         ))
       ) : stale === undefined ? null : (
-        <span className="mem-stale">{stale.state === 'gone' ? t('依据的文件已删除') : t('依据的文件已变更')}</span>
+        <span className="mem-stale">{stale.state === 'gone' ? t('依据的文件已删除') : t('依据的文件已修改')}</span>
       )}
       {by === undefined ? null : <span>{by}</span>}
       {session === undefined ? null : title === undefined ? (
@@ -161,7 +161,7 @@ export function Editing({ about, entry, kept, lost = false, onSame, onDone, onOu
     if ('problem' in done) setProblem(done.problem);
     else leave(done.line);
   };
-  const rests = lost ? t('原笔记已变更或停用，保存后为新笔记') : bare(entry.quote ?? '') !== '' ? t('原文和出处保留') : (entry.files?.length ?? 0) > 0 ? t('依据的文件保留') : undefined;
+  const rests = lost ? t('原笔记已修改或停用，保存后为新笔记') : bare(entry.quote ?? '') !== '' ? t('修改后仍保留原话和出处') : (entry.files?.length ?? 0) > 0 ? t('修改后仍保留依据的文件') : undefined;
   return (
     <div className="mem-edit">
       <Words box={box} label={t('编辑笔记')} text={text} bad={problem !== undefined} onText={write} onKeep={() => void save()} onLeave={() => leave(entry.line)} />

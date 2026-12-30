@@ -75,7 +75,7 @@ function Row({ note, project }: { readonly note: NotedNote; readonly project: st
     if (problem === undefined) keep(goneKey(note), !gone);
     setBusy(false);
   };
-  const where = about === 'person' ? t('用户') : about === 'self' ? t('协作') : note.project === project ? t('当前项目') : folderName(note.project ?? '');
+  const where = about === 'person' ? t('用户信息') : about === 'self' ? t('协作约定') : note.project === project ? t('当前项目') : folderName(note.project ?? '');
   return (
     <li className={gone ? 'gone' : undefined}>
       <span className="auto-text">

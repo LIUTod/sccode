@@ -56,8 +56,8 @@ export const GOAL_STATES: Readonly<Record<Goal['state'], string>> = {
   active: phrase('进行中'),
   paused: phrase('已暂停'),
   done: phrase('已完成'),
-  blocked: phrase('受阻'),
-  out: phrase('预算已用完'),
+  blocked: phrase('需要处理'),
+  out: phrase('已达到上限'),
   ended: phrase('已结束'),
 };
 
@@ -76,7 +76,7 @@ export function goalWhy(goal: Goal): string | undefined {
   if (why === undefined || why === '') return undefined;
   if (why === 'the person stopped it') return t('已按停止键暂停');
   if (why === 'sccode was closed, and it was not taken up again') return t('sccode 退出后未自动继续');
-  if (why === "the session's budget is spent") return t('会话预算已用完');
+  if (why === "the session's budget is spent") return t('已达到本会话的用量上限');
   if (why === NO_STEP) return t('连续 3 轮没有执行任何步骤，等待处理');
   const failed = /^the last turn failed: ([\s\S]*)$/.exec(why);
   if (failed !== null) return t('上一轮失败：{error}', { error: causeOf(failed[1]!) });
@@ -106,7 +106,7 @@ export function goalEnded(session: Pick<SessionState, 'lines' | 'goalNext'> | un
 /** How it did, for the line that turn ends with; and why, where the program stopped it. What the model needs, or did, it has said there itself. */
 export function goalEndWords(goal: Goal): { readonly said: string; readonly why?: string } {
   if (goal.state === 'done') return { said: goal.check === undefined ? t('目标已完成（Agent 的判断，未设检查）') : t('目标已完成，检查已通过') };
-  if (goal.state === 'blocked') return { said: t('目标需要你处理') };
+  if (goal.state === 'blocked') return { said: t('目标需要处理') };
   const why = goalWhy(goal);
-  return { said: goal.state === 'out' ? t('目标已到上限，尚未完成') : t('目标已暂停，尚未完成'), ...(why === undefined ? {} : { why }) };
+  return { said: goal.state === 'out' ? t('目标已达到上限，尚未完成') : t('目标已暂停，尚未完成'), ...(why === undefined ? {} : { why }) };
 }

@@ -94,7 +94,7 @@ export function SessionRules({ session }: { readonly session?: string }) {
         const said = [
           ...(!page ? [] : [its.length === 1 ? titleOf(row.session) : t('{n} 个会话', { n: its.length })]),
           ...(page && last !== '' ? [dayAndTime(last)] : []),
-          ...(unconfined ? [t('不经沙箱')] : []),
+          ...(unconfined ? [t('在沙箱外')] : []),
         ];
         const words = `${t(RULE_ABOUT[kind])} ${subject}`.trim();
         return (
@@ -110,7 +110,7 @@ export function SessionRules({ session }: { readonly session?: string }) {
               )}
             </span>
             {held ? null : <small role="status">{t('已收回')}</small>}
-            <button type="button" className="btn quiet small" data-act="allowed" aria-label={held ? t('收回：{rule}', { rule: words }) : t('撤销收回：{rule}', { rule: words })} onClick={() => (held ? take(its) : its.forEach((one) => void ask({ again: one.rule }, one.session)))}>
+            <button type="button" className="btn quiet small" data-act="allowed" aria-label={held ? t('收回：{rule}', { rule: words }) : t('恢复：{rule}', { rule: words })} onClick={() => (held ? take(its) : its.forEach((one) => void ask({ again: one.rule }, one.session)))}>
               {held ? t('收回') : t('撤销')}
             </button>
           </li>

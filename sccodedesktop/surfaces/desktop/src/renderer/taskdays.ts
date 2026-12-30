@@ -52,7 +52,7 @@ export function countWords(days: readonly Day[]): string {
     ...said(left, t('{n} 次未完成', { n: left })),
     ...said(failed, t('{n} 次失败', { n: failed })),
     ...said(lost, t('{n} 次中断', { n: lost })),
-    ...said(budget, t('{n} 次预算用完', { n: budget })),
+    ...said(budget, t('{n} 次达到上限', { n: budget })),
     ...said(missed, t('{n} 次错过', { n: missed })),
     ...said(stopped, t('{n} 次停止', { n: stopped })),
     ...said(unknown, t('{n} 次已运行', { n: unknown })),

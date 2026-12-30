@@ -108,7 +108,7 @@ export const walk: AreaWalk = {
     await step('foot-chosen', [
       ['chosen-one', () => chosen().join() === steps && field()?.value === ''],
       ['chosen-card', () => present(`${card(steps)}[data-to]`) && !present(`${card(more)}[data-to]`)],
-      ['chosen-says', () => /下一步前加入/.test(field()?.placeholder ?? '')],
+      ['chosen-says', () => /下一步前发出/.test(field()?.placeholder ?? '')],
       ['foot-inside', inside],
     ]);
     write('stage: steps 说明里补上端口');
@@ -168,7 +168,7 @@ export const walk: AreaWalk = {
     const stopped = await until(() => getState().sessions[more]?.running === false, 6000);
     click('.bar .round.add');
     await until(() => rows().length > 0, 2000);
-    await step('foot-plus', [['first-done', () => still && stopped && getState().sessions[steps]?.running === true && !present('.bar-to > .chip-fn')], ['plus-rows', () => ['图片或文件…', '引用文件', '目标', '全部功能'].every((one) => rows().includes(one)) && !rows().includes('顺便问')]]);
+    await step('foot-plus', [['first-done', () => still && stopped && getState().sessions[steps]?.running === true && !present('.bar-to > .chip-fn')], ['plus-rows', () => ['图片或文件…', '引用文件', '目标', '全部功能'].every((one) => rows().includes(one)) && !rows().includes('单独问')]]);
     press('Escape');
     write('/goal ');
     press('Enter');

@@ -168,7 +168,7 @@ describe('a server the agent looks into, on its page', () => {
     expect(all('.ext-hand .lately li').length).toBe(1);
 
     await asks({ question: 7, kind: 'key', text: 'change the outside service tracker' });
-    expect([status(), buttons('.ext-hand')]).toEqual(['sccode 需要你批准', ['打开会话', '批准', '拒绝']]);
+    expect([status(), buttons('.ext-hand')]).toEqual(['sccode 等待批准', ['打开会话', '批准', '拒绝']]);
     expect(text('.ext-list .ext-row')).toContain('sccode 等待批准或回答');
     clock += ARMED_MS;
     await press('批准', '.ext-hand');
@@ -193,7 +193,7 @@ describe('a server the agent looks into, on its page', () => {
     const question = { question: '使用哪个版本？', options: ['1.0', '2.0'] };
     await act(async () => told({ kind: 'call', id: 'c1', tool: 'ask', args: question }));
     await asks({ question: 8, kind: 'answer', text: question.question, options: question.options });
-    expect([status(), buttons('.ext-hand')]).toEqual(['sccode 需要你回答', ['1.0', '2.0', '其他回答']]);
+    expect([status(), buttons('.ext-hand')]).toEqual(['sccode 等待回答', ['1.0', '2.0', '其他回答']]);
     // It stands there once: not among the steps too.
     expect(text('.ext-hand')?.split(question.question).length).toBe(2);
     expect(place.querySelector('.ext-hand .lately')).toBeNull();

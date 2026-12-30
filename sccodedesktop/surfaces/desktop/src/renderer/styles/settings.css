@@ -31,6 +31,7 @@
 .set-name { min-width: 0; display: grid; gap: 0; font-size: 13px; line-height: 20px; }
 .set-name small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
 .set-name small.bad { color: var(--bad); }
+.set-name small + small.sent { margin-top: 2px; }
 .set-name code, .set-label code { font-family: var(--mono); font-size: 12px; }
 .set .path { font-family: var(--mono); font-size: 12px; user-select: text; }
 /* A path in two (`Path`): the folders give way, the last name stays. */

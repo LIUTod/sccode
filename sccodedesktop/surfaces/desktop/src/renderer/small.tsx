@@ -190,7 +190,7 @@ function Small({ page, up }: { readonly page: Window; readonly up: boolean }) {
         <div className="stack">
           {reached ? null : (
             <p className="s-none" role="status">
-              {down ? t('后台服务已停止，正在重启…') : t('正在连接后台服务…')}
+              {down ? t('sccode 后台已停止，正在重新启动…') : t('正在连接 sccode 后台…')}
             </p>
           )}
           <Waiting held={waiting} leave={leave} />

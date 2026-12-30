@@ -384,8 +384,8 @@ async function goalAside(step: Walk['step']): Promise<void> {
   const reopened = await same(was);
   // Asked beside the conversation about an answer: the goal is left as it is, and what was there is there, with the quote.
   await edit();
-  all<HTMLButtonElement>(':is(.answer-acts, .line-acts) button').find((one) => one.textContent === '顺便问')?.click();
-  const asides = await until(() => box()?.value === 'half a sentence' && beside().length === 4 && document.querySelector('.chip-fn')?.textContent === '顺便问', 1500);
+  all<HTMLButtonElement>(':is(.answer-acts, .line-acts) button').find((one) => one.textContent === '单独问')?.click();
+  const asides = await until(() => box()?.value === 'half a sentence' && beside().length === 4 && document.querySelector('.chip-fn')?.textContent === '单独问', 1500);
   cross();
   // Another thing chosen from the whole list: until then the goal is still being changed, and after it what was there is there.
   was = await fill();
@@ -471,7 +471,7 @@ async function goalElsewhere(step: Walk['step']): Promise<void> {
   await until(() => !present('.queue-row'), 5000);
   await pause(500);
   const unmixed = alone();
-  await step('talk-goal-taken-back', [['talk-goal-its-own', () => unmixed], ['talk-goal-where', () => words('.notices').some((one) => one.includes('已放入原来的输入内容'))], ['talk-in-line', () => aligned('.capsule')]]);
+  await step('talk-goal-taken-back', [['talk-goal-its-own', () => unmixed], ['talk-goal-where', () => words('.notices').some((one) => one.includes('已放入原来输入的内容'))], ['talk-in-line', () => aligned('.capsule')]]);
   cross();
   const back = await until(() => box()?.value === 'half a sentence\n\nfix the log' && beside().join() === words('.capsule .with-rail [role="listitem"]').join() && beside().length === 1, 2000);
   await step('talk-goal-back-left', [['talk-goal-with', () => back], ['talk-in-line', () => aligned('.capsule')]]);
@@ -569,9 +569,9 @@ async function goalElsewhere(step: Walk['step']): Promise<void> {
     ['talk-goal-erased', () => (box()?.setSelectionRange(0, 0), keyIn('Backspace'))],
     ['talk-goal-escaped', () => keyIn('Escape')],
     ['talk-goal-to-remember', () => list('记住…')],
-    ['talk-goal-to-aside', () => list('顺便问')],
+    ['talk-goal-to-aside', () => list('单独问')],
     ['talk-goal-to-run', () => list('运行命令')],
-    ['talk-goal-to-quote', () => all<HTMLButtonElement>(':is(.answer-acts, .line-acts) button').find((one) => one.textContent === '顺便问')?.click()],
+    ['talk-goal-to-quote', () => all<HTMLButtonElement>(':is(.answer-acts, .line-acts) button').find((one) => one.textContent === '单独问')?.click()],
   ];
   const again: boolean[] = [];
   for (const [, leave] of ways) {
@@ -775,14 +775,14 @@ export const walk: AreaWalk = {
     'talk-goal-unread': '預算裡寫了讀不出的數', 'talk-goal-reads': '20万、200k、1.5m、200,000、1,200、1k 都讀得出', 'talk-goal-marked': '讀不出的那一格標出來（輪數寫 3m、時間寫 30m 也是），寫明原因，發送和回車都不設下', 'talk-goal-read': '預算寫成 20万', 'talk-goal-arrows': '上、下鍵加一減一，到 0 為止，0 就是不限；沒寫數時按下鍵還是空的', 'talk-goal-limit': '設下的正是寫的：一輪、二十萬 token',
     'talk-paste-cells': '粘貼表格裡複製的格子，再粘貼一張圖片', 'talk-paste-words': '格子按文字粘貼，不成圖片', 'talk-paste-picture': '圖片是附件',
     'talk-goal-stands': '輸入框裡有話、引用、粘貼、文件', 'talk-goal-three': '引用、粘貼、文件各一', 'talk-goal-aside': '這時改目標', 'talk-goal-alone-in': '輸入框裡只有目標的話', 'talk-goal-again-whole': '按標記的「×」', 'talk-goal-whole': '原來的話、光標、引用、粘貼、文件都在，沒有多沒有少',
-    'talk-goal-ways': '放下不改的其他辦法，之後都和原來一樣', 'talk-goal-erased': '最前面按退格', 'talk-goal-escaped': '按 Esc', 'talk-goal-from-budget': '在預算的格裡按 Esc', 'talk-goal-switched': '換個標籤再回來，還在改；放下後都在', 'talk-goal-reopened': '關了標籤再打開，還在改；放下後都在', 'talk-goal-asked-beside': '改的時候對一段回答「顺便问」：原來的都在，多一段引用',
+    'talk-goal-ways': '放下不改的其他辦法，之後都和原來一樣', 'talk-goal-erased': '最前面按退格', 'talk-goal-escaped': '按 Esc', 'talk-goal-from-budget': '在預算的格裡按 Esc', 'talk-goal-switched': '換個標籤再回來，還在改；放下後都在', 'talk-goal-reopened': '關了標籤再打開，還在改；放下後都在', 'talk-goal-asked-beside': '改的時候對一段回答「单独问」：原來的都在，多一段引用',
     'talk-goal-refused': '服務沒有接受改的目標', 'talk-goal-still': '改的話還在輸入框裡，目標沒變', 'talk-goal-saved': '改好了', 'talk-goal-meanwhile': '按下保存，還沒回答時：原來的已經回來', 'talk-goal-more': '沒接受的那次，等的時候接著寫的也在', 'talk-goal-own-words': '目標只有它自己的話',
     'talk-goal-over': '目標停止後，權限恢復為「默认」', 'talk-goal-ran-auto': '在做的時候是「自动」，沒有請求批准', 'talk-goal-back': '輸入框下寫著「默认」',
     'talk-all-over-words': '寫了話再打開「全部功能」', 'talk-all-listed': '全部的行都在', 'talk-words-stay': '寫的話還在', 'talk-run-of-words': '選「运行命令」', 'talk-words-run': '寫的話成了要運行的命令',
     'talk-goal-listed': '改的時候從「全部功能」選「定时」：原來的都在', 'talk-goal-sent-alone': '從「全部功能」選「写项目说明」', 'talk-goal-own-sent': '發出去的只有那一句',
     'talk-goal-taken-back': '改目標時，用鼠標把排著的一條撤回', 'talk-goal-its-own': '輸入框裡還是只有目標的話', 'talk-goal-where': '寫明放到了哪裡', 'talk-goal-back-left': '放下不改', 'talk-goal-with': '原來的話後面接著放回的話，帶的東西都在',
     'talk-goal-rewrite': '改目標時，用鼠標把說過的一條改寫', 'talk-goal-rewrite-saved': '然後保存目標', 'talk-goal-others': '改目標時從別處來的其他幾種，放下後都在', 'talk-goal-question': '沒答完的問題裡寫的字', 'talk-goal-unsent': '沒送出去的話', 'talk-goal-quoted': '引用的一段回答',
-    'talk-goal-again-up': '目標改了一半就離開：按 ↑ 找得回改過的話', 'talk-goal-crossed': '按標記的「×」', 'talk-goal-to-remember': '選「记住」', 'talk-goal-to-aside': '選「顺便问」', 'talk-goal-to-run': '選「运行命令」', 'talk-goal-to-quote': '對一段回答「顺便问」', 'talk-goal-same': '改的時候再選「目标」：還是改到一半的樣子',
+    'talk-goal-again-up': '目標改了一半就離開：按 ↑ 找得回改過的話', 'talk-goal-crossed': '按標記的「×」', 'talk-goal-to-remember': '選「记住」', 'talk-goal-to-aside': '選「单独问」', 'talk-goal-to-run': '選「运行命令」', 'talk-goal-to-quote': '對一段回答「单独问」', 'talk-goal-same': '改的時候再選「目标」：還是改到一半的樣子',
     'talk-slash-words': '以斜線開頭的一句話，從「+」裡選了別的：話還在', 'talk-slash-compact': '全部功能裡選「压缩上下文」', 'talk-slash-remember': '全部功能裡選「记住」', 'talk-slash-files': '選「图片或文件」',
     'talk-plus': '「+」的菜單', 'talk-plus-wide': '寬 340', 'talk-plus-mention': '第二項是引用文件或會話',
     'talk-drop': '拖着文件經過窗口：整窗蓋一層', 'talk-drop-whole': '蓋住整個窗口', 'talk-drop-read': '提示有自己的實底，底下的字不透上來', 'talk-drop-gone': '鬆開後那一層沒了',
@@ -797,8 +797,8 @@ export const walk: AreaWalk = {
     'talk-link': '外鏈：箭頭跟着字，句號跟着箭頭', 'talk-link-line': '箭頭不單獨佔一行', 'talk-bubble': '氣泡四角一樣圓',
     'talk-end': '一輪的收尾', 'talk-end-left': '和正文左對齊', 'talk-end-took': '寫著用時', 'talk-receipt': '本會話批准的，寫在那一步的末尾', 'talk-receipt-said': '寫著已批准 · 本会话', 'talk-receipt-line': '和命令同一行，不另起一行',
     'talk-rewrite-left': '改寫：撤銷還沒完成就去了別的標籤', 'talk-rewrite-others': '別的標籤的輸入框沒有多出文字', 'talk-rewrite-own': '文字在它自己的輸入框裡',
-    'talk-acts': '說過的話下面：四個操作，都帶圖標', 'talk-acts-four': '复制、改写、从这里另开、回到这一轮之前',
-    'talk-forked': '从这里另开：新標籤帶着此前的對話，這條內容在輸入框', 'talk-fork-tab': '多了一個標籤', 'talk-forked-twice': '同一條再另开一次：兩個同名的標籤', 'talk-fork-times': '寫着時間', 'talk-fork-apart': '時間沒有被截掉', 'talk-fork-named': '標籤是原會話的名字，寫着另開',  'talk-fork-words': '內容在輸入框裡', 'talk-fork-carries': '帶着此前的對話，不帶這一條',
+    'talk-acts': '說過的話下面：四個操作，都帶圖標', 'talk-acts-four': '复制、改写、新会话继续、回到这一轮之前',
+    'talk-forked': '「新会话继续」：新標籤帶着此前的對話，這條內容在輸入框', 'talk-fork-tab': '多了一個標籤', 'talk-forked-twice': '同一條再另开一次：兩個同名的標籤', 'talk-fork-times': '寫着時間', 'talk-fork-apart': '時間沒有被截掉', 'talk-fork-named': '標籤是原會話的名字，寫着另開',  'talk-fork-words': '內容在輸入框裡', 'talk-fork-carries': '帶着此前的對話，不帶這一條',
   },
   async run(walk) {
     const { step } = walk;
@@ -864,7 +864,7 @@ export const walk: AreaWalk = {
     await until(() => getState().tabs.length === tabs + 1 && (box()?.value ?? '') !== '', 5000);
     await step('talk-forked', [
       ['talk-fork-tab', () => getState().tabs.length === tabs + 1],
-      ['talk-fork-named', () => named !== '' && document.querySelector('.tab.on .name')?.textContent === named && /^另开(?: |$)/.test(document.querySelector('.tab.on .beside')?.textContent ?? '')],
+      ['talk-fork-named', () => named !== '' && document.querySelector('.tab.on .name')?.textContent === named && /^续(?: |$)/.test(document.querySelector('.tab.on .beside')?.textContent ?? '')],
       ['talk-fork-words', () => box()?.value === 'self-test: every kind of answer'],
       ['talk-fork-carries', () => all('.msg.person').some((one) => one.textContent?.includes('look around') === true) && !all('.msg.person').some((one) => one.textContent?.includes('every kind') === true)],
     ]);
@@ -881,7 +881,7 @@ export const walk: AreaWalk = {
     document.querySelector('.tab.on')?.scrollIntoView({ inline: 'nearest' });
     await pause(300);
     await step('talk-forked-twice', [
-      ['talk-fork-times', () => /^另开 \d\d:\d\d(?::\d\d| · \d+)?$/.test(document.querySelector('.tab.on .beside')?.textContent ?? '')],
+      ['talk-fork-times', () => /^续 \d\d:\d\d(?::\d\d| · \d+)?$/.test(document.querySelector('.tab.on .beside')?.textContent ?? '')],
       ['talk-fork-apart', () => { const mark = document.querySelector('.tab.on .beside'); return mark !== null && mark.scrollWidth <= mark.clientWidth; }],
     ]);
     list.style.maxWidth = '';

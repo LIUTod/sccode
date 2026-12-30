@@ -258,7 +258,7 @@ async function browser({ step }: Walk): Promise<void> {
       ['en-apart', apart],
       ['en-nearly-whole', () => share() >= 0.9],
       ['en-middle', middle],
-      ['en-said', () => words('.line-foot').includes('点击画面或「接手」后由你操作，Agent 暂停')],
+      ['en-said', () => words('.line-foot').includes('点击画面或「接手」后转为手动操作，Agent 暂停')],
     ]);
 
     // At work: the line of its turn is the foot's, and the picture stays where it is, in every frame.

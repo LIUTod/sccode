@@ -140,7 +140,7 @@ export const walk: AreaWalk = {
       reducedMotion() ? ['queue-at-once', () => tops.length > 2 && tops.every((top) => Math.abs(top - tops[0]!) < 0.5)] : ['queue-rises', () => tops.length > 2 && tops.every((top, at) => at === 0 || top <= tops[at - 1]! + 0.5) && (far > 8 || slow)],
       ['queue-one-row', () => rows().length === 1 && !present('.queue-head')],
       ['queue-not-said', () => said(JOINS) === 0],
-      ['queue-step', () => stateOf(row(JOINS)) === '当前步骤结束后加入' && stateSeen(row(JOINS))],
+      ['queue-step', () => stateOf(row(JOINS)) === '当前步骤结束后发出' && stateSeen(row(JOINS))],
       ['queue-keys', keysThere],
       ['queue-on-input', onInput],
       ['queue-aligned', () => aligned('.dock')],
@@ -155,7 +155,7 @@ export const walk: AreaWalk = {
     typeIn(ANSWERS);
     keyIn('Enter');
     await until(() => row(ANSWERS) !== undefined, 3000);
-    await step('queue-answer', [['queue-waits-answer', () => stateOf(row(ANSWERS)) === '当前回答结束后加入'], ['queue-not-said', () => said(ANSWERS) === 0]]);
+    await step('queue-answer', [['queue-waits-answer', () => stateOf(row(ANSWERS)) === '当前回答结束后发出'], ['queue-not-said', () => said(ANSWERS) === 0]]);
 
     drag('drop', [await drawnFile('报错.png', 900, 600, '#3d6fd6', '#101a30'), new File(['x'.repeat(2048)], '超时统计.csv', { type: 'text/csv' })]);
     await until(() => all('.with-rail [role="listitem"]').length === 2, 5000);

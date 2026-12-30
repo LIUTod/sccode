@@ -57,8 +57,8 @@ export function usePointed<T extends HTMLElement>(id: EntryId): RefObject<T | nu
 }
 
 /**
- * One setting: its name on the left and one line under it, its control on the right (`below`: under them, the whole
- * width). The line says what it does; of one that gives a model something, what, and whose service that is (`sent`).
+ * One setting: its name on the left and under it what it does, its control on the right (`below`: under them, the whole
+ * width). Of one that gives a model something a second line says what, and whose service that is (`sent`).
  */
 export function Row({ id, note, sent, below = false, off = false, query = '', more, children }: { /** Under the whole of it: more of it, folded. */ readonly more?: ReactNode; readonly id: EntryId; readonly note?: ReactNode; /** What it sends, and where to (`sent.ts`). */ readonly sent?: string | undefined; readonly below?: boolean; readonly off?: boolean; readonly query?: string; readonly children?: ReactNode }) {
   const entry = entryOf(id);
@@ -73,13 +73,8 @@ export function Row({ id, note, sent, below = false, off = false, query = '', mo
           {query === '' ? null : <span className="crumb">{t(section.name)} › </span>}
           <Marked text={t(entry.name)} query={query} />
         </span>
-        {sent !== undefined ? (
-          <small className="sent" title={what}>
-            {sent}
-          </small>
-        ) : said === undefined ? null : (
-          <small>{said}</small>
-        )}
+        {said === undefined ? null : <small>{said}</small>}
+        {sent === undefined ? null : <small className="sent">{sent}</small>}
       </div>
       {children === undefined ? null : <div className="set-control">{children}</div>}
       {more === undefined ? null : <div className="set-under">{more}</div>}

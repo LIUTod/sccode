@@ -179,9 +179,9 @@ function PersonWords({ text, turn, tag, at, parts, session, project, still }: { 
         {tag === undefined && still !== true && !passing ? (
           <>
             <Rewrite session={{ id: session, project }} after={turn.after} text={text} pasted={pasted} sent={sent} mentions={mentions} />
-            <button type="button" className="least" data-act="fork" title={t('在新会话中继续：包含此前的对话，这条消息放入输入框；本会话和文件不变')} onClick={() => void actions.forkBefore(session, turn.after, () => backToInput(getState().active, text, pasted, mentions, turn.after, session, sent))}>
+            <button type="button" className="least" data-act="fork" title={t('在新会话中继续：带上此前的对话，这条消息放入输入框，可修改后发送；本会话和文件不变')} onClick={() => void actions.forkBefore(session, turn.after, () => backToInput(getState().active, text, pasted, mentions, turn.after, session, sent))}>
               <Icon name="branch" />
-              <span>{t('从这里另开')}</span>
+              <span>{t('新会话继续|acts')}</span>
             </button>
             <button type="button" className="least" title={t('还原本轮及之后修改的文件；先列出将还原的文件')} onClick={() => lookAtUndo(session, turn.after)}>
               <Icon name="undo" />
@@ -297,7 +297,7 @@ function Handoff({ item, name }: { readonly item: Extract<Item, { kind: 'handoff
     <>
       <span data-told="">{item.why === 'asked' ? t('已压缩上下文') : item.why === 'full' ? t('上下文接近上限，已压缩，继续执行') : t('已压缩上下文，继续执行')}</span>
       <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? t('收起交接摘要') : t('查看交接摘要')}
+        {open ? t('收起摘要') : t('查看摘要')}
       </button>
       {open ? (
         <div className="handoff-note">
@@ -377,7 +377,7 @@ function Switched({ from, to }: Switch): ReactNode {
   const titled = useModelTitle();
   return (
     <span>
-      {t('已切换模型：{from} → {to}，下一次请求起生效')
+      {t('已切换模型：{from} → {to}，下一步起生效')
         .split(/\{(from|to)\}/)
         .map((part, at) => (at % 2 === 0 ? part : <code key={at}>{titled(part === 'from' ? from : to)}</code>))}
     </span>

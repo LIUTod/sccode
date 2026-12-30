@@ -1,7 +1,7 @@
 /** The English of the phrases of one area: conversations had elsewhere, brought in. */
 export const words: Readonly<Record<string, string>> = {
-  从其他平台导入: 'Import from other apps',
-  从其他平台导入会话和配置: 'Import sessions and settings from other apps',
+  '从其他应用导入': 'Import from other apps',
+  '从其他应用导入会话和配置': 'Import sessions and settings from other apps',
   '会话、模型连接、MCP 服务、技能和定时任务': 'Sessions, model connections, MCP servers, skills and scheduled tasks',
   '会话、MCP 服务和技能': 'Sessions, MCP servers and skills',
   // windows/bringin.tsx
@@ -12,8 +12,8 @@ export const words: Readonly<Record<string, string>> = {
   '{n} 份 Agent 笔记和技能': '{n} Agent {n|note or skill|notes and skills}',
   '格式相同，按原样导入': 'Same format; imported as they are',
   查看技能: 'View skills',
-  '本机未找到可导入的平台。': 'No apps to import from were found on this computer.',
-  '本机的 {n} 个平台': '{n} {n|app|apps} on this computer',
+  '本机未找到可导入的应用。': 'No apps to import from were found on this computer.',
+  '本机的 {n} 个应用': '{n} {n|app|apps} on this computer',
   '会话较多，打开后读取': 'Many sessions; read when opened',
   没有可导入的内容: 'Nothing to import',
   '导入 {n} 项': 'Import {n} {n|item|items}',
@@ -33,8 +33,8 @@ export const words: Readonly<Record<string, string>> = {
   '选择位置…': 'Choose location…',
   '仅复制文件，不运行其中的脚本': 'Files are copied only; no script in them is run',
   在其他电脑上启动: 'Started on another computer',
-  仅能在原平台中运行: 'Runs only inside that app',
-  命令或地址由原平台生成: 'Command or address made by that app each time',
+  '仅能在原应用中运行': 'Runs only inside that app',
+  '命令或地址由原应用生成': 'Command or address made by that app each time',
   文件过多或过大: 'Too many files, or too large',
   部分值需手动填写: 'some values to be entered by hand',
   不含链接的文件: 'without linked files',

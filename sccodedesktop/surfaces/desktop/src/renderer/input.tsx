@@ -329,7 +329,7 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
     const box = input.current;
     if (came === undefined || box === null) return;
     cameIsShown(id);
-    if (goal?.stood !== undefined) return actions.say(t('已放入原来的输入内容，结束修改目标后显示'));
+    if (goal?.stood !== undefined) return actions.say(t('已放入原来输入的内容，改完目标后显示'));
     // Just come to the front: it is shown with the session's own words and caret (above).
     if (shows.current !== id) return;
     const { value, selectionStart, selectionEnd } = box;
@@ -648,7 +648,7 @@ export function InputWords({ now, says, blind }: { readonly now: InputNow; reado
         : goal !== undefined
           ? running
             ? t('要完成的任务，当前一轮结束后开始')
-            : t('要完成的任务，逐轮执行直至完成')
+            : t('要完成的任务，自动执行到完成')
           : chip?.kind === 'aside'
             ? talking
               ? t('继续提问，[Esc] 关闭')
@@ -664,7 +664,7 @@ export function InputWords({ now, says, blind }: { readonly now: InputNow; reado
             {t('已发送的消息')} · {recalled.at + 1}/{recalled.texts.length}
           </span>
           <span className="on-line">
-            <kbd>↑</kbd> <kbd>↓</kbd> {t('翻看')}
+            <kbd>↑</kbd> <kbd>↓</kbd> {t('浏览')}
           </span>
           <span className="on-line">
             <kbd>Esc</kbd> {t('清空')}
@@ -712,7 +712,7 @@ export function InputWords({ now, says, blind }: { readonly now: InputNow; reado
       {chip === undefined ? null : (
         <span className="chip-fn" title={chip.kind === 'skill' ? t('使用技能 {name}', { name: chip.name }) : undefined}>
           <Icon name={chip.kind === 'skill' ? 'bolt' : chip.kind === 'remember' ? 'book' : chip.kind === 'aside' ? 'aside' : chip.kind === 'goal' ? 'flag' : 'calendar'} />
-          {chip.kind === 'skill' ? chip.name : chip.kind === 'remember' ? t('记住') : chip.kind === 'aside' ? t('顺便问') : chip.kind === 'goal' ? (goal?.stood === undefined ? t('目标') : t('修改目标')) : t('定时')}
+          {chip.kind === 'skill' ? chip.name : chip.kind === 'remember' ? t('记住') : chip.kind === 'aside' ? t('单独问') : chip.kind === 'goal' ? (goal?.stood === undefined ? t('目标') : t('修改目标')) : t('定时')}
           <button type="button" aria-label={t('移除标记')} onClick={dropChip}>
             <Icon name="x" />
           </button>

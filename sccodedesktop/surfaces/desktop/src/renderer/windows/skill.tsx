@@ -27,7 +27,7 @@ const FROM: Readonly<Record<string, string>> = { agent: phrase('Agent 添加'), 
 
 /** Whose it is, where it holds, and how far it is tried. */
 function whose(skill: SkillView): string {
-  const its = [skill.named === true ? t('仅在指定名称时使用') : undefined, skill.trial === undefined || skill.harm !== undefined ? undefined : trialWords(skill.trial)];
+  const its = [skill.named === true ? t('仅在消息中写明名称时使用') : undefined, skill.trial === undefined || skill.harm !== undefined ? undefined : trialWords(skill.trial)];
   const from = FROM[skill.by ?? ''];
   const where = skill.place === 'project' ? [t('随项目保存，仅用于此项目')] : skill.place === 'shared' ? [t('共用'), skill.where] : [from === undefined ? undefined : t(from), t('用于所有项目')];
   return [...where, ...its].filter((part) => part !== undefined).join(' · ');
@@ -154,7 +154,7 @@ function Versions({ skill, versions }: { readonly skill: SkillView; readonly ver
   return (
     <section className="ext-versions whole">
       <div className="ext-bar">
-        <h4>{t('更改记录')}</h4>
+        <h4>{t('修改记录')}</h4>
         {all || versions.length <= FEW ? null : (
           <button type="button" className="ext-more" data-act="all" onClick={() => setAll(true)}>
             {t('全部 {n} 个版本', { n: versions.length })}

@@ -340,7 +340,7 @@ async function everyday({ step }: Walk): Promise<void> {
   await ended();
   await until(() => present('.failure'), 3000);
   await step('failed-rate', [
-    ['rate-when', () => /服务给出的可用时间：\d\d:\d\d/.test($('.failure p')?.textContent ?? '')],
+    ['rate-when', () => /模型服务给出的恢复时间：\d\d:\d\d/.test($('.failure p')?.textContent ?? '')],
     ['rate-choices', () => ['continue-turn', 'continue-later', 'retry-turn'].every((act) => present(`.failure [data-act="${act}"]`))],
     ['rate-nothing-yet', () => !running()],
   ]);
@@ -567,7 +567,7 @@ export const walk: AreaWalk = {
     'steps-web': '搜索網頁：每條結果是一個鏈接', 'web-counted': '寫著搜索了兩次', 'web-words': '有結果的寫幾條，沒有的寫沒有結果', 'web-listed': '三條結果，各寫著網站',
     'steps-found': '查找之前的記錄：剛記下的筆記也在結果裡', 'other-found': '結果第一條是那條筆記，寫著類別和日期',
     'budget-other': '兩個會話都開著上下文和預算小窗', 'budget-both': '兩個都開著，這一個裡填了數字', 'budget-own': '在這個會話裡填的數字不出現在另一個會話裡',
-    'budget-out': '預算用盡', 'budget-change': '有「调整预算」', 'model-changed': '寫著從哪個換到哪個', 'budget-window': '「调整预算」打開上下文和預算小窗', 'budget-open': '小窗打開，上限用完了，改上限的框已經開著',
+    'budget-out': '預算用盡', 'budget-change': '有「调整上限」', 'model-changed': '寫著從哪個換到哪個', 'budget-window': '「调整上限」打開上下文和預算小窗', 'budget-open': '小窗打開，上限用完了，改上限的框已經開著',
     'step-running': '長命令：秒數、輸出的最後一行、兩個按鈕', 'step-seconds': '秒數在走', 'step-last-line': '輸出的最後一行在那一行裡，下面沒有多出東西', 'step-buttons': '轉到後台、停止', 'step-buttons-shown': '平時不顯，指到那一行或用鍵盤走到才顯', 'step-running-open': '按那一行：步驟和到現在的輸出', 'step-all-lines': '從第一行起都在', 'step-as-tall': '又印了幾行，高度不變',
     'step-stopped': '只停這一步', 'step-turn-goes-on': '這一輪接著做', 'step-says-stopped': '那一行寫著已停止', 'foot-copies': '這一輪末尾可複製回答',
     'step-two': '兩步同時運行：還是一行，兩格', 'step-two-said': '寫著兩步，兩格都亮', 'step-two-no-buttons': '沒有不知道對哪一步的按鈕', 'step-two-open': '打開：各一行', 'step-two-rows': '兩行，各有自己的按鈕',

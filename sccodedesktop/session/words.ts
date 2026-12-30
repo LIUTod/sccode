@@ -73,7 +73,7 @@ const VERBS: Readonly<Record<Language, Readonly<Record<Verb, { readonly doing: s
     ask: { doing: '提问', did: '提出', unit: '个问题' },
     remember: { doing: '新增 Agent 笔记', did: '新增', unit: '条 Agent 笔记' },
     recall: { doing: '查找记录', did: '查找', unit: '次记录' },
-    seed: { doing: '更新工作方式', did: '更新', unit: '次工作方式' },
+    seed: { doing: '更新长期要求', did: '更新', unit: '次长期要求' },
     fetch: { doing: '打开网页', did: '打开', unit: '个网页' },
     search: { doing: '搜索网页', did: '搜索', unit: '次网页' },
     member: { doing: '派给成员', did: '派出', unit: '个成员' },
@@ -96,7 +96,7 @@ const VERBS: Readonly<Record<Language, Readonly<Record<Verb, { readonly doing: s
     ask: { doing: 'Asking', did: 'asked', unit: 'question' },
     remember: { doing: 'Adding an Agent note', did: 'added', unit: 'Agent note' },
     recall: { doing: 'Searching records', did: 'ran', unit: 'record search', units: 'record searches' },
-    seed: { doing: 'Updating the working style', did: 'updated the working style', unit: 'time' },
+    seed: { doing: 'Updating the standing instructions', did: 'updated the standing instructions', unit: 'time' },
     fetch: { doing: 'Opening', did: 'opened', unit: 'page' },
     search: { doing: 'Searching the web for', did: 'ran', unit: 'web search', units: 'web searches' },
     member: { doing: 'Assigning a task to', did: 'assigned tasks to', unit: 'member' },
@@ -137,7 +137,7 @@ const PAST: Readonly<Record<Verb, string>> = {
   ask: 'Asked',
   remember: 'Added an Agent note',
   recall: 'Searched records',
-  seed: 'Updated the working style',
+  seed: 'Updated the standing instructions',
   fetch: 'Opened',
   search: 'Searched the web for',
   member: 'Assigned a task to',
@@ -220,7 +220,7 @@ const WHOLE: Readonly<Record<string, Readonly<Record<Language, string>> & { read
   'member.stop': { zh: '停止成员', en: 'Stopping a member', past: 'Stopped a member' },
   'goal.set': { zh: '设定目标', en: 'Setting a goal', past: 'Set a goal' },
   'goal.done': { zh: '标记目标完成', en: 'Marking the goal as done', past: 'Marked the goal as done' },
-  'goal.blocked': { zh: '标记目标受阻', en: 'Marking the goal as blocked', past: 'Marked the goal as blocked' },
+  'goal.blocked': { zh: '标记目标需要处理', en: 'Marking the goal as needing attention', past: 'Marked the goal as needing attention' },
   'terminal.list': { zh: '查看终端', en: 'Listing terminals', past: 'Listed terminals' },
   'skill.list': { zh: '查看技能', en: 'Listing skills', past: 'Listed skills' },
   'skill.restore': { zh: '恢复技能的一个版本', en: 'Restoring a version of a skill', past: 'Restored a version of a skill' },
@@ -379,14 +379,14 @@ export function stretch(made: readonly CallView[], project: string, language: La
 }
 
 const STATES: Readonly<Record<Language, Readonly<Record<TurnView['state'], string>>>> = {
-  zh: { running: '运行中', done: '已完成', cut: '未完成（回复达到输出上限）', stopped: '已停止', failed: '失败', budget: '预算已用完', lost: '已中断' },
-  en: { running: 'Running', done: 'Done', cut: 'Not finished (the reply reached the output limit)', stopped: 'Stopped', failed: 'Failed', budget: 'Budget used up', lost: 'Interrupted' },
+  zh: { running: '运行中', done: '已完成', cut: '未完成（回复达到输出上限）', stopped: '已停止', failed: '失败', budget: '已达到上限', lost: '已中断' },
+  en: { running: 'Running', done: 'Done', cut: 'Not finished (the reply reached the output limit)', stopped: 'Stopped', failed: 'Failed', budget: 'Limit reached', lost: 'Interrupted' },
 };
 
 /** In place of the state of a turn that is done: what its last answer left undone. */
 const LEFT: Readonly<Record<Language, Readonly<Record<NonNullable<TurnView['left']>, string>>>> = {
-  zh: { named: '最后的回复只说明了下一步，未执行', written: '最后的回复将工具调用写成文字，未执行', empty: '模型没有给出最终回复', commentary: '最后的回复只是中途说明，没有最终回复' },
-  en: { named: 'The last reply named a next step that was not carried out', written: 'The last reply wrote a tool call as text; it was not run', empty: 'The model gave no final reply', commentary: 'The last reply was a note on the way; no final reply came' },
+  zh: { named: '只说了下一步，没有执行', written: '工具调用写成了文字，没有执行', empty: '没有最终回复', commentary: '只有中途说明，没有最终回复' },
+  en: { named: 'Next step named, not carried out', written: 'Tool call written as text, not run', empty: 'No final reply', commentary: 'Only a note on the way, no final reply' },
 };
 export const leftLine = (left: NonNullable<TurnView['left']>, language: Language): string => LEFT[language][left];
 

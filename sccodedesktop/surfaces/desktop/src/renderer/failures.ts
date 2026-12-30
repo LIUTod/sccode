@@ -24,7 +24,7 @@ export const FAILURES: Readonly<Record<FailureKind, FailureWords>> = {
   quota: { title: phrase('额度已用完'), what: phrase('模型服务的余额或额度已用完。充值后重试，或更换模型。'), remedy: 'model' },
   model: { title: phrase('模型不存在'), what: phrase('模型服务没有该名称的模型，或当前密钥不能使用。检查模型名称。'), remedy: 'models' },
   address: { title: phrase('接口地址有误'), what: phrase('该地址没有模型接口。检查接口地址和协议。'), remedy: 'models' },
-  'too-large': { title: phrase('请求过大'), what: phrase('内容超出模型一次能接收的大小。更换上下文窗口更大的模型后重试。'), remedy: 'model' },
+  'too-large': { title: phrase('发送的内容过大'), what: phrase('内容超出模型一次能接收的大小。更换上下文更大的模型后重试。'), remedy: 'model' },
   blocked: { title: phrase('内容被拦截'), what: phrase('模型服务的内容审核拦截了请求或回复。更换模型，或调整内容后重新发送。'), remedy: 'model' },
   rate: { title: phrase('请求过于频繁'), what: phrase('达到模型服务的频率上限。稍后重试。'), remedy: 'retry' },
   overloaded: { title: phrase('模型服务繁忙'), what: phrase('模型服务当前负载过高。稍后重试，或更换模型。'), remedy: 'model' },
@@ -46,8 +46,8 @@ export const failureWords = (kind: FailureKind | undefined, said: string | undef
 /** The context was nearly full, or the person asked for it (`asked`), and nothing was set aside: what a face says of it, and whether it is tried again. */
 export const crowdedWords = ({ failure, asked }: { readonly failure?: FailureKind; readonly asked?: true }): string =>
   asked === true
-    ? failure === undefined ? t('未能压缩上下文：模型未写出交接摘要') : t('未能压缩上下文：{why}', { why: t(FAILURES[failure].title) })
-    : failure === undefined ? t('上下文接近上限，模型未写出交接摘要，稍后自动重试') : t('上下文接近上限，未能压缩（{why}），稍后自动重试', { why: t(FAILURES[failure].title) });
+    ? failure === undefined ? t('未能压缩上下文：模型没有写出摘要') : t('未能压缩上下文：{why}', { why: t(FAILURES[failure].title) })
+    : failure === undefined ? t('上下文接近上限，模型没有写出摘要，稍后自动重试') : t('上下文接近上限，未能压缩（{why}），稍后自动重试', { why: t(FAILURES[failure].title) });
 
 /**
  * A service's own words in one line: its status and its message, without the JSON they came in. Whole where it is not

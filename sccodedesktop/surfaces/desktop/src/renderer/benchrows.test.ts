@@ -119,7 +119,7 @@ describe('while the person was away', () => {
     );
     expect(rows.map((row) => [row.key, row.dot, row.turn, row.at, row.why])).toEqual([
       ['docs', 'bad', 1, '2026-12-22T22:00:00.000Z', '定时 · 失败：仓库拒绝访问（403），1 项操作未获批准'],
-      ['goal', 'unread', 4, '2026-12-22T21:00:00.000Z', '目标 · 预算已用完'],
+      ['goal', 'unread', 4, '2026-12-22T21:00:00.000Z', '目标 · 已达到上限'],
       ['s-1', 'missed', undefined, '2026-12-22T20:00:00.000Z', '定时 · 错过 2 次：sccode 未运行，已超过 14 小时'],
       ['night', 'ok', 2, '2026-12-22T19:06:00.000Z', '定时 · 已完成，修改 3 个文件'],
     ]);
@@ -140,9 +140,9 @@ describe('a turn that ended with something left undone', () => {
   const last = { n: 1, by: 'person', state: 'done', left: 'named', started: 'x', ended: '2026-12-22T19:04:00.000Z', at: '2026-12-22T19:04:00.000Z', changed: 0 } as const;
   it('is not told as done, while the person was away or after; a goal is told by how it stands', () => {
     const told = (turn: object): unknown => awayRows([away('a', { turns: [{ ...last, ...turn } as never] })], []).map((row) => [row.dot, row.why]);
-    expect([told({}), told({ left: undefined, state: 'cut' })]).toEqual([[['unread', '未执行下一步']], [['unread', '回复达到输出上限']]]);
+    expect([told({}), told({ left: undefined, state: 'cut' })]).toEqual([[['unread', '只说了下一步，没有执行']], [['unread', '回复达到输出上限']]]);
     expect(awayRows([away('a', { goal: { text: 'g', state: 'done' }, turns: [{ ...last, by: 'app' }] })], []).map((row) => [row.dot, row.why])).toEqual([['ok', '目标 · 已完成']]);
-    expect(endedRows([], [{ id: 'a', project: '/p', title: 'a', updated: last.at, running: false, turn: 1, last }], new Set(['a']), {}).map((row) => [row.dot, row.why])).toEqual([['unread', '未执行下一步']]);
+    expect(endedRows([], [{ id: 'a', project: '/p', title: 'a', updated: last.at, running: false, turn: 1, last }], new Set(['a']), {}).map((row) => [row.dot, row.why])).toEqual([['unread', '只说了下一步，没有执行']]);
   });
 });
 
@@ -245,6 +245,6 @@ describe('what stops when sessions are deleted', () => {
   });
   it('one: its turn, its members, its background commands; several: added up', () => {
     expect(stopsWords([{ id: 'a' }], doing({ a: { turn: {}, members: { working: 2 }, jobs: 1 }, b: { jobs: 9 } }))).toBe('当前一轮、2 个成员、1 条后台命令');
-    expect(stopsWords([{ id: 'a' }, { id: 'b' }, { id: 'c' }], doing({ a: { turn: {}, jobs: 1 }, b: { turn: {}, goal: {}, jobs: 2 } }))).toBe('2 个运行中的轮次、1 个目标、3 条后台命令');
+    expect(stopsWords([{ id: 'a' }, { id: 'b' }, { id: 'c' }], doing({ a: { turn: {}, jobs: 1 }, b: { turn: {}, goal: {}, jobs: 2 } }))).toBe('2 轮正在运行、1 个目标、3 条后台命令');
   });
 });

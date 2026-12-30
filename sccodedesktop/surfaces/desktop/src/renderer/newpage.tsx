@@ -283,8 +283,8 @@ function Ways({ id, project, git }: { readonly id: string; readonly project: str
           <CopyChoice id={id} repository={git != null} />
           <Before id={id} project={project} />
           {git == null || git.changed === 0 ? null : way('diff', 'look-through', t('检查未提交的改动'), t('检查未提交的改动，列出其中的错误和风险，暂不修改'), () => void fill(t('检查未提交的改动，列出其中的错误和风险，暂不修改')))}
-          {way('target', 'goal', t('设定目标'), t('逐轮执行，直至完成、受阻或预算用完'), () => (keepDraft(id, { chip: { kind: 'goal', name: '', goal: NEW_GOAL } }), focusInput()))}
-          {others === 0 ? null : way('download', 'bring-in', t('从其他平台导入'), t('会话、MCP 服务和技能'), () => openSessions({ page: {} }), <AppMarks bare />)}
+          {way('target', 'goal', t('设定目标'), t('自动逐轮执行，完成、需要处理或达到上限时停止'), () => (keepDraft(id, { chip: { kind: 'goal', name: '', goal: NEW_GOAL } }), focusInput()))}
+          {others === 0 ? null : way('download', 'bring-in', t('从其他应用导入'), t('会话、MCP 服务和技能'), () => openSessions({ page: {} }), <AppMarks bare />)}
         </>
       )}
     </div>

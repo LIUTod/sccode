@@ -231,12 +231,12 @@ function Meter({ stage, session, at, point }: { readonly stage: Standing; readon
           type="button"
           className="st-mark"
           role="slider"
-          aria-label={t('剩余预算')}
+          aria-label={t('剩余用量')}
           aria-valuemin={0}
           aria-valuemax={Math.round(max - total)}
           aria-valuenow={rest}
           aria-valuetext={t('{n} token', { n: tokens(rest) })}
-          title={t('拖动设置剩余预算（token）')}
+          title={t('拖动设置剩余用量（token）')}
           data-held={held === undefined ? undefined : ''}
           style={{ '--at': Math.min(1, (total + rest) / max) } as CSSProperties}
           onPointerDown={(event) => {
@@ -265,7 +265,7 @@ function Meter({ stage, session, at, point }: { readonly stage: Standing; readon
             resting.current = window.setTimeout(() => due.current?.(), REST_MS);
           }}
         >
-          <span>{t('剩余预算 {n}', { n: tokens(rest) })}</span>
+          <span>{t('剩余 {n}', { n: tokens(rest) })}</span>
         </button>
       )}
     </div>
@@ -303,7 +303,7 @@ function Foot({ stage, session, title, write }: { readonly stage: Standing; read
       <span className="st-acts">
         {stage.state === 'over' && went?.state === 'budget' && went.capped !== true ? (
           <button type="button" className="btn quiet small" data-act="budget" onClick={() => openIn(session, 'budget')}>
-            {t('调整预算')}
+            {t('调整上限')}
           </button>
         ) : null}
         <SayKey session={session} title={title} alone onPress={() => write(session)} />
@@ -312,7 +312,7 @@ function Foot({ stage, session, title, write }: { readonly stage: Standing; read
             {t('停止')}
           </button>
         ) : on ? (
-          <button type="button" className="btn primary small" data-act="go-on" disabled={busy || left === 0} title={left === 0 ? t('预算已用完，提高预算后可继续') : undefined} onClick={act(() => goOn(session, went.cut === true))}>
+          <button type="button" className="btn primary small" data-act="go-on" disabled={busy || left === 0} title={left === 0 ? t('已达到用量上限，提高后可继续') : undefined} onClick={act(() => goOn(session, went.cut === true))}>
             {t('继续|turn')}
           </button>
         ) : null}

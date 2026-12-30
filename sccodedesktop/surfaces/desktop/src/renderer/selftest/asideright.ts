@@ -40,7 +40,7 @@ export const TITLES = {
   'side-right-list': '打開列表：問過的每條都在', 'side-right-rows': '兩條，寫着時間和幾問', 'side-right-first': '選前一條：它的兩問兩答都在', 'side-right-back': '換到前一條',
   'side-right-other': '換到另一個會話：那裡沒有這些問答', 'side-right-none': '右側是空的', 'side-right-again': '換回來，都在',
   'side-right-shut': '關閉，再打 /btw：開在右側，問答都在', 'side-right-gone': '關閉以後右側空出', 'side-right-place': '開在右側', 'side-right-esc': '在右側按兩次 Esc：光標回到主輸入框，主對話不停',
-  'side-right-quote': '對主對話裡的一段回答「顺便问」：引用放進右側的輸入框', 'side-right-found': '從 ⌘K 的搜索裡選「顺便问」，也開在右側', 'side-right-quoted': '引用在右側，是一條新的提問',
+  'side-right-quote': '對主對話裡的一段回答「单独问」：引用放進右側的輸入框', 'side-right-found': '從 ⌘K 的搜索裡選「单独问」，也開在右側', 'side-right-quoted': '引用在右側，是一條新的提問',
   'side-right-least': '最窄、英文、淺色：卡片', 'side-right-reach': '每個鍵都在窗口裡',
   'side-right-waits': '後台挂起：右邊條上有它的標記', 'side-right-mark': '標記在', 'side-right-open': '按標記，問答都在',
   'side-right-english': '英文、淺色', 'side-right-fits': '每個字和鍵都放得下',
@@ -128,8 +128,8 @@ export async function walkRight(step: Parameters<AreaWalk['run']>[0]['step'], ot
   await until(() => !present(PANE), 3000);
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, ctrlKey: true, bubbles: true, cancelable: true }));
   await until(() => present(SEARCH), 3000);
-  setField(SEARCH, '顺便问');
-  const row = (): HTMLElement | undefined => all('.is-sessions .hist-row').find((one) => (one.textContent ?? '').startsWith('顺便问'));
+  setField(SEARCH, '单独问');
+  const row = (): HTMLElement | undefined => all('.is-sessions .hist-row').find((one) => (one.textContent ?? '').startsWith('单独问'));
   await until(() => row() !== undefined, 5000);
   (row()?.querySelector<HTMLElement>('button') ?? row())?.click();
   const found = (await until(() => asked() === 2, 3000)) && (await until(inField, 2000));
@@ -140,7 +140,7 @@ export async function walkRight(step: Parameters<AreaWalk['run']>[0]['step'], ot
   await until(() => !present(SEARCH), 3000);
   click('.side-dock [data-act="close"]');
   await until(() => !present(PANE), 3000);
-  all('.chat .foot .line-acts button').findLast((one) => one.textContent === '顺便问')?.click();
+  all('.chat .foot .line-acts button').findLast((one) => one.textContent === '单独问')?.click();
   await until(() => present(`${PANE} .aside-say .quote-in`), 3000);
   await step('side-right-quote', [
     ['side-right-found', () => found],

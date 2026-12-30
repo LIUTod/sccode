@@ -45,8 +45,8 @@ const COUNTS: Readonly<Record<Kind, string>> = {
 };
 /** What is to be known of a kind before it is brought in. */
 const ABOUT: Readonly<Partial<Record<Kind, string>>> = {
-  connections: phrase('密钥直接写入 sccode 在本机的密钥文件，不会显示'),
-  services: phrase('密钥直接写入本机的服务配置，不会显示'),
+  connections: phrase('密钥直接保存到本机的 sccode 密钥文件，不会显示'),
+  services: phrase('密钥直接保存到本机的服务配置，不会显示'),
   skills: phrase('仅复制文件，不运行其中的脚本'),
   schedules: phrase('导入后为停用状态，需手动启用'),
   grown: phrase('格式相同，按原样导入'),
@@ -58,14 +58,14 @@ const GO: Readonly<Record<Kind, { readonly name: string; readonly run: () => voi
   services: { name: phrase('查看 MCP 服务'), run: () => (showPart('services'), toggleSmallWindow('skills')) },
   skills: { name: phrase('查看技能'), run: () => (showPart('skills'), toggleSmallWindow('skills')) },
   schedules: { name: phrase('查看定时任务'), run: () => toggleSmallWindow('tasks') },
-  grown: { name: phrase('查看变更记录'), run: () => toggleSmallWindow('grown') },
+  grown: { name: phrase('查看自进化记录'), run: () => toggleSmallWindow('grown') },
 };
 const WHY: Readonly<Record<string, string>> = {
   interface: phrase('不支持此接口'),
   unfinished: phrase('配置不完整'),
   remote: phrase('在其他电脑上启动'),
-  theirs: phrase('仅能在原平台中运行'),
-  'worked-out': phrase('命令或地址由原平台生成'),
+  theirs: phrase('仅能在原应用中运行'),
+  'worked-out': phrase('命令或地址由原应用生成'),
   'too-big': phrase('文件过多或过大'),
   past: phrase('时间已过'),
   months: phrase('不支持按月份限定的时间'),
@@ -75,7 +75,7 @@ const WITHOUT: Readonly<Record<string, string>> = {
   'sign-in': phrase('需重新登录'),
   headers: phrase('不含自定义请求头'),
   'other-keys': phrase('仅导入第一个密钥'),
-  tools: phrase('不含工具筛选'),
+  tools: phrase('不含工具的筛选条件'),
   'worked-out': phrase('部分值需手动填写'),
   links: phrase('不含链接的文件'),
   'report-only': phrase('「仅报告」改为写入任务内容'),
@@ -106,7 +106,7 @@ export function BringIn() {
 function Apps() {
   const { sources, problem, holds } = bringing.use((now) => now);
   return (
-    <Sectioned label={t('从其他平台导入')} name={t('从其他平台导入')} back={{ name: t('会话|tabs'), run: () => goTo({}) }}>
+    <Sectioned label={t('从其他应用导入')} name={t('从其他应用导入')} back={{ name: t('会话|tabs'), run: () => goTo({}) }}>
       <div className="page-parts">
         {problem !== undefined ? (
           <p className="set-hint bad" role="alert">
@@ -116,10 +116,10 @@ function Apps() {
           <Waiting />
         ) : sources.length === 0 ? (
           <div className="page-none">
-            <p>{t('本机未找到可导入的平台。')}</p>
+            <p>{t('本机未找到可导入的应用。')}</p>
           </div>
         ) : (
-          <Part name={t('本机的 {n} 个平台', { n: sources.length })} note={t('只读取，不改动原文件；已存在的内容不重复导入。')}>
+          <Part name={t('本机的 {n} 个应用', { n: sources.length })} note={t('只读取，不改动原文件；已存在的内容不重复导入。')}>
             {sources.map((source) => (
               <AppRow key={source.id} source={source} holds={holds[source.id] ?? NONE} />
             ))}
@@ -162,9 +162,9 @@ function App({ source }: { readonly source: ImportSource }) {
   const n = howMany(picksOf(holds, choice, now));
   return (
     <Sectioned
-      label={t('从其他平台导入')}
+      label={t('从其他应用导入')}
       name={nameOf(source)}
-      back={{ name: t('从其他平台导入'), run: toApps }}
+      back={{ name: t('从其他应用导入'), run: toApps }}
       foot={
         <>
           <button type="button" className="btn primary" data-act="bring" disabled={n === 0} onClick={() => void bring(source.id)}>
@@ -260,7 +260,7 @@ function OneByOne({ source, kind }: { readonly source: ImportSource; readonly ki
   const back = (): void => change({ page: { source: source.id } });
   return (
     <Sectioned
-      label={t('从其他平台导入')}
+      label={t('从其他应用导入')}
       name={t(NAMES[kind])}
       back={{ name: nameOf(source), run: back }}
       foot={
@@ -368,7 +368,7 @@ function Going({ source, run }: { readonly source: ImportSource; readonly run: R
       </>
     );
   return (
-    <Sectioned label={t('从其他平台导入')} name={nameOf(source)} {...(ended ? { back: { name: t('从其他平台导入'), run: toApps } } : {})} foot={foot}>
+    <Sectioned label={t('从其他应用导入')} name={nameOf(source)} {...(ended ? { back: { name: t('从其他应用导入'), run: toApps } } : {})} foot={foot}>
       <div className="page-parts">
         {ended && n > 0 ? null : (
           <div className="bring-going">

@@ -87,7 +87,7 @@ export function FolderList() {
       <div className="set-row">
         <div className="set-name">
           <span>{t('本会话的其他文件夹')}</span>
-          <small>{folders.length === 0 ? t('添加后，读写和命令与项目内相同。') : copied ? t('不创建副本，直接修改原文件，改动可撤销。') : t('读写和命令与项目内相同，新会话沿用。')}</small>
+          <small>{folders.length === 0 ? t('添加后，Agent 可像在项目内一样读写文件和运行命令。') : copied ? t('不创建副本，直接修改原文件，改动可撤销。') : t('Agent 可像在项目内一样读写文件和运行命令，新会话沿用。')}</small>
         </div>
         <div className="set-control">
           <button type="button" className="btn quiet small" data-act="folder-add" title={t('本会话同时在另一个文件夹中读写和执行命令')} onClick={() => void addFolder(id)}>

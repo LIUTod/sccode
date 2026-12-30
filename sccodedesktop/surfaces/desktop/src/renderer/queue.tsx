@@ -64,8 +64,8 @@ async function hearNow(session: string, row: WaitRow, joining: readonly WaitRow[
 }
 
 const STATES: Readonly<Record<Waits, () => string>> = {
-  step: () => t('当前步骤结束后加入'),
-  answer: () => t('当前回答结束后加入'),
+  step: () => t('当前步骤结束后发出'),
+  answer: () => t('当前回答结束后发出'),
   joining: () => t('正在加入'),
   after: () => t('本轮结束后发送'),
   unsent: () => t('未自动发送'),
@@ -122,7 +122,7 @@ function Row({ session, row, onNow }: { readonly session: string; readonly row: 
       </span>
       {row.lead ? null : (
         <>
-          <button type="button" className="btn quiet small" data-act="now" disabled={!row.now || busy} title={row.state === 'unsent' ? undefined : t('模型立即读取：正在写的回答到此为止，运行中的命令转到后台')} onMouseDown={(event) => event.preventDefault()} onClick={() => (focusInput(), onNow())}>
+          <button type="button" className="btn quiet small" data-act="now" disabled={!row.now || busy} title={row.state === 'unsent' ? undefined : t('立即发出：停止正在写的回答，运行中的命令和成员转到后台')} onMouseDown={(event) => event.preventDefault()} onClick={() => (focusInput(), onNow())}>
             {row.state === 'unsent' ? t('发送') : t('立即插入')}
           </button>
           <button type="button" className="btn plain small" data-act="back" disabled={!row.back || busy} title={t('移回输入框')} onMouseDown={(event) => event.preventDefault()} onClick={take(takeBack)}>

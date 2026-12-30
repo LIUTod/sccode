@@ -82,7 +82,7 @@ async function standsIn({ step }: Walk): Promise<void> {
   await actions.send('look around');
   await ended();
   setPrefs({ theme: 'light' });
-  await step('calls-fallback-small', [['calls-fallback-why-not', () => [...document.querySelectorAll('.msg.note')].some((one) => /^备用模型 spare 的上下文为 2000，当前对话约 \d/.test(one.textContent ?? ''))], ['calls-fallback-failed', () => present('.failure') && [...document.querySelectorAll('.msg')].at(-1)?.querySelector('.failure') !== null]]);
+  await step('calls-fallback-small', [['calls-fallback-why-not', () => [...document.querySelectorAll('.msg.note')].some((one) => /^备用模型 spare 最多读取 2000，当前对话约 \d/.test(one.textContent ?? ''))], ['calls-fallback-failed', () => present('.failure') && [...document.querySelectorAll('.msg')].at(-1)?.querySelector('.failure') !== null]]);
   setPrefs({ theme: 'dark' });
   await changeConnections({ remove: 'spare' });
 }

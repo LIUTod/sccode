@@ -59,7 +59,7 @@ export const walk: AreaWalk = {
       ['work-asks', () => present(`${row('文档')} .dot.waiting`) && document.querySelector(`${row('文档')} li.now .mb-ask`)?.textContent === '待批准'],
       ['work-sight', () => all('.mb').length === 4 && inSight()],
       ['work-left', () => lefts() === 1],
-      ['work-shared', () => words('.mbs-shared').includes('权限') && words('.mbs-shared').includes('预算') && gaps().length === 2 && gaps().every((one) => one > 2 && Math.abs(one - gaps()[0]!) < 0.6)],
+      ['work-shared', () => words('.mbs-shared').includes('权限') && words('.mbs-shared').includes('用量') && gaps().length === 2 && gaps().every((one) => one > 2 && Math.abs(one - gaps()[0]!) < 0.6)],
       onLine,
     ]);
     await hang(painted('dusk'));

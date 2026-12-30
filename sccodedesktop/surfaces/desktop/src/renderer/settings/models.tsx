@@ -156,7 +156,7 @@ export const modelControls = {
     if (settings === undefined || settings.problem !== undefined) return <Row id="backgroundModel" query={query ?? ''} note={t('接入模型后可以选择')} off />;
     return (
       <Row id="backgroundModel" query={query ?? ''} sent={sentBy('backgroundModel', settings, true)}>
-        <Choose label={t('后台模型')} options={[{ value: '', name: t('与默认模型相同') }, ...choicesOf(settings.models)]} value={settings.background ?? ''} onChange={(name) => void change({ background: name === '' ? null : name })} />
+        <Choose label={t('辅助模型')} options={[{ value: '', name: t('与默认模型相同') }, ...choicesOf(settings.models)]} value={settings.background ?? ''} onChange={(name) => void change({ background: name === '' ? null : name })} />
       </Row>
     );
   },
@@ -209,14 +209,14 @@ function UsedFor({ settings }: { readonly settings: SettingsView }) {
       shown: level(chosen ?? ''),
       onChange: (next) => void changes.change({ word: 'thinking', label: t('思考强度'), was: level(chosen ?? ''), now: level(next), back: () => think(chosen ?? '') }, () => think(next)),
     },
-    background: { label: t('后台模型'), value: background, options: [{ value: '', name: t('与默认模型相同') }, ...choicesOf(models)], shown: same(background), onChange: (next) => put('background', t('后台模型'), background, next, same) },
+    background: { label: t('辅助模型'), value: background, options: [{ value: '', name: t('与默认模型相同') }, ...choicesOf(models)], shown: same(background), onChange: (next) => put('background', t('辅助模型'), background, next, same) },
     fallback: { label: t('备用模型'), value: fallback, options: [{ value: '', name: t('无|fallback') }, ...choicesOf(models)], shown: stands(fallback), onChange: (next) => put('fallback', t('备用模型'), fallback, next, stands) },
   };
   const thinks = levels.fixed === undefined;
   const text = several
     ? thinks
-      ? t('新会话用 {usual}，思考强度{thinking}；后台工作用 {background}；模型无法使用时{fallback}。')
-      : t('新会话用 {usual}；后台工作用 {background}；模型无法使用时{fallback}。')
+      ? t('新会话用 {usual}，思考强度{thinking}；笔记、命名等用 {background}；模型无法使用时{fallback}。')
+      : t('新会话用 {usual}；笔记、命名等用 {background}；模型无法使用时{fallback}。')
     : thinks
       ? t('新会话用 {usual}，思考强度{thinking}。')
       : t('新会话用 {usual}。');

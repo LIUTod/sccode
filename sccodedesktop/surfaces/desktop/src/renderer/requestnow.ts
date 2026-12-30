@@ -42,7 +42,7 @@ export function checksSaid(request: RequestNow): { readonly mood: 'bad' | 'runni
   if (stopped > 0) return { mood: 'none', words: t('{n} 项检查已取消', { n: stopped }) };
   if (more > 0) return { mood: 'none', words: t('已列出的 {n} 项检查已通过，另有 {more} 项未列出', { n: checks.length, more }) };
   const allowed = count(request, 'failed');
-  return { mood: 'ok', words: allowed === 0 ? t('检查已通过') : t('检查已通过，{n} 项允许失败的未通过', { n: allowed }) };
+  return { mood: 'ok', words: allowed === 0 ? t('检查已通过') : t('检查已通过；{n} 项非必需的检查未通过', { n: allowed }) };
 }
 
 /** What others wrote, by its ids. */

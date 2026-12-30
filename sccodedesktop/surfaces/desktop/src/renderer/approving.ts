@@ -18,12 +18,12 @@ export const KEY_WHAT: Readonly<Record<KeyWhat, string>> = {
   write: phrase('修改文件'),
   'write-outside': phrase('写入项目外的文件'),
   'write-folder': phrase('写入项目外的文件夹'),
-  seed: phrase('修改工作方式中手动编写的内容'),
-  note: phrase('停用手动添加的 Agent 笔记或更正'),
+  seed: phrase('修改长期要求中手动编写的内容'),
+  note: phrase('停用手动添加的笔记或纠正'),
   type: phrase('在终端的程序中输入'),
-  outward: phrase('对外操作'),
-  unconfined: phrase('不经沙箱运行'),
-  'unconfined-terminal': phrase('打开不经沙箱的终端，其中的命令均不经沙箱'),
+  outward: phrase('更改本机以外的内容'),
+  unconfined: phrase('在沙箱外运行'),
+  'unconfined-terminal': phrase('打开沙箱外的终端，其中的命令都在沙箱外运行'),
   page: phrase('操作网页'),
   network: phrase('访问网络'),
   unattended: phrase('设置无人值守的任务'),
@@ -133,7 +133,7 @@ const said = (danger: Danger): string => {
 
 /** What happens if it is approved, and for a delete why an undo does not bring it back. */
 export function consequence(danger: Danger): { readonly said: string; readonly why?: string } {
-  const why = danger.why === undefined ? undefined : danger.why === 'ignored' ? t('在 .gitignore 中，撤销时不会还原') : danger.why === 'outside' ? t('在项目之外，撤销时不会还原') : t('没有可还原的快照');
+  const why = danger.why === undefined ? undefined : danger.why === 'ignored' ? t('在 .gitignore 中，撤销时不会还原') : danger.why === 'outside' ? t('在项目之外，撤销时不会还原') : t('没有可还原的备份');
   return { said: said(danger), ...(why === undefined ? {} : { why }) };
 }
 

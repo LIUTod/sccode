@@ -71,7 +71,7 @@ const stood = (n: number, share: number | undefined): string => (share === undef
 const CourseTurn = memo(function CourseTurn({ session, one: { n, share, handed }, at, label, front, last, onAt }: { readonly session: string; readonly one: Stood; readonly at: number; /** Its number, where there is room for it. */ readonly label: boolean; /** The one the keys are on. */ readonly front: boolean; readonly last: boolean; readonly onAt: (at: number) => void }) {
   return (
     <li className={handed ? 'handed' : undefined}>
-      {handed ? <span title={t('第 {n} 轮生成了交接摘要', { n })}>{t('交接')}</span> : null}
+      {handed ? <span title={t('第 {n} 轮压缩为摘要', { n })}>{t('摘要')}</span> : null}
       <button type="button" tabIndex={front ? 0 : -1} aria-current={last ? 'true' : undefined} aria-label={stood(n, share)} title={t('在对话中查看第 {n} 轮', { n })} onPointerEnter={() => onAt(at)} onFocus={() => onAt(at)} onClick={() => (showConversation(), void actions.openAt(session, n))}>
         <span>
           <i style={{ height: `${String(Math.min(1, share ?? 0) * 100)}%` }} />
@@ -161,7 +161,7 @@ export function Context({ session, wide, under }: { readonly session: SessionSta
     made === undefined
       ? undefined
       : {
-          system: t('基础规则、工作方式、所在环境'),
+          system: t('内置规则、长期要求、运行环境'),
           tools: t('{n} 个工具的说明', { n: made.count.tools }),
           talk: held,
           known: t('{notes} 条 Agent 笔记，{skills} 个技能', { notes: made.count.notes, skills: made.count.skills }),
@@ -174,20 +174,20 @@ export function Context({ session, wide, under }: { readonly session: SessionSta
         <section className="ctx" aria-label={t('上下文')}>
           <header className="part-head">
             <h4>{t('上下文')}</h4>
-            <button type="button" className="btn quiet small" data-act="compact" disabled={used === 0} title={t('压缩：用模型生成的交接摘要代替此前的对话和附件，完整记录保留。')} onClick={() => void actions.compact()}>
+            <button type="button" className="btn quiet small" data-act="compact" disabled={used === 0} title={t('压缩：把此前的对话和附件写成摘要，之后只把摘要发给模型。完整记录保留。')} onClick={() => void actions.compact()}>
               {t('压缩上下文')}
             </button>
           </header>
           <p className={`ctx-now${warn ? ' warn' : ''}`}>
             <b>{near !== undefined ? t('约 {n}%', { n: percent(share) }) : setAside === true ? '—' : t('已用 {n}%', { n: percent(share) })}</b>
-            <span>{setAside === true ? t('已压缩，下一次请求后更新') : t('{used} / {window} token', { used: nearly(used, estimated), window: tokens(size) })}</span>
+            <span>{setAside === true ? t('已压缩，下一步后更新') : t('{used} / {window} token', { used: nearly(used, estimated), window: tokens(size) })}</span>
           </p>
           <Level<Kind>
             label={t('上下文已用 {n}%', { n: percent(share) })}
             parts={parts === undefined ? [{ id: 'system', said: t('已用 {n}%', { n: percent(share) }), share }] : parts.map((part) => ({ id: part.id, said: said(part), share: part.share * Math.min(1, share) }))}
             flows={flows}
             warn={warn}
-            mark={{ at: full, said: !warn ? t('达到 {n}% 时自动压缩', { n: percent(full) }) : missed === true ? t('已过 {n}%，上次未能压缩，稍后自动重试', { n: percent(full) }) : t('已过 {n}%，下一次请求前压缩', { n: percent(full) }) }}
+            mark={{ at: full, said: !warn ? t('达到 {n}% 时自动压缩', { n: percent(full) }) : missed === true ? t('已过 {n}%，上次未能压缩，稍后自动重试', { n: percent(full) }) : t('已过 {n}%，下一步前压缩', { n: percent(full) }) }}
             hot={pointed}
             onPoint={parts === undefined ? undefined : setPointed}
           />

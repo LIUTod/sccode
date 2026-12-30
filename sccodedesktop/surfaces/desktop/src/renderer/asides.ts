@@ -197,10 +197,10 @@ async function read(session: string, key: string, again = false): Promise<void> 
   const id = had === undefined ? key : had.id;
   if (id === undefined || (had !== undefined && !again)) return;
   const answer = await actions.ask({ kind: 'aside-read', session, aside: id });
-  if (!('record' in answer)) return had === undefined && of(session).front === key ? actions.fail(t('未能读取顺便问'), failure(answer)) : undefined;
+  if (!('record' in answer)) return had === undefined && of(session).front === key ? actions.fail(t('未能读取单独问的内容'), failure(answer)) : undefined;
   const { talks } = of(session);
   const now = talks.find((one) => one.id === id);
-  const next = readAside(now ?? { ...NO_TALK, key: id, id }, answer.record, answer.soFar, t('与后台服务的连接已恢复'));
+  const next = readAside(now ?? { ...NO_TALK, key: id, id }, answer.record, answer.soFar, t('已重新连接，可重试'));
   change(session, { talks: now === undefined ? [...talks, next] : talks.map((one) => (one === now ? next : one)) });
 }
 // The service came back: what it was answering is over, and what it still answers was told to no one meanwhile.

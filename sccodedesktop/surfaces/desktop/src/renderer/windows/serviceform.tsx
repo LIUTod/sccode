@@ -215,7 +215,7 @@ export function ServiceForm({ service, confined, onSave, onDone }: FormProps) {
               <input className="mono" type="password" autoComplete="off" value={client.secret} placeholder={service?.address?.client === undefined ? '' : t('已保存，留空则不变')} onChange={(event) => changing(setClient)({ ...client, secret: event.target.value })} />
             </label>
             <label className="field">
-              {t('权限范围')}
+              {t('登录权限（scope）')}
               <input className="mono" value={client.scope} spellCheck={false} onChange={(event) => changing(setClient)({ ...client, scope: event.target.value })} />
             </label>
           </div>

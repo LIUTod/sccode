@@ -251,7 +251,7 @@ export function Turns({ session }: { readonly session: SessionState }) {
   return (
     <div className="turns">
       <div className={`turns-list${dragged ? ' held' : ''}`} ref={page} style={{ '--n': `${String(String(turns.at(-1)?.n ?? 1).length)}ch` } as CSSProperties}>
-        <Windowed items={pieces} height={heightOf} keep={now} handle={list} label={t('轮次')}>
+        <Windowed items={pieces} height={heightOf} keep={now} handle={list} label={t('轮数')}>
           {rowOf}
         </Windowed>
         {back === undefined ? null : (

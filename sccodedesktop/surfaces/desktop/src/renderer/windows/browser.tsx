@@ -893,7 +893,7 @@ function standing(view: BrowserView, page: PageView, session: string): { readonl
       said: (
         <span className="bsaid">
           <span className="held-word">{t('已暂停 Agent 的操作')}</span>
-          <span className="time">{page.proof === true ? t('完成人工验证后交还') : view.held.waiting ? t('Agent 正在等待交还') : t('由你操作，{time} 起', { time: clockFull(view.held.since) })}</span>
+          <span className="time">{page.proof === true ? t('完成人工验证后交还') : view.held.waiting ? t('Agent 正在等待交还') : t('手动操作中，{time} 起', { time: clockFull(view.held.since) })}</span>
         </span>
       ),
       key: (
@@ -911,7 +911,7 @@ function standing(view: BrowserView, page: PageView, session: string): { readonl
         {page.proof === true ? (
           <span className="held-word">{t('网页要求人工验证，需接手完成')}</span>
         ) : doing === undefined ? (
-          <span className="time">{t('点击画面或「接手」后由你操作，Agent 暂停')}</span>
+          <span className="time">{t('点击画面或「接手」后转为手动操作，Agent 暂停')}</span>
         ) : (
           <span title={doing.ref}>{`${view.pages.length > 1 ? `${t('{n} 号页', { n: page.page })} · ` : ''}${t('正在{what}', { what: `${doing.what}${doing.name ?? ''}` })}`}</span>
         )}
@@ -960,7 +960,7 @@ function Steps({ steps, held, several, deck }: { readonly steps: readonly StepVi
             );
           })}
         </ol>
-        <p className="hint">{held ? t('交还后，Agent 先读取当前页面再继续') : t('登录状态保存在本机的浏览器配置中；从网页读取的内容会标明来源')}</p>
+        <p className="hint">{held ? t('交还后，Agent 先读取当前页面再继续') : t('登录状态只保存在本机；从网页读取的内容会标明来源')}</p>
       </div>
     </div>
   );

@@ -209,7 +209,7 @@ function Keys({ session, went, files, children }: { readonly session: string; re
           className="btn primary small"
           data-act="go-on"
           disabled={busy || left === 0}
-          title={left === 0 ? t('预算已用完，提高预算后可继续') : undefined}
+          title={left === 0 ? t('已达到用量上限，提高后可继续') : undefined}
           onClick={() => {
             setBusy(true);
             void goOn(session, went.cut === true).then((done) => done || setBusy(false));
@@ -220,7 +220,7 @@ function Keys({ session, went, files, children }: { readonly session: string; re
       )}
       {went?.state !== 'budget' || went.capped === true ? null : (
         <button type="button" className="btn quiet small" data-act="budget" onClick={() => openIn(session, 'budget')}>
-          {t('调整预算')}
+          {t('调整上限')}
         </button>
       )}
       {files === 0 ? null : (

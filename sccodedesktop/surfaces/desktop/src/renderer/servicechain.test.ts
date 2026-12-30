@@ -35,9 +35,9 @@ describe('how a server stands, at a glance', () => {
     expect(shortLine(service({ state: 'failed', why: { kind: 'ended', detail: 'code 1' } }))).toBe('进程已退出');
     expect(shortLine(service({ state: 'ready', tools: [tool] }))).toBe('可用 · 1 个工具');
     expect(shortLine(service({ state: 'connected', tools: [tool] }), undefined, 'look')).toBe('正在调用 look');
-    expect(shortLine(blender({ state: 'ready', tried: { tool: 'x', ok: false, text: 'no' } }), 'Blender')).toBe('Blender 没有应答');
+    expect(shortLine(blender({ state: 'ready', tried: { tool: 'x', ok: false, text: 'no' } }), 'Blender')).toBe('Blender 没有响应');
     expect(shortLine(service({}))).toBe('未启动');
-    expect(headLine(service({}))).toBe('未启动 · 调用时启动');
+    expect(headLine(service({}))).toBe('未启动 · 使用时自动启动');
     expect(headLine(service({ covered: true }))).toBe('未使用：同名的个人服务优先');
   });
 });
@@ -72,8 +72,8 @@ describe('link by link', () => {
 
   it('one known beforehand, to the program behind it: only what was found, and what the last call came to', () => {
     expect(said(chainOf(blender({}), PRESET, true))).toEqual(['need ok 已找到', 'server rest 未启动', 'part rest 未检测', 'program rest 已找到']);
-    expect(said(chainOf(blender({ state: 'ready', tools: [tool], tried: { tool: 'look', ok: true, text: '' } }), PRESET, true))).toEqual(['need ok 已找到', 'server ok 1.0.3', 'part ok 已应答', 'program ok 已应答']);
-    expect(said(chainOf(blender({ state: 'ready', tools: [tool], tried: { tool: 'look', ok: false, text: 'Cannot connect' } }), PRESET, true))).toEqual(['need ok 已找到', 'server ok 1.0.3', 'part bad 未应答', 'program rest 已找到']);
+    expect(said(chainOf(blender({ state: 'ready', tools: [tool], tried: { tool: 'look', ok: true, text: '' } }), PRESET, true))).toEqual(['need ok 已找到', 'server ok 1.0.3', 'part ok 正常', 'program ok 正常']);
+    expect(said(chainOf(blender({ state: 'ready', tools: [tool], tried: { tool: 'look', ok: false, text: 'Cannot connect' } }), PRESET, true))).toEqual(['need ok 已找到', 'server ok 1.0.3', 'part bad 没有响应', 'program rest 已找到']);
     // Running in a session, and never asked: that it answers is not said.
     expect(said(chainOf(blender({ state: 'connected', tools: [tool] }), PRESET, true)).slice(2)).toEqual(['part rest 未检测', 'program rest 已找到']);
     const bare: PresetView = { ...PRESET, needs: [{ name: 'uv', page: 'https://uv.example' }], program: { name: 'Blender', least: '5.1', page: 'https://b.example' } };
@@ -93,8 +93,8 @@ describe('what is wrong', () => {
     expect(troubleOf(blender({ state: 'failed', why: { kind: 'no-command', detail: 'uvx' } }), bare)).toEqual({ title: '启动失败', words: '本机未找到 uv，MCP 服务无法启动。', lacks: [{ name: 'uv', page: 'https://uv.example' }] });
     expect(troubleOf(blender({ state: 'failed', why: { kind: 'ended', detail: 'code 2', said: 'error: no such version' } }), PRESET)).toMatchObject({ words: 'MCP 服务的进程已退出。', said: 'error: no such version', lacks: [] });
     const mute = blender({ state: 'ready', tried: { tool: 'look', ok: false, text: 'Cannot connect to Blender at localhost:9876.' } });
-    expect(troubleOf(mute, PRESET)).toEqual({ title: 'Blender 没有应答', words: 'MCP 服务已启动。使用时 Blender 需处于打开状态，并已启用插件 MCP。', said: 'Cannot connect to Blender at localhost:9876.', lacks: [] });
-    expect(handOver(mute, troubleOf(mute, PRESET)!)).toBe('MCP 服务 blender 不可用。Blender 没有应答。查明原因并修复，然后重新测试连接。');
+    expect(troubleOf(mute, PRESET)).toEqual({ title: 'Blender 没有响应', words: 'MCP 服务已启动。使用时 Blender 需处于打开状态，并已启用插件 MCP。', said: 'Cannot connect to Blender at localhost:9876.', lacks: [] });
+    expect(handOver(mute, troubleOf(mute, PRESET)!)).toBe('MCP 服务 blender 不可用。Blender 没有响应。查明原因并修复，然后重新测试连接。');
     const theirs = service({ state: 'failed', project: true, why: { kind: 'no-folder', detail: '/x' } });
     expect(handOver(theirs, troubleOf(theirs)!)).toBe('项目的 MCP 服务 tracker 不可用。工作目录 /x 不存在。修改或清空工作目录。查明原因并修复，然后重新测试连接。');
   });

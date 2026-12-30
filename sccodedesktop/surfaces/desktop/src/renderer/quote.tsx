@@ -38,9 +38,9 @@ function Taking({ words, turn, session, aside, onDone }: { readonly words: () =>
         <span>{t('引用|words')}</span>
       </button>
       {aside ? (
-        <button type="button" data-act="aside" title={t('顺便问')} onClick={() => quote(true)}>
+        <button type="button" data-act="aside" title={t('单独问')} onClick={() => quote(true)}>
           <Icon name="aside" />
-          <span>{t('顺便问')}</span>
+          <span>{t('单独问')}</span>
         </button>
       ) : null}
       <button type="button" data-act="copy" title={t('复制')} onClick={() => take(copyText(words()))}>
@@ -153,7 +153,7 @@ export function QuoteIn({ quote, onRemove }: { readonly quote: Quote; readonly o
   return (
     <div className="quote-in">
       <div className="grow">
-        <small>{quote.aside === true ? t('引用 · 顺便问的问答') : quote.turn === undefined ? t('引用|words') : t('引用 · 第 {n} 轮的回复', { n: quote.turn })}</small>
+        <small>{quote.aside === true ? t('引用 · 单独问的问答') : quote.turn === undefined ? t('引用|words') : t('引用 · 第 {n} 轮的回复', { n: quote.turn })}</small>
         <p>{quote.text}</p>
       </div>
       <button type="button" className="icon" aria-label={t('移除引用')} title={t('移除引用')} onClick={onRemove}>

@@ -55,7 +55,7 @@ describe('a goal in the window (prototype 3.2)', () => {
   it('the program’s reasons in the window’s words; the model’s own words as they are', () => {
     expect(goalWhy(goal({ state: 'paused', why: 'the person stopped it' }))).toBe('已按停止键暂停');
     expect(goalWhy(goal({ state: 'paused', why: 'sccode was closed, and it was not taken up again' }))).toBe('sccode 退出后未自动继续');
-    expect(goalWhy(goal({ state: 'paused', why: 'the session\'s budget is spent' }))).toBe('会话预算已用完');
+    expect(goalWhy(goal({ state: 'paused', why: 'the session\'s budget is spent' }))).toBe('已达到本会话的用量上限');
     expect(goalWhy(goal({ state: 'paused', why: 'the last turn failed: rate limited' }))).toBe('上一轮失败：rate limited');
     expect(goalWhy(goal({ state: 'paused', resumeAt: '2026-12-23T09:30:00.000Z', why: 'the model service could not be reached (timeout); trying again at 2026-12-23T09:30:00.000Z' }))).toMatch(/^模型服务暂时无法连接（timeout），.+ 重试$/);
     expect(goalWhy(goal({ state: 'paused', why: 'the model service could not be reached (timeout); tried 12 times, now waiting for the person' }))).toBe('模型服务无法连接（timeout），已重试 12 次，等待处理');
@@ -94,8 +94,8 @@ describe('how a goal ended, with the turn it ended with', () => {
   it('reached, by its check or by the Agent\'s word; it needs the person; at a limit; stopped: each its own words, with why where that is said nowhere else', () => {
     expect(said({ state: 'done', why: 'Green.', check: 'npm test', checked: { how: 'passed', times: 2, at } })).toBe('目标已完成，检查已通过');
     expect(said({ state: 'done', why: 'Green.' })).toBe('目标已完成（Agent 的判断，未设检查）');
-    expect(said({ state: 'blocked', why: 'Which branch?' })).toBe('目标需要你处理');
-    expect(said({ state: 'out', why: 'its 10 turns are used' })).toBe('目标已到上限，尚未完成 · 10 轮已用完');
+    expect(said({ state: 'blocked', why: 'Which branch?' })).toBe('目标需要处理');
+    expect(said({ state: 'out', why: 'its 10 turns are used' })).toBe('目标已达到上限，尚未完成 · 10 轮已用完');
     expect(said({ state: 'paused' })).toBe('目标已暂停，尚未完成');
     expect(said({ state: 'paused', why: 'three turns in a row took no step, now waiting for the person' })).toBe('目标已暂停，尚未完成 · 连续 3 轮没有执行任何步骤，等待处理');
   });

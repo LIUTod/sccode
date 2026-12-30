@@ -79,7 +79,7 @@ function Again({ id, model }: { readonly id: string; readonly model: SettingsVie
         ? t('每个模型的缓存是分开的：换模型后，已有的 {n} token 重新读取一次。', { n })
         : model?.keeps === true
           ? t('每个模型的缓存是分开的：换模型后，已有的 {n} token 重新读取一次；改思考强度不影响缓存。', { n })
-          : t('每个模型的缓存是分开的：换模型后，已有的 {n} token 重新读取一次；改思考强度后可能也会。', { n })}
+          : t('每个模型的缓存是分开的：换模型后，已有的 {n} token 重新读取一次；改思考强度后也可能重新读取。', { n })}
     </p>
   );
 }
@@ -182,11 +182,11 @@ export function Composer() {
   const [bar, setBar] = useState<HTMLElement | null>(null);
   useInputRoom(bar, [t(MODES[mode].name), called.head, called.tail, called.whose, called.spare, gone, levels.fixed, level, running && something].join('\n'));
   /** What the key of the model says when it is pointed at or read out: all of it, whatever its row has room for. */
-  const modelSaid = gone ? (model === '' ? t('未选择模型') : t('{model} 已移除', { model })) : t('模型：{model}；思考强度：{level}', { model: titled, level: levels.fixed !== undefined ? t(FIXED[levels.fixed].name) : levels.now === undefined ? t('由服务决定') : t(LEVEL_NAMES[levels.now]) });
-  const scope = gone && pop === 'model' ? (model === '' ? t('未选择') : t('{model} 已移除', { model })) : pop === 'mode' ? t('立即生效') : t('下一次请求起生效');
+  const modelSaid = gone ? (model === '' ? t('未选择模型') : t('{model} 已移除', { model })) : t('模型：{model}；思考强度：{level}', { model: titled, level: levels.fixed !== undefined ? t(FIXED[levels.fixed].name) : levels.now === undefined ? t('由模型服务决定') : t(LEVEL_NAMES[levels.now]) });
+  const scope = gone && pop === 'model' ? (model === '' ? t('未选择') : t('{model} 已移除', { model })) : pop === 'mode' ? t('立即生效') : t('下一步起生效');
 
   /** What the empty input says when words to the agent are all it takes. */
-  const says = key !== undefined ? t('或输入拒绝理由，按回车键发送') : running ? t('补充说明 · [{enter}] 下一步前加入 · [{keys}] 本轮之后 · 连按两次 [Esc] 停止', sendKeys) : t('输入任务，[/] 功能，[@] 文件');
+  const says = key !== undefined ? t('或输入拒绝理由，按回车键发送') : running ? t('补充说明 · [{enter}] 下一步前发出 · [{keys}] 本轮结束后发出 · 连按两次 [Esc] 停止', sendKeys) : t('输入任务，[/] 功能，[@] 文件');
 
   // A menu grows out of its pill: the permission's stands at the input's left edge, the model's at its right,
   // the goal's over the pill.
@@ -326,8 +326,8 @@ export function Composer() {
             type="button"
             className={running && !something ? 'round stop' : 'round go'}
             disabled={!ready || (!running && !something) || now.noGoalYet}
-            aria-label={commanding ? t('运行') : goal !== undefined ? (goal.stood === undefined ? t('开始') : t('保存')) : !running ? t('发送') : !something ? t('停止') : chip?.kind === 'aside' ? t('顺便问') : t('补充')}
-            title={commanding ? t('运行（{keys}）', { keys: sendKeys.enter }) : goal !== undefined ? t(goal.stood === undefined ? phrase('开始（{keys}）') : phrase('保存（{keys}）'), { keys: sendKeys.enter }) : !running ? t('发送（{keys}）', { keys: sendKeys.enter }) : !something ? t('停止当前一轮（连按两次 Esc）') : chip?.kind === 'aside' ? t('顺便问（{keys}）', { keys: sendKeys.enter }) : t('补充：在下一步之前加入（{enter}）；本轮结束后发送（{keys}）', sendKeys)}
+            aria-label={commanding ? t('运行') : goal !== undefined ? (goal.stood === undefined ? t('开始') : t('保存')) : !running ? t('发送') : !something ? t('停止') : chip?.kind === 'aside' ? t('单独问') : t('补充')}
+            title={commanding ? t('运行（{keys}）', { keys: sendKeys.enter }) : goal !== undefined ? t(goal.stood === undefined ? phrase('开始（{keys}）') : phrase('保存（{keys}）'), { keys: sendKeys.enter }) : !running ? t('发送（{keys}）', { keys: sendKeys.enter }) : !something ? t('停止当前一轮（连按两次 Esc）') : chip?.kind === 'aside' ? t('单独问（{keys}）', { keys: sendKeys.enter }) : t('补充说明：下一步前发出（{enter}），或本轮结束后发出（{keys}）', sendKeys)}
             onClick={() => (running && !something ? actions.stop() : send())}
           >
             <Icon name={running && !something ? 'stop' : 'send'} />
@@ -385,7 +385,7 @@ export function Composer() {
                   {levels.fixed !== undefined
                     ? t(FIXED[levels.fixed].note)
                     : levels.now === undefined
-                      ? t('模型目录中没有此模型，思考强度由服务决定。')
+                      ? t('没有此模型的资料，思考强度由模型服务决定。')
                       : levels.instead !== undefined
                         ? t('此模型没有「{asked}」，使用最接近的「{level}」。', { asked: t(LEVEL_NAMES[levels.instead]), level: t(LEVEL_NAMES[levels.now]) })
                         : t(LEVEL_NOTES[levels.now])}
@@ -394,7 +394,7 @@ export function Composer() {
                 <button type="button" className="menu-row on-line" onClick={() => (actions.setPop(undefined), openConnect())}>
                   <Icon name="plus" />
                   <span className="t">
-                    <span>{t('从目录添加模型…')}</span>
+                    <span>{t('添加其他模型…')}</span>
                   </span>
                 </button>
               </>

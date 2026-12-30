@@ -94,12 +94,12 @@ describe('looking for a note', () => {
 describe('a tidying, in the window’s words', () => {
   it('why it was not applied', () => {
     expect(tidyWhy('nothing needed doing')).toBe('没有需要整理的内容');
-    expect(tidyWhy('the notes changed while the draft was made')).toBe('整理期间笔记有变更');
+    expect(tidyWhy('the notes changed while the draft was made')).toBe('整理期间笔记有修改');
     expect(tidyWhy('the model did not answer: 429')).toBe('模型没有回复：429');
     expect(tidyWhy('no model is set up')).toBe('尚未设置模型');
     expect(tidyWhy('there are no notes to tidy')).toBe('暂无可整理的笔记');
     expect(tidyWhy('no draft could be read from the answer')).toBe('模型的回复无法读取');
-    expect(tidyWhy('a correction is never let go')).toBe('结果未通过检查');
+    expect(tidyWhy('a correction is never let go')).toBe('整理结果不符合规则');
   });
 
   it('since when no notes are added, and why, in one line', () => {
@@ -121,8 +121,8 @@ describe('a tidying, in the window’s words', () => {
 
   it('a notes file by the name of its section, a project’s by the project', () => {
     const project = { name: 'shop', path: '/h/notes/projects/shop-1a2b3c4d.md' };
-    expect(fileWords('person.md', project)).toBe('用户');
-    expect(fileWords('self.md', project)).toBe('协作');
+    expect(fileWords('person.md', project)).toBe('用户信息');
+    expect(fileWords('self.md', project)).toBe('协作约定');
     expect(fileWords('projects/shop-1a2b3c4d.md', project)).toBe('项目 · shop');
     expect(fileWords('projects/other-1a2b3c4d.md', project)).toBe('项目 · other');
   });

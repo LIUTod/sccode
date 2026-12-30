@@ -72,7 +72,7 @@ function Allowed({ rule, project, file = false }: { readonly rule: string; reado
         </Fragment>
       ))}
       {t('开头的命令')}
-      {words.unconfined ? t('（不经沙箱）') : ''}
+      {words.unconfined ? t('（在沙箱外）') : ''}
     </>
   ) : file ? (
     <>
