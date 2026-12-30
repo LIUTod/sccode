@@ -193,13 +193,13 @@ export function dial(setup: DialSetup): Dial {
       key = { kind: print[1]!.replace(/^(?:sk-)?(?:ssh-|ecdsa-sha2-)|@openssh\.com$/g, '').replace(/^nistp\d+$/, 'ecdsa').toUpperCase(), print: print[2]! };
       heard({ kind: 'reached', key });
     }
-    // One that goes there through another host tells of that one first: what it says last holds.
-    const by = /^Authenticated to .+ using "([\w-]+)"/.exec(text);
-    if (by !== null) {
+    // One that goes there through another host tells of that one first: what it says last holds. Before 8.7 the one line told by what, and the other where.
+    const [, by = undefined] = /^(?:Authenticated to .+ using "|debug1: Authentication succeeded \()([\w-]+)/.exec(text) ?? [];
+    if (by !== undefined) {
       isIn = true;
       // What it said on the way in is no reason for what comes after.
       stderr = '';
-      heard({ kind: 'in', by: by[1]! });
+      heard({ kind: 'in', by });
       wait();
     }
   };

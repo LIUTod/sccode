@@ -120,6 +120,14 @@ describe('a connection', () => {
     expect(events.find((one) => one.kind === 'in')).toEqual({ kind: 'in', by: 'password' });
   });
 
+  test('an older ssh tells it in other words', async () => {
+    const { open, kinds, events } = await dialled({ older: true, password: 'made-up' }, ['made-up']);
+    open.look();
+    await until(() => kinds().includes('look'));
+    expect(kinds()).toEqual(['reached', 'in', 'ready', 'look']);
+    expect(events[1]).toEqual({ kind: 'in', by: 'password' });
+  });
+
   test('ends saying why when the person takes no key, gives no password, or the server lets no one in', async () => {
     const declined = await dialled({ unknown: true }, ['no']);
     await until(() => declined.kinds().includes('ended'));

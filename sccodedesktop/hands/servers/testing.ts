@@ -22,6 +22,8 @@ export interface MadeUpServer {
   readonly through?: { readonly host: string; readonly password: string };
   /** Its key is not known yet: whether it is the right one is asked. */
   readonly unknown?: true;
+  /** This computer's ssh is one of before 8.7, which says otherwise how it was let in: that of Windows 10, of Ubuntu 20.04. */
+  readonly older?: true;
   /** What ssh says in place of a connection, and ends; when it was there, it ends now. */
   readonly down?: string;
   /** Lines of `systemctl show` and `docker ps`, as the script prints them. */
@@ -85,7 +87,9 @@ if (command !== 'sh') {
     }
     if (given !== word) { say('deploy@' + at + ': Permission denied (publickey,password).'); process.exit(255); }
   }
-  say('Authenticated to ' + host + ' ([192.0.2.9]:22) using "' + (first.password === undefined ? 'publickey' : 'password') + '".');
+  const by = first.password === undefined ? 'publickey' : 'password';
+  if (first.older === true) say('debug1: Authentication succeeded (' + by + ').');
+  say('Authenticated to ' + host + ' ([192.0.2.9]:22)' + (first.older === true ? '' : ' using "' + by + '"') + '.');
   let had = '', mark, busy = 0, all = 0, sent = 0, looks = 0;
   const out = (lines) => process.stdout.write(lines.filter((one) => one !== undefined && one !== '').join('\\n') + '\\n');
   const look = (wanted) => {
