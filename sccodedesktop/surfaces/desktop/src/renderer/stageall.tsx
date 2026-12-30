@@ -22,10 +22,10 @@ import { useWidth } from './review.ts';
 import { Rolled } from './rolled.tsx';
 import { Cells, Hours, useDrawn, type Drawn } from './stagecells.tsx';
 import { byItself, staged, type ByItself } from './staged.ts';
-import { Inside } from './stageopen.tsx';
+import { Inside, useFresh } from './stageopen.tsx';
 import { At, Clock, Lasts, OVER, SaidLast, Steps, useAtWork, useLines, useTold } from './stageparts.tsx';
 import { Say, SayKey, useDropped, type Saying } from './stagesay.tsx';
-import { cardOf, headOf, openNow, openOf, type SessionCard } from './stagerows.ts';
+import { cardOf, headOf, headsOf, openNow, openOf, type SessionCard } from './stagerows.ts';
 import { actions, useStore } from './store.ts';
 import { useTrack, useTracks } from './tracks.ts';
 import { counted, Wheel } from './wheel.tsx';
@@ -78,6 +78,7 @@ const Line = memo(function Line({ session, rows, at, named, open, unread, drawn,
   const { title, where, state, dot, word, slim, steps, rests, person, ask, crew, fact, since, before, over, at: stood, stops, said } = card;
   const { summary, went } = work;
   const project = summary?.project ?? '';
+  const fresh = useFresh(card.mates);
   useEffect(() => tell(card));
   const track = useTrack(session, work.live, summary?.last?.at);
   /** Words written at the foot go here. */
@@ -176,6 +177,13 @@ const Line = memo(function Line({ session, rows, at, named, open, unread, drawn,
         <footer>
           {fact === undefined && crew === undefined ? null : (
             <span className="num ell st-far">
+              {open || fact !== undefined ? null : (
+                <span className="st-heads" aria-hidden="true">
+                  {headsOf(card.mates).map(({ key, dot: its }) => (
+                    <i key={key} className={`dot ${its} still`} />
+                  ))}
+                </span>
+              )}
               {fact === undefined ? null : <span>{fact}</span>}
               {crew === undefined ? null : <span>{fact === undefined ? crew : ` · ${crew}`}</span>}
             </span>
@@ -185,7 +193,7 @@ const Line = memo(function Line({ session, rows, at, named, open, unread, drawn,
         </footer>
         {writes ? <Say key="say" session={session} asks={ask?.kind} leave={() => saying.leave(session)} back={() => saying.back(session)} /> : null}
       </div>
-      {open ? <Inside card={card} doing={work.doing} went={went} project={project} look={look} /> : null}
+      {open ? <Inside card={card} fresh={fresh} doing={work.doing} went={went} project={project} look={look} /> : null}
     </article>
   );
 });

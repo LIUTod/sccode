@@ -10,7 +10,7 @@ import { Icon } from './icons.tsx';
 import { MidPath } from './midpath.tsx';
 import { OUT, reducedMotion } from './motion.ts';
 import { getPrefs } from './prefs.ts';
-import { stageLines, type Lines } from './stagelines.ts';
+import { stageLines, type Lines, type Shape } from './stagelines.ts';
 import { atNow, onFile, toldNext, type CardStep, type Head, type Lasted, type Said, type Told } from './stagerows.ts';
 import { STEP_ICONS } from './stepicons.ts';
 import { useSeconds } from './still.ts';
@@ -138,29 +138,55 @@ export function Clock({ since, over, before = 0 }: { readonly since: string; rea
 /** Since when nothing is under way. */
 export const At = ({ at }: { readonly at: string }) => <time className="num">{dayAndTime(at)}</time>;
 
+/**
+ * For what comes one after another, however it is told of: in how many ms the next of them begins. The first three are
+ * `apart` from each other; of more, each is half as far behind as the one before it, so that none waits for long.
+ */
+export function inTurn(apart: number): () => number {
+  let [from, came] = [-Infinity, 0];
+  return () => {
+    const now = performance.now();
+    const due = from + apart * (3 - 2 ** (2 - came));
+    // The last of those before has begun: this is the first of others.
+    if (due <= now) [from, came] = [now, 0];
+    came += 1;
+    return Math.max(0, due - now);
+  };
+}
+
 /** The sign of a card that is over. */
 export const OVER = 'over';
+interface Sign {
+  readonly node: string;
+  readonly sign: string;
+  readonly ahead?: boolean;
+  readonly fresh?: boolean;
+}
+/** From the light to one that has just come to the light to the next (`inTurn`). */
+const APART_MS = 140;
 /**
  * The lines from the head to the cards, and a light for what really happened since the last look: along the line of a card
  * whose sign has changed, for a step began there; back, where the sign says it is over; `ahead`: to it all the same.
+ * `fresh`: whether one that was not there before has only now come; only then a light goes to it. Where that is not said,
+ * all have that come after the first look. `shape`: what the lines go between, where that is not the stage.
  */
-export function useLines(root: RefObject<HTMLElement | null>, signs: readonly { readonly node: string; readonly sign: string; readonly ahead?: boolean }[]): void {
+export function useLines(root: RefObject<HTMLElement | null>, signs: readonly Sign[], shape?: Shape): void {
   const lines = useRef<Lines | undefined>(undefined);
   useLayoutEffect(() => {
-    const its = stageLines(root.current!);
+    const its = stageLines(root.current!, shape);
     lines.current = its;
     return () => its.close();
   }, []);
   useLayoutEffect(() => lines.current?.draw());
   const seen = useRef<ReadonlyMap<string, string> | undefined>(undefined);
+  const [next] = useState(() => inTurn(APART_MS));
   useEffect(() => {
     const had = seen.current;
     seen.current = new Map(signs.map(({ node, sign }) => [node, sign]));
-    if (had === undefined) return;
-    for (const { node, sign, ahead } of signs) {
-      const was = had.get(node);
-      if (was === sign || sign.trim() === '') continue;
-      if (sign !== OVER || ahead === true) lines.current?.light(node);
+    for (const { node, sign, ahead, fresh } of signs) {
+      const was = had?.get(node);
+      if (sign.trim() === '' || (was === undefined ? !(fresh ?? had !== undefined) : was === sign)) continue;
+      if (sign !== OVER || ahead === true) lines.current?.light(node, false, was === undefined && fresh === true ? next() : 0);
       else if (was !== undefined) lines.current?.light(node, true);
     }
   });

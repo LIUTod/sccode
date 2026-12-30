@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { MemberView, SessionSummary } from '@sccode/session/protocol';
 
 import type { WaitingRow } from './benchrows.ts';
+import { branchOf, dotOf, wordOf } from './crewview.ts';
 import { atNow, cardOf, headOf, inkOf, nudged, openNow, openOf, restsOn, RESULT, rounded, scaleOf, shareOf, shownOf, stageOf, STAYS_MS, stoodOn, toldNext, viewOf, wayOf, type Head, type StageNode, type Told } from './stagerows.ts';
 
 const SINCE = '2026-12-26T10:00:00.000Z';
@@ -121,6 +122,83 @@ describe('a session among all of them', () => {
     const went = { turn: { n: 3, since: SINCE }, over: '2026-12-26T10:04:00.000Z', state: 'done', used: { read: 1, cached: 2, written: 3 }, said: 'All 412 pass.', files: { count: 9, added: 1, removed: 1, first: [] } } as never;
     const its = card(undefined, { went });
     expect([its.slim, its.dot, its.said, its.files, its.tokens, its.over]).toEqual([true, 'ok', 'All 412 pass.', 9, 6, '2026-12-26T10:04:00.000Z']);
+  });
+});
+
+describe('the members under the line of their session', () => {
+  const OVER = '2026-12-26T10:03:00.000Z';
+  const over = (name: string, more: Partial<MemberView> = {}): MemberView => member(name, { working: false, ended: 'done', over: OVER, ...more });
+  const card = (crew: readonly MemberView[], doing: object = {}, rows: readonly WaitingRow[] = []) =>
+    cardOf({ session: 's', summary, doing: { turn: { n: 4, by: 'person', since: SINCE }, members: { working: crew.filter((one) => one.working).length, all: crew.length }, ...doing } as never, live: true, crew, rows });
+
+  it('a line each, in the order they were made: what it is at, and since when; in line, that', () => {
+    const crew = [over('Ada'), member('Bo', { lately: [step('m1', 'read', { path: 'a.ts' }, true), step('m2', 'edit', { path: 'b.ts' })] as never }), member('Cy', { inLine: true }), member('Di')];
+    const { mates } = card(crew);
+    expect(mates.map(({ name, state, dot, word, step: at, began, over: ended }) => [name, state, dot, word, at?.id, began, ended])).toEqual([
+      ['Ada', 'done', 'ok', undefined, undefined, '2026-12-26T10:01:00.000Z', OVER],
+      ['Bo', 'running', 'running', undefined, 'm2', '2026-12-26T10:01:00.000Z', undefined],
+      ['Cy', 'line', 'unread', '排队中', undefined, '2026-12-26T10:01:00.000Z', undefined],
+      ['Di', 'running', 'running', undefined, undefined, '2026-12-26T10:01:00.000Z', undefined],
+    ]);
+  });
+  it('its sign is another with each step that begins and as it is told more; there is none once it has ended', () => {
+    const at = (more: Partial<MemberView>): string | undefined => card([member('Ada', more)]).mates[0]!.sign;
+    const [one, two] = [step('m1', 'read', { path: 'a.ts' }), step('m2', 'edit', { path: 'b.ts' })];
+    const signs = [at({}), at({ lately: [one] as never }), at({ lately: [one, two] as never }), at({ lately: [one, two] as never, latest: { who: 'lead', text: 'Also the retries.', joins: true } })];
+    expect(new Set(signs).size).toBe(4);
+    // Done, it is the same step.
+    expect(at({ lately: [step('m1', 'read', { path: 'a.ts' }, true)] as never })).toBe(signs[1]);
+    expect(card([over('Ada', { lately: [one] as never })]).mates[0]!.sign).toBeUndefined();
+  });
+  it('one that waits for the person has the colour of what it asks', () => {
+    const asks = (kind: 'key' | 'answer') => card([member('Ada')], {}, [{ ...key('Ada'), kind } as WaitingRow]).mates.map(({ state, dot }) => [state, dot]);
+    expect([asks('key'), asks('answer')]).toEqual([[['waiting', 'waiting']], [['waiting', 'waiting answer']]]);
+  });
+  it.each([
+    ['done', {}, 'ok', undefined],
+    ['done, its last answer naming a step', { left: 'named' }, 'unread', '未执行下一步'],
+    ['done without an answer', { left: 'empty' }, 'unread', '无最终回复'],
+    ['cut off at the output limit', { ended: 'cut' }, 'unread', '回复达到输出上限'],
+    ['stopped', { ended: 'stopped' }, 'unread', '已停止'],
+    ['at the end of its budget', { ended: 'budget' }, 'unread', '预算已用完'],
+    ['failed', { ended: 'failed' }, 'bad', '未完成'],
+    ['lost, as sccode stopped', { ended: 'lost' }, 'unread', '已中断'],
+    ['ended in a way this window does not know', { ended: 'later' }, 'bad', '未完成'],
+  ] as const)('ended, %s: as its branch in the conversation says it', (_, more, dot, word) => {
+    const its = over('Ada', more as Partial<MemberView>);
+    const [mate] = card([member('Bo'), its]).mates.slice(-1);
+    expect([mate!.dot, mate!.word]).toEqual([dot, word]);
+    const branch = branchOf({ id: 'c1', tool: 'member', args: { name: 'Ada', task: its.task }, nested: [] }, its, false, true);
+    expect([dotOf(branch), wordOf(branch), branch.state]).toEqual([dot, word, mate!.state]);
+  });
+  it('an older service does not say when it ended: that it has, and no time that goes on', () => {
+    const { over: _, ...its } = over('Ada');
+    expect(card([member('Bo'), its as MemberView]).mates[1]).toMatchObject({ state: 'done', dot: 'ok' });
+    expect(card([member('Bo'), its as MemberView]).mates[1]!.over).toBeUndefined();
+  });
+  it('more than there is room for: those that have ended are left out first, then the last of those in line; each at work has its line', () => {
+    const many = (ended: number, works: number, inLine: number) => card([...Array.from({ length: ended }, (_, n) => over(`e${String(n)}`)), ...Array.from({ length: works }, (_, n) => member(`w${String(n)}`)), ...Array.from({ length: inLine }, (_, n) => member(`l${String(n)}`, { inLine: true }))]);
+    const told = ({ mates, others }: ReturnType<typeof many>) => [mates.length, mates[0]!.name, mates.at(-1)!.name, others];
+    expect(told(many(2, 8, 2))).toEqual([12, 'e0', 'l1', undefined]);
+    expect(told(many(5, 8, 2))).toEqual([12, 'e3', 'l1', { over: 3, inLine: 0 }]);
+    expect(told(many(1, 8, 9))).toEqual([12, 'w0', 'l3', { over: 1, inLine: 5 }]);
+    expect(told(many(0, 13, 1))).toEqual([13, 'w0', 'w12', { over: 0, inLine: 1 }]);
+    expect(many(5, 8, 2).crew).toBe('15 个成员');
+  });
+  it('what the session itself did since it gave them their tasks stands under them, whether they still work or not', () => {
+    const lately = [{ ...step('1', 'read', { path: '/work/app/a.ts' }, true), began: '2026-12-26T10:00:30.000Z' }, { ...step('2', 'shell', { command: 'npm test' }), began: '2026-12-26T10:02:00.000Z' }];
+    for (const crew of [[member('Ada')], [over('Ada')]]) expect(card(crew, { lately }).own.map((one) => one.call.id)).toEqual(['2']);
+    // Given another task since: what was done before that is over.
+    expect(card([member('Ada'), member('Bo', { began: '2026-12-26T10:02:30.000Z' })], { lately }).own).toEqual([]);
+    // Without members its steps are all there is, and stand where they did.
+    expect([card([], { lately, members: undefined }).own, card([], { lately, members: undefined }).steps.length]).toEqual([[], 2]);
+    // An older service does not say when a step began.
+    expect(card([over('Ada')], { lately: [step('2', 'shell', { command: 'npm test' })] }).own).toEqual([]);
+  });
+  it('none once the session is over, or where there are none', () => {
+    const went = { turn: { n: 4, since: SINCE }, over: OVER, state: 'done', members: [over('Ada')] } as never;
+    expect(cardOf({ session: 's', summary, doing: undefined, live: false, went, crew: [over('Ada')], rows: [] }).mates).toEqual([]);
+    expect(card([]).mates).toEqual([]);
   });
 });
 

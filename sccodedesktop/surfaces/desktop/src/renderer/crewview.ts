@@ -9,8 +9,8 @@ import type { MemberView } from '@sccode/session/protocol';
 import type { CallView, TurnView } from '@sccode/session/transcript';
 import { joined } from '@sccode/session/words';
 
-import type { TurnLeft } from './endwords.ts';
-import { phrase } from './i18n.ts';
+import { endWord, type TurnLeft } from './endwords.ts';
+import { phrase, t } from './i18n.ts';
 import { refusalWords, resultWords } from './resultwords.ts';
 import { ofTurn } from './steady.ts';
 import { textOfResult } from './stepview.ts';
@@ -44,6 +44,21 @@ export interface Branch {
   /** Its session, once there is one. */
   readonly session?: string;
 }
+/** How one stands, wherever it is told: its branch in the conversation, its line on the workbench (`stagerows.ts`). */
+export type Stands = Pick<Branch, 'state' | 'left' | 'behind'>;
+
+/** At work, or waiting to be. */
+export const isGoing = ({ state }: Stands): boolean => state === 'running' || state === 'line' || state === 'waiting';
+const DOTS: Readonly<Record<BranchState, string>> = { running: 'running', line: 'unread', waiting: 'waiting', done: 'ok', given: 'unread', stopped: 'unread', budget: 'unread', failed: 'bad', refused: 'unread', lost: 'unread' };
+/** Its dot; one that has ended and left something undone is not told as done. */
+export const dotOf = ({ state, left }: Stands): string => (left === undefined ? DOTS[state] : 'unread');
+const WORDS: Readonly<Partial<Record<BranchState, string>>> = { stopped: phrase('已停止'), budget: phrase('预算已用完'), failed: phrase('未完成'), refused: phrase('未获批准'), lost: phrase('已中断'), given: phrase('在后台运行'), line: phrase('排队中') };
+/** The word for what its dot, its steps and the time beside them do not say. */
+export function wordOf({ state, left, behind }: Stands): string | undefined {
+  if (left !== undefined) return endWord(left === 'limit' ? { state: 'cut' } : { left });
+  const word = WORDS[state === 'running' && behind === true ? 'given' : state];
+  return word === undefined ? undefined : t(word);
+}
 
 const argsOf = (call: CallView): { readonly name?: unknown; readonly to?: unknown; readonly task?: unknown } => (typeof call.args === 'object' && call.args !== null ? call.args : {});
 
@@ -65,6 +80,11 @@ const leftIn = (report: string, state: string): Pick<Branch, 'left'> => {
 };
 
 const ENDED: Readonly<Record<string, BranchState>> = { done: 'done', cut: 'done', stopped: 'stopped', budget: 'budget', failed: 'failed', lost: 'lost' };
+/** How a member itself stands, by what it was given last; `asking`: it waits for the person. */
+export const standsOf = (member: MemberView, asking: boolean): Stands =>
+  member.working
+    ? { state: asking ? 'waiting' : member.inLine === true ? 'line' : 'running' }
+    : { state: ENDED[member.ended ?? ''] ?? 'failed', ...(member.ended === 'cut' ? { left: 'limit' as const } : member.left === undefined ? {} : { left: member.left }) };
 /** The first line of a member's report, as `session/crew.ts` words it for the lead. */
 const REPORT = /^Member .+?: (\w+)(?: \((.*)\))?, (\d+) steps?\./;
 
@@ -93,9 +113,9 @@ export function branchOf(call: CallView, member: MemberView | undefined, asking:
   // Its last task is this one: the member itself says how it stands. Told more since, this task has its own end.
   if (report?.since !== true && member !== undefined && isAt(member, task) && (member.working || member.ended !== undefined)) {
     const counts = { steps: member.steps, edited: member.edited.length };
-    if (member.working) return { ...base, ...counts, state: asking ? 'waiting' : member.inLine === true ? 'line' : 'running', ...(result?.ok === true && !REPORT.test(textOfResult(result)) && member.awaited !== true ? { behind: true as const } : {}), lately: member.lately, ...(member.began === undefined || member.inLine === true ? {} : { began: member.began }) };
+    if (member.working) return { ...base, ...counts, ...standsOf(member, asking), ...(result?.ok === true && !REPORT.test(textOfResult(result)) && member.awaited !== true ? { behind: true as const } : {}), lately: member.lately, ...(member.began === undefined || member.inLine === true ? {} : { began: member.began }) };
     const took = member.began === undefined || member.over === undefined ? result?.ms : Date.parse(member.over) - Date.parse(member.began);
-    return { ...base, ...counts, state: ENDED[member.ended!] ?? 'failed', ...(member.ended === 'cut' ? { left: 'limit' as const } : member.left === undefined ? {} : { left: member.left }), ...(member.last === undefined ? {} : { said: member.last }), ...(member.failure === undefined ? {} : { failure: member.failure }), ...(took === undefined ? {} : { took }) };
+    return { ...base, ...counts, ...standsOf(member, false), ...(member.last === undefined ? {} : { said: member.last }), ...(member.failure === undefined ? {} : { failure: member.failure }), ...(took === undefined ? {} : { took }) };
   }
   if (result === undefined) return { ...base, state: live ? 'running' : 'lost', ...(call.began === undefined ? {} : { began: call.began }) };
   // Of one not waited for it is how long giving it the task took.

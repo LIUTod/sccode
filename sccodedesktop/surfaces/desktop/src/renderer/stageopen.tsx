@@ -1,21 +1,27 @@
 /**
- * What a session's line on the workbench opens to (`stageall.tsx`): what is asked and its answers; the latest steps with
- * the list and the files, while it works; what came of it once it is over. From here to its conversation, to its changes,
- * and to all that goes on in it (`stage.tsx`).
+ * What a session's line on the workbench opens to (`stageall.tsx`): what is asked and its answers; its members, or where
+ * it has none its latest steps, with the list and the files, while it works; what came of it once it is over. From here
+ * to its conversation, to its changes, and to all that goes on in it (`stage.tsx`).
  */
 
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
+
+import { step } from '@sccode/session/words';
 
 import { AskBody } from './askrow.tsx';
 import type { Doings, WaitingRow } from './benchrows.ts';
 import { within } from './changed.ts';
+import { IN_LINE, isGoing } from './crewview.ts';
 import { endedWell } from './endwords.ts';
 import { failureWords } from './failures.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { MidPath } from './midpath.tsx';
-import { goOn, openIn, Steps } from './stageparts.tsx';
-import type { SessionCard } from './stagerows.ts';
+import { getPrefs } from './prefs.ts';
+import type { Shape } from './stagelines.ts';
+import { Clock, goOn, openIn, OVER, Steps, useLines } from './stageparts.tsx';
+import { onFile, type Mate, type SessionCard } from './stagerows.ts';
+import { stateOf } from './stepview.ts';
 import { actions } from './store.ts';
 import type { Answers } from './wentof.ts';
 
@@ -44,14 +50,91 @@ function Files({ files, all, project }: { readonly files: readonly File[]; reado
   );
 }
 
+/**
+ * Which of the members were given a task while the line of their session was there to be looked at, each told once: one
+ * that was at work before that, or while the line was closed, is no news as it is seen.
+ */
+export function useFresh(mates: readonly Mate[]): ReadonlySet<string> {
+  const [from] = useState(() => new Date().toISOString());
+  const known = useRef(new Set<string>());
+  const taskOf = ({ key, began }: Mate): string => `${key} ${began ?? ''}`;
+  useEffect(() => mates.forEach((one) => known.current.add(taskOf(one))));
+  return new Set(mates.filter((one) => isGoing(one) && one.began !== undefined && one.began > from && !known.current.has(taskOf(one))).map(({ key }) => key));
+}
+
+/** From the session's own sign down to each of its members, as the stage goes down to its sessions. */
+const LIMBS: Shape = { lead: '.st-tile', node: 'mate', row: '.st-mate', ink: '.st-ink', glow: '.st-glow', inset: 14, bend: 8, way: 'down' };
+interface MemberProps {
+  readonly mate: Mate;
+  readonly project: string;
+}
+/** What it is at, and for how long; ended, how long it took, and how it ended where that was not well. Drawn again only as that changes: they are all told of with each step of one. */
+const Member = memo(function Member({ mate, project }: MemberProps) {
+  const { key, name, state, dot, word, step: at, began, over } = mate;
+  const going = isGoing(mate);
+  const { verb, object } = at === undefined ? { verb: t('正在开始'), object: '' } : step(at, project, getPrefs().language, stateOf(at, true) !== 'running');
+  return (
+    <li className="st-mate" data-mate={key} data-state={state} data-slim={going ? undefined : ''}>
+      <i className="st-glow" aria-hidden="true" />
+      <i className={`dot ${dot}`} {...(word === undefined ? { role: 'img', 'aria-label': state === 'waiting' ? t('待处理') : going ? t('运行中') : t('已完成') } : { 'aria-hidden': true })} />
+      <b className="ell" title={name}>
+        {name}
+      </b>
+      <span className="st-does" data-how={dot}>
+        {word !== undefined ? (
+          <span title={state === 'line' ? t(IN_LINE) : undefined}>{word}</span>
+        ) : !going ? null : (
+          <>
+            <span>{verb}</span>
+            {object === '' ? null : (
+              <>
+                {' '}
+                <em title={object}>{onFile(at!) ? <MidPath path={object} title={object} className="st-path" /> : object}</em>
+              </>
+            )}
+          </>
+        )}
+      </span>
+      {began === undefined || state === 'line' || (!going && over === undefined) ? null : <Clock since={began} over={over} />}
+    </li>
+  );
+}, same);
+function same(a: MemberProps, b: MemberProps): boolean {
+  return a.project === b.project && JSON.stringify(a.mate) === JSON.stringify(b.mate);
+}
+/** The members, a line to each; under them what the session has done itself since. `fresh`: those that have only now come. */
+function Members({ card: { key: session, mates, others, own }, fresh, project }: { readonly card: SessionCard; readonly fresh: ReadonlySet<string>; readonly project: string }) {
+  const root = useRef<HTMLElement | null>(null);
+  useLines(root, mates.map(({ key, sign }) => ({ node: key, sign: sign ?? OVER, fresh: fresh.has(key) })), LIMBS);
+  return (
+    <div className="st-crew">
+      <canvas className="st-ink" aria-hidden="true" ref={(ink) => void (root.current = ink?.closest<HTMLElement>('.st-card') ?? root.current)} />
+      <ol className="st-mates" aria-label={t('成员')}>
+        {mates.map((mate) => (
+          <Member key={mate.key} mate={mate} project={project} />
+        ))}
+        {others === undefined ? null : (
+          <li className="st-mate-more">
+            <button type="button" className="link" data-act="members" onClick={() => openIn(session, 'members')}>
+              {[...(others.over === 0 ? [] : [t('另有 {n} 个成员已结束', { n: others.over })]), ...(others.inLine === 0 ? [] : [t('{n} 个成员排队中', { n: others.inLine })])].join(' · ')}
+            </button>
+          </li>
+        )}
+      </ol>
+      {own.length === 0 ? null : <Steps steps={own} live project={project} most={Math.max(2, STEPS - mates.length)} />}
+    </div>
+  );
+}
+
 interface InsideProps {
   readonly card: SessionCard;
+  readonly fresh: ReadonlySet<string>;
   readonly doing: Doings[string] | undefined;
   readonly went: Answers | undefined;
   readonly project: string;
   readonly look: (session: string) => void;
 }
-export function Inside({ card, doing, went, project, look }: InsideProps) {
+export function Inside({ card, fresh, doing, went, project, look }: InsideProps) {
   const { key: session, ask, slim, steps, state } = card;
   const more = (
     <button type="button" className="btn plain small" data-act="look" onClick={() => look(session)}>
@@ -67,6 +150,8 @@ export function Inside({ card, doing, went, project, look }: InsideProps) {
     <div className="st-open" data-kind={slim ? 'over' : 'works'}>
       {slim ? (
         <Came went={went} />
+      ) : card.mates.length > 0 ? (
+        <Members card={card} fresh={fresh} project={project} />
       ) : steps.length === 0 ? (
         <p className="st-word">{card.rests}</p>
       ) : (

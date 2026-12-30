@@ -10,8 +10,9 @@ import type { MemberView, SessionSummary } from '@sccode/session/protocol';
 import { didWords, kindOfStep, longWords, step } from '@sccode/session/words';
 
 import { askedFor } from './approving.ts';
-import { nowOf, WAITING_TAGS, type Doings, type WaitingRow } from './benchrows.ts';
+import { nowOf, WAITING_DOTS, WAITING_TAGS, type Doings, type WaitingRow } from './benchrows.ts';
 import { namesIn } from './changed.ts';
+import { dotOf, isGoing, standsOf, wordOf, type BranchState } from './crewview.ts';
 import { endedWell, endWord } from './endwords.ts';
 import { folderName } from './foldername.ts';
 import { goalPill } from './goalview.ts';
@@ -257,6 +258,40 @@ export interface CardStep {
   readonly call: BriefStep;
   readonly who?: string;
 }
+/** A member of the turn under way, on a line of its own under its session's (`stageopen.tsx`): told as its branch in the conversation is. */
+export interface Mate {
+  readonly key: string;
+  readonly name: string;
+  readonly state: BranchState;
+  readonly dot: string;
+  /** Why it does nothing yet, or how it ended, where the dot does not say it. */
+  readonly word?: string;
+  /** What it is at, or did last. */
+  readonly step?: BriefStep;
+  /** When it was given its task; and when that was over, which an older service does not say. */
+  readonly began?: string;
+  readonly over?: string;
+  /** Another with each step that begins in it, and as it is told more; none once it has ended. */
+  readonly sign?: string;
+}
+function mateOf({ key, name, ask, steps, member }: StageNode): Mate {
+  const { working, began, over, latest } = member!;
+  const asks = working ? ask : undefined;
+  const stands = standsOf(member!, asks !== undefined);
+  const word = wordOf(stands);
+  const last = steps.at(-1);
+  return {
+    key,
+    name,
+    state: stands.state,
+    dot: asks === undefined ? dotOf(stands) : WAITING_DOTS[asks.kind],
+    ...(word === undefined ? {} : { word }),
+    ...(began === undefined ? {} : { began }),
+    ...(working || over === undefined ? {} : { over }),
+    ...(!isGoing(stands) ? {} : { sign: `${last?.id ?? 'given'} ${latest?.text ?? ''}`, ...(last === undefined ? {} : { step: last }) }),
+  };
+}
+
 /** What a session is at, as the head of the stage says it. */
 export interface Now {
   /** The step of it, or of its members, that began last; none yet; none, but a command in the background; it waits to go on by itself. */
@@ -289,6 +324,11 @@ export interface SessionCard {
   readonly rests?: string;
   /** How many members it has, while they are at work: not each has a line on the card. */
   readonly crew?: string;
+  /** Its members, while the turn goes on; and how many more of them have ended, or stand in line, than there is room for. */
+  readonly mates: readonly Mate[];
+  readonly others?: { readonly over: number; readonly inLine: number };
+  /** With members: what it did itself since it gave out the last task. */
+  readonly own: readonly CardStep[];
   /** What kind of work it is, or how far: a goal's rounds, its list, a scheduled task, a command in the background. */
   readonly fact?: string;
   /** Tokens of this turn; of a goal, all it has used. */
@@ -325,12 +365,15 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
   const stage = stageOf(given);
   const slim = stage.state === 'over';
   const goal = slim ? undefined : doing?.goal;
-  const working = stage.nodes.filter((one) => one.kind === 'member' && one.member!.working);
+  const crew = stage.nodes.filter((one) => one.kind === 'member');
+  const working = crew.filter((one) => one.member!.working);
   const own = live ? (doing?.lately ?? []).map(asCall) : [];
+  /** When the last of them was given its task. */
+  const gave = crew.reduce((last, { member }) => (member!.began !== undefined && member!.began > last ? member!.began : last), '');
   const steps: CardStep[] = working.length > 0 ? working.flatMap((one) => (one.steps.length === 0 ? [] : [{ call: one.steps.at(-1)!, who: one.name }])).slice(0, 5) : own.length > 0 ? own.map((call) => ({ call })) : slim || doing?.behind === undefined ? [] : [{ call: behindStep(doing.behind) }];
   const { todo, members } = doing ?? {};
   const project = summary?.project ?? '';
-  const [atWork, all] = [members?.working ?? 0, stage.nodes.filter((one) => one.kind === 'member').length];
+  const [atWork, all] = [members?.working ?? 0, crew.length];
   /** Said where there is no step: members may have none yet, as many are at work as the computer has room for. */
   const rests = !live ? stage.word : atWork === 0 ? t('正在生成回复') : working.length > 0 && working.every((one) => one.member!.inLine === true) ? t('{n} 个成员排队中', { n: working.length }) : t('等待 {n} 个成员', { n: atWork });
   const newest = [...own, ...working.flatMap((one) => one.steps)].reduce<BriefStep | undefined>((last, one) => (last === undefined || (one.began ?? '') >= (last.began ?? '') ? one : last), undefined);
@@ -365,6 +408,8 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
     ...(rows[0] === undefined ? {} : { ask: rows[0] }),
     ...(steps.length > 0 ? {} : { rests }),
     ...(atWork === 0 ? {} : { crew: t('{n} 个成员', { n: all }) }),
+    ...matesOf(slim ? [] : crew),
+    own: slim || crew.length === 0 ? [] : own.filter(({ began }) => began !== undefined && began > gave).map((call) => ({ call })),
     ...(fact === undefined ? {} : { fact }),
     tokens: goal?.used.tokens ?? (live || slim ? stage.total : 0),
     ...(since === undefined ? {} : { since }),
@@ -464,6 +509,18 @@ export function shownOf(nodes: readonly StageNode[]): { readonly shown: readonly
   const over = nodes.filter((one) => one.slim);
   const out = new Set(over.slice(0, nodes.length - MOST));
   return { shown: nodes.filter((one) => !out.has(one)), more: out.size };
+}
+/** As many of its members under a session's line; after those that are over the last of those in line are left out: each at work is seen. */
+function matesOf(crew: readonly StageNode[]): Pick<SessionCard, 'mates' | 'others'> {
+  const { shown, more } = shownOf(crew);
+  const out = new Set(shown.length <= MOST ? [] : shown.filter(({ ask, member }) => ask === undefined && member!.inLine === true).slice(MOST - shown.length));
+  return { mates: shown.filter((one) => !out.has(one)).map(mateOf), ...(more + out.size === 0 ? {} : { others: { over: more, inLine: out.size } }) };
+}
+/** Of so many a dot is seen where the line is closed, beside the number of all; of more, those that have ended are left out first. */
+const HEADS = 6;
+export function headsOf(mates: readonly Mate[]): readonly Mate[] {
+  const out = new Set([...mates.filter((one) => !isGoing(one)), ...mates.filter(isGoing).reverse()].slice(0, Math.max(0, mates.length - HEADS)));
+  return mates.filter((one) => !out.has(one));
 }
 
 /** What the bar's whole length stands for, and where on it the budget ends: at what the turn comes to when the rest is used. */
