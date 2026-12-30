@@ -64,6 +64,8 @@ const ANSWERS_MS = 30_000;
 const LINGER_MS = 500;
 /** How long the browser stays without a page, so the next one opens at once. */
 const IDLE_MS = 30_000;
+/** The most a browser told to end takes to go: it writes first what it holds, what its pages were signed in with of late too, and on a computer with much to do that takes seconds. */
+const GOES_MS = 10_000;
 /** What the browser puts aside while downloading, in its own folder. */
 const STAGE = 'sccode-downloads';
 /** Something there, taken away; open in another program (Windows), it stays until the browser is started again. */
@@ -421,7 +423,7 @@ export class Chrome {
       if (child.exitCode !== null || child.signalCode !== null) return;
       const gone = new Promise<void>((done) => child.once('exit', () => done()));
       this.cdp.tell('Browser.close');
-      const killer = setTimeout(() => child.kill('SIGKILL'), 3000);
+      const killer = setTimeout(() => child.kill('SIGKILL'), GOES_MS);
       await gone;
       clearTimeout(killer);
     })();

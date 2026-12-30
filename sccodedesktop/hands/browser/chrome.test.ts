@@ -51,7 +51,7 @@ const go = (code) => {
 let held = '';
 let pages = 0;
 const take = ({ id, method, params }) => {
-  if (method === 'Browser.close') return go(0);
+  if (method === 'Browser.close') return SLOW === 0 ? go(0) : setTimeout(() => { writeFileSync(__filename + '.kept', 'signed in'); go(0); }, SLOW);
   if (method === 'Test.die' || (DIES === 'starting' && method === 'Browser.getVersion')) return go(3);
   if (DIES === 'silent') return;
   if (method === 'Test.say') say(params);
@@ -74,7 +74,7 @@ new Socket({ fd: 3 }).setEncoding('utf8').on('data', (text) => {
 }).on('end', () => process.exit(0));
 `;
 
-const program = (dies = '', leaves = ''): string => STAND_IN.replaceAll('DIES', JSON.stringify(dies)).replaceAll('LEAVES', JSON.stringify(leaves));
+const program = (dies = '', leaves = '', slow = 0): string => STAND_IN.replaceAll('DIES', JSON.stringify(dies)).replaceAll('LEAVES', JSON.stringify(leaves)).replaceAll('SLOW', String(slow));
 /** Says why once the browser itself has gone. */
 const SPEAKS = "process.stdout.write('here'); process.stdin.on('end', () => console.error('[1:2:1223/1.2:FATAL:content/gpu.cc:1] No GPU process is left.')).resume()";
 /** Says nothing, and holds what the browser said it to open. */
@@ -88,12 +88,12 @@ describe.skipIf(process.platform === 'win32')('the browser and the pages of a se
     for (const profile of profiles.splice(0)) await endChrome(profile);
     for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
   });
-  function standIn({ dies = '', leaves = '' }: { readonly dies?: 'starting' | 'opening' | 'silent' | ''; readonly leaves?: string } = {}) {
+  function standIn({ dies = '', leaves = '', slow = 0 }: { readonly dies?: 'starting' | 'opening' | 'silent' | ''; readonly leaves?: string; readonly slow?: number } = {}) {
     const root = real(mkdtempSync(join(tmpdir(), 'sccode-chrome-')));
     made.push(root);
     const [profile, files, project, path] = [join(root, 'home', 'browser'), join(root, 'home', 'files'), join(root, 'project'), join(root, 'browser')];
     for (const dir of [profile, files, project]) mkdirSync(dir, { recursive: true });
-    writeFileSync(path, program(dies, leaves), { mode: 0o755 });
+    writeFileSync(path, program(dies, leaves, slow), { mode: 0o755 });
     profiles.push(profile);
     const found = { name: 'Browser', path };
     const browsing = new Browsing({ profile, found, env: {}, ...(dies === 'silent' ? { answers: 1500 } : {}) });
@@ -216,6 +216,13 @@ describe.skipIf(process.platform === 'win32')('the browser and the pages of a se
     await browsing.open(agent);
     await endChrome(profile, 'cleared');
     expect([browsing.size, endLeft(root)]).toEqual([0, true]);
+  }, atLeast(20_000));
+
+  it('one that takes a while to go has written what it holds, on a computer with much to do too: what its pages were signed in with', async () => {
+    const { root, profile, browsing, agent } = standIn({ slow: 4000 });
+    await browsing.open(agent);
+    await endChrome(profile);
+    expect(existsSync(join(root, 'browser.kept'))).toBe(true);
   }, atLeast(20_000));
 
   it('a browser that does not answer is ended and said, and the next page has a new one', async () => {
