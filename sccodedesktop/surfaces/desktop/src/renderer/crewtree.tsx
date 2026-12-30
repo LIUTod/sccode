@@ -240,7 +240,10 @@ export const CrewTree = memo(function CrewTree({ session, project, name, calls, 
   useLayoutEffect(() => {
     stood.current = new Set(calls.map(({ id }) => id));
     if (fresh.size === 0 || document.visibilityState !== 'visible' || reducedMotion()) return;
-    for (const limb of own.current!.querySelectorAll<HTMLElement>('.limb')) if (fresh.has(limb.dataset['branch']!)) grows(limb, next());
+    const its = own.current!;
+    // A conversation is seen at its end: of more than there is room for, the first in turn is the first that can be seen.
+    const room = its.closest('.chat')?.clientHeight || Infinity;
+    for (const limb of its.querySelectorAll<HTMLElement>('.limb')) if (fresh.has(limb.dataset['branch']!) && !(limb.offsetTop + room < its.offsetHeight)) grows(limb, next());
   });
   /** One of them has been at work while it was here: the last light comes back once none is. */
   const lit = useRef(false);

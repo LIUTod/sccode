@@ -125,13 +125,10 @@ export function Acts({ session, call, inside = false }: { readonly session: stri
 export function Fold({ open, over, children }: { readonly open: boolean; readonly over?: (it: boolean) => void; readonly children: () => ReactNode }) {
   const [there, setThere] = useState(open);
   const moved = useRef(false);
-  if (open && !there) {
-    moved.current = true;
-    setThere(true);
-  }
+  moved.current ||= open !== there;
+  if (open && !there) setThere(true);
   useEffect(() => {
     if (open || !there) return;
-    moved.current = true;
     const timer = setTimeout(() => setThere(false), 170);
     return () => clearTimeout(timer);
   }, [open, there]);

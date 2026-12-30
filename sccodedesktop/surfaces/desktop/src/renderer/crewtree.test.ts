@@ -122,6 +122,20 @@ describe('members given their tasks while the conversation is looked at', () => 
     expect([went.length, went.slice(0, 5), went.at(-1)]).toEqual([15, [0, 140, 280, 350, 385], 420]);
   });
 
+  it('of more than the conversation has room for, those that can be seen at its end come at once, not after the others', async () => {
+    const size = (name: string, of: (one: PageElement) => number): void => void Object.defineProperty(PageElement.prototype, name, { configurable: true, get: function (this: PageElement) { return of(this); }, set: () => undefined });
+    const nth = (one: PageElement): number => (one.parentNode?.childNodes ?? []).indexOf(one);
+    // Fifteen of 40 each, and room for six of them.
+    size('offsetHeight', () => 600);
+    size('offsetTop', (one) => nth(one) * 40);
+    page.root.setAttribute('class', 'chat');
+    page.root['clientHeight'] = 240;
+    await draw(Array.from({ length: 15 }, (_, n) => call(`m${String(n)}`)));
+    expect(moved().filter((one) => one.includes('::before'))).toEqual(['m9 ::before 80', 'm10 ::before 110', 'm11 ::before 220', 'm12 ::before 275', 'm13 ::before 303', 'm14 ::before 316']);
+    for (const name of ['offsetHeight', 'offsetTop']) delete PageElement.prototype[name];
+    page.root.removeAttribute('class');
+  });
+
   it('one that is not waited for: its call is answered before it is told of, which is no end of it', async () => {
     await draw([call('Ada')]);
     await draw([call('Ada', { result: { ok: true, text: 'Member Ada is working on it; you are told when it ends.', session: 's-Ada' } })]);
@@ -227,6 +241,26 @@ describe('members at work', () => {
     expect(all('.limb')).toHaveLength(0);
     await press();
     expect([states(), moved(), lights()]).toEqual([['Ada running', 'Bo running', 'Cy running'], [], []]);
+  });
+
+  it('how one ended is said in the same words, with the same dot, here, on the workbench and in the window of members', async () => {
+    const [{ standing }, { dotOf, standsOf, wordOf }] = [await import('./members.tsx'), await import('./crewview.ts')];
+    for (const ended of ['done', 'cut', 'stopped', 'budget', 'failed', 'lost'] as const) {
+      const its = over(member('Ada'), { ended });
+      const { word, dot } = standing(its, undefined);
+      expect([ended, word, dot]).toEqual([ended, wordOf(standsOf(its, false)), dotOf(standsOf(its, false))]);
+    }
+  });
+
+  it('they close as they open, the first time too', async () => {
+    await draw([call('Ada'), call('Bo')]);
+    const folds = (): readonly (string | null)[] => all('.step-fold').filter((one) => one.parentNode === all('.crew')[0]).map((one) => one.getAttribute('class'));
+    expect(folds()).toEqual(['step-fold']);
+    await act(async () => all('.crew-head')[0]!.click());
+    expect(folds()).toEqual(['step-fold closes']);
+    await later(500);
+    await act(async () => all('.crew-head')[0]!.click());
+    expect(folds()).toEqual(['step-fold opens']);
   });
 
   it('nor where the turn they were given their tasks in is over', async () => {

@@ -56,6 +56,7 @@ export function standing(member: MemberView, asking: Card | undefined): Standing
   }
   if (member.ended === 'stopped') return { state: 'stopped', dot: 'unread', word: t('已停止') };
   if (member.ended === 'budget') return { state: 'budget', dot: 'unread', word: t('预算已用完') };
+  if (member.ended === 'lost') return { state: 'stopped', dot: 'unread', word: t('已中断') };
   return member.ended === undefined ? { state: 'new', dot: 'unread', word: t('未开始') } : { state: 'failed', dot: 'bad', word: t('未完成') };
 }
 

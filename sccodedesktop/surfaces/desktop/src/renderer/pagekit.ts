@@ -124,6 +124,8 @@ export class PageElement extends PageNode {
     this.namespaceURI = space;
     for (const size of ['offsetHeight', 'offsetWidth', 'clientHeight', 'clientWidth', 'scrollWidth', 'scrollTop', 'scrollLeft']) this[size] = 0;
   }
+  /** Nothing moves here: it is there at once. */
+  animate(): void {}
   setAttribute(name: string, value: unknown): void {
     this.attributes.set(name, String(value));
     changed(this, [], [], name);
