@@ -9,9 +9,10 @@
  * way, a command gets past it, and the sandbox and the undo are what hold then.
  */
 
-import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import * as own from 'node:path';
+import { basename, posix } from 'node:path';
 
 import { asWindows } from '../gitbash.ts';
 import { hostAt, reachesOut, runThere } from './outward.ts';
@@ -62,6 +63,55 @@ export interface Lost {
  */
 export type LostIn = (paths: readonly string[]) => Promise<readonly Lost[]>;
 
+type Soon<T> = T | Promise<T>;
+/** How what a line names is looked up: on this computer's disk, or on that of the server it runs on. */
+export interface Lookup {
+  /** As that machine writes its paths. */
+  readonly path: Pick<typeof posix, 'basename' | 'dirname' | 'join' | 'relative' | 'resolve' | 'sep'>;
+  inside(path: string, folder: string): boolean;
+  /** Links followed for the part of a path that is there. */
+  real(path: string): Soon<string>;
+  /** What is at a path, a link as itself; undefined when nothing is. */
+  kind(path: string): Soon<'folder' | 'file' | undefined>;
+  /** Whether it is a folder, or leads to one. */
+  isFolder(path: string): Soon<boolean>;
+  names(folder: string): Soon<readonly string[] | undefined>;
+  text(path: string): Soon<string | undefined>;
+  /** The path the lock's table has for it. */
+  known(path: string): string;
+}
+const HERE: Lookup = {
+  path: own,
+  inside,
+  real,
+  kind(path) {
+    const found = lstatSync(path, { throwIfNoEntry: false });
+    return found === undefined ? undefined : found.isDirectory() ? 'folder' : 'file';
+  },
+  isFolder(path) {
+    try {
+      return statSync(path).isDirectory();
+    } catch {
+      return false;
+    }
+  },
+  names(folder) {
+    try {
+      return readdirSync(folder);
+    } catch {
+      return undefined;
+    }
+  },
+  text(path) {
+    try {
+      return readFileSync(path, 'utf8');
+    } catch {
+      return undefined;
+    }
+  },
+  known: (path) => path,
+};
+
 export interface Ground {
   readonly project: string;
   /** The folders worked in beside it: what is said of the project is said of each. */
@@ -74,6 +124,8 @@ export interface Ground {
   readonly lost?: LostIn;
   readonly dialect?: Dialect;
   readonly user?: string;
+  /** The line runs on a server, whose paths all of these are: how they are looked up there. */
+  readonly there?: Lookup;
 }
 
 /**
@@ -92,20 +144,17 @@ const MAYBE_MADE_AGAIN_FILE = /\.(?:obj|map|bak|orig|egg-info)$/i;
 /** Files that describe a build or what it is made of. */
 const DESCRIBES_A_BUILD = /^(?:package\.json|deno\.jsonc?|tsconfig\.json|cargo\.toml|pyproject\.toml|setup\.(?:py|cfg)|requirements\.txt|go\.mod|pom\.xml|(?:build|settings)\.gradle(?:\.kts)?|build\.sbt|cmakelists\.txt|(?:gnu)?makefile|meson\.build|gemfile|composer\.json|podfile|package\.swift|pubspec\.yaml|mix\.exs|.+\.(?:sln|csproj|fsproj|vcxproj|xcodeproj|xcworkspace))$/i;
 
-const partsOf = (path: string, from: string): string[] => relative(from, path).split(sep);
-const madeAgain = (path: string, from: string): boolean => partsOf(path, from).some((part) => MADE_AGAIN.has(part.toLowerCase())) || MADE_AGAIN_FILE.test(path);
-const maybeMadeAgain = (path: string, from: string): boolean => partsOf(path, from).some((part) => MAYBE_MADE_AGAIN.has(part.toLowerCase())) || MAYBE_MADE_AGAIN_FILE.test(path);
+type Paths = Lookup['path'];
+const partsOf = ({ relative, sep }: Paths, path: string, from: string): string[] => relative(from, path).split(sep);
+const madeAgain = (paths: Paths, path: string, from: string): boolean => partsOf(paths, path, from).some((part) => MADE_AGAIN.has(part.toLowerCase())) || MADE_AGAIN_FILE.test(path);
+const maybeMadeAgain = (paths: Paths, path: string, from: string): boolean => partsOf(paths, path, from).some((part) => MAYBE_MADE_AGAIN.has(part.toLowerCase())) || MAYBE_MADE_AGAIN_FILE.test(path);
 /** Whether a build is described in the folder that holds one of these. */
-function builtThere(path: string, from: string): boolean {
-  const parts = partsOf(path, from);
-  return parts.some((part, n) => {
-    if (!MAYBE_MADE_AGAIN.has(part.toLowerCase())) return false;
-    try {
-      return readdirSync(join(from, ...parts.slice(0, n))).some((name) => DESCRIBES_A_BUILD.test(name));
-    } catch {
-      return false;
-    }
-  });
+async function builtThere(disk: Lookup, path: string, from: string): Promise<boolean> {
+  const parts = partsOf(disk.path, path, from);
+  for (const [n, part] of parts.entries()) {
+    if (MAYBE_MADE_AGAIN.has(part.toLowerCase()) && ((await disk.names(disk.path.join(from, ...parts.slice(0, n)))) ?? []).some((name) => DESCRIBES_A_BUILD.test(name))) return true;
+  }
+  return false;
 }
 /** The name of a temporary folder or file made there and then. */
 const MADE_THERE = /^(["']?)(?:\$\(|`)\s*(?:\S*\/)?mktemp\b[^;&|()`]*(?:\)|`)\1$/;
@@ -127,6 +176,8 @@ interface State {
   readonly loops: Map<string, readonly Word[]>;
   /** Variables holding a temporary folder or file made on the same line. */
   readonly made: Set<string>;
+  /** What `$TMPDIR` is where the line runs, when that is not here. */
+  readonly temporary?: string;
 }
 
 /** A word's value, when it can be told without running anything. */
@@ -135,7 +186,7 @@ function valueOf(word: Word, state: State, user: string, cwd: string | undefined
   if (word.open) {
     if (!word.only) return undefined;
     for (const name of word.names) {
-      const value = state.values.get(name) ?? (name === 'HOME' ? user : name === 'PWD' ? cwd : name === 'TMPDIR' ? tmpdir() : undefined);
+      const value = state.values.get(name) ?? (name === 'HOME' ? user : name === 'PWD' ? cwd : name === 'TMPDIR' ? (state.temporary ?? tmpdir()) : undefined);
       if (value === undefined) return undefined;
       text = text.replace(`\${${name}}`, () => value);
     }
@@ -162,9 +213,9 @@ function braces(text: string): string[] {
 /** The most files looked at for one pattern. */
 const MOST_FOUND = 500;
 /** The files a pattern names, as the shell would list them; undefined when that is more than `*` and `?` in names. */
-function globbed(path: string): string[] | undefined {
+async function globbed({ path: { join, sep }, names }: Lookup, path: string): Promise<string[] | undefined> {
   if (!/[*?[]/.test(path)) return [path];
-  const parts = path.split(/[\\/]/);
+  const parts = path.split(sep === '/' ? '/' : /[\\/]/);
   let found = [path.startsWith('/') || path.startsWith('\\') ? sep : ''];
   for (const [index, part] of parts.entries()) {
     if (index === 0 && part === '') continue;
@@ -174,15 +225,13 @@ function globbed(path: string): string[] | undefined {
     }
     if (part.includes('[') || part.includes('**')) return undefined;
     const like = new RegExp(`^${part.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`);
-    found = found.flatMap((base) => {
-      try {
-        return readdirSync(base === '' ? '.' : base).filter((name) => like.test(name) && (part.startsWith('.') || !name.startsWith('.'))).map((name) => join(base, name));
-      } catch {
-        return [];
-      }
-    });
-    // Of very many the first will do: they are asked about together, and named only in part.
-    if (found.length > MOST_FOUND) found = found.slice(0, MOST_FOUND);
+    const next: string[] = [];
+    for (const base of found) {
+      // Of very many the first will do: they are asked about together, and named only in part.
+      if (next.length > MOST_FOUND) break;
+      for (const name of (await names(base === '' ? '.' : base)) ?? []) if (like.test(name) && (part.startsWith('.') || !name.startsWith('.'))) next.push(join(base, name));
+    }
+    found = next.slice(0, MOST_FOUND);
   }
   return found;
 }
@@ -383,10 +432,10 @@ const VALUED: ReadonlySet<string> = new Set(['--filter', '-F', '--dir', '-C', '-
 const DEVICE = /^\/dev\/(?!null$|zero$|full$|random$|urandom$|stdin$|stdout$|stderr$|fd\/|tty|shm\/)/;
 
 /** The package that would be published, from the folder it is published from; `private` ones a registry refuses. */
-function packageIn(folder: string | undefined): { readonly name: string } | 'private' | undefined {
+async function packageIn(disk: Lookup, folder: string | undefined): Promise<{ readonly name: string } | 'private' | undefined> {
   if (folder === undefined) return undefined;
   try {
-    const its = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { name?: unknown; version?: unknown; private?: unknown };
+    const its = JSON.parse((await disk.text(disk.path.join(folder, 'package.json'))) ?? '') as { name?: unknown; version?: unknown; private?: unknown };
     if (its.private === true) return 'private';
     return typeof its.name === 'string' ? { name: typeof its.version === 'string' ? `${its.name}@${its.version}` : its.name } : undefined;
   } catch {
@@ -472,50 +521,49 @@ function gitDanger(call: Call): { readonly found?: Found; readonly folder?: stri
 export async function dangersIn(line: string, ground: Ground): Promise<Danger[]> {
   const dialect = ground.dialect ?? 'posix';
   const user = ground.user ?? homedir();
+  const disk = ground.there ?? HERE;
+  const { path: paths, inside, real } = disk;
+  const { dirname, join, relative, resolve, sep } = paths;
   const commands = commandsIn(line, dialect);
   if (commands === undefined) return [];
-  const state: State = { values: new Map(), folders: new Map([['', ground.cwd]]), past: new Map(), left: new Map(), loops: new Map(), made: new Set() };
+  const state: State = { values: new Map(), folders: new Map([['', ground.cwd]]), past: new Map(), left: new Map(), loops: new Map(), made: new Set(), ...(ground.there === undefined ? {} : { temporary: '/tmp' }) };
   const dangers: Danger[] = [];
-  const project = real(ground.project);
-  const roots = [project, ...(ground.folders ?? []).map(real)];
+  const project = await real(ground.project);
+  const roots = [project, ...(await Promise.all((ground.folders ?? []).map(real)))];
   /** The folder of the work a path is in: the deepest, when one is in another. */
   const rootOf = (path: string): string | undefined => roots.filter((root) => inside(path, root)).sort((a, b) => b.length - a.length)[0];
 
   const place = (path: string, cwd: string | undefined): string | undefined => {
-    const its = dialect === 'posix' ? asWindows(path) : path;
-    return /^(?:[\\/]|[A-Za-z]:[\\/])/.test(its) ? resolve(its) : cwd === undefined ? undefined : resolve(cwd, its);
+    const its = dialect === 'posix' && ground.there === undefined ? asWindows(path) : path;
+    return (ground.there === undefined ? /^(?:[\\/]|[A-Za-z]:[\\/])/ : /^\//).test(its) ? resolve(its) : cwd === undefined ? undefined : resolve(cwd, its);
   };
 
   /** The repository the project is in lies outside it, and may be written (`repository.ts`): what of it a path is, has or is in. */
-  const isGits = (path: string): boolean => (ground.places.kept ?? []).some((one) => inside(path, dirname(one)) || inside(dirname(one), path));
+  const isGits = (path: string): boolean => ground.there === undefined && (ground.places.kept ?? []).some((one) => inside(path, dirname(one)) || inside(dirname(one), path));
 
   /** Of the paths a command deletes, what is there and would not come back. `within`: it deletes all that is in them. */
   const lostOf = async (targets: readonly string[], within: boolean): Promise<Lost[]> => {
     const lost: Lost[] = [];
     const asked: string[] = [];
     for (const target of targets) {
-      try {
-        lstatSync(target);
-      } catch {
-        // Nothing there: nothing to lose.
-        continue;
-      }
-      const path = join(real(dirname(target)), basename(target));
+      // Nothing there: nothing to lose.
+      if ((await disk.kind(target)) === undefined) continue;
+      const path = join(await real(dirname(target)), paths.basename(target));
       const root = rootOf(path);
       if (root !== undefined) {
-        if (partsOf(path, root).includes('.git')) {
+        if (partsOf(paths, path, root).includes('.git')) {
           if (!LEFT_LOCK.test(path)) lost.push({ path, why: 'not-kept' });
-        } else if (!madeAgain(path, root)) asked.push(path);
+        } else if (!madeAgain(paths, path, root)) asked.push(path);
       } else if (roots.some((one) => inside(one, path))) lost.push({ path, why: 'outside' });
       else if (isGits(path)) {
         if (!LEFT_LOCK.test(path)) lost.push({ path, why: 'not-kept' });
-      } else if ((writeVerdict(path, ground.places) === 'outside' && !ground.confined) || (ground.places.opened ?? []).some((one) => inside(path, one))) lost.push({ path, why: 'outside' });
+      } else if ((writeVerdict(disk.known(path), ground.places) === 'outside' && !ground.confined) || (ground.places.opened ?? []).some((one) => inside(path, one))) lost.push({ path, why: 'outside' });
     }
     if (asked.length > 0) {
       const found = ground.lost === undefined ? asked.map((path): Lost => ({ path, why: 'not-kept' })) : await ground.lost(asked);
       for (const one of found) {
         const root = rootOf(one.path) ?? project;
-        if (madeAgain(one.path, root) || (maybeMadeAgain(one.path, root) && (one.why === 'ignored' || (one.own !== true && builtThere(one.path, root))))) continue;
+        if (madeAgain(paths, one.path, root) || (maybeMadeAgain(paths, one.path, root) && (one.why === 'ignored' || (one.own !== true && (await builtThere(disk, one.path, root)))))) continue;
         if (within || asked.includes(one.path)) lost.push(one);
         // Which of the files in a folder go is not known: the folder is said when some of them are kept nowhere.
         else if (one.own === true) for (const path of asked) if (inside(one.path, path) && !lost.some((had) => had.path === path)) lost.push({ path, why: 'not-kept' });
@@ -523,28 +571,25 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     }
     return lost;
   };
-  const say = (path: string): string => {
+  const say = async (path: string): Promise<string> => {
     const root = rootOf(path);
     const between = root === undefined ? '' : relative(root, path).split(sep).join('/');
     // In a folder beside the project, by that folder's name.
-    const its = root === undefined || root === project ? between : [basename(root), between].filter((part) => part !== '').join('/');
+    const its = root === undefined || root === project ? between : [paths.basename(root), between].filter((part) => part !== '').join('/');
     const shown = root !== undefined ? its || '.' : path.startsWith(`${user}${sep}`) ? `~/${path.slice(user.length + 1).split(sep).join('/')}` : path;
-    try {
-      return lstatSync(path).isDirectory() && !shown.endsWith('/') ? `${shown}/` : shown;
-    } catch {
-      return shown;
-    }
+    return !shown.endsWith('/') && (await disk.kind(path)) === 'folder' ? `${shown}/` : shown;
   };
-  const addLost = (call: Call, lost: readonly Lost[]): void => {
+  const addLost = async (call: Call, lost: readonly Lost[]): Promise<void> => {
     if (lost.length === 0) return;
-    const git = lost.filter((one) => basename(one.path) === '.git' || relative(rootOf(one.path) ?? project, one.path).split(sep).includes('.git') || (rootOf(one.path) === undefined && one.why === 'not-kept'));
-    if (git.length > 0) dangers.push({ kind: 'history', start: call.start, end: call.end, what: git.map((one) => say(one.path)).slice(0, NAMED) });
+    const said = (all: readonly Lost[]): Promise<string[]> => Promise.all(all.slice(0, NAMED).map((one) => say(one.path)));
+    const git = lost.filter((one) => paths.basename(one.path) === '.git' || relative(rootOf(one.path) ?? project, one.path).split(sep).includes('.git') || (rootOf(one.path) === undefined && one.why === 'not-kept'));
+    if (git.length > 0) dangers.push({ kind: 'history', start: call.start, end: call.end, what: await said(git) });
     const rest = lost.filter((one) => !git.includes(one));
-    if (rest.length > 0) dangers.push({ kind: 'delete', start: call.start, end: call.end, what: rest.map((one) => say(one.path)).slice(0, NAMED), why: rest[0]!.why });
+    if (rest.length > 0) dangers.push({ kind: 'delete', start: call.start, end: call.end, what: await said(rest), why: rest[0]!.why });
   };
 
   /** What goes with these: a project deleted whole takes its history with it, which is in no snapshot. */
-  const withHistory = (targets: readonly string[]): string[] => targets.flatMap((target) => (roots.includes(real(target)) ? [target, join(target, '.git')] : [target]));
+  const withHistory = async (targets: readonly string[]): Promise<string[]> => (await Promise.all(targets.map(async (target) => (roots.includes(await real(target)) ? [target, join(target, '.git')] : [target])))).flat();
 
   /** What a word stands for in each round of the loop whose variable is in it; undefined when that cannot be told either. */
   const inLoop = (word: Word, cwd: string | undefined): readonly { readonly value: string; readonly pattern: boolean }[] | undefined => {
@@ -564,21 +609,24 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
   };
 
   /** Every file the words name, patterns and braces written out; words only the shell knows are left out. */
-  const targetsOf = (call: Call, values: readonly (string | undefined)[], words: readonly (Word | undefined)[], cwd: string | undefined): string[] =>
-    values.flatMap((value, i) => {
+  const targetsOf = async (call: Call, values: readonly (string | undefined)[], words: readonly (Word | undefined)[], cwd: string | undefined): Promise<string[]> => {
+    const all: string[] = [];
+    for (const [i, value] of values.entries()) {
       const word = words[i];
       const each = value !== undefined ? [{ value, pattern: word?.pattern === true }] : word === undefined ? [] : (inLoop(word, cwd) ?? []);
-      return each.flatMap((its) => {
-        if (its.value === '') return [];
-        return (its.pattern ? braces(its.value) : [its.value]).flatMap((one) => {
+      for (const its of each) {
+        if (its.value === '') continue;
+        for (const one of its.pattern ? braces(its.value) : [its.value]) {
           const at = place(one, cwd);
-          if (at === undefined) return [];
-          const all = its.pattern ? (globbed(at) ?? []) : [at];
+          if (at === undefined) continue;
+          const found = its.pattern ? ((await globbed(disk, at)) ?? []) : [at];
           // A link named with a slash after it is what it leads to: a package linked into `node_modules` is the project's own.
-          return /[\\/]$/.test(one) ? all.map(real) : all;
-        });
-      });
-    });
+          all.push(...(/[\\/]$/.test(one) ? await Promise.all(found.map(real)) : found));
+        }
+      }
+    }
+    return all;
+  };
 
   /**
    * A folder deleted with all that is in it, which only the shell knows: it may be any, the whole project too. Not one
@@ -589,7 +637,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     words
       .filter((word) => {
         const value = valueOf(word, state, user, cwd);
-        if (value !== undefined) return cwd === undefined && place(value, cwd) === undefined && !madeAgain(value, '.') && !maybeMadeAgain(value, '.');
+        if (value !== undefined) return cwd === undefined && place(value, cwd) === undefined && !madeAgain(paths, value, '.') && !maybeMadeAgain(paths, value, '.');
         if (!word.open || inLoop(word, cwd) !== undefined || MADE_THERE.test(source.slice(word.start, word.end))) return false;
         const inMade = word.only && word.names.every((name) => state.made.has(name)) && /^\$\{\w+\}(?:\/|$)/.test(word.text) && !/(?:^|\/)\.\.(?:\/|$)/.test(word.text);
         return !inMade;
@@ -631,13 +679,13 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       const targets = operands(call, program === 'shred' ? new Set(['-n', '-s', '--iterations', '--size']) : new Set());
       const words = wordsIn(targets);
       if (program === 'rm' && (letter(call, 'r') || letter(call, 'R') || flag(call, '--recursive'))) addUnknown(call, words.filter((word) => word !== undefined), cwd, source);
-      return addLost(call, await lostOf(withHistory(targetsOf(call, targets, words, cwd)), true));
+      return addLost(call, await lostOf(await withHistory(await targetsOf(call, targets, words, cwd)), true));
     }
     if (dialect === 'powershell' && ['remove-item', 'ri', 'del', 'erase', 'rd', 'rmdir'].includes(program)) {
       if (known(call.args).some((arg) => /^-whatif$/i.test(arg))) return;
       const targets = call.args.filter((arg) => arg !== undefined && !arg.startsWith('-'));
       if (known(call.args).some((arg) => /^-r(?:ecurse)?$/i.test(arg))) addUnknown(call, call.words.filter((_, i) => call.args[i] === undefined), cwd, source);
-      return addLost(call, await lostOf(withHistory(targetsOf(call, targets, targets.map(wordOf), cwd)), true));
+      return addLost(call, await lostOf(await withHistory(await targetsOf(call, targets, targets.map(wordOf), cwd)), true));
     }
     if (program === 'find' || program === 'gfind') {
       const first = call.args.findIndex((arg) => arg !== undefined && /^[-(!]/.test(arg));
@@ -645,25 +693,27 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       const deletes = known(call.args).includes('-delete') || call.args.some((arg, i) => (arg === '-exec' || arg === '-execdir') && programOf(call.args[i + 1] ?? '') === 'rm');
       if (!deletes || looksForMadeAgain(call.args)) return;
       // Which of the files in a folder it takes is its own business; only a folder that is itself not kept is said.
-      addLost(call, await lostOf(targetsOf(call, roots.length === 0 ? ['.'] : roots, roots.map(wordOf), cwd), false));
-      return;
+      return addLost(call, await lostOf(await targetsOf(call, roots.length === 0 ? ['.'] : roots, roots.map(wordOf), cwd), false));
     }
     if (program === 'git' || program === 'git-filter-repo') {
       if (program === 'git-filter-repo') return add({ kind: 'history', what: [] });
       const { found, folder, clean, worktree } = gitDanger(call);
       if (found !== undefined) add(found);
       const at = folder === undefined ? cwd : place(folder, cwd);
-      const root = at === undefined ? undefined : rootOf(real(at));
+      const root = at === undefined ? undefined : rootOf(await real(at));
       if (clean !== undefined && at !== undefined && root !== undefined) {
-        const cleaned = clean.paths.length === 0 ? [at] : targetsOf(call, clean.paths, clean.paths.map(wordOf), at);
-        const goes = (one: Lost): boolean => {
-          if (one.why !== 'ignored' && cleaned.some((its) => real(its) === one.path)) return false;
+        const cleaned = clean.paths.length === 0 ? [at] : await targetsOf(call, clean.paths, clean.paths.map(wordOf), at);
+        const itself = await Promise.all(cleaned.map(real));
+        const goes = async (one: Lost): Promise<boolean> => {
+          if (one.why !== 'ignored' && itself.includes(one.path)) return false;
           if (clean.spared.some((pattern) => pattern.test(relative(root, one.path).split(sep).join('/')))) return false;
-          return clean.folders || lstatSync(one.path, { throwIfNoEntry: false })?.isDirectory() !== true;
+          return clean.folders || (await disk.kind(one.path)) !== 'folder';
         };
-        addLost(call, (await lostOf(cleaned, true)).filter(goes));
+        const lost = await lostOf(cleaned, true);
+        const gone = await Promise.all(lost.map(goes));
+        await addLost(call, lost.filter((_, n) => gone[n]));
       }
-      if (worktree !== undefined) addLost(call, (await lostOf(targetsOf(call, [worktree], [undefined], at), true)).filter((one) => one.why !== 'ignored'));
+      if (worktree !== undefined) await addLost(call, (await lostOf(await targetsOf(call, [worktree], [undefined], at), true)).filter((one) => one.why !== 'ignored'));
       return;
     }
     if (program === 'bfg') return add({ kind: 'history', what: [] });
@@ -671,7 +721,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       const words = known(operands(call, VALUED));
       const publishes = words[0] === 'publish' || (program === 'yarn' && words[0] === 'npm' && words[1] === 'publish');
       if (publishes && !flag(call, '--dry-run')) {
-        const its = packageIn(cwd);
+        const its = await packageIn(disk, cwd);
         // A private package is refused by the registry; from the root of a workspace, which ones go is not known here.
         if (its !== 'private' || flag(call, '-r', '--recursive', '--filter', '-F')) add({ kind: 'publish', what: its === undefined || its === 'private' ? [] : [its.name] });
         return;
@@ -686,7 +736,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       if (files.length > 0) {
         // A database that is a file of the project comes back with an undo like any other.
         const file = files[0] === undefined || files[0] === ':memory:' ? undefined : place(files[0], cwd);
-        if (file === undefined || !existsSync(file) || (await lostOf([file], false)).length === 0) return;
+        if (file === undefined || (await lostOf([file], false)).length === 0) return;
       }
       return add({ kind: 'database', what: [...new Set(names)] });
     }
@@ -734,13 +784,6 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     }
   };
 
-  const isThere = (folder: string): boolean => {
-    try {
-      return statSync(folder).isDirectory();
-    } catch {
-      return false;
-    }
-  };
   /** The folder the line stays in once what hangs on the way to one that is not there (`&&`) has been passed by. */
   let stays: { readonly key: string; readonly folder: string | undefined } | undefined;
   /** What ran before on the line, but for the going from folder to folder. */
@@ -816,7 +859,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       const named = args.filter((arg) => arg === undefined || !arg.startsWith('-'))[0];
       const to = named === undefined ? undefined : place(named, cwd);
       // One that is not there is not gone to, unless something before it on the line may have made it by then.
-      if (to !== undefined && !isThere(to) && !passed.includes(basename(to))) stays = { key, folder: cwd };
+      if (to !== undefined && !(await disk.isFolder(to)) && !passed.includes(paths.basename(to))) stays = { key, folder: cwd };
       return goes(to);
     }
     if (program === 'export' || program === 'local' || program === 'readonly') {

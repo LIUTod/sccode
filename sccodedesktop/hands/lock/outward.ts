@@ -49,7 +49,7 @@ function afterOptions(words: readonly Word[], alone: RegExp = ON_THE_WAY): reado
 }
 
 /** Files that whoever signs in there as its keeper can read, and no one can here: the passwords of its accounts, and what each program was started with. */
-const THEIR_KEYS = /(?:^|\/)g?shadow-?$|^\/proc\/.*\/environ$/;
+export const THEIR_KEYS = /(?:^|\/)g?shadow-?$|^\/proc\/.*\/environ$/;
 /** A command given to another machine that only looks there, at files it names, none of which holds keys. */
 export function looksThere(words: readonly Word[]): boolean {
   const [host] = afterOptions(words) ?? [];

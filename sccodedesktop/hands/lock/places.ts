@@ -183,7 +183,7 @@ export function placesFor(where: Where): Places {
     ...(repository === undefined ? {} : { kept: repository.kept }),
     // The rest of the server is no wall for lying in the home here: it is asked about, like all outside a project.
     ...(far === undefined ? {} : { kept: [far] }),
-    scratch: [...temporary().flatMap(ownFolder), ...(far === undefined ? [] : ['tmp', join('var', 'tmp')].map((name) => join(far, name)))],
+    scratch: [...temporary().flatMap(ownFolder), ...(far === undefined ? [] : [['tmp'], ['var', 'tmp'], ['private', 'tmp'], ['private', 'var', 'tmp']].map((name) => join(far, ...name)))],
     walls: [home],
     fixed: above(home),
     unreadable: UNREADABLE.map((name) => join(home, name)),

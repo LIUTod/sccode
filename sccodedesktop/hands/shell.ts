@@ -236,7 +236,7 @@ export function shellHand(setup: ShellSetup): ShellHand {
       const opens = unconfined ? [] : named.folders;
       const steps: Action[] = [
         ...opens.filter((folder) => !['writable', 'scratch'].includes(writeVerdict(folder, setup.lock.places))).map((path) => ({ kind: 'write', path, folder: true }) as const),
-        { kind: 'run', command, unconfined, shell: { cwd, ...(far !== undefined ? { dialect: 'posix' as const } : dialect === undefined ? {} : { dialect }) }, ...(library === undefined || far !== undefined ? {} : { library: true as const }), ...(opens.length === 0 ? {} : { opens }) },
+        { kind: 'run', command, unconfined, shell: { cwd, ...(far !== undefined ? { dialect: 'posix' as const } : dialect === undefined ? {} : { dialect }) }, ...(library === undefined || far !== undefined ? {} : { library: true as const }), ...(far === undefined ? {} : { on: far.machine.name }), ...(opens.length === 0 ? {} : { opens }) },
       ];
       // One decision is recorded for the call: the refusal, or the person's word when they were asked, or the rule.
       let decision!: Decision;

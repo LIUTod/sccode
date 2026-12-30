@@ -1,8 +1,9 @@
 /**
  * The person's rules, held against the lock's actions.
  * An allow answers for the person in place of asking; a deny refuses. A command is allowed by how it begins; several
- * joined on a line, only when each has a rule and would run unasked by itself, so nothing rides on another's rule. A
- * command is refused wherever the words come in it, in its text or as the shell reads it.
+ * joined on a line, only when each has a rule and would run unasked by itself, so nothing rides on another's rule. An
+ * allow for this computer is none for a server, nor one for a server for another (`on`). A command is refused wherever
+ * the words come in it, in its text or as the shell reads it.
  */
 
 import { dirname, relative, isAbsolute } from 'node:path';
@@ -143,6 +144,7 @@ function speaksOf(rule: Rule, action: Action, effect: 'allow' | 'deny'): boolean
   switch (action.kind) {
     case 'run': {
       const begins = (rule.command ?? '').trim();
+      if (rule.on !== undefined && rule.on !== action.on) return false;
       // Allowed, it is by all its commands together (`allowing`).
       return effect === 'deny' && begins !== '' && (names(action, begins.split(/\s+/)) || new RegExp(`(?:^|[\\s;&|(\`])${escape(begins)}(?:\\s|$|[;&|)\`])`).test(action.command.trim()));
     }
@@ -237,7 +239,7 @@ const beginsAs = (command: string, rule: Rule): boolean => {
 };
 
 /** The rules about commands that answer for this one: run without the lock, only those that say so. */
-const aboutRuns = (rules: readonly Rule[], action: Run): readonly Rule[] => rules.filter((rule) => rule.allow === 'run' && (!action.unconfined || rule.unconfined === true));
+const aboutRuns = (rules: readonly Rule[], action: Run): readonly Rule[] => rules.filter((rule) => rule.allow === 'run' && rule.on === action.on && (!action.unconfined || rule.unconfined === true));
 
 /** The rules under which an action is done without asking: one, or for a line of commands each one's. None: it is asked. */
 function allowing(rules: readonly Rule[], action: Action): readonly Rule[] {
@@ -320,7 +322,7 @@ export function offersFor(action: Action, rules: readonly Rule[] = [], alone = f
     const mine = aboutRuns(rules, action);
     const heads = new Set((commandsOf(action) ?? []).filter((command) => !mine.some((rule) => beginsAs(command, rule))).map(headOf));
     if (heads.has(undefined)) return [];
-    const offers = [...heads].map((command): Rule => ({ allow: 'run', command: command!, ...(action.unconfined ? { unconfined: true } : {}) }));
+    const offers = [...heads].map((command): Rule => ({ allow: 'run', command: command!, ...(action.unconfined ? { unconfined: true } : {}), ...(action.on === undefined ? {} : { on: action.on }) }));
     return offers.length <= AT_ONCE && allowing([...rules, ...offers], action).length > 0 ? offers : [];
   }
   const offer = offerOf(action, alone);
@@ -359,7 +361,7 @@ function offerOf(action: Exclude<Action, Run>, alone: boolean): Rule | undefined
 export function describeRule(rule: Rule): string {
   switch (rule.allow ?? rule.deny) {
     case 'run':
-      return `commands beginning "${rule.command ?? ''}"${rule.unconfined === true ? ', run without the lock' : ''}`;
+      return `commands beginning "${rule.command ?? ''}"${rule.unconfined === true ? ', run without the lock' : ''}${rule.on === undefined ? '' : `, on ${rule.on}`}`;
     case 'write':
       return `${rule.opens === true ? 'commands ' : ''}writing in ${rule.path ?? ''}`;
     case 'read':

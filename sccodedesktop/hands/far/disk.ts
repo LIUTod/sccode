@@ -14,8 +14,12 @@ import { standsFor, thereOf, type FarPlace } from '@sccode/home/store';
 
 import type { Opened } from '../disk.ts';
 import type { Disk } from '../files.ts';
+import type { Lookup } from '../lock/danger.ts';
 import type { FarMachine } from './machine.ts';
-import { FarError } from './sftp.ts';
+import { FarError, type Sftp } from './sftp.ts';
+
+/** What the lock reads of a file at most: a list of packages. */
+const TEXT = 4 * 1024 * 1024;
 
 const NOT_A_FILE: Readonly<Record<'folder' | 'link' | 'pipe' | 'socket' | 'device', string>> = {
   folder: 'it is a folder, not a file',
@@ -29,6 +33,25 @@ const NOT_A_FILE: Readonly<Record<'folder' | 'link' | 'pipe' | 'socket' | 'devic
 export async function pathThere(machine: FarMachine, folder: string, path: string): Promise<string> {
   const its = path === '~' || path.startsWith('~/') ? `${(await machine.account()).home}${path.slice(1)}` : path;
   return posix.resolve(folder, its);
+}
+
+/** How the lock looks up what a command there names. A server that does not answer knows of nothing: what goes is then taken to be there, and the person asked. */
+export function farLookup(machine: FarMachine, place: Pick<FarPlace, 'root' | 'folder'>): Lookup {
+  const answer = <T>(work: (files: Sftp) => Promise<T>, without: T): Promise<T> => machine.files(work, true).catch(() => without);
+  return {
+    path: posix,
+    inside: (path, folder) => path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`),
+    real: (path) => answer((files) => files.real(path), path),
+    kind: (path) => answer(async (files) => ((its) => (its === undefined ? undefined : its.kind === 'folder' ? 'folder' : 'file'))(await files.look(path, true)), 'file' as 'folder' | 'file' | undefined),
+    isFolder: (path) => answer(async (files) => (await files.look(path))?.kind === 'folder', true),
+    names: (folder) => answer(async (files): Promise<readonly string[] | undefined> => (await files.entries(folder)).map(({ name }) => name), undefined),
+    text: (path) =>
+      answer(async (files) => {
+        const read = await files.read(path, TEXT);
+        return 'bytes' in read ? read.bytes.toString('utf8') : undefined;
+      }, undefined),
+    known: (path) => standsFor(place, path),
+  };
 }
 
 /** `own`: this computer's disk; `isHere`: a path of this computer's that the model was told of. */

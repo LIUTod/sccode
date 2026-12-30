@@ -8,7 +8,7 @@
 import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, posix, resolve } from 'node:path';
 
 import { asWindows } from '../gitbash.ts';
 import { real } from './places.ts';
@@ -82,28 +82,30 @@ export const PRINTS: Readonly<Record<string, number>> = {
 const GIT_PRINTS: ReadonlySet<string> = new Set(['show', 'diff', 'log', 'blame', 'cat-file', 'grep']);
 
 /** Where a word leads, from `cwd`; undefined when only the shell knows. */
-export function pathOf(word: Pick<Word, 'text' | 'open' | 'tilde'>, cwd: string, user = homedir()): string | undefined {
+export function pathOf(word: Pick<Word, 'text' | 'open' | 'tilde'>, cwd: string, user = homedir(), there = false): string | undefined {
   if (word.open) return undefined;
+  if (there) return !word.tilde ? posix.resolve(cwd, word.text) : word.text === '~' || word.text.startsWith('~/') ? posix.join(user, word.text.slice(1)) : undefined;
   // On Windows a POSIX line is Git's bash's, which writes drives its own way.
   if (!word.tilde) return resolve(cwd, asWindows(word.text));
   return word.text === '~' || word.text.startsWith('~/') ? join(user, word.text.slice(1)) : undefined;
 }
 
-/** The files holding keys that a command line would print by naming them; found where it can be told, and none where it cannot. */
-export function keysNamed(line: string, shell: { readonly cwd: string; readonly dialect?: Dialect | undefined; readonly user?: string }): readonly KeysNamed[] {
+/** The files holding keys that a command line would print by naming them; found where it can be told, and none where it cannot. `there`: it runs on a server, where nothing is looked up. */
+export function keysNamed(line: string, shell: { readonly cwd: string; readonly dialect?: Dialect | undefined; readonly user?: string; readonly there?: true }): readonly KeysNamed[] {
   // Most lines name none: seen before anything is read.
   const commands = commandsIn(line, shell.dialect) ?? [];
   const found: KeysNamed[] = [];
   let cwd = shell.cwd;
-  const look = (word: Pick<Word, 'text' | 'open' | 'tilde' | 'start' | 'end'>, there: boolean): void => {
-    const path = pathOf(word, cwd, shell.user);
-    if (path === undefined || (there && !existsSync(path))) return;
-    const itself = real(path);
-    if (holdsKeys(path) || holdsKeys(itself)) found.push({ path: itself, start: word.start, end: word.end });
+  const look = (word: Pick<Word, 'text' | 'open' | 'tilde' | 'start' | 'end'>, now: boolean): void => {
+    const path = pathOf(word, cwd, shell.user, shell.there);
+    if (path === undefined || (now && shell.there !== true && !existsSync(path))) return;
+    const itself = shell.there === true ? path : real(path);
+    // Which files a pattern takes is not looked up there: `.env*` is taken to be one.
+    if (holdsKeys(path) || holdsKeys(itself) || (shell.there === true && holdsKeys(path.replace(/[*?[\]]/g, '')))) found.push({ path: itself, start: word.start, end: word.end });
   };
   for (const command of commands) {
     const program = nameOf(command);
-    if (program === 'cd' && command.words.length === 2 && command.within.length === 0) cwd = pathOf(command.words[1]!, cwd, shell.user) ?? cwd;
+    if (program === 'cd' && command.words.length === 2 && command.within.length === 0) cwd = pathOf(command.words[1]!, cwd, shell.user, shell.there) ?? cwd;
     const given = command.words.slice(1).filter(({ text, bare }) => !(bare && text.startsWith('-')));
     if (program === 'git') {
       const at = given.findIndex(({ text }) => GIT_PRINTS.has(text));

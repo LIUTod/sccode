@@ -20,6 +20,8 @@ export type Rule = ({ readonly allow: RuleKind; readonly deny?: never } | { read
   /** For `run`: how the command begins (for `type`: how the program typed into was started; every program without it); `unconfined`, run without the lock too (an allow without it covers shut-in runs only). */
   readonly command?: string;
   readonly unconfined?: boolean;
+  /** For `run`: on this server of the person's, in a project that lies there. An allow without it is for this computer, a deny for both. */
+  readonly on?: string;
   /** For `write`: the folder or file (absolute). For `read`: the folder or file; allowed, it is one that holds keys, since reading any other asks nothing. */
   readonly path?: string;
   /** For `write`: the folder is open to what commands run as well, as one asked for it to be; without it the rule is of files written by the hand alone. */

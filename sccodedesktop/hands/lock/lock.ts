@@ -25,6 +25,9 @@
  * yes joins it.
  * - An outside service's tool that the service says only reads: yes, by rule, whatever the mode, but for what their rules
  * refuse.
+ * - A project on a server (`farrun.ts`): its commands run there, where nothing shuts them in. What only looks runs in
+ * every mode, and in ask mode what works in the project's folder; what changes more of that machine, or reaches beyond
+ * it, asks, and what cannot be taken back asks each time. A rule for this computer does not answer there.
  * - Where the file of the person's rules cannot be read, what they said is never done is not known: every step a rule
  * can speak of asks, whatever the mode, and no yes becomes a rule. It is as it was once the file can be read again.
  *
@@ -36,7 +39,8 @@ import { statSync } from 'node:fs';
 
 import { looking, readable, readOnly, real, unlocked, writeVerdict, type Places } from './places.ts';
 import type { Confinement } from './confine.ts';
-import { dangersIn, outwardIn, type Danger, type LostIn } from './danger.ts';
+import { dangersIn, outwardIn, saidFromHere, type Danger, type Lookup, type LostIn } from './danger.ts';
+import { beyondProject, keysFar, looksFar } from './farrun.ts';
 import { looksOnly } from './looks.ts';
 import type { Dialect } from './reading.ts';
 import { isOwn } from './opened.ts';
@@ -45,7 +49,7 @@ import { OUTWARD_IN_CODE } from './outward.ts';
 import { describeRule, offersFor, onlyCalls, ruling } from './rules.ts';
 import { holding, keysNamed, keysUnder } from './secrets.ts';
 import { farIn, type Far, type LockServer } from './there.ts';
-import type { Rule } from '@sccode/home/store';
+import { standsFor, thereOf, type FarPlace, type Rule } from '@sccode/home/store';
 
 /** How much the person lets through without asking: careful asks each time; ask, only past the work; trust, never. */
 export type Mode = 'careful' | 'ask' | 'trust' | 'read-only';
@@ -64,10 +68,10 @@ export type Action =
    * a terminal, or what one is opened with: it runs in the terminal's table, not in one of its own. `also`: what it may
    * be instead, as far as the terminal shows it: each is looked at, and the first that asks is the one asked about.
    * `unread`: the terminal does not show all of it. `opens`: folders outside the project that are open to it, each with
-   * a yes of its own (`write`, `folder`). `agreed`: the terminal it is entered in was opened without the lock by the
+   * a yes of its own (`write`, `folder`). `on`: the server of the person's it runs on, with the project. `agreed`: the terminal it is entered in was opened without the lock by the
    * person's yes, which holds for what is entered there after. `begins`: what a terminal is opened with.
    */
-  | { readonly kind: 'run'; readonly command: string; readonly unconfined: boolean; readonly shell?: { readonly cwd: string; readonly dialect?: Dialect }; readonly library?: true; readonly typed?: true; readonly also?: readonly string[]; readonly unread?: true; readonly opens?: readonly string[]; readonly agreed?: true; readonly begins?: true }
+  | { readonly kind: 'run'; readonly command: string; readonly unconfined: boolean; readonly shell?: { readonly cwd: string; readonly dialect?: Dialect }; readonly library?: true; readonly on?: string; readonly typed?: true; readonly also?: readonly string[]; readonly unread?: true; readonly opens?: readonly string[]; readonly agreed?: true; readonly begins?: true }
   /**
    * `proposed`: worked out only when the person is asked; undefined when it cannot be shown as text. `folder`: anything
    * in that folder, for the command it is asked for, or as long as its terminal is open.
@@ -121,6 +125,16 @@ export interface Decision {
   readonly within?: Places;
 }
 
+/** The server the project lies on. Its files are known here by what stands for them (`home/store/far.ts`). */
+export interface OnServer {
+  readonly name: string;
+  readonly place: Pick<FarPlace, 'root' | 'folder'>;
+  /** The account's own folder there, once that is known. */
+  readonly user: () => string | undefined;
+  readonly there: Lookup;
+  readonly lost?: LostIn;
+}
+
 /** What the person is asked: the action, why it has to be asked, and what the lock saw in it. */
 export interface Asking {
   readonly action: Action;
@@ -135,6 +149,8 @@ export interface Asking {
   readonly unread?: string;
   /** Servers of the person's that the session is not joined to: a yes joins it to them. */
   readonly joins?: readonly string[];
+  /** The project lies on this server: how a path of the action, or of a rule offered, is called there. */
+  readonly on?: { readonly name: string; readonly named: (path: string) => string };
 }
 
 /** The person's answer: yes or no; what they said with it, and how long a yes holds. */
@@ -187,18 +203,20 @@ export interface LockSetup {
   readonly undo?: { readonly project: string; readonly folders?: readonly string[]; readonly lost?: LostIn };
   /** The person's servers, and which the session is joined to; `join`: their yes joined these. */
   readonly servers?: { readonly all: () => readonly LockServer[]; readonly join: (names: readonly string[]) => void };
+  /** The project lies on a server, and its commands run there. */
+  readonly on?: OnServer;
   /** Done once what goes back to before the turn at work is kept, or it is known that there will be none; or once the signal ends the wait. */
   readonly ready?: (signal: AbortSignal) => Promise<void>;
 }
 
 const isFolder = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 
-/** What a rule of the person's can speak of (`RuleKind`), and how it is said where it needs no yes but for their rules not being known. */
-const RULED: Readonly<Partial<Record<Action['kind'], (action: Action) => string>>> = {
+/** What a rule of the person's can speak of (`RuleKind`), and how it is said where it needs no yes but for their rules not being known; `named`: how a path is told. */
+const RULED: Readonly<Partial<Record<Action['kind'], (action: Action, named: (path: string) => string) => string>>> = {
   run: (action) => `run: ${(action as Extract<Action, { kind: 'run' }>).command}`,
-  read: (action) => `read: ${(action as Extract<Action, { kind: 'read' }>).path}`,
+  read: (action, named) => `read: ${named((action as Extract<Action, { kind: 'read' }>).path)}`,
   fetch: (action) => `reach the network: ${(action as Extract<Action, { kind: 'fetch' }>).url}`,
-  write: (action) => `write: ${(action as Extract<Action, { kind: 'write' }>).path}`,
+  write: (action, named) => `write: ${named((action as Extract<Action, { kind: 'write' }>).path)}`,
   type: (action) => `type into a program: ${(action as Extract<Action, { kind: 'type' }>).what}`,
   service: (action) => `use an outside service: ${(action as Extract<Action, { kind: 'service' }>).what}`,
 };
@@ -242,7 +260,10 @@ export function lockOf(setup: LockSetup): Lock {
 
 /** One decision under the mode as it is then. `again`: the person was being asked about it when the mode changed. */
 function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Action, signal: AbortSignal, again: boolean): Promise<Decision> } {
-  const { confinement } = setup;
+  const { confinement, on } = setup;
+  /** A path as it is told: where the project lies on a server, as it is called there. */
+  const named = (path: string): string => (on === undefined ? path : (thereOf(on.place, path) ?? path));
+  const ruleSaid = (rule: Rule): string => describeRule(rule.path === undefined ? rule : { ...rule, path: named(rule.path) });
   const placesNow = (rules = setup.rules?.() ?? []): Places => {
     const never = (what: 'read' | 'write'): string[] => rules.flatMap((rule) => (rule.deny === what && rule.path !== undefined ? [real(rule.path)] : []));
     const [read, written] = [never('read'), never('write')];
@@ -309,10 +330,10 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
     const dangers = seen.dangers ?? [];
     const rules = dangers.length === 0 && seen.offers === undefined ? (setup.rules?.() ?? []) : [];
     const ruled = ruling(rules, action);
-    if (ruled?.effect === 'allow') return { allow: true, by: 'rule', rule: 'yours', note: `the person's rule${ruled.rules.length === 1 ? '' : 's'}: ${ruled.rules.map(describeRule).join('; ')}`, ...(within === undefined ? {} : { within }) };
+    if (ruled?.effect === 'allow') return { allow: true, by: 'rule', rule: 'yours', note: `the person's rule${ruled.rules.length === 1 ? '' : 's'}: ${ruled.rules.map(ruleSaid).join('; ')}`, ...(within === undefined ? {} : { within }) };
     const { offers: own, ...rest } = seen;
     const offers = own ?? (dangers.length === 0 ? offersFor(action, rules, action.kind === 'write' && writeVerdict(action.path, setup.places) === 'outside') : []);
-    const answer = await setup.ask({ action, why, ...rest, ...(offers.length === 0 ? {} : { offers }) }, signal);
+    const answer = await setup.ask({ action, why, ...rest, ...(offers.length === 0 ? {} : { offers }), ...(on === undefined ? {} : { on: { name: on.name, named } }) }, signal);
     // The model is told what made it a question of its own, so it knows why no rule answered.
     const known = dangers.length === 0 ? why : `${why}\nIt cannot be taken back (${dangers.map(describeDanger).join('; ')}): the person is asked about each such command, and no rule answers for them.`;
     const said = seen.unread === undefined ? known : `${known}\nThe person's rules cannot be read (${seen.unread}): every step is asked about until they can.`;
@@ -345,12 +366,33 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
     return decision;
   };
 
+  /** A command of the project's on its server: nothing shuts it in there, so it goes by what it does. */
+  const there = async (server: OnServer, action: Extract<Action, { kind: 'run' }>, mode: Mode, signal: AbortSignal, again: boolean, key: typeof putToPerson): Promise<Decision> => {
+    const user = server.user();
+    const ground = { project: server.place.folder, cwd: action.shell?.cwd ?? server.place.folder, ...(user === undefined ? {} : { user }) };
+    const seen = looksFar(action.command, ground);
+    // One that goes through folders may come upon keys: whoever has each step put to them is asked.
+    if (seen !== undefined && (mode !== 'careful' || !seen.through)) return { allow: true, by: 'rule', rule: 'looks' };
+    const dangers = mode === 'trust' && !again ? [] : await dangersIn(action.command, { ...ground, places: setup.places, confined: false, there: server.there, ...(server.lost === undefined ? {} : { lost: server.lost }) });
+    if (mode === 'trust' && dangers.length === 0) return { allow: true, by: 'rule', rule: 'trust' };
+    if (mode === 'read-only') return key(action, `run while read-only, and nothing would stop it writing: ${action.command}`, signal, undefined, dangers.length === 0 ? {} : { dangers, marks: dangers });
+    if (dangers.length > 0) return key(action, `cannot be taken back: ${action.command}`, signal, undefined, { dangers, marks: dangers });
+    const beyond = beyondProject(action.command, ground);
+    if (beyond.length > 0) return key(action, `changes more of the server than the project: ${action.command}`, signal, undefined, { marks: beyond });
+    const marks = outward(action);
+    if (marks.length > 0) return key(action, `reaches beyond the server: ${action.command}`, signal, undefined, { marks });
+    const may = (setup.rules?.() ?? []).flatMap((rule) => (rule.allow === 'read' && rule.path !== undefined ? [rule.path] : []));
+    const printed = keysFar(action.command, ground).map((one) => ({ ...one, path: standsFor(server.place, one.path) })).filter(({ path }) => !may.includes(path));
+    if (printed.length > 0) return key(action, `print a file that holds keys: ${action.command}`, signal, undefined, { marks: printed.map(({ start, end }) => ({ start, end })), offers: printed.some(({ path }) => /[*?[]/.test(named(path))) ? [] : [...new Set(printed.map(({ path }) => path))].map((path): Rule => ({ allow: 'read', path })) });
+    return mode === 'careful' ? key(action, `run: ${action.command}`, signal) : { allow: true, by: 'rule', rule: 'in-the-project' };
+  };
+
   /** What the mode makes of an action none of the person's rules forbids; `rules`: as they were read for that; `key`: puts it to them. */
   const decided = async (action: Action, mode: Mode, rules: readonly Rule[], places: Places, signal: AbortSignal, again: boolean, key: typeof putToPerson, asked?: Extract<Action, { kind: 'run' }>): Promise<Decision> => {
     switch (action.kind) {
       case 'read':
         if (!readable(action.path, places)) return { allow: false, by: 'protected', note: 'sccode keeps its keys and what its browser holds out of reach.' };
-        if (mode !== 'trust' && holding(action.path)) return key(action, `read a file that holds keys: ${action.path}`, signal);
+        if (mode !== 'trust' && holding(action.path)) return key(action, `read a file that holds keys: ${named(action.path)}`, signal);
         return { allow: true, by: 'rule', rule: 'reads' };
       case 'write': {
         const verdict = writeVerdict(action.path, places);
@@ -358,12 +400,12 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
         if (verdict === 'scratch') return { allow: true, by: 'rule', rule: 'scratch', within: mode === 'read-only' ? readOnly(places) : places };
         if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is written now.' };
         if (verdict === 'writable') {
-          if (mode === 'careful') return key(action, `write: ${action.path}`, signal, places);
-          if (mode !== 'trust' && action.folder !== true && holding(action.path)) return key(action, `write a file that holds keys: ${action.path}`, signal, places);
+          if (mode === 'careful') return key(action, `write: ${named(action.path)}`, signal, places);
+          if (mode !== 'trust' && action.folder !== true && holding(action.path)) return key(action, `write a file that holds keys: ${named(action.path)}`, signal, places);
           return { allow: true, by: 'rule', rule: 'writable', within: places };
         }
         if (mode === 'trust') return { allow: true, by: 'rule', rule: 'trust', within: unlocked(places) };
-        return key(action, `${action.folder === true ? 'write in a folder outside the project' : 'write outside the project'}: ${action.path}`, signal, unlocked(places));
+        return key(action, `${action.folder === true ? 'write in a folder outside the project' : 'write outside the project'}: ${named(action.path)}`, signal, unlocked(places));
       }
       case 'service':
         if (action.reads === true) return { allow: true, by: 'rule', rule: 'reads' };
@@ -390,7 +432,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
         if (line !== undefined) {
           const entered = await asRead({ kind: 'run', command: line, unconfined: action.unconfined === true, ...(action.shell === undefined ? {} : { shell: action.shell }), ...(action.also === undefined ? {} : { also: action.also }) }, rules);
           const denied = ruling(rules, entered);
-          if (denied?.effect === 'deny') return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${describeRule(denied.rules[0]!)}` };
+          if (denied?.effect === 'deny') return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${ruleSaid(denied.rules[0]!)}` };
           const far = farOf({ ...entered, command: line, ...(action.also === undefined ? {} : { also: action.also }) });
           const joined = await joining(entered, far, mode, rules, signal, undefined, key);
           if (joined !== undefined) return joined;
@@ -426,6 +468,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
         if (mode === 'trust') return { allow: true, by: 'rule', rule: 'trust' };
         return key(action, `set up work that runs when no one is watching: ${action.what}`, signal);
       case 'run': {
+        if (on !== undefined && action.on !== undefined) return there(on, action, mode, signal, again, key);
         const far = farOf(asked ?? action);
         const joined = await joining(action, far, mode, rules, signal, action.unconfined ? unlocked(places) : opening(places, action), key);
         if (joined !== undefined) return joined;
@@ -486,13 +529,13 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
       const unread = setup.unread?.();
       const places = placesNow(rules);
       // What the person said is never done is not, whatever the mode.
-      const ruled = ruling(rules, action);
-      if (ruled?.effect === 'deny') return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${describeRule(ruled.rules[0]!)}` };
+      const ruled = [action, ...(action.kind === 'run' && action.on !== undefined ? [{ ...action, command: saidFromHere(`ssh ${action.on}`, action.command) }] : [])].map((one) => ruling(rules, one)).find((one) => one?.effect === 'deny');
+      if (ruled !== undefined) return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${ruleSaid(ruled.rules[0]!)}` };
       if (unread === undefined) return decided(action, setup.mode(), rules, places, signal, again, putToPerson, whole);
       const asking: typeof putToPerson = (what, why, stopping, within, seen) => putToPerson(what, why, stopping, within, { ...seen, offers: [], unread });
       const mode = setup.mode();
       const decision = await decided(action, mode === 'read-only' ? mode : 'careful', rules, places, signal, again, asking, whole);
-      const words = decision.allow && decision.by === 'rule' ? RULED[action.kind]?.(action) : undefined;
+      const words = decision.allow && decision.by === 'rule' ? RULED[action.kind]?.(action, named) : undefined;
       return words === undefined ? decision : asking(action, words, signal, decision.within);
     },
   };
