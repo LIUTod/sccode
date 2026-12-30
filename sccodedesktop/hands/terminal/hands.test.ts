@@ -10,6 +10,7 @@ import { atLeast, patience } from '../../limits.ts';
 import { findConfinement, type Confinement } from '../lock/confine.ts';
 import { lockOf, type Mode } from '../lock/lock.ts';
 import { placesFor, real, writeVerdict, type Places } from '../lock/places.ts';
+import { wayTo } from '../servers/way.ts';
 import { posixShell, takeAway } from '../testing.ts';
 import { terminalHands } from './hands.ts';
 import { personsStart, terminalEnvironment } from './shells.ts';
@@ -111,7 +112,7 @@ stdin.on('data', (data) => {
 });
 `;
 
-function world(mode: Mode = 'ask', more: { confinement?: Confinement; reads?: boolean; say?: boolean; rules?: Rule[]; shell?: string; scratch?: false } = {}) {
+function world(mode: Mode = 'ask', more: { confinement?: Confinement; reads?: boolean; say?: boolean; rules?: Rule[]; shell?: string; scratch?: false; servers?: true } = {}) {
   const root = real(mkdtempSync(join(tmpdir(), 'sccode-terminal-hands-')));
   made.push(root);
   const project = join(root, 'project');
@@ -138,7 +139,11 @@ function world(mode: Mode = 'ask', more: { confinement?: Confinement; reads?: bo
     rules: () => more.rules ?? [],
     undo: { project, lost: async (paths) => paths.filter((path) => path.endsWith('.key')).map((path) => ({ path, why: 'ignored' })) },
   });
-  const hands = terminalHands({ lock, terminals, project, session: 's1', shell: more.shell ?? SHELL, env, place: join(home, 'run', 'shell'), ...(more.reads === true ? { reads: true } : {}) });
+  // What stands for ssh says what it was asked, after the settings.
+  const stand = join(root, 'stands-for-ssh.mjs');
+  writeFileSync(stand, "console.log('there: ' + JSON.stringify(process.argv.slice(4)));\n");
+  const way = more.servers === undefined ? undefined : wayTo(root, join(root, 'config'), { ssh: { program: process.execPath, first: [stand] } });
+  const hands = terminalHands({ lock, terminals, project, session: 's1', shell: more.shell ?? SHELL, env, way: () => way, place: join(home, 'run', 'shell'), ...(more.reads === true ? { reads: true } : {}) });
   const gates: { allow: boolean; by: string; rule?: string }[] = [];
   const call = (name: string, args: unknown = {}, signal = new AbortController().signal): Promise<HandResult> =>
     hands.find((hand) => hand.name === `terminal.${name}`)!.run(args, { signal, call: 'c1.1', gate: (decision) => void gates.push(decision), live: () => undefined });
@@ -163,6 +168,12 @@ describe('the agent’s terminals', () => {
     expect((await call('read', { terminal: 1 })).text).toContain('你好');
     expect((await call('close', { terminal: 1 })).text).toBe('Closed terminal 1.');
     expect((await call('list')).text).toBe('No terminals are open in this project.');
+  });
+
+  it('the names of the servers it may reach are known there, whatever ssh the shell itself puts first', async () => {
+    const { call } = world('trust', { servers: true });
+    await call('open', { command: 'ssh web-1 uptime' });
+    await expect.poll(async () => (await call('read', { terminal: 1 })).text, { timeout: patience(25_000, 10_000) }).toContain('there: ["web-1","uptime"]');
   });
 
   it('a folder that begins with `~` is in the person\'s own', async () => {

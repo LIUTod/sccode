@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -73,6 +74,8 @@ describe('the agent’s shell', () => {
     const bash = agentsStart('/bin/bash', place, {}, 'linux', () => true);
     expect(bash.argv).toEqual(['/bin/bash', '--noprofile', '--rcfile', join(place, 'bashrc'), '-i']);
     expect(existsSync(join(place, 'bashrc'))).toBe(true);
+    // What sccode puts first on PATH stands there again after a bash that put its own programs before it.
+    if (existsSync('/bin/bash')) expect(execFileSync('/bin/bash', [...bash.argv.slice(1), '-c', 'echo "$PATH ${SCCODE_FIRST-none}"'], { env: { PATH: '/usr/bin:/way', SCCODE_FIRST: '/way' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).toContain('/way:/usr/bin:/way none');
     const pwsh = agentsStart('C:\\p\\pwsh.exe', place, {}, 'win32', () => true);
     expect(pwsh.argv.slice(0, 5)).toEqual(['C:\\p\\pwsh.exe', '-NoLogo', '-NoProfile', '-NoExit', '-EncodedCommand']);
     expect(Buffer.from(pwsh.argv[5]!, 'base64').toString('utf16le')).toContain('133;B');

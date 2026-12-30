@@ -75,6 +75,9 @@ export function asWindows(path: string, platform: NodeJS.Platform = process.plat
   return /^\/tmp(?:\/|$)/.test(path) ? win32.join(temporary(), path.slice('/tmp'.length)) : path;
 }
 
+/** A path of Windows as this bash writes it: `C:\Users\a` is `/c/Users/a`. */
+export const asBash = (path: string): string => path.replaceAll('\\', '/').replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
+
 /** The address of a file made with such a path (`file://$PWD/a.html`), with the path as Windows has it. Any other address stays as it is. */
 export function addressAsWindows(address: string, platform: NodeJS.Platform = process.platform, temporary: () => string = tmpdir): string {
   if (platform !== 'win32' || !/^\s*file:/i.test(address)) return address;

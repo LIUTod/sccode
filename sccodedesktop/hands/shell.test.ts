@@ -18,7 +18,8 @@ import { olderHere } from './encoding.ts';
 import { hashOf } from './keep.ts';
 import { KEEP_FILE_BYTES, KEEP_HEAD, KEEP_TAIL } from './output.ts';
 import { waitedFor } from './jobs.ts';
-import { commandLine, defaultShell, FRONT_MS, LEAVES, shellHand, type Front } from './shell.ts';
+import { wayTo } from './servers/way.ts';
+import { commandLine, defaultShell, FRONT_MS, LEAVES, personsCommand, shellHand, type Front } from './shell.ts';
 import { folderPrinted, posixShell, printFolder, takeAway } from './testing.ts';
 
 const made: string[] = [];
@@ -760,6 +761,28 @@ describe('how each shell is asked', () => {
   it.skipIf(!existsSync('/bin/zsh'))('zsh: a word that begins with =, and a pattern that matches nothing, stand as written', () => {
     const { argv } = commandLine('/bin/zsh', 'echo ==== && echo --include=*.nope');
     expect(spawnSync(argv[0]!, argv.slice(1), { encoding: 'utf8' }).stdout).toBe('====\n--include=*.nope\n');
+  });
+
+  it('the way to the servers comes before what the shell itself puts first on PATH', () => {
+    const way = (bin: string) => ({ bin, functions: 'function ssh { }' });
+    const git = commandLine('C:\\Program Files\\Git\\bin\\bash.exe', 'ssh web-1 uptime', false, way("C:\\Users\\a b\\it's\\bin")).argv.at(-1)!;
+    expect(takenByGitBash(quotedForWindows(git))).toBe(` PATH='/c/Users/a b/it'\\''s/bin':$PATH; ssh web-1 uptime`);
+    expect(commandLine('/usr/bin/fish', 'ssh web-1', false, way("/tmp/it's/bin")).argv.at(-1)).toBe("set -gx PATH '/tmp/it\\'s/bin' $PATH; ssh web-1");
+    expect(commandLine('powershell.exe', 'ssh web-1', false, way('C:\\bin')).argv.at(-1)).toMatch(/; function ssh \{ \}\nssh web-1$/);
+    // Nothing runs before the command in these: what they are started with stands.
+    for (const other of ['/bin/bash', '/bin/sh']) expect(commandLine(other, 'ssh web-1', false, way('/tmp/bin')).argv.at(-1)).toBe('ssh web-1');
+  });
+
+  it.skipIf(windows || !existsSync('/bin/zsh'))('zsh: an ssh that a start-up file of the person’s puts first does not stand before the way to the servers', async () => {
+    const root = real(mkdtempSync(join(tmpdir(), 'sccode-way-')));
+    made.push(root);
+    const other = join(root, 'other');
+    mkdirSync(other);
+    for (const [path, says] of [[join(other, 'ssh'), 'another'], [join(root, 'stand'), 'the way']] as const) writeFileSync(path, `#!/bin/sh\necho ${says}\n`, { mode: 0o755 });
+    writeFileSync(join(root, '.zshenv'), `export PATH='${other}':$PATH\n`);
+    const way = wayTo(root, join(root, 'config'), { ssh: { program: join(root, 'stand') } });
+    const signal = new AbortController().signal;
+    expect(await personsCommand('ssh web-1', { cwd: root, files: root, shell: '/bin/zsh', env: { ...process.env, ZDOTDIR: root }, way, name: 'c1', live: () => undefined, signal })).toMatchObject({ ok: true, text: 'the way' });
   });
 });
 

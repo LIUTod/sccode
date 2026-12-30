@@ -7,6 +7,7 @@
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 
+import { asBash } from '../gitbash.ts';
 import type { Environment } from '../shell.ts';
 
 export interface Way {
@@ -41,6 +42,18 @@ export function wayTo(folder: string, config: string, programs: Readonly<Record<
     functions.push(`function ${name} { if ($MyInvocation.ExpectingInput) { $input | ${call} } else { ${call} } }`);
   }
   return { bin, functions: functions.join('; ') };
+}
+
+/**
+ * What a shell is given before a command so that this folder is still first on PATH by then; empty for one that begins
+ * with PATH as it was started with (`ahead`). zsh and fish read the person's start-up files first, which may put
+ * another `ssh` before it; the `bash.exe` of Git puts its own programs first at each start, an `ssh` among them.
+ */
+export function firstIn(shell: string, { bin }: Way): string {
+  if (/(?:^|\/)zsh$/.test(shell)) return `PATH=${single(bin)}:$PATH; `;
+  if (/(?:^|[\\/])(?:ba)?sh\.exe$/i.test(shell)) return `PATH=${single(asBash(bin))}:$PATH; `;
+  if (/(?:^|\/)fish$/.test(shell)) return `set -gx PATH '${bin.replace(/[\\']/g, '\\$&')}' $PATH; `;
+  return '';
 }
 
 /** An environment in which a folder comes first on PATH. Windows spells it Path, and treats names without case: the one already there is the one to change. */

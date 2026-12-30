@@ -103,6 +103,7 @@ bindkey -e
 const BASH = `# sccode's own terminals: no start-up files of the person's, a prompt that marks itself.
 unset HISTFILE
 set +H
+if [ -n "\${SCCODE_FIRST-}" ]; then PATH=$SCCODE_FIRST:$PATH; unset SCCODE_FIRST; fi
 PS1='\\[\\e]133;D;$?\\a\\e]7;file://$HOSTNAME$PWD\\a\\e]133;A\\a\\]\\w \\$ \\[\\e]133;B\\a\\]'
 if [ "\${BASH_VERSINFO[0]}" -gt 4 ] || { [ "\${BASH_VERSINFO[0]}" -eq 4 ] && [ "\${BASH_VERSINFO[1]}" -ge 4 ]; }; then PS0='\\e]133;C\\a'
 else trap 'printf "\\033]133;C\\007"' DEBUG; fi

@@ -18,7 +18,7 @@ import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
 import { fenced } from '../fence.ts';
 import { toGate } from '../gate.ts';
-import { asWindows, withItsTools } from '../gitbash.ts';
+import { asBash, asWindows, withItsTools } from '../gitbash.ts';
 import { goesIn, saidFromHere, wayThere } from '../lock/danger.ts';
 import type { Decision, Lock } from '../lock/lock.ts';
 import { foldersNamed, madeFor, refusedSaid } from '../lock/opened.ts';
@@ -511,7 +511,8 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
       try {
         const its = terminalEnvironment(withItsTools(setup.shell, setup.env ?? (await personsEnvironment(setup.shell))));
         const way = setup.way?.();
-        const env = way === undefined ? its : ahead(its, way.bin);
+        // Git's `bash.exe` puts its own programs first at its start, an `ssh` among them: its start-up file puts this before them again (`shells.ts`).
+        const env = way === undefined ? its : { ...ahead(its, way.bin), ...(/(?:^|[\\/])bash\.exe$/i.test(setup.shell) ? { SCCODE_FIRST: asBash(way.bin) } : {}) };
         const start = agentsStart(setup.shell, setup.place, env);
         one = terminals.open({
           project: setup.project,
