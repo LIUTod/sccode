@@ -380,6 +380,24 @@ describe('the servers', () => {
     await until(() => news.length === 4);
   });
 
+  test('what failed before sccode was started again is wrong still, and no news', async () => {
+    const { servers, made, state, pass, news, start } = begin({ 'db.example': { services: 'Id=left.service\nActiveState=failed' } });
+    servers.add('db.example');
+    await until(() => state('db') === 'ok'); // As it was found: the person knows, or it does not matter.
+    made.set({ 'db.example': { services: 'Id=left.service\nActiveState=failed\n\nId=nginx.service\nActiveState=failed' } });
+    pass(60_000);
+    await until(() => state('db') === 'over');
+    servers.close();
+    const again = start();
+    await until(() => state('db') !== 'comes');
+    expect(again.one('db')).toMatchObject({ state: 'over', trouble: { what: 'service', name: 'nginx' } });
+    expect(news).toEqual(['db failed nginx']);
+    made.set({ 'db.example': { services: 'Id=left.service\nActiveState=failed\n\nId=nginx.service\nActiveState=active' } });
+    pass(60_000);
+    await until(() => state('db') === 'ok');
+    expect(kinds(again, 'db')).toEqual(['well', 'failed', 'added']);
+  });
+
   test('a server the file does not hold any more is not watched; one written into it is', async () => {
     const { servers, home, state, now } = begin({ 'web-1.example': {}, 'db.example': {} });
     servers.add('web-1.example');

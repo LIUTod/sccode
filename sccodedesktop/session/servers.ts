@@ -405,8 +405,10 @@ export function openServers(setup: ServersSetup): Servers {
     for (const { name, kind, is } of list) {
       if (is !== 'bad') continue;
       if (!one.failed.has(name)) {
-        if (known.has(name)) continue;
-        one.failed.set(name, { since: at, of: kind, told: false });
+        // Told of, and not well since: sccode was started again meanwhile, or did not watch.
+        const before = known.has(name) ? one.log.notes.find((it) => (it.kind === 'failed' || it.kind === 'well') && it.name === name) : undefined;
+        if (known.has(name) && before?.kind !== 'failed') continue;
+        one.failed.set(name, { since: before === undefined ? at : Date.parse(before.at), of: kind, told: before !== undefined });
       }
       const failed = one.failed.get(name)!;
       if (failed.told || (at - failed.since < LATELY_LASTS_MS && goesToAndFro(one, name, at))) continue;
