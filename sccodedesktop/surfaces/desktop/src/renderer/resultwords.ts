@@ -52,6 +52,7 @@ const WHY: readonly Known[] = [
   [/^its key was not accepted by the person(?:; |$)/, () => t('指纹未确认')],
   [/^it did not let the person in(?:; |$)/, () => t('登录被拒绝')],
   [/^the connection was lost(?:; |$)/, () => t('连接中断')],
+  [/^the connection was lost while it ran$/, () => t('执行中连接断开，结果以仓库当前状态为准')],
   // ssh's own words, where it was not known before that the server is away.
   [/^ssh: Could not resolve hostname /i, () => t('找不到此地址')],
   [/^ssh: .*(?:No route to host|Network is unreachable|Host is down)$/i, () => t('网络不可达')],

@@ -13,6 +13,7 @@ import { latest } from './latest.ts';
 import { live } from './live.ts';
 import { getPrefs } from './prefs.ts';
 import { pressed } from './programs.tsx';
+import { failureOf } from './reading.ts';
 import { askRequest } from './requests.ts';
 import { followed, saidOf, useAsking, wantHead } from './review.ts';
 import { actions, type SessionState } from './store.ts';
@@ -74,13 +75,16 @@ const want = (project: string, acted?: boolean): void =>
     latest(
       async () => {
         const answer = await actions.ask({ kind: 'repository', project });
-        if (!answer.ok) throw new Error(answer.error);
+        if (!answer.ok) throw new Error(failureOf(project, answer));
         return ('repository' in answer ? answer.repository : undefined) ?? null;
       },
       (repository) => change(project, { repository, problem: undefined }),
       (error) => change(project, { problem: saidOf(error) }),
     ),
   ).want(acted);
+
+/** Asked again by a press, after it could not be told. */
+export const askAgain = (project: string): void => want(project, true);
 
 /** How the repository stands, asked again whenever its files are; its remote, when the window is opened. */
 export function useRepository(session: SessionState, on: boolean): Its {
@@ -103,7 +107,7 @@ async function act(project: string, what: Exclude<RepositoryAct, { what: 'stop' 
   change(project, { doing: what.what, ended: undefined });
   const answer = await pressed({ kind: 'repository-do', project, act: what });
   const did = 'did' in answer ? answer.did : undefined;
-  const ended: Ended = did === undefined ? { act: what.what, problem: answer.ok ? '' : answer.error } : { act: what.what, did };
+  const ended: Ended = did === undefined ? { act: what.what, problem: failureOf(project, answer) } : { act: what.what, did };
   // A push that went is said by how the branch stands; a branch gone to, by its name; conflicts, by the merge under way; what the person did not let through, by them.
   change(project, { doing: undefined, ended: (did?.ok === true && what.what !== 'commit') || (did?.why === 'conflicts' && what.what === 'pull') || did?.why === 'programs' ? undefined : ended });
   moved(project);
@@ -175,7 +179,7 @@ export async function push(project: string, to: { readonly remote: string; reado
 /** To another branch, or a new one; how it ended is for whoever asked. */
 export async function move(project: string, to: Omit<Extract<RepositoryAct, { what: 'move' }>, 'what'>): Promise<Did | string> {
   const answer = await pressed({ kind: 'repository-do', project, act: { what: 'move', ...to } });
-  if (!('did' in answer)) return answer.ok ? '' : answer.error;
+  if (!('did' in answer)) return failureOf(project, answer);
   if (answer.did.ok) {
     change(project, { marks: {}, ended: undefined, request: undefined, beside: undefined, pushing: undefined, looking: undefined, offered: undefined });
     moved(project);
@@ -184,7 +188,7 @@ export async function move(project: string, to: Omit<Extract<RepositoryAct, { wh
 }
 export async function branchesOf(project: string): Promise<readonly BranchView[] | string> {
   const answer = await actions.ask({ kind: 'repository-branches', project });
-  return 'branches' in answer ? (answer.branches ?? []) : answer.ok ? '' : answer.error;
+  return 'branches' in answer ? (answer.branches ?? []) : failureOf(project, answer);
 }
 
 /** Words by the model of the background; `take` puts them where they go. */
@@ -192,7 +196,7 @@ async function draft(project: string, about: { readonly files: readonly Chosen[]
   if (its(project).doing !== undefined) return undefined;
   change(project, { doing: 'draft', ended: undefined });
   const answer = await actions.ask({ kind: 'draft-message', project, language: getPrefs().language, ...about });
-  const made = 'draft' in answer ? answer.draft : { failed: answer.ok ? '' : answer.error };
+  const made = 'draft' in answer ? answer.draft : { failed: failureOf(project, answer) };
   change(project, { doing: undefined, ...(made.text === undefined ? { ended: { act: 'draft', problem: made.failed ?? '' } } : {}) });
   return made.text;
 }
@@ -211,7 +215,7 @@ export async function lookAtRequest(project: string, remote: string, branch: str
   change(project, { request: 'loading', beside: true, ended: undefined });
   const answer = await actions.ask({ kind: 'merge-request', project, remote });
   if (its(project).request !== 'loading') return;
-  change(project, 'request' in answer ? { request: { ...answer.request, remote, branch } } : { request: undefined, ended: { act: 'request', problem: answer.ok ? '' : answer.error } });
+  change(project, 'request' in answer ? { request: { ...answer.request, remote, branch } } : { request: undefined, ended: { act: 'request', problem: failureOf(project, answer) } });
 }
 export function changeRequest(project: string, next: Partial<Asking>): void {
   const { request } = its(project);
@@ -234,7 +238,7 @@ export async function openRequest(project: string): Promise<string | undefined> 
   const form: RequestForm = { remote, base, branch, title: title.trim(), body: body.trim(), ...(offered === undefined ? {} : { offered }) };
   const answer = await pressed({ kind: 'merge-request-open', project, form });
   const made = 'requested' in answer ? answer.requested : undefined;
-  change(project, { doing: undefined, ended: made?.unknown !== undefined ? undefined : made === undefined ? { act: 'request', problem: answer.ok ? '' : answer.error } : { act: 'request', requested: made }, ...(made?.ok === true ? { request: undefined } : {}) });
+  change(project, { doing: undefined, ended: made?.unknown !== undefined ? undefined : made === undefined ? { act: 'request', problem: failureOf(project, answer) } : { act: 'request', requested: made }, ...(made?.ok === true ? { request: undefined } : {}) });
   if (made?.ok === true) void askRequest(project, { remote, branch }, true);
   return made?.by === 'page' ? made.url : undefined;
 }

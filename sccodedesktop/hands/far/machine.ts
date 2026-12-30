@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 
 import { NOT_FOUND } from '../environment.ts';
 import { guarded } from '../guard.ts';
-import { farAccount, startFar, type FarAccount, type FarProcess, type Reached } from './run.ts';
+import { farAccount, given, startFar, type FarAccount, type FarProcess, type Reached } from './run.ts';
 import { FarError, openSftp, type Sftp } from './sftp.ts';
 import { agentsThere } from './terminal.ts';
 
@@ -30,7 +30,9 @@ export interface FarMachine {
   start(command: string, folder: string, env?: Readonly<Record<string, string>>): Promise<FarProcess>;
   /** How ssh is started for a terminal of the agent's in a folder there; `shell`: the one that runs in it. */
   terminal(folder: string): Promise<Reached & { readonly shell: string }>;
-  /** A command of sccode's own: short, and its output whole. */
+  /** A command of sccode's own, written for `sh`. */
+  begin(command: string, folder: string, more?: { readonly env?: Readonly<Record<string, string>>; readonly input?: string | Buffer }): Promise<FarProcess>;
+  /** One that is short, and its output whole. */
   ask(command: string, folder: string, more?: { readonly env?: Readonly<Record<string, string>>; readonly ms?: number; readonly input?: string | Buffer }): Promise<Came>;
   /** Another machine may answer from now on (its address was changed, it was taken away): what was read of this one is forgotten, its channel shut. */
   anew(): void;
@@ -120,11 +122,15 @@ export function farMachine(name: string, reach: Reach, idle = IDLE_MS): FarMachi
       const { bash, env } = await machine.account();
       return { ...(await reach(['-tt'], [agentsThere({ folder, bash, env })])), shell: bash ? 'bash' : 'sh' };
     },
-    async ask(command, folder, { env = {}, ms = ASK_MS, input } = {}) {
+    async begin(command, folder, { env = {}, input } = {}) {
       const { shell, env: its } = await machine.account();
-      // What it is given on its input stands in the command: that of the shell there is taken.
-      const given = input === undefined ? command : `printf %s '${Buffer.from(input).toString('base64')}' | base64 -d | ${command}`;
-      const far = startFar(await reach([], []), { command: given, folder, shell: /\/(?:bash|dash|ash|sh)$/.test(shell) ? shell : '/bin/sh', env: { ...its, ...env } });
+      const whole = input === undefined ? command : `${given(input)}${command}`;
+      const far = startFar(await reach([], []), { command: whole, folder, shell: /\/(?:bash|dash|ash|sh)$/.test(shell) ? shell : '/bin/sh', env: { ...its, ...env }, own: true });
+      guarded(far.child);
+      return far;
+    },
+    async ask(command, folder, { ms = ASK_MS, ...more } = {}) {
+      const far = await machine.begin(command, folder, more);
       return new Promise((done, fail) => {
         const out: Buffer[] = [];
         let size = 0;

@@ -21,6 +21,9 @@ export const isFar = (project: string): boolean => standIn(project) !== undefine
 /** The sign of a project: where it lies. */
 export const signOf = (project: string): 'server' | 'folder' => (isFar(project) ? 'server' : 'folder');
 
+/** Why it was not done, of an answer; '' when it was. What ssh says of a server is put into the window's words. */
+export const failureOf = (project: string, answer: { readonly ok: boolean; readonly error?: string }): string => (answer.ok ? '' : isFar(project) ? refusalWords(answer.error ?? '') : (answer.error ?? ''));
+
 async function there<T>(project: string, ask: FarAsked): Promise<T> {
   const answer = await actions.ask({ kind: 'far-files', project, ask });
   if (!answer.ok) throw new Error(refusalWords(answer.error));

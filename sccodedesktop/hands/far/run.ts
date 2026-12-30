@@ -34,6 +34,10 @@ export const asLine = (script: string): string =>
 
 export const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
 
+/** Before a command in a script: what it is given on its input. An older `base64` knows only the long name of what it is asked for. */
+export const given = (input: string | Buffer): string =>
+  `{ d=-d; [ "$(printf YQ== | base64 -d 2>/dev/null)" = a ] || d=--decode; printf %s '${Buffer.from(input).toString('base64')}' | base64 "$d"; } | `;
+
 /** How a shell there is asked to run one command: zsh as here (`shell.ts`, `commandLine`). */
 const shellWords = (shell: string): string => [quoted(shell), ...(/(?:^|\/)zsh$/.test(shell) ? ['-o', 'NO_EQUALS', '-o', 'NO_NOMATCH'] : []), '-c'].join(' ');
 
@@ -43,6 +47,8 @@ export interface FarCommand {
   /** The account's own shell there, and what its start-up files set. */
   readonly shell: string;
   readonly env: Readonly<Record<string, string>>;
+  /** Of sccode's own, for `sh`: a system may take no argument as long as it is (128 KB on Linux), so the shell reads it from its input, and then has none. */
+  readonly own?: true;
 }
 
 /**
@@ -50,7 +56,7 @@ export interface FarCommand {
  * where it is not (macOS) the shell itself makes one. A command cannot be left running unseen by a broken connection:
  * beside it one waits for the end of the input.
  */
-export const farScript = ({ command, folder, shell, env }: FarCommand, mark: string): string =>
+export const farScript = ({ command, folder, shell, env, own }: FarCommand, mark: string): string =>
   [
     'exec 3<&0 4>&2 </dev/null',
     `say() { printf '@${mark} %s\\n' "$1" >&4; }`,
@@ -60,7 +66,7 @@ export const farScript = ({ command, folder, shell, env }: FarCommand, mark: str
     `printf '@${mark} began\\n'`,
     'say began',
     'if command -v setsid >/dev/null 2>&1; then',
-    `setsid ${shellWords(shell)} "$c" 3<&- 4>&- &`,
+    own === true ? `printf '%s\\n' "$c" | setsid ${shellWords(shell)} 'x=$(cat); exec </dev/null; eval "$x"' 3<&- 4>&- &` : `setsid ${shellWords(shell)} "$c" 3<&- 4>&- &`,
     'else',
     'set -m 2>/dev/null',
     `${shellWords(shell)} "$c" 3<&- 4>&- &`,

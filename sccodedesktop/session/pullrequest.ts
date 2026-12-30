@@ -59,7 +59,7 @@ type What = Pick<RequestForm, 'base' | 'branch' | 'title' | 'body'>;
 interface Kind {
   readonly at: RegExp;
   readonly page: (what: What) => string;
-  readonly tool?: { readonly name: string; readonly create: (what: What) => readonly string[]; readonly input: boolean };
+  readonly tool?: { readonly name: string; readonly create: (what: What) => readonly string[]; readonly input: boolean; /** What is added where the repository is not at hand; none: it cannot do without. */ readonly away?: (site: Site) => string };
 }
 
 const query = (fields: Readonly<Record<string, string>>): string => new URLSearchParams(Object.entries(fields).filter(([, value]) => value !== '')).toString();
@@ -70,7 +70,7 @@ const KINDS: readonly Kind[] = [
     at: /(^|\.)github\./,
     page: ({ base, branch, title, body }) => `/compare/${name(base)}...${name(branch)}?${query({ expand: '1', title, body })}`,
     // `--flag=value`: words that begin with a dash stay words.
-    tool: { name: 'gh', create: ({ base, branch, title }) => ['pr', 'create', `--title=${title}`, '--body-file=-', `--base=${base}`, `--head=${branch}`], input: true },
+    tool: { name: 'gh', create: ({ base, branch, title }) => ['pr', 'create', `--title=${title}`, '--body-file=-', `--base=${base}`, `--head=${branch}`], input: true, away: ({ host, path }) => `--repo=${host}/${path}` },
   },
   {
     at: /(^|\.)gitlab\./,
@@ -134,19 +134,20 @@ export function remotesOf(repository: Pick<Repositories, 'run'>): { placeOf(proj
       const own = OWN_NAME.exec(address)?.[1];
       if (site === undefined || own === undefined) return site;
       // A name given in the person's settings for ssh (one for each account, mostly): ssh says where it leads, and connects to nothing.
-      const ran = await repository.run(homedir(), 'ssh', ['-G', own], { timeout: SSH_MS });
+      const ran = await repository.run(root, 'ssh', ['-G', own], { timeout: SSH_MS });
       const host = lines(ran).map((line) => /^hostname ([\w.-]+)$/.exec(line)?.[1]).find((found) => found !== undefined);
       return ran.code !== 0 || host === undefined ? site : { ...site, host: hostNamed(host) };
     },
   };
 }
 
-export function pullRequests(repository: Pick<Repositories, 'run'>): PullRequests {
+/** `isAway`: whether a project lies on another computer than the tools do. */
+export function pullRequests(repository: Pick<Repositories, 'run'>, isAway: (project: string) => boolean = () => false): PullRequests {
   const { placeOf, git, siteFor } = remotesOf(repository);
   /** The tool of this host, when it is on this computer and signed in there. */
-  const toolFor = async (site: Site): Promise<NonNullable<Kind['tool']> | undefined> => {
+  const toolFor = async (site: Site, project: string): Promise<NonNullable<Kind['tool']> | undefined> => {
     const tool = kindOf(site)?.tool;
-    if (tool === undefined) return undefined;
+    if (tool === undefined || (isAway(project) && tool.away === undefined)) return undefined;
     // Nothing of the project is asked, so not from in there.
     const signed = await repository.run(homedir(), tool.name, ['auth', 'status', '--hostname', site.host], { env: QUIET, timeout: LOOK_MS });
     return signed.code === 0 ? tool : undefined;
@@ -166,7 +167,7 @@ export function pullRequests(repository: Pick<Repositories, 'run'>): PullRequest
       const commits = base === '' ? [] : (await git(root, ['log', '-z', '--reverse', '-200', '--no-merges', '--format=%s%n%b', `refs/remotes/${remote}/${base}..HEAD`, '--'])).out.toString('utf8').split('\0').filter((one) => one.trim() !== '');
       const [subject = '', ...rest] = (commits[0] ?? '').split('\n');
       const written = commits.length === 1 ? { title: subject, body: rest.join('\n').trim() } : { title: '', body: commits.map((one) => `- ${one.split('\n')[0]!}`).join('\n') };
-      const tool = site === undefined ? undefined : await toolFor(site);
+      const tool = site === undefined ? undefined : await toolFor(site, project);
       // `main` first of those offered: where most of them go.
       return { base, bases: base === '' ? [] : [base, ...bases.filter((branch) => branch !== base)], commits: commits.length, ...written, by: site === undefined ? 'none' : tool === undefined ? 'page' : 'tool', ...(tool === undefined ? {} : { tool: tool.name }), ...(site === undefined ? {} : { host: site.host }) };
     },
@@ -175,12 +176,12 @@ export function pullRequests(repository: Pick<Repositories, 'run'>): PullRequest
       const root = placeOf(project);
       const site = await siteFor(root, form.remote);
       if (site === undefined) throw new Error(`the remote ${form.remote} is at no host`);
-      const tool = await toolFor(site);
+      const tool = await toolFor(site, project);
       if (tool === undefined) {
         const url = pageFor(site, form, form.offered);
         return { ok: true, said: '', by: 'page', ...(url === undefined ? {} : { url }) };
       }
-      const ran = await repository.run(root, tool.name, tool.create(form), { env: QUIET, timeout: 120_000, ...(tool.input ? { input: form.body } : {}) });
+      const ran = await repository.run(root, tool.name, [...tool.create(form), ...(isAway(project) ? [tool.away!(site)] : [])], { env: QUIET, timeout: 120_000, ...(tool.input ? { input: form.body } : {}) });
       const url = (ran.said.match(/https?:\/\/[^\s"')]+/g) ?? []).at(-1);
       return { ok: ran.code === 0, said: ran.said, by: 'tool', ...(url === undefined ? {} : { url }) };
     },

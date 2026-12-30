@@ -7,7 +7,7 @@
 import { bridge } from '../bridge.ts';
 import { closeSmallWindow } from '../panels.tsx';
 import { NO_BACKING, setPrefs } from '../prefs.ts';
-import { lookAtUndo } from '../review.ts';
+import { lookAtUndo, setView } from '../review.ts';
 import { serverActions, servers } from '../servers.ts';
 import { actions, BENCH, getState, questionsIn } from '../store.ts';
 import { hang, painted } from './hang.ts';
@@ -59,6 +59,11 @@ export const walk: AreaWalk = {
     'there-asked': '影響整台服務器的命令：先詢問', 'asked-first': '寫明在 web-3 上運行命令',
     'there-undone': '回退之後：服務器上的文件回到原樣', 'undone-back': '文件是原來的內容，新建的不在了', 'undone-count': '標題欄不再寫未提交',
     'there-away': '連不上：「文件」寫明原因，可以重試', 'away-said': '寫著原因和重試', 'away-back': '恢復後按重試就列出來',
+    'there-chosen': '再改一次：在「改动」中選好要提交的文件', 'chosen-ready': '可以提交全部', 'chosen-one-line': '內容不超出邊緣',
+    'there-committed': '在服務器上提交', 'committed-said': '寫著提交說明，可以推送 1 個',
+    'there-pushed': '從服務器推送到它的遠端', 'pushed-level': '與遠端一致',
+    'there-branches': '標題欄的分支：在服務器上新建', 'branches-listed': '列著服務器上的分支', 'branches-new': '可以新建',
+    'there-branched': '切換之後：標題欄寫著新的分支', 'branched-said': '分支是 fix/page-size',
     'there-projects': '項目窗：在列表中，路徑前是服務器的名字', 'projects-named': '寫著 web-3',
   },
   async run({ step }) {
@@ -174,6 +179,35 @@ export const walk: AreaWalk = {
     await until(() => /没有未提交|暂无文件改动/.test(text('.panel')), 8000);
     await step('there-undone', [['away-back', () => listed], ['undone-back', () => !text('.panel').includes('limits.js')], ['undone-count', () => !text('.titlebar .where').includes('未提交')]]);
     closeSmallWindow();
+
+    // ---------- committed, pushed, on another branch: all of it there
+    await said('订单列表每页改为 20 条');
+    setView(mine, { scope: 'head' });
+    actions.showTool(mine, 'changes');
+    const box = '.panel [data-act="commit"]';
+    await until(() => present(box) && text('.panel').includes('limits.js'), 12_000);
+    setField('.commit-words textarea', '订单列表每页 20 条');
+    await until(() => find<HTMLButtonElement>(box)?.disabled === false, 5000);
+    await step('there-chosen', [['chosen-ready', () => text(box) === '提交全部'], ['chosen-one-line', () => all('.panel-body, .git-part, .commit-words').every((its) => its.scrollWidth <= its.clientWidth + 1)]]);
+    click(box);
+    await until(() => present('.panel [data-act="push"]'), 20_000);
+    await step('there-committed', [['committed-said', () => text('.panel').includes('订单列表每页 20 条') && text('.panel [data-act="push"]').includes('1')]]);
+    click('.panel [data-act="push"]');
+    await until(() => text('.panel').includes('与远端一致'), 20_000);
+    await step('there-pushed', [['pushed-level', () => text('.panel').includes('与远端一致') && !present('.git-ended.failed')]]);
+    closeSmallWindow();
+    click('.where [data-act="branches"]');
+    await until(() => present('.branch-menu [data-value="main"]'), 10_000);
+    const listing = present('.branch-menu [data-value="main"][aria-selected="true"]');
+    setField('.branch-menu input', 'fix/page-size');
+    await until(() => present('.branch-menu .choice.new'), 3000);
+    await step('there-branches', [['branches-listed', () => listing], ['branches-new', () => text('.branch-menu .choice.new').includes('fix/page-size')]]);
+    click('.branch-menu .choice.new');
+    // The menu stands within the title's own: its words are not the title's.
+    const branch = '.where [data-act="branches"]';
+    await until(() => !present('.branch-menu') && text(branch).includes('fix/page-size'), 15_000);
+    await step('there-branched', [['branched-said', () => !present('.branch-menu') && text(branch).includes('fix/page-size')]]);
+
     actions.showTool(mine, 'projects');
     await until(() => present('.panel .projects'), 5000);
     await step('there-projects', [['projects-named', () => text('.panel .projects').includes('web-3')]]);

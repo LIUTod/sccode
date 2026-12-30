@@ -55,6 +55,14 @@ function accountThere(): string {
   git('init', '-q', '-b', 'main');
   git('add', '-A');
   git('commit', '-qm', 'Start');
+  // Where the team's repository is, for that server: beside it. And who commits there.
+  git('config', 'user.name', 'deploy');
+  git('config', 'user.email', 'deploy@shop.test');
+  git('config', 'commit.gpgsign', 'false');
+  git('clone', '-q', '--bare', '.', join(root, 'team', 'shop.git'));
+  git('remote', 'add', 'origin', join(root, 'team', 'shop.git'));
+  git('fetch', '-q', 'origin');
+  git('branch', '-q', '--set-upstream-to=origin/main');
   return root;
 }
 let made: ReturnType<typeof madeUpSsh> | undefined;

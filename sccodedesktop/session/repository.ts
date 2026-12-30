@@ -13,16 +13,11 @@
  * as git does: whoever calls them first makes sure they are the person's (`programs.ts`).
  */
 
-import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
+import { killGroup, rewritten } from '@sccode/hands';
 
-import { killGroup, personsEnvironment, printedText, real, rewritten, type Environment } from '@sccode/hands';
-
-import { foundAt, stampOf } from './fileside.ts';
-import { gitProgram, LOOK, LOOK_ENV, NOT_FROM_HERE, oneAtATime, oneThread, passingOver, programAt, type Over } from './gitlook.ts';
+import { LOOK, LOOK_ENV, NOT_KNOWN, oneAtATime, passingOver, type Over } from './gitlook.ts';
 import type { Unknown } from './programs.ts';
+import { groundHere, type Act, type GroundSetup, type Ran, type RepositoryGround, type Run, type Running } from './repositoryground.ts';
 import { replaced, type Stretch } from './stretch.ts';
 
 /** A changed file as the person chose it; paths are from the project, with `/`. */
@@ -156,45 +151,21 @@ export interface Repositories {
   readonly run: Run;
 }
 
-export interface Ran {
-  readonly code: number | null;
-  readonly out: Buffer;
-  /** Everything it wrote, in order, without colours. */
-  readonly said: string;
-}
-/** Stands in for a program of the person's: gives what it would write, and runs nothing. */
-export type StandInFor = (args: readonly string[], input: string) => Promise<{ readonly code: number; readonly out?: string; readonly said?: string }>;
-export type Run = (cwd: string, program: string, args: readonly string[], more?: Running) => Promise<Ran>;
-interface Running {
-  readonly input?: string | Buffer;
-  readonly env?: Readonly<Record<string, string>>;
-  /** The act it is part of, so the person can stop it. */
-  readonly act?: Act;
-  readonly timeout?: number;
-  /** Goes before git's command: settings for this run. */
-  readonly settings?: readonly string[];
-}
-interface Act {
-  /** The project it is done in. */
-  readonly root: string;
-  child?: ReturnType<typeof spawn>;
-  stopped?: true;
-}
-
 /** Git's name for a tree with nothing in it, the same everywhere. */
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 const LOOK_MS = 20_000;
-/** How long what git printed last may take to arrive once it was ended. */
-const LINGER_MS = 300;
-/** What git wrote is shown, not searched: its end is what says why. */
-const SAID = 20_000;
 const MOST_OUTGOING = 20;
 /** Heard this recently, or tried, the remote is not asked again unless the person presses. */
 const FRESH_MS = 60_000;
 const QUIET_MS = 45_000;
 /** No window and no prompt of git's, of ssh's or of a store of passwords. */
 const QUIET = { GIT_ASKPASS: '', SSH_ASKPASS_REQUIRE: 'never', GCM_INTERACTIVE: 'never' };
+/** The oldest git these acts are tried with. */
+const OLDEST = [2, 17] as const;
+const isOlder = (its: readonly [number, number], than: readonly [number, number]): boolean => its[0] < than[0] || (its[0] === than[0] && its[1] < than[1]);
 const MOST_BRANCHES = 1000;
+/** Of files' names on one command line: Windows takes 32,767 characters. */
+const MOST_WORDS = 20_000;
 /** Of the files with conflicts, this many are read for marks. */
 const MOST_READ = 200;
 const LONGEST = 32 * 1024 * 1024;
@@ -202,37 +173,19 @@ const LONGEST = 32 * 1024 * 1024;
 const FILE_CHANGE = 6000;
 const ALL_CHANGES = 40_000;
 
-/** What a program wrote for a terminal, as it would stand there: a line written over counts as it was left. */
-const plain = (written: string): string => {
-  const text = stripVTControlCharacters(written)
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .map((line) => line.replace(/\r+$/, '').split('\r').at(-1)!.trimEnd())
-    .join('\n')
-    .trim();
-  return text.length <= SAID ? text : `…${text.slice(-SAID)}`;
-};
 const words = (ran: Ran): string => ran.out.toString('utf8').trim();
-const isFile = (path: string): boolean => foundAt(path)?.isFile() === true;
-/** Whether git's marks of a conflict are in the file. One too long to read is taken to have them. */
-const isMarked = (path: string): boolean => {
-  if (!isFile(path)) return false;
-  return statSync(path).size > LONGEST || /^<{7} [^\n]*\n(?:[\s\S]*?\n)?={7}\r?\n(?:[\s\S]*?\n)?>{7} /m.test(readFileSync(path, 'latin1'));
-};
 const listed = (out: Buffer): string[] => out.toString('utf8').split('\0').filter((one) => one !== '');
 
 /** Under way in the repository, by what git leaves in its folder meanwhile. */
 const DOING: readonly (readonly [string, Doing])[] = [['rebase-merge', 'rebase'], ['rebase-apply', 'rebase'], ['MERGE_HEAD', 'merge'], ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert']];
 
-export interface RepositoriesSetup {
-  /** The person's environment, as their terminal has it. */
-  readonly env?: () => Promise<Environment>;
-  /** For trying the app: these answer in the place of the programs of their names. */
-  readonly tools?: Readonly<Record<string, StandInFor>>;
-}
+export type { Ran, Run, StandInFor } from './repositoryground.ts';
+export type RepositoriesSetup = GroundSetup;
 
-export function repositories(setup: RepositoriesSetup = {}): Repositories {
-  const environment = setup.env ?? (() => personsEnvironment());
+/** `ground`: the computer they lie on, where that is not this one. */
+export function repositories(setup: RepositoriesSetup = {}, ground: RepositoryGround = groundHere(setup)): Repositories {
+  const { run, ask } = ground;
+  const { isAbsolute, join, relative, resolve, sep } = ground.path;
   /** Commits made from here, by the repository's folder: the last of each may be taken back. */
   const madeHere = new Map<string, string>();
   const acts = new Map<string, Act>();
@@ -243,52 +196,13 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
   const tried = new Map<string, number>();
   let named = 0;
 
-  const run: Run = async (cwd, program, args, more = {}) => {
-    const standIn = setup.tools?.[program];
-    if (standIn !== undefined) {
-      const { code, out = '', said = '' } = await standIn(args, String(more.input ?? ''));
-      return { code, out: Buffer.from(out), said: plain(`${out}\n${said}`) };
-    }
-    // Where git is called from (a hook, another git) is not where these begin.
-    const { GIT_DIR: _dir, GIT_WORK_TREE: _tree, GIT_INDEX_FILE: _index, GIT_PREFIX: _prefix, ...env } = await environment();
-    // Stopped before it began.
-    if (more.act?.stopped === true) return { code: null, out: Buffer.alloc(0), said: '' };
-    return new Promise((done) => {
-      // No terminal to ask on: what would ask for a password says it cannot instead of waiting for ever.
-      const child = spawn(program === 'git' ? gitProgram(env) : programAt(program, env), args, { cwd, env: { ...env, ...NOT_FROM_HERE, GIT_TERMINAL_PROMPT: '0', ...more.env }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
-      if (more.act !== undefined) more.act.child = child;
-      const out: Buffer[] = [];
-      const all: Buffer[] = [];
-      let late = false;
-      const timer = more.timeout === undefined ? undefined : setTimeout(() => ((late = true), killGroup(child, 'SIGKILL')), more.timeout);
-      child.stdout.on('data', (chunk: Buffer) => (out.push(chunk), all.push(chunk)));
-      child.stderr.on('data', (chunk: Buffer) => all.push(chunk));
-      child.stdin.on('error', () => {});
-      let over = false;
-      const end = (code: number | null, said?: string): void => {
-        if (over) return;
-        over = true;
-        clearTimeout(timer);
-        if (more.act?.child === child) delete more.act.child;
-        done({ code, out: Buffer.concat(out), said: said ?? plain(printedText(Buffer.concat(all))) });
-      };
-      child.on('error', (error) => end(null, error.message));
-      child.on('close', (code) => end(code));
-      // Ended from here, it is over when it is gone: what a hook of it had started may live on, away from it, and hold
-      // the output open (on Windows, any program a hook's shell runs).
-      child.on('exit', (code) => {
-        if (!late && more.act?.stopped !== true) return;
-        setTimeout(() => {
-          for (const stream of [child.stdout, child.stderr]) stream.destroy();
-          end(code);
-        }, LINGER_MS).unref();
-      });
-      child.stdin.end(more.input);
-    });
-  };
   const git = (cwd: string, args: readonly string[], more?: Running): Promise<Ran> => run(cwd, 'git', [...(more?.settings ?? []), ...args], more);
-  /** Asked, not told: nothing changes, and not for longer than one waits for an answer. */
-  const ask = (cwd: string, args: readonly string[], env?: Readonly<Record<string, string>>): Promise<Ran> => git(cwd, args, { settings: [...LOOK, ...oneThread(cwd)], env: { ...LOOK_ENV, ...env }, timeout: LOOK_MS });
+  /** Whether git's marks of a conflict are in the file. One too long to read is taken to have them. */
+  const isMarked = async (path: string): Promise<boolean> => {
+    const found = await ground.at(path, true);
+    if (found?.kind !== 'file') return false;
+    return found.size > LONGEST || /^<{7} [^\n]*\n(?:[\s\S]*?\n)?={7}\r?\n(?:[\s\S]*?\n)?>{7} /m.test((await ground.read(path)).toString('latin1'));
+  };
   /** For a question that reads the project's files, when nobody pressed anything. */
   const over = (cwd: string): Promise<Over> => passingOver((args) => ask(cwd, args));
 
@@ -301,12 +215,19 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
     /** The last commit; none before the first. */
     readonly head: string | undefined;
   }
+  let fits = false;
   const placeOf = async (project: string): Promise<Place | undefined> => {
-    const root = isAbsolute(project) ? real(project) : project;
-    if (!isAbsolute(root) || !existsSync(root) || !statSync(root).isDirectory()) throw new Error(`${project} is not a project folder`);
+    const root = isAbsolute(project) ? await ground.real(project) : project;
+    if (!isAbsolute(root) || (await ground.at(root))?.kind !== 'folder') throw new Error(`${project} is not a project folder`);
     const found = await ask(root, ['rev-parse', '--is-inside-work-tree', '--absolute-git-dir', '--show-prefix']);
     const [inside, folder, prefix = ''] = found.out.toString('utf8').split('\n');
     if (found.code !== 0 || inside !== 'true' || folder === undefined) return undefined;
+    // An older one does not answer some of what is asked here, which would look like nothing being there.
+    if (!fits) {
+      const [version, major = '', minor = ''] = /(\d+)\.(\d+)[\d.]*/.exec(words(await ask(root, ['version']))) ?? [];
+      if (version !== undefined && isOlder([Number(major), Number(minor)], OLDEST)) throw new Error(`git ${version} is too old: ${OLDEST.join('.')} or later is needed`);
+      fits = version !== undefined;
+    }
     const head = await ask(root, ['rev-parse', '--verify', '--quiet', 'HEAD']);
     return { root, folder, prefix, head: head.code === 0 ? words(head) : undefined };
   };
@@ -317,7 +238,10 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
   };
   const isMerge = async (place: Place, commit: string): Promise<boolean> => (await ask(place.root, ['rev-parse', '--verify', '--quiet', `${commit}^2`])).code === 0;
   const isPushed = async (place: Place, commit: string): Promise<boolean> => words(await ask(place.root, ['for-each-ref', '--count=1', '--format=x', '--contains', commit, 'refs/remotes'])) !== '';
-  const doingIn = (place: Place): Doing | undefined => DOING.find(([name]) => existsSync(join(place.folder, name)))?.[1];
+  const doingIn = async (place: Place): Promise<Doing | undefined> => {
+    const there = await Promise.all(DOING.map(([name]) => ground.at(join(place.folder, name))));
+    return DOING[there.findIndex((one) => one !== undefined)]?.[1];
+  };
   /** The top of the repository the project is in. */
   const topOf = (place: Place): string => resolve(place.root, ...place.prefix.split('/').filter((part) => part !== '').map(() => '..'));
   /** Where in the whole repository a path is; the project's own names stay inside it. */
@@ -418,10 +342,10 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
     if ((await git(place.root, ['branch', `--set-upstream-to=${remote}/${branch}`, own])).code === 0) return;
     for (const [name, value] of [['remote', remote], ['merge', `refs/heads/${branch}`]] as const) await git(place.root, ['config', `branch.${own}.${name}`, value]);
   };
-  const heardAt = (place: Place): number | undefined => {
+  const heardAt = async (place: Place): Promise<number | undefined> => {
     // Written by every fetch; one that failed leaves it empty.
-    const found = statSync(join(place.folder, 'FETCH_HEAD'), { throwIfNoEntry: false });
-    return found === undefined || found.size === 0 ? undefined : found.mtimeMs;
+    const found = await ground.at(join(place.folder, 'FETCH_HEAD'));
+    return found === undefined || found.size === 0 ? undefined : found.changed;
   };
 
   /** Runs `act` as the one act going on in this repository. */
@@ -437,12 +361,42 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
     }
   };
 
+  const mustBeWell = (ran: Ran): Ran => {
+    if (ran.code !== 0) throw Object.assign(new Error(ran.said), { said: ran.said });
+    return ran;
+  };
+  /** One step of an act that must go well for the next. */
+  const must = async (place: Place, args: readonly string[], more: Running): Promise<Ran> => mustBeWell(await git(place.root, args, more));
+  /** A command of git's for these files. Before 2.25 it takes them only among its words, which a system lets it have so many of. */
+  const forPaths = async (place: Place, args: readonly string[], paths: readonly string[], more: Running): Promise<Ran> => {
+    let ran = await git(place.root, [...args, '--pathspec-from-file=-', '--pathspec-file-nul'], { ...more, input: paths.join('\0') });
+    if (ran.code !== NOT_KNOWN) return ran;
+    for (let from = 0; from < paths.length; ) {
+      let to = from;
+      for (let size = 0; to < paths.length && (to === from || size < MOST_WORDS); to += 1) size += Buffer.byteLength(paths[to]!);
+      ran = await git(place.root, [...args, '--', ...paths.slice(from, to)], more);
+      if (ran.code !== 0) return ran;
+      from = to;
+    }
+    return ran;
+  };
+  const isBefore = async (place: Place, major: number, minor: number): Promise<boolean> => {
+    const [, its = '0', then = '0'] = /(\d+)\.(\d+)/.exec(words(await ask(place.root, ['version']))) ?? [];
+    return isOlder([Number(its), Number(then)], [major, minor]);
+  };
+
   /**
    * Files not committed that taking in `commit` would write over, by their names in the repository. Git refuses for most
    * of them too, but writes over a file it ignores without a word; and a merge begins from nothing staged.
    */
   const inTheWay = async (place: Place, commit: string, forward: boolean): Promise<string[]> => {
-    const names = async (...args: readonly string[]): Promise<string[]> => listed((await ask(place.root, ['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', '--no-relative', ...args, '--'])).out);
+    const names = async (...args: readonly string[]): Promise<string[]> => {
+      // Of the whole repository, also where the settings have it otherwise.
+      const all = ['-c', 'diff.relative=false', 'diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', ...args, '--'];
+      const ran = await ask(place.root, all);
+      // Not answered is not "nothing": git says why.
+      return listed((ran.code === 0 ? ran : await must(place, all, { settings: LOOK, env: LOOK_ENV })).out);
+    };
     const [changed, staged, touched, fresh] = await Promise.all([
       names('--ignore-submodules=all', 'HEAD'),
       names('--ignore-submodules=all', '--cached', 'HEAD'),
@@ -451,7 +405,8 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
     ]);
     const theirs = new Set(touched);
     const top = topOf(place);
-    const there = fresh.filter((path) => foundAt(join(top, path))?.isDirectory() === false);
+    const kinds = await Promise.all(fresh.map((path) => ground.at(join(top, path), true)));
+    const there = fresh.filter((_, at) => kinds[at] !== undefined && kinds[at].kind !== 'folder');
     const known = there.length === 0 ? new Set<string>() : new Set(listed((await ask(top, ['ls-files', '-z'])).out));
     return [...new Set([...[...changed, ...staged].filter((path) => theirs.has(path)), ...(forward ? [] : staged), ...there.filter((path) => !known.has(path))])].sort();
   };
@@ -464,13 +419,6 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
     return input === '' ? [] : listed((await git(place.root, ['check-ignore', '-z', '--stdin'], { settings: LOOK, env: LOOK_ENV, input, timeout: LOOK_MS })).out);
   };
 
-  const refused = (said: string): Error => Object.assign(new Error(said), { said });
-  /** One step of an act that must go well for the next. */
-  const must = async (place: Place, args: readonly string[], more: Running): Promise<Ran> => {
-    const ran = await git(place.root, args, more);
-    if (ran.code !== 0) throw refused(ran.said);
-    return ran;
-  };
   /**
    * An index beside the repository's own that holds the last commit and these files on top; `use` is given how to name
    * it to git. In the middle of a merge it begins with what is staged, which is the merge.
@@ -483,23 +431,19 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
     try {
       const own = join(place.folder, 'index');
       // Begun from the person's, so what it knows of files that did not change need not be looked up again. A link in its place may lead anywhere.
-      if (isFile(own)) {
-        copyFileSync(own, file);
-        // As old as it is: git looks into a file written in the same moment as the index, and at no other of the same size and time.
-        const { atime, mtime } = statSync(own);
-        utimesSync(file, atime, mtime);
-      }
+      // As old as it is: git looks into a file written in the same moment as the index, and at no other of the same size and time.
+      if ((await ground.at(own, true))?.kind === 'file') await ground.copy(own, file);
       if (base === 'head') await must(place, place.head === undefined ? ['read-tree', '--empty'] : ['read-tree', '--reset', place.head], how);
       const whole = files.filter((one) => one.staged !== true).flatMap((one) => [one.path, ...(one.from === undefined ? [] : [one.from])]);
       // What is neither on the disk nor in the index any more, as a file the other side of a merge took away, is a name `add` refuses.
-      const at = new Map(whole.map((path) => [path, foundAt(join(place.root, path))]));
+      const at = new Map(await Promise.all(whole.map(async (path) => [path, (await ground.at(join(place.root, path), true))?.kind] as const)));
       for (const path of await takenOut(place, whole.filter((one) => at.get(one) !== undefined))) at.delete(path);
       const gone = whole.filter((path) => at.get(path) === undefined);
       if (gone.length > 0) await must(place, ['update-index', '-z', '--force-remove', '--stdin'], { ...how, input: gone.join('\0') });
       // A file goes in by its name also where the repository ignores it; of a folder that took a file's place, nothing ignored does.
       for (const folder of [true, false]) {
-        const there = whole.filter((path) => at.get(path)?.isDirectory() === folder);
-        if (there.length > 0) await must(place, ['add', '-A', ...(folder ? [] : ['-f']), '--pathspec-from-file=-', '--pathspec-file-nul'], { ...how, input: there.join('\0') });
+        const there = whole.filter((path) => at.get(path) !== undefined && (at.get(path) === 'folder') === folder);
+        if (there.length > 0) mustBeWell(await forPaths(place, ['add', '-A', ...(folder ? [] : ['-f'])], there, how));
       }
       const entries: string[] = [];
       const entryOf = async (path: string, env: Readonly<Record<string, string>>): Promise<string | undefined> => listed((await ask(place.root, ['ls-files', '-s', '-z', '--full-name', '--', path], { ...env, GIT_LITERAL_PATHSPECS: '1' })).out)[0];
@@ -508,14 +452,14 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
         if (one.staged === true) entries.push((await entryOf(one.path, {})) ?? `0 ${'0'.repeat(40)}\t${name}`);
         else if (one.without !== undefined && one.without.length > 0) {
           const mode = (await entryOf(one.path, index))?.split(' ')[0] ?? '100644';
-          const blob = await must(place, ['hash-object', '-w', '--stdin', `--path=${one.path}`], { ...how, input: left(readFileSync(join(place.root, one.path)), one) });
+          const blob = await must(place, ['hash-object', '-w', '--stdin', `--path=${one.path}`], { ...how, input: left(await ground.read(join(place.root, one.path)), one) });
           entries.push(`${mode} ${words(blob)}\t${name}`);
         }
       }
       if (entries.length > 0) await must(place, ['update-index', '-z', '--index-info'], { ...how, input: entries.map((entry) => `${entry}\0`).join('') });
       return await use(index);
     } finally {
-      for (const name of [file, `${file}.lock`]) rmSync(name, { force: true });
+      await ground.remove([file, `${file}.lock`]);
     }
   };
   /** A file without the stretches left out, its encoding, byte-order mark and line ends as they are. */
@@ -537,8 +481,7 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
   const lookNow = async (project: string): Promise<RepositoryView | undefined> => {
     const place = await placeOf(project);
     if (place === undefined) return undefined;
-    const doing = doingIn(place);
-    const [{ branch, conflicts, staged, partly }, remotes] = await Promise.all([statusOf(place), remotesOf(place)]);
+    const [doing, { branch, conflicts, staged, partly }, remotes] = await Promise.all([doingIn(place), statusOf(place), remotesOf(place)]);
     const lastOf = async (): Promise<RepositoryView['last']> => {
       if (place.head === undefined) return undefined;
       const undo = doing === undefined && madeHere.get(place.folder) === place.head && !(await isPushed(place, place.head)) && !(await isMerge(place, place.head));
@@ -581,24 +524,28 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
         ...(tip === undefined ? {} : { pull: { remote: from.remote, branch: from.branch, commit: tip, incoming, count: coming, forward: own === 0 } }),
       };
     };
-    const wordsReady = (): string => {
+    const wordsReady = async (): Promise<string> => {
       const file = join(place.folder, 'MERGE_MSG');
-      return doing === undefined || !isFile(file) ? '' : readFileSync(file, 'utf8').split('\n').filter((line) => !line.startsWith('#')).join('\n').trim();
+      return doing === undefined || (await ground.at(file, true))?.kind !== 'file' ? '' : (await ground.read(file)).toString('utf8').split('\n').filter((line) => !line.startsWith('#')).join('\n').trim();
     };
-    const [message, heard] = [wordsReady(), heardAt(place)];
-    const unmarked = conflicts.slice(0, MOST_READ).filter((path) => !isMarked(join(topOf(place), path)));
-    const [last, out] = await Promise.all([lastOf(), between()]);
+    const looked = conflicts.slice(0, MOST_READ);
+    const [message, heard, marked, last, out] = await Promise.all([wordsReady(), heardAt(place), Promise.all(looked.map((path) => isMarked(join(topOf(place), path)))), lastOf(), between()]);
+    const unmarked = looked.filter((_, at) => marked[at] !== true);
     return { ...(branch === undefined ? {} : { branch }), ...(last === undefined ? {} : { last }), remotes, ...out, ...(heard === undefined ? {} : { heard: new Date(heard).toISOString() }), ...(doing === undefined ? {} : { doing }), ...(message === '' ? {} : { message }), ...(unmarked.length === 0 ? {} : { unmarked }), ...(place.prefix === '' ? {} : { under: place.prefix }), conflicts, staged, partly };
   };
 
   return {
     run,
-    look: (project) => oneAtATime(`repository:${project}`, () => lookNow(project)),
+    look: (project) => oneAtATime(`repository:${ground.name}:${project}`, () => lookNow(project)),
 
     async branches(project) {
       const place = await placeOf(project);
       if (place === undefined) return undefined;
-      const ran = await ask(place.root, ['for-each-ref', '--sort=-committerdate', `--count=${String(MOST_BRANCHES)}`, '--format=%(refname)%00%(committerdate:iso-strict)%00%(worktreepath)%00%(HEAD)%00%(symref)%00%(subject)', 'refs/heads', 'refs/remotes']);
+      const listing = (where: string): Promise<Ran> =>
+        ask(place.root, ['for-each-ref', '--sort=-committerdate', `--count=${String(MOST_BRANCHES)}`, `--format=%(refname)%00%(committerdate:iso-strict)%00${where}%00%(HEAD)%00%(symref)%00%(subject)`, 'refs/heads', 'refs/remotes']);
+      const whole = await listing('%(worktreepath)');
+      // Before 2.23 git does not say where else a branch is checked out.
+      const ran = whole.code === 0 ? whole : await listing('');
       const rows = ran.out.toString('utf8').split('\n').filter((line) => line !== '').map((line) => line.split('\0') as [string, string, string, string, string, string]);
       const own = new Set(rows.flatMap(([ref]) => (ref.startsWith('refs/heads/') ? [ref.slice(11)] : [])));
       const here: BranchView[] = [];
@@ -637,7 +584,7 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
         const past = await over(place.root);
         const kept = past.filters.size === 0 ? [] : listed((await git(place.root, ['check-attr', '-z', '--stdin', 'filter'], { settings: LOOK, env: LOOK_ENV, input: files.map(({ path }) => path).join('\0') })).out);
         const closed = new Set(kept.flatMap((path, at) => (at % 3 === 0 && past.filters.has(kept[at + 2] ?? '') ? [path] : [])));
-        const shown = await withIndex(place, files.filter(({ path }) => !closed.has(path)), doingIn(place) === undefined ? 'head' : 'staged', { over: past }, (index) => printed(['--cached', place.head ?? EMPTY_TREE], index, past.args));
+        const shown = await withIndex(place, files.filter(({ path }) => !closed.has(path)), (await doingIn(place)) === undefined ? 'head' : 'staged', { over: past }, (index) => printed(['--cached', place.head ?? EMPTY_TREE], index, past.args));
         return [shown, ...[...closed].map((path) => `${path}: changed; kept through a filter, so not shown here`)].filter((one) => one.trim() !== '').join('\n');
       };
       const changes = await ('base' in what ? ofBranch(what) : ofFiles(what)).catch((error: unknown) => {
@@ -652,10 +599,11 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
       const place = await repositoryOf(project);
       return alone(place, async (act) => {
         for (const one of files) for (const path of [one.path, ...(one.from === undefined ? [] : [one.from])]) inRepository(place, path);
-        const doing = doingIn(place);
+        const doing = await doingIn(place);
         // What is stopped may have no file left that changed, or only ones outside the project.
         if ((files.length === 0 && doing === undefined) || message.trim() === '') return { ok: false, said: '', why: 'nothing' };
-        const changed = files.filter((one) => one.stamp !== undefined && one.stamp !== stampOf(join(place.root, one.path))).map((one) => one.path);
+        const still = await Promise.all(files.map((one) => one.stamp === undefined || ground.same(join(place.root, one.path), one.stamp)));
+        const changed = files.filter((_, at) => still[at] !== true).map((one) => one.path);
         if (changed.length > 0) return { ok: false, said: '', why: 'changed', paths: changed };
         const { conflicts, branch } = await statusOf(place);
         if (conflicts.length > 0) return { ok: false, said: '', why: 'conflicts', paths: conflicts };
@@ -675,10 +623,10 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
             if (own.on !== place.head && own.sure) for (const at of new Set([began, 'HEAD'])) if ((await stepTo(place, own.on, commit, act, at)).code === 0) return { ok: false, said: '', why: 'moved' };
             madeHere.set(place.folder, commit);
             // These files are as committed now, in the person's own index too; what else they staged stays.
-            const paths = files.flatMap((one) => [one.path, ...(one.from === undefined ? [] : [one.from])]).join('\0');
-            for (let tried = 0; tried < 5 && paths !== ''; tried += 1) {
-              const reset = await git(place.root, ['reset', '-q', '--pathspec-from-file=-', '--pathspec-file-nul'], { env: { GIT_LITERAL_PATHSPECS: '1' }, input: paths });
-              if (reset.code === 0 || !existsSync(join(place.folder, 'index.lock'))) break;
+            const paths = files.flatMap((one) => [one.path, ...(one.from === undefined ? [] : [one.from])]);
+            for (let tried = 0; tried < 5 && paths.length > 0; tried += 1) {
+              const reset = await forPaths(place, ['reset', '-q'], paths, { env: { GIT_LITERAL_PATHSPECS: '1' } });
+              if (reset.code === 0 || (await ground.at(join(place.folder, 'index.lock'))) === undefined) break;
               await new Promise((next) => setTimeout(next, 200));
             }
             return { ok: true, said: ran.said, commit, subject: words(await ask(place.root, ['log', '-1', '--format=%s', commit])) };
@@ -697,7 +645,7 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
         const message = words(await ask(place.root, ['log', '-1', '--format=%B', commit]));
         const on = await ask(place.root, ['rev-parse', '--verify', '--quiet', `${commit}^`]);
         // Out of a merge git goes back to where the branch stands, and what the commit held would be gone from the files.
-        if (doingIn(place) !== undefined) return { ok: false, said: '', why: 'doing' };
+        if ((await doingIn(place)) !== undefined) return { ok: false, said: '', why: 'doing' };
         const ran = await stepTo(place, on.code === 0 ? words(on) : undefined, commit, act);
         if (ran.code !== 0) return { ok: false, said: ran.said, why: (await headOf(place)) === commit ? 'git' : 'moved' };
         madeHere.delete(place.folder);
@@ -734,7 +682,7 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
         // One that asked for nothing may have failed for want of a password.
         if (did.ok || did.why === 'stopped') return did;
       }
-      if (quiet && Date.now() - Math.max(tried.get(place.folder) ?? 0, heardAt(place) ?? 0) < FRESH_MS) return { ok: true, said: '' };
+      if (quiet && Date.now() - Math.max(tried.get(place.folder) ?? 0, (await heardAt(place)) ?? 0) < FRESH_MS) return { ok: true, said: '' };
       const [{ branch }, remotes] = await Promise.all([statusOf(place), remotesOf(place)]);
       const remote = (branch === undefined ? undefined : await waysOf(place, branch, remotes))?.from.remote ?? remotes[0];
       if (remote === undefined) return { ok: true, said: '' };
@@ -759,9 +707,10 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
         const from = (branch === undefined ? undefined : await waysOf(place, branch, remotes))?.from;
         // The commit that was listed, also when more was heard of since; not one the remote has taken back.
         if (from === undefined || place.head === undefined || !/^[0-9a-f]{40,64}$/.test(commit) || (await ask(place.root, ['merge-base', '--is-ancestor', commit, from.ref])).code !== 0) return { ok: false, said: '', why: 'moved' };
-        if (doingIn(place) !== undefined || conflicts.length > 0) return { ok: false, said: '', why: 'doing' };
+        if ((await doingIn(place)) !== undefined || conflicts.length > 0) return { ok: false, said: '', why: 'doing' };
         const forward = (await ask(place.root, ['merge-base', '--is-ancestor', 'HEAD', commit])).code === 0;
-        const waiting = await inTheWay(place, commit, forward);
+        const waiting = await inTheWay(place, commit, forward).catch(failed);
+        if (!Array.isArray(waiting)) return waiting as Did;
         if (waiting.length > 0) return { ok: false, said: '', why: 'in-the-way', paths: waiting };
         // The person's settings may say otherwise of each of these; what was said is what is done. Not stopped half way: files half of one commit and half of another are no state to be in.
         const title = `Merge remote-tracking branch '${from.remote}/${from.branch}'${from.branch === branch ? '' : ` into ${branch!}`}`;
@@ -779,7 +728,7 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
     async unmerge(project) {
       const place = await repositoryOf(project);
       return alone(place, async () => {
-        if (doingIn(place) !== 'merge') return { ok: false, said: '', why: 'moved' };
+        if ((await doingIn(place)) !== 'merge') return { ok: false, said: '', why: 'moved' };
         const ran = await git(place.root, ['merge', '--abort']);
         return ran.code === 0 ? { ok: true, said: ran.said } : { ok: false, said: ran.said, why: 'git' };
       });
@@ -790,7 +739,7 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
       return alone(place, async () => {
         // One git itself named: none other is touched.
         if (!(await statusOf(place)).conflicts.includes(path)) return { ok: false, said: '', why: 'moved' };
-        if (isMarked(join(topOf(place), path))) return { ok: false, said: '', why: 'conflicts', paths: [path] };
+        if (await isMarked(join(topOf(place), path))) return { ok: false, said: '', why: 'conflicts', paths: [path] };
         const ran = await git(topOf(place), ['add', '-A', '--', path], { env: { GIT_LITERAL_PATHSPECS: '1' } });
         return ran.code === 0 ? { ok: true, said: ran.said } : { ok: false, said: ran.said, why: 'git' };
       });
@@ -802,7 +751,11 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
       if (branch.startsWith('@') || (await ask(place.root, ['check-ref-format', '--branch', branch])).code !== 0) return { ok: false, said: '', why: 'name' };
       return alone(place, async (act) => {
         if (create === true && (await ask(place.root, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`])).code === 0) return { ok: false, said: '', why: 'taken' };
-        const ran = await git(place.root, create === true ? ['switch', '-c', branch] : remote === undefined ? ['switch', '--no-guess', branch] : ['switch', '-c', branch, '--track', `refs/remotes/${remote}/${branch}`], { act });
+        const its = `refs/remotes/${remote ?? ''}/${branch}`;
+        let ran = await git(place.root, create === true ? ['switch', '-c', branch] : remote === undefined ? ['switch', '--no-guess', branch] : ['switch', '-c', branch, '--track', its], { act });
+        // `switch` came with 2.23. `checkout` would take any name of a commit.
+        if (ran.code !== 0 && (await isBefore(place, 2, 23)) && (create === true || remote !== undefined || (await headOf(place, `refs/heads/${branch}`)) !== undefined))
+          ran = await git(place.root, create === true ? ['checkout', '-b', branch] : remote === undefined ? ['checkout', branch, '--'] : ['checkout', '-b', branch, '--track', its], { act });
         if (ran.code === 0) return { ok: true, said: ran.said };
         // Git names the files it would write over, each on a line of its own after a tab, in whatever language it speaks.
         const paths = ran.said.split('\n').flatMap((line) => (line.startsWith('\t') ? [line.trim()] : []));
@@ -811,7 +764,7 @@ export function repositories(setup: RepositoriesSetup = {}): Repositories {
     },
 
     stop(project) {
-      const root = real(project);
+      const root = ground.named(project);
       const waiting = [...waits].filter((wait) => wait.root === root);
       for (const wait of waiting) wait.end();
       for (const act of acts.values()) {

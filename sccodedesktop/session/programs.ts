@@ -15,17 +15,13 @@
  */
 
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readlinkSync, statSync } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import { inside, real } from '@sccode/hands';
+import { FarError, real } from '@sccode/hands';
 import { keepPrograms, knownPrograms, linksIn, nestedOf, STAGED, type Home } from '@sccode/home/store';
 
 import { copyAt } from './copies.ts';
 import { LOOK, LOOK_ENV, settingsIn, type Git, type Setting } from './gitlook.ts';
-import type { Run } from './repository.ts';
+import type { RepositoryGround } from './repositoryground.ts';
 
 export interface NamedProgram {
   /** Where the repository names it: a hook's file, a setting's key. */
@@ -90,32 +86,61 @@ const APART: ReadonlySet<string> = new Set(['objects', 'hooks', 'modules', 'work
 const SHOWN = 4000;
 
 const markOf = (...parts: readonly string[]): string => createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 32);
-/** A file by its exact bytes and whether it can be run; what else is there, by its kind. */
-async function contentOf(path: string): Promise<string> {
-  const its = statSync(path, { throwIfNoEntry: false });
-  // A pipe would hang whoever reads it.
-  if (its?.isFile() !== true) return its === undefined ? 'nothing' : 'not a file';
-  return `${createHash('sha256').update(await readFile(path)).digest('hex')}${process.platform !== 'win32' && (its.mode & 0o111) !== 0 ? '+x' : ''}`;
+/** The files of a repository, as they are looked at here. */
+function reading(ground: RepositoryGround) {
+  const { join } = ground.path;
+  const filesIn = async (folder: string, deep = false, under = ''): Promise<string[]> => {
+    const found = await ground.entries(folder);
+    const deeper = deep ? found.filter(({ kind }) => kind === 'folder') : [];
+    return [
+      ...found.filter(({ kind }) => kind !== 'folder').map(({ name }) => `${under}${name}`),
+      ...(await Promise.all(deeper.map(({ name }) => filesIn(join(folder, name), true, `${under}${name}/`)))).flat(),
+    ].sort();
+  };
+  return {
+    /** A file by its exact bytes and whether it can be run; what else is there, by its kind. */
+    async contentOf(path: string): Promise<string> {
+      const its = await ground.at(path);
+      // A pipe would hang whoever reads it.
+      if (its?.kind !== 'file') return its === undefined ? 'nothing' : 'not a file';
+      return `${createHash('sha256').update(await ground.read(path)).digest('hex')}${ground.runs(its) ? '+x' : ''}`;
+    },
+    /** What the person is shown of a hook. */
+    async wordsOf(path: string): Promise<string> {
+      if ((await ground.at(path))?.kind !== 'file') return '';
+      const text = (await ground.read(path)).toString('utf8');
+      return text.includes('\0') ? '' : text.length > SHOWN ? `${text.slice(0, SHOWN)}…` : text.trimEnd();
+    },
+    /** The files of a folder, by their paths in it; `deep`: also those of the folders in it. */
+    filesIn: (folder: string, deep = false): Promise<string[]> => filesIn(folder, deep),
+  };
 }
-/** What the person is shown of a hook. */
-async function wordsOf(path: string): Promise<string> {
-  if (statSync(path, { throwIfNoEntry: false })?.isFile() !== true) return '';
-  const text = (await readFile(path)).toString('utf8');
-  return text.includes('\0') ? '' : text.length > SHOWN ? `${text.slice(0, SHOWN)}…` : text.trimEnd();
-}
-/** The files of a folder, by their paths in it; `deep`: also those of the folders in it. */
-const filesIn = async (folder: string, deep = false): Promise<string[]> => (await readdir(folder, { withFileTypes: true, recursive: deep }).catch(() => [])).filter((one) => !one.isDirectory()).map((one) => relative(folder, join(one.parentPath, one.name))).sort();
 
-export function programsOf({ home, run, now = () => new Date() }: { readonly home: Home; /** The person's git, as `repository.ts` runs it. */ readonly run: Run; readonly now?: () => Date }): Programs {
+export interface ProgramsSetup {
+  readonly home: Home;
+  /** This computer, with the person's git. */
+  readonly ground: RepositoryGround;
+  /** A project that lies on another: which, and its folder there. */
+  readonly elsewhere?: (project: string) => { readonly ground: RepositoryGround; readonly folder: string } | undefined;
+  readonly now?: () => Date;
+}
+
+/** Everything the repository of one computer at a folder names, and the repositories an act on it reaches. */
+function namedOn(ground: RepositoryGround): (cwd: string) => Promise<NamedProgram[]> {
+  const { run, real, inside } = ground;
+  const { basename, dirname, join, relative, resolve, sep } = ground.path;
+  const { contentOf, wordsOf, filesIn } = reading(ground);
   const asked = (cwd: string): Git => (args) => run(cwd, 'git', [...LOOK, ...args], { env: LOOK_ENV, timeout: 20_000 });
 
-  /** Everything the repository at `cwd` names, and the repositories an act on it reaches. `label`: which of these it is, in a name; `of`: the git folder of the one it is inside. */
+  /** `label`: which of these it is, in a name; `of`: the git folder of the one it is inside. */
   const namedIn = async (cwd: string, label = '', of?: string, been = new Set<string>()): Promise<NamedProgram[]> => {
     const line = (ran: { readonly code: number | null; readonly out: Buffer }): string | undefined => (ran.code === 0 ? ran.out.toString('utf8').replace(/\r?\n$/, '') : undefined);
     // As this system writes paths: git on Windows writes them with `/`, and one folder would be two.
     const [dir, common, top] = (await Promise.all(['--absolute-git-dir', '--git-common-dir', '--show-toplevel'].map((what) => asked(cwd)(['rev-parse', what])))).map(line).map((path) => (path === undefined ? undefined : resolve(cwd, path)));
-    if (dir === undefined || common === undefined || been.has(real(dir))) return [];
-    been.add(real(dir));
+    if (dir === undefined || common === undefined) return [];
+    const [itsDir, itsCommon] = await Promise.all([real(dir), real(common)]);
+    if (been.has(itsDir)) return [];
+    been.add(itsDir);
     const work = top ?? dir;
     // `LOOK` turns hooks off, so where they are is asked without it.
     const [settings, hooks = ''] = await Promise.all([settingsIn(asked(work)), run(work, 'git', ['rev-parse', '--git-path', 'hooks'], { env: LOOK_ENV, timeout: 20_000 }).then(line)]);
@@ -128,25 +153,30 @@ export function programsOf({ home, run, now = () => new Date() }: { readonly hom
     };
 
     // Which repository this is at all. Where it is a folder beside the files, that says it.
-    const holder = ((): string | undefined => {
-      for (let at = real(cwd); ; at = dirname(at)) {
-        if (lstatSync(join(at, '.git'), { throwIfNoEntry: false }) !== undefined) return at;
+    const holder = await (async (): Promise<string | undefined> => {
+      for (let at = await real(cwd); ; at = dirname(at)) {
+        if ((await ground.at(join(at, '.git'), true)) !== undefined) return at;
         if (dirname(at) === at) return undefined;
       }
     })();
-    if (holder !== undefined && (real(dir) !== join(holder, '.git') || real(common) !== real(dir)) && !(of !== undefined && inside(real(dir), of))) add('.git', real(dir), real(dir), real(common));
+    if (holder !== undefined && (itsDir !== join(holder, '.git') || itsCommon !== itsDir) && !(of !== undefined && inside(itsDir, of))) add('.git', itsDir, itsDir, itsCommon);
     // Files of a branch are written there.
-    if (top !== undefined && holder !== undefined && real(top) !== holder) add('core.worktree', real(top), real(top));
+    const itsTop = top === undefined ? undefined : await real(top);
+    if (itsTop !== undefined && holder !== undefined && itsTop !== holder) add('core.worktree', itsTop, itsTop);
 
     for (const setting of settings.filter(names)) {
       // A script of the project it names is a part of it.
-      const scripts = [...new Set(setting.value.match(/[^\s'"`;|&()<>=]+/g) ?? [])].map((word) => resolve(work, word)).filter((path) => (inside(path, work) || inside(path, common)) && statSync(path, { throwIfNoEntry: false })?.isFile() === true);
+      const within = [...new Set(setting.value.match(/[^\s'"`;|&()<>=]+/g) ?? [])].map((word) => resolve(work, word)).filter((path) => inside(path, work) || inside(path, common));
+      const kinds = await Promise.all(within.map((path) => ground.at(path)));
+      const scripts = within.filter((_, at) => kinds[at]?.kind === 'file');
       add(setting.key, setting.value, setting.value, ...(await Promise.all(scripts.map(contentOf))));
     }
 
     const folder = hooks === '' ? undefined : resolve(work, hooks);
+    const itsFolder = folder === undefined ? '' : await real(folder);
+    const itsWork = await real(work);
     // The person's own folder of hooks, for all their repositories, is theirs to change.
-    if (folder !== undefined && (settings.some(({ own, key }) => own && key === 'core.hookspath') || [work, common, dir].some((one) => inside(real(folder), real(one)) || inside(folder, one)))) {
+    if (folder !== undefined && (settings.some(({ own, key }) => own && key === 'core.hookspath') || [itsWork, itsCommon, itsDir].some((one) => inside(itsFolder, one)) || [work, common, dir].some((one) => inside(folder, one)))) {
       const hook = async (path: string): Promise<void> => add(shown(path), await wordsOf(path), await contentOf(path));
       if (basename(folder) === '_') {
         // Made by a hook manager, which keeps the hooks themselves in the folder above: one thing, however many files.
@@ -159,47 +189,46 @@ export function programsOf({ home, run, now = () => new Date() }: { readonly hom
     }
 
     // What git writes by name in its own folder goes where a link in its place leads (`logs/HEAD`, each branch).
-    const walk = async (at: string, first: boolean): Promise<void> => {
-      for (const entry of await readdir(at, { withFileTypes: true }).catch(() => [])) {
-        const path = join(at, entry.name);
-        if (entry.isSymbolicLink()) {
-          const to = leadsTo(path);
-          if (!inside(to, real(common))) add(shown(path), to, to);
-        } else if (entry.isDirectory() && !(first && APART.has(entry.name))) await walk(path, false);
-      }
-    };
-    for (const one of new Set([dir, common])) await walk(one, true);
+    for (const one of new Set([dir, common])) for (const { path, to } of await ground.links(one, APART)) if (!inside(to, itsCommon)) add(shown(path), to, to);
 
     // A remote on this computer runs its own hooks when it is pushed to; an inner repository is looked into by git itself.
     const reached = [
-      ...settings.filter(({ own, key }) => own && /^remote\..+\.(?:url|pushurl)$/s.test(key)).flatMap(({ key, value }) => {
-        const path = localPath(value, work);
-        return path === undefined ? [] : [{ path, label: `${label}${key.replace(/^remote\.|\.(?:url|pushurl)$/g, '')}: ` }];
-      }),
+      ...(await Promise.all(
+        settings.filter(({ own, key }) => own && /^remote\..+\.(?:url|pushurl)$/s.test(key)).map(async ({ key, value }) => {
+          const path = await ground.local(value, work);
+          return path === undefined ? [] : [{ path, label: `${label}${key.replace(/^remote\.|\.(?:url|pushurl)$/g, '')}: ` }];
+        }),
+      )).flat(),
       ...(top === undefined ? [] : nestedOf(top, linksIn((await asked(top)(STAGED)).out.toString('utf8'))).map((path) => ({ path: join(top, path), label: `${label}${path}: ` }))),
     ];
-    for (const one of reached) found.push(...(await namedIn(one.path, one.label, real(common), been)));
+    for (const one of reached) found.push(...(await namedIn(one.path, one.label, itsCommon, been)));
     return found;
   };
 
-  const seeing = new Map<string, Promise<void>>();
-  const its: Programs = {
-    async seen(folder) {
-      const project = real(folder);
-      if (knownPrograms(home, project) !== undefined) return;
-      const going =
-        seeing.get(project) ??
-        namedIn(project)
-          // Not readable: nothing in it is known, and each is asked about.
-          .catch(() => [])
-          .then((named) => (knownPrograms(home, project) === undefined ? keepPrograms(home, project, named.map(({ mark }) => mark), now()) : undefined))
-          .finally(() => seeing.delete(project));
-      seeing.set(project, going);
-      await going;
-    },
+  return (cwd) => namedIn(cwd);
+}
+
+export function programsOf({ home, ground: own, elsewhere, now = () => new Date() }: ProgramsSetup): Programs {
+  const namedIn = (project: string): Promise<NamedProgram[]> => {
+    const { ground, folder } = elsewhere?.(project) ?? { ground: own, folder: project };
+    return namedOn(ground)(folder);
+  };
+  const seeing = new Map<string, Promise<{ readonly named: readonly NamedProgram[]; readonly error?: unknown }>>();
+  /** `pressed`: the person waits for it, and is told when the server is not reached. */
+  const see = async (project: string, pressed: boolean): Promise<void> => {
+    if (knownPrograms(home, project) !== undefined) return;
+    const looking = seeing.get(project) ?? namedIn(project).then((named) => ({ named }), (error: unknown) => ({ named: [], error })).finally(() => seeing.delete(project));
+    seeing.set(project, looking);
+    const { named, ...failed } = await looking;
+    if (pressed && 'error' in failed && failed.error instanceof FarError && failed.error.why === 'gone') throw failed.error;
+    // Not readable: nothing in it is known, and each is asked about.
+    if (knownPrograms(home, project) === undefined) keepPrograms(home, project, named.map(({ mark }) => mark), now());
+  };
+  return {
+    seen: (folder) => see(real(folder), false),
     async unknown(folder) {
       const project = real(folder);
-      if (knownPrograms(home, project) === undefined) await its.seen(project);
+      await see(project, true);
       // A copy has the hooks and settings of the project it is a copy of: what was let through there holds here.
       const of = copyAt(home, project)?.of;
       const known = [knownPrograms(home, project), of === undefined ? undefined : knownPrograms(home, of)];
@@ -208,26 +237,4 @@ export function programsOf({ home, run, now = () => new Date() }: { readonly hom
     },
     allow: (project, marks) => keepPrograms(home, real(project), marks, now()),
   };
-  return its;
-}
-
-/** Where a link leads, also to where nothing is yet: git would make the file there. */
-function leadsTo(link: string): string {
-  let at = link;
-  for (let links = 0; links < 40 && lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink() === true; links += 1) at = resolve(real(dirname(at)), readlinkSync(at));
-  return real(at);
-}
-
-/** Where a remote's address leads on this computer; undefined: it is somewhere else, or nothing is there. */
-function localPath(address: string, from: string): string | undefined {
-  let path: string;
-  try {
-    // `host:path` is another computer, unless a folder comes before the colon; on Windows `C:\…` is not.
-    if (/^file:\/\//i.test(address)) path = fileURLToPath(address);
-    else if (isAbsolute(address) || !/^[^/\\]*:/.test(address)) path = resolve(from, address);
-    else return undefined;
-    return existsSync(path) && statSync(path).isDirectory() ? real(path) : undefined;
-  } catch {
-    return undefined;
-  }
 }

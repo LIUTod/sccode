@@ -9,6 +9,7 @@ import type { Edited } from '../byhand.ts';
 import { changesIn, type Changed, type Changes, type ChangesOf, type TurnChanged } from '../changes.ts';
 import { dayIn } from '../digest.ts';
 import { draftMessage } from '../draftmessage.ts';
+import { repositoriesOf } from '../farrepository.ts';
 import { pullRequests, type RequestForm, type RequestMade, type RequestView } from '../pullrequest.ts';
 import { requestNews, type Handed, type NotRead, type OfBranch, type Standing, type Wanted } from '../requestnews.ts';
 import { repositories, type BranchView, type Chosen, type Did, type RepositoryView } from '../repository.ts';
@@ -129,8 +130,9 @@ export function changes(parts: HostParts): HostArea<Requests, Answers> {
     return edited;
   };
   const { env, tools } = parts.setup;
-  const its = repositories({ ...(env === undefined ? {} : { env: async () => env }), ...(tools === undefined ? {} : { tools }) });
-  const requests = pullRequests(its);
+  const setting = { ...(env === undefined ? {} : { env: async () => env }), ...(tools === undefined ? {} : { tools }) };
+  const its = repositoriesOf(repositories(setting), parts.repositoryThere);
+  const requests = pullRequests(its, (project) => parts.repositoryThere(project) !== undefined);
   const news = requestNews(its, { now: parts.now });
   const stopping = new AbortController();
   /** The files under a turn at work would change without it knowing. */

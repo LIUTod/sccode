@@ -9,7 +9,7 @@ export { wayTo, type Program, type Way } from './servers/way.ts';
 export { dial, FOR_OURS, type Dial, type DialEvent, type DialWhy, type HostKey } from './servers/dial.ts';
 export { farMachine, farWhy, type FarMachine } from './far/machine.ts';
 export { farDisk, farLookup } from './far/disk.ts';
-export { quoted } from './far/run.ts';
+export { given, quoted } from './far/run.ts';
 export { FarError, type FarStat, type Sftp } from './far/sftp.ts';
 export { busyBetween, mostOf, type Look as ServerLook, type Service as ServiceNow, type Wanted } from './servers/look.ts';
 export { openLibrary, ownChannel, type Library, type LibraryHandler } from './library.ts';

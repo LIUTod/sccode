@@ -16,6 +16,7 @@ import type { Digests } from '../digest.ts';
 
 import type { HostSetup } from '../host.ts';
 import type { Installer } from '../install.ts';
+import type { RepositoryThere } from '../farrepository.ts';
 import type { Programs } from '../programs.ts';
 import type { Attachment, Notice, SessionSummary, SettingsView } from '../protocol.ts';
 import type { Servers } from '../servers.ts';
@@ -42,6 +43,8 @@ export interface HostParts {
   readonly servers: Servers;
   /** What a project's repository would have git run, and what of it the person knows (`programs.ts`). */
   readonly programs: Programs;
+  /** Where a project on a server lies, for the acts on its repository; undefined for one of this computer. */
+  readonly repositoryThere: RepositoryThere;
   readonly now: () => Date;
   /** The person's own, as their shell has it. */
   readonly environment: () => Promise<Readonly<Record<string, string | undefined>>>;

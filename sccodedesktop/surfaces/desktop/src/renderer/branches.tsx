@@ -157,7 +157,7 @@ function Branches({ project, changed, under, onClose }: { readonly project: stri
                 </div>
               );
             })}
-            {found === undefined ? <p className="find-none late">{t('加载中…')}</p> : typeof found === 'string' ? <p className="find-none">{found}</p> : rows.length === 0 ? <p className="find-none">{t('暂无分支')}</p> : null}
+            {found === undefined ? <p className="find-none late">{t('加载中…')}</p> : typeof found === 'string' ? <p className="find-none">{causeOf(found)}</p> : rows.length === 0 ? <p className="find-none">{t('暂无分支')}</p> : null}
           </div>
           {busy ? <p className="branch-foot">{t('会话正在运行，结束后可切换。')}</p> : changed === 0 ? null : <p className="branch-foot">{t('{n} 处未提交的改动将带到目标分支；会被覆盖时不切换。', { n: changed })}</p>}
         </>

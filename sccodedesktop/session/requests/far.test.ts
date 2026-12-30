@@ -130,3 +130,34 @@ describe.skipIf(!canBeFar)('its files, for the window', () => {
     await expect(read(project, { what: 'list', folder: '' })).rejects.toThrow('not among the servers');
   });
 });
+
+describe.skipIf(!canBeFar)('its repository', () => {
+  it('is committed to, pushed from and put on a new branch there, by the presses that do it for one here', async () => {
+    const { user, ask, choose, read } = await setup();
+    const folder = join(user, 'shop');
+    mkdirSync(join(folder, 'src'), { recursive: true });
+    writeFileSync(join(folder, 'src/a.js'), 'one\n');
+    const git = (...args: string[]): string => execFileSync('git', args, { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    git('init', '-q', '-b', 'main');
+    for (const [key, value] of [['user.name', 'deploy'], ['user.email', 'deploy@example.invalid'], ['commit.gpgsign', 'false']] as const) git('config', key, value);
+    git('add', '-A');
+    git('commit', '-qm', 'Start');
+    git('clone', '-q', '--bare', '.', join(user, 'team/shop.git'));
+    git('remote', 'add', 'origin', join(user, 'team/shop.git'));
+    git('fetch', '-q', 'origin');
+    git('branch', '-q', '--set-upstream-to=origin/main');
+    const project = await choose(folder);
+    writeFileSync(join(folder, 'src/a.js'), 'two\n');
+    const act = async (what: Record<string, unknown>) => (await ask<{ did: unknown }>({ kind: 'repository-do', project, act: what })).did;
+    const { files } = await read<{ files: readonly { path: string; stamp: string }[] }>(project, { what: 'head' });
+    expect(files).toMatchObject([{ path: 'src/a.js' }]);
+    const did = (await act({ what: 'commit', files: files.map(({ path, stamp }) => ({ path, stamp })), message: 'Two' })) as { readonly commit: string };
+    expect(did).toMatchObject({ ok: true, subject: 'Two' });
+    expect(await ask({ kind: 'repository', project })).toMatchObject({ repository: { branch: 'main', ahead: 1, to: { remote: 'origin', branch: 'main' } } });
+    expect(await act({ what: 'push', commit: did.commit, remote: 'origin', branch: 'main' })).toMatchObject({ ok: true });
+    expect(git('ls-remote', 'origin', 'main')).toContain(did.commit);
+    expect(await act({ what: 'fetch', quiet: true })).toMatchObject({ ok: true });
+    expect(await act({ what: 'move', branch: 'fix/size', create: true })).toMatchObject({ ok: true });
+    expect(git('branch', '--show-current')).toBe('fix/size');
+  });
+});

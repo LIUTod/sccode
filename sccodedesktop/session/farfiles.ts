@@ -4,12 +4,12 @@
  * moment go together, and what is looked at one by one here is looked at many at once.
  */
 
-import { randomBytes } from 'node:crypto';
 import { posix } from 'node:path';
 
-import { FarError, quoted, type FarMachine, type FarStat } from '@sccode/hands';
+import { FarError, type FarMachine, type FarStat } from '@sccode/hands';
 
-import { LOOK, LOOK_ENV, passingOver } from './gitlook.ts';
+import { gitAsked, UNANSWERED } from './fargit.ts';
+import { passingOver } from './gitlook.ts';
 import { gitStateOf, type GitState } from './gitstate.ts';
 import { projectFiles, type Found, type Ground, type ProjectFiles } from './projectfiles.ts';
 
@@ -21,61 +21,10 @@ export interface FarProjectFiles extends Omit<ProjectFiles, 'place' | 'document'
   sizes(project: string, paths: readonly string[]): Promise<(number | null)[]>;
 }
 
-const GIT_MS = 15_000;
 /** So many folders or files are read at once. */
 const AT_ONCE = 16;
 /** So long after a time was first seen, no other change of the file can have it; and so many are remembered. */
 const [SAME_MS, MOST_SEEN] = [2_000, 10_000];
-
-interface Question {
-  readonly args: readonly string[];
-  readonly input?: string;
-  readonly env?: Readonly<Record<string, string>>;
-  answer(its: { readonly code: number | null; readonly out: Buffer }): void;
-}
-const NONE = { code: null, out: Buffer.alloc(0) } as const;
-
-/** Git there. What it is asked in one breath about one folder is one command, whose answers are told apart by a mark of its own. */
-function gitThere(machine: FarMachine): Ground['git'] {
-  const waiting = new Map<string, Question[]>();
-  const send = async (folder: string, its: readonly Question[]): Promise<void> => {
-    const mark = randomBytes(12).toString('hex');
-    const lines = its.map(({ args, input, env = {} }) => {
-      const command = [...Object.entries(env).map(([name, value]) => `${name}=${quoted(value)}`), 'git', ...[...LOOK, ...args].map(quoted)].join(' ');
-      return `${input === undefined ? '' : `printf %s '${Buffer.from(input).toString('base64')}' | base64 -d | `}${command} 2>/dev/null${input === undefined ? ' </dev/null' : ''}\nprintf '\\n${mark} %d\\n' "$?"`;
-    });
-    let out: Buffer = NONE.out;
-    try {
-      ({ out } = await machine.ask(lines.join('\n'), folder, { env: LOOK_ENV, ms: GIT_MS }));
-    } catch {
-      // Not reached: none of them is answered. What reads the files there says why.
-    }
-    let from = 0;
-    for (const one of its) {
-      const end = out.indexOf(`\n${mark} `, from);
-      const line = end < 0 ? -1 : out.indexOf('\n', end + 1);
-      if (line < 0) {
-        one.answer(NONE);
-        continue;
-      }
-      one.answer({ code: Number(out.subarray(end + mark.length + 2, line).toString('latin1')), out: out.subarray(from, end) });
-      from = line + 1;
-    }
-  };
-  return (folder, args, input, env, round) =>
-    new Promise((done) => {
-      if (round?.ended !== undefined) return done(NONE);
-      const mine: Question = { args, ...(input === undefined ? {} : { input }), ...(env === undefined ? {} : { env }), answer: (its) => done(round?.ended === undefined ? its : NONE) };
-      const had = waiting.get(folder);
-      if (had !== undefined) return void had.push(mine);
-      waiting.set(folder, [mine]);
-      setImmediate(() => {
-        const its = waiting.get(folder) ?? [];
-        waiting.delete(folder);
-        void send(folder, its);
-      });
-    });
-}
 
 const KIND = { file: 'file', folder: 'folder', link: 'link' } as const;
 const kindOf = (kind: FarStat['kind']): Found['kind'] => (kind in KIND ? KIND[kind as keyof typeof KIND] : 'other');
@@ -90,9 +39,11 @@ function farGroundOf(machine: FarMachine, home: () => string): Ground {
   };
   /** Times come in whole seconds: a file may change again and have the same. What was seen only now is another state later. */
   const seen = new Map<string, { readonly its: string; readonly at: number }>();
+  const asked = gitAsked(machine);
   return {
     path: posix,
-    git: gitThere(machine),
+    // Not reached: nothing is answered. What reads the files there says why.
+    git: (folder, args, input, env, round) => asked(folder, args, { ...(input === undefined ? {} : { input }), ...(env === undefined ? {} : { env }), ...(round === undefined ? {} : { round }) }).catch(() => UNANSWERED),
     async real(path) {
       const [real, found] = await machine.files((sftp) => Promise.all([sftp.real(path), sftp.look(path)]), true).catch((error: unknown) => orNone(error) ?? []);
       return found === undefined ? undefined : real;

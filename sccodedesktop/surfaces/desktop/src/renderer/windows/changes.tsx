@@ -35,7 +35,7 @@ import { NoteBox, NoteKept } from '../notes.tsx';
 import { MoreOfFile, OpenIn } from '../openin.tsx';
 import { causeOf } from '../problems.ts';
 import { Merging } from '../pulling.tsx';
-import { change, mark, resolve, useRepository } from '../repository.ts';
+import { askAgain, change, mark, resolve, useRepository } from '../repository.ts';
 import { closeAll, useRequest } from '../requests.ts';
 import { commentsOf, nameIn, setComments, setLooks, setView, useComments, useHead, useLooks, useSides, useTurnChanged, useView, useWhole, useWidth, wantHead, type Scope, type Sides, type View } from '../review.ts';
 import { transcriptOf } from '../steady.ts';
@@ -126,7 +126,7 @@ export function Changes({ session }: { readonly session: SessionState }) {
   const looks = useLooks();
 
   // What the next commit takes (`chosen.ts`). A merge under way is committed whole or not at all.
-  const { repository, marks, doing, request, beside } = useRepository(session, view.scope === 'head');
+  const { repository, problem: unread, marks, doing, request, beside } = useRepository(session, view.scope === 'head');
   const waiting = view.scope === 'head' ? (head.value?.files ?? []) : [];
   const staged = repository ?? { staged: [], partly: [] };
   const merging = repository?.doing !== undefined;
@@ -230,7 +230,16 @@ export function Changes({ session }: { readonly session: SessionState }) {
     );
   const next = { project: session.project, files: chosen, of: waiting.length, busy };
   const git =
-    view.scope !== 'head' || head.value === undefined || head.value === null ? null : (
+    view.scope !== 'head' || head.value === undefined || head.value === null ? null : repository === undefined && unread !== undefined ? (
+      <div className="git-part">
+        <p className="undo-note" role="alert">
+          {t('提交与推送不可用：{why}', { why: causeOf(unread) })}{' '}
+          <button type="button" className="link" data-act="again" onClick={() => askAgain(session.project)}>
+            {t('重试')}
+          </button>
+        </p>
+      </div>
+    ) : (
       <div className="git-part">
         <Merging project={session.project} listed={(path) => byPath.has(path)} />
         <Halted {...next} />

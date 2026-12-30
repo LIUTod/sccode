@@ -37,12 +37,14 @@ import { machineHere } from './machine.ts';
 import { looksByItself, meant } from './meant.ts';
 import { copyAt, lastNote } from './copies.ts';
 import { knowFolder } from './moved.ts';
+import { repositoriesThere } from './farrepository.ts';
 import { programsOf } from './programs.ts';
 import { goalFileIn, goalSaidIn } from './nextgoal.ts';
 import { setAside } from './notes.ts';
 import { LONG, Openings } from './opening.ts';
 import { foldersTo, projectNotesFile } from './prompt.ts';
-import { repositories, type RepositoriesSetup } from './repository.ts';
+import type { RepositoriesSetup } from './repository.ts';
+import { groundHere } from './repositoryground.ts';
 import { findSkills, usable } from './skills.ts';
 import { oldGrown, oldHome } from './from-scream-code.ts';
 import { openInstaller } from './install.ts';
@@ -576,7 +578,9 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   };
 
   /** What the repositories sessions work in name, and what of it the person knows. */
-  const programs = programsOf({ home, run: repositories(setup.env === undefined ? {} : { env: async () => setup.env! }).run, ...(setup.now === undefined ? {} : { now: setup.now }) });
+  const ground = groundHere(setup.env === undefined ? {} : { env: async () => setup.env! });
+  const repositoryThere = repositoriesThere(home, servers.forSessions.machine);
+  const programs = programsOf({ home, ground, elsewhere: repositoryThere, ...(setup.now === undefined ? {} : { now: setup.now }) });
 
   const modelSaid = (lines: readonly Line[]): string | undefined => {
     const chosen = lines.findLast((line) => line.kind === 'set' && line.what === 'model');
@@ -1259,6 +1263,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     terminals,
     servers,
     programs,
+    repositoryThere,
     now: () => setup.now?.() ?? new Date(),
     environment,
     tell,

@@ -58,6 +58,7 @@ const KNOWN: readonly Known[] = [
   [/^the settings of this repository cannot be read by git$/, () => t('git 无法读取此仓库的配置'), 'whole'],
   [/^git did not list the changes in time$/, () => t('git 未在时限内列出改动'), 'whole'],
   [/^the files changed since they were listed$/, () => t('文件在列出后有变化，核对后重试'), 'whole'],
+  [/^git (\d[\d.]*) is too old: ([\d.]+) or later is needed$/, (found) => t('git 版本为 {version}，需要 {least} 或更高版本', { version: found[1]!, least: found[2]! }), 'whole'],
   [/^no model is set up$/, () => t('尚未设置模型'), 'whole'],
   [/^the model gave no message$/, () => t('模型的回复为空'), 'whole'],
   [/ is not a skill listed here$/, () => t('该技能已不存在')],

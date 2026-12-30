@@ -2440,7 +2440,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       const before = quietly(snapshot(n, 'start'));
       ready = Promise.all([
         before,
-        ...(far === undefined ? [project, ...folders()] : []).map((one) => quietly(setup.before?.(one) ?? Promise.resolve())),
+        ...[project, ...folders()].map((one) => quietly(setup.before?.(one) ?? Promise.resolve())),
         // A member's turn runs within others: where nothing shuts commands in, what is found then may be their doing.
         quietly(history.keep(`changes found ${shutIn || memberOf === undefined ? 'before' : 'during'} turn ${String(n)} of session ${id}`)),
       ]);
