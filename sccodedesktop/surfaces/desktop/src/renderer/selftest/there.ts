@@ -58,6 +58,7 @@ export const walk: AreaWalk = {
     'there-page': '回答裡的 localhost 鏈接：在會話的瀏覽器中打開服務器上的頁面', 'page-listed': '打開了一頁，地址是 localhost:3000', 'page-shown': '標題是服務器上那一頁的',
     'there-files': '「文件」：服務器上的文件夾', 'files-listed': '列著新建的文件',
     'there-changes': '「改动」：未提交的兩個文件', 'changes-listed': '兩個文件都列著',
+    'there-old': '服務器的 git 太舊：列著未提交的文件，不能提交', 'changes-old': '寫著原因和重试', 'old-again': 'git 更新後，按重试可以提交',
     'there-asked': '影響整台服務器的命令：先詢問', 'asked-first': '寫明在 web-3 上運行命令',
     'there-undone': '回退之後：服務器上的文件回到原樣', 'undone-back': '文件是原來的內容，新建的不在了', 'undone-count': '標題欄不再寫未提交',
     'there-away': '連不上：「文件」寫明原因，可以重試', 'away-said': '寫著原因和重試', 'away-back': '恢復後按重試就列出來',
@@ -156,9 +157,18 @@ export const walk: AreaWalk = {
     actions.showTool(mine, 'changes');
     await until(() => text('.panel').includes('orders.js') && text('.panel').includes('limits.js'), 8000);
     await step('there-changes', [['changes-listed', () => text('.panel').includes('orders.js') && text('.panel').includes('limits.js')]]);
+    setView(mine, { scope: 'head' });
+    await until(() => present('.git-part [data-act="again"]'), 8000);
+    await step('there-old', [['changes-old', () => /git 版本为 1\.8\.3\.1/.test(text('.git-part')) && !present('.panel [data-act="commit"]')]]);
+    closeSmallWindow();
+    await world({ 'web-3.shop.test': { system: 'Debian 12', at: '203.0.113.33', own: '10.0.4.33' } });
+    actions.showTool(mine, 'changes');
+    await until(() => present('.git-part [data-act="again"]'), 8000);
+    click('.git-part [data-act="again"]');
+    const again = await until(() => present('.panel [data-act="commit"]'), 10_000);
     closeSmallWindow();
     await said('重启 nginx');
-    await step('there-asked', [['asked-first', () => questionsIn(getState(), mine).length === 1 && text('.capsule .ask').includes('web-3')]]);
+    await step('there-asked', [['old-again', () => again], ['asked-first', () => questionsIn(getState(), mine).length === 1 && text('.capsule .ask').includes('web-3')]]);
     for (const { question } of questionsIn(getState(), mine)) actions.answer(question, false);
     await until(() => !running(), 10_000);
 

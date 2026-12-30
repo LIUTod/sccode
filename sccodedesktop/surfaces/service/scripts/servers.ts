@@ -4,7 +4,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -49,6 +49,7 @@ const FILES: Readonly<Record<string, string>> = {
 /** What the site serves there, at a port of that server. */
 const ORDERS = `<!doctype html><meta charset="utf-8"><title>订单</title><style>body{font:15px/1.6 system-ui;margin:40px;color:#1d2126;background:#fff}table{border-collapse:collapse;margin-top:16px}td,th{padding:8px 24px 8px 0;text-align:left;border-bottom:1px solid #e3e6ea;font-weight:400}th{color:#69707a}</style><h1>订单</h1><table><tr><th>编号<th>客户<th>金额<tr><td>1042<td>林一<td>128.00<tr><td>1041<td>周南<td>64.50<tr><td>1040<td>何青<td>310.00</table>`;
 let account: string | undefined;
+const oldIn = (root: string): string => `${root}-git`;
 function accountThere(): string {
   const root = (account = realpathSync.native(mkdtempSync(join(tmpdir(), 'web-3-'))));
   for (const [path, content] of Object.entries(FILES)) {
@@ -67,6 +68,13 @@ function accountThere(): string {
   git('remote', 'add', 'origin', join(root, 'team', 'shop.git'));
   git('fetch', '-q', 'origin');
   git('branch', '-q', '--set-upstream-to=origin/main');
+  // Its git is an old one by the account's own settings, until it is brought up to date.
+  const own = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  mkdirSync(oldIn(root));
+  writeFileSync(join(oldIn(root), 'git'), `#!/bin/sh\nif [ -e "$0.old" ]; then for one; do [ "$one" = version ] && echo 'git version 1.8.3.1' && exit; done; fi\nexec '${own}' "$@"\n`);
+  writeFileSync(join(oldIn(root), 'git.old'), '');
+  writeFileSync(join(root, '.profile'), `PATH='${oldIn(root)}':"$PATH"\n`);
+  chmodSync(join(oldIn(root), 'git'), 0o755);
   return root;
 }
 let made: ReturnType<typeof madeUpSsh> | undefined;
@@ -95,7 +103,8 @@ export const script: Script = (request, kit) => {
   const said = /^servers: (\{[\s\S]*\})$/.exec(kit.last)?.[1];
   if (said !== undefined) {
     const now = JSON.parse(said) as Readonly<Record<string, MadeUpServer>>;
-    // Its files stay where they are.
+    // Its files stay where they are; its git is brought up to date.
+    if (now['web-3.shop.test']?.system !== undefined && account !== undefined) rmSync(join(oldIn(account), 'git.old'), { force: true });
     made?.set({ ...now, ...(now['web-3.shop.test'] === undefined || account === undefined ? {} : { 'web-3.shop.test': { ...now['web-3.shop.test'], real: account } }) });
     return kit.say('好。');
   }
