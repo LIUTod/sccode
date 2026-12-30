@@ -110,6 +110,8 @@ export interface GenerateOptions {
    * each request/retry so providers never retain mutable credential state.
    */
   auth?: ProviderRequestAuth;
+  /** Request-scoped fields of the body, for what only some services take. They stand over the provider's own of the same name. */
+  body?: Readonly<Record<string, unknown>>;
   /**
    * Host-side instrumentation hook fired immediately before invoking the
    * provider adapter's generate call.

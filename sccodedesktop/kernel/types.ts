@@ -14,6 +14,8 @@ export interface Request {
   readonly messages: readonly Message[];
   /** Tokens all of it takes, where the model's service counted the conversation: that, and what came since by its length. */
   readonly tokens?: number;
+  /** The conversation it is a question of: for a fork the one it came from, which begins with the same. None where it stands alone. */
+  readonly conversation?: string;
 }
 
 export interface Cost {

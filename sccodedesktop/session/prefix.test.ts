@@ -196,6 +196,39 @@ describe('the head of a request', () => {
     expect(otherLead!.here).toMatch(/The rules of web\.[^]*- web: How web is made\.[^]*The mode is 「完全放行/);
   });
 
+  it('a conversation goes by one name: opened again, with another model, and in a fork of it; a member has its own', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'sccode-prefix-'));
+    made.push(root);
+    const home = openHome(join(root, '.sccode'), APP_SEED);
+    const project = join(root, 'project');
+    mkdirSync(project);
+    const asked: Request[] = [];
+    const model: Model = { ask: async (request) => (asked.push(request), asked.length === 1 ? said('', [{ tool: 'member', args: { task: 'Look.' } }]) : said('Done.')) };
+    const names = (): (string | undefined)[] => asked.map(({ conversation }) => conversation);
+    const opened = (more: Partial<Parameters<typeof openSession>[0]> = {}): Session => {
+      const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', app: 'sccode test', ...more });
+      open.push(session);
+      return session;
+    };
+    const first = opened();
+    await first.send('Hello.');
+    const [lead, member, after] = names();
+    expect([lead, after, asked.length]).toEqual([first.id, first.id, 3]);
+    expect(member).toMatch(/\S/);
+    expect(member).not.toBe(first.id);
+    first.setModel({ ask: model.ask }, 'another (m2)');
+    await first.send('Go on.');
+    await first.close();
+    const again = opened({ id: first.id });
+    await again.send('Back.');
+    const fork = opened({ from: { session: first.id, turn: 2 } });
+    await fork.send('Another way.');
+    const ofFork = opened({ from: { session: fork.id, turn: 3 } });
+    await ofFork.send('And another.');
+    expect(names().slice(3)).toEqual([first.id, first.id, first.id, first.id]);
+    expect(new Set([first.id, fork.id, ofFork.id]).size).toBe(3);
+  });
+
   it('a new stretch (the session opened again) has it all before the conversation, once', async () => {
     const { session, home, project, settled } = world(99);
     await session.send(`Hello: ${WORDS}.`);

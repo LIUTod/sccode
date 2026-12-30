@@ -91,6 +91,7 @@ describe('the side question', () => {
     expect([its.system, its.here]).toEqual([last.system, last.here]);
     expect(its.tools).toEqual(last.tools);
     expect(its.messages.slice(0, last.messages.length)).toEqual(last.messages);
+    expect([last.conversation, its.conversation]).toEqual([session, session]);
     expect(texts(its).slice(last.messages.length)).toEqual(['Answer 2.', 'Is it cancelled?', ASIDE]);
     expect(readFileSync(sessionFolder(home, session).records, 'utf8')).toBe(before);
     await send('Go on.');

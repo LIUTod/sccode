@@ -1061,6 +1061,7 @@ export class OpenAIResponsesChatProvider implements ChatProvider {
         store: false,
         stream: this._stream,
         ...kwargs,
+        ...options?.body,
       };
 
       if (

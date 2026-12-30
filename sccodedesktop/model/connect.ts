@@ -16,6 +16,7 @@ import { noneRefused, openDepth, type Depth, type Refused } from './depth.ts';
 import { ENDED_EARLY, failureKind, wordsOf, worthAsking } from './failures.ts';
 import { openSight, type Prepared, type Sight } from './pictures.ts';
 import { unreached } from './proxy.ts';
+import { extrasOf, noExtras, openBeside, type Extras } from './beside.ts';
 import { fieldOf, givenBack, saidOfThinking, wantedBy, wantsOtherwise, type Wanted } from './thinking-back.ts';
 import { APIConnectionError, APIFinishReasonError, APIProviderRateLimitError, APIStatusError } from './wire/errors.ts';
 import { generate, type GenerateResult } from './wire/generate.ts';
@@ -79,7 +80,7 @@ export function connect(connection: Connection, retry: RetryPolicy = DEFAULT_RET
   const options = {
     model: connection.model,
     // Not the name of the library the request is made with, which a packed program has in a shortened form at that.
-    // One name for all this session asks: what was read before is found again by it.
+    // A sign-in's questions have a name each; those of a conversation have its own instead (`beside.ts`).
     defaultHeaders: { 'User-Agent': AGENT, ...(connection.token === undefined ? {} : { 'session-id': randomUUID() }) },
     ...(connection.token === undefined ? {} : { packs: true }),
     ...(connection.baseUrl === undefined ? {} : { baseUrl: addressFor(connection.protocol, connection.baseUrl) }),
@@ -90,7 +91,7 @@ export function connect(connection: Connection, retry: RetryPolicy = DEFAULT_RET
   const ways = connection.ways ?? waysByName(connection.model);
   const depth = connection.thinks === false ? undefined : openDepth(connection.thinking, ways, connection.protocol, refusedBy(connection));
   const window = connection.window ?? provider.getContextSizeLimit?.();
-  return { model: modelOf(provider, retry, (words) => withoutKey(words, connection.key), sightOf(connection), lengthOf(connection, window), depth, backTo(connection), endOf(connection), connection.token), window };
+  return { model: modelOf(provider, retry, (words) => withoutKey(words, connection.key), sightOf(connection), lengthOf(connection, window), depth, backTo(connection), endOf(connection), connection.token, extrasFor(connection)), window };
 }
 
 /** What each connection's service refused of thinking, kept as `sights` are. */
@@ -108,6 +109,16 @@ function backTo({ protocol, baseUrl, model }: Connection): Wanted {
   const name = JSON.stringify([protocol, baseUrl, model]);
   const had = backs.get(name) ?? wantedBy({ protocol, baseUrl, model });
   backs.set(name, had);
+  return had;
+}
+
+/** What each connection's service takes beside a question, kept as `sights` are. A sign-in's service is another than that a key is for. */
+const extras = new Map<string, Extras>();
+function extrasFor({ protocol, baseUrl, model, token }: Connection): Extras {
+  const signedIn = token !== undefined;
+  const name = JSON.stringify([protocol, baseUrl, model, signedIn]);
+  const had = extras.get(name) ?? extrasOf({ protocol, baseUrl, model, signedIn });
+  extras.set(name, had);
   return had;
 }
 
@@ -151,8 +162,8 @@ function endOf({ protocol, baseUrl, model }: Connection): End {
   return had;
 }
 
-/** Forgets what the services answered: each is sent pictures, the level chosen, the length known and the thinking it is taken to want again, and answers anew. */
-export const forgetAnswered = (): void => (sights.clear(), refusals.clear(), lengths.clear(), backs.clear(), ends.clear());
+/** Forgets what the services answered: each is sent pictures, the level chosen, the length known, the thinking it is taken to want and what goes beside the question again, and answers anew. */
+export const forgetAnswered = (): void => (sights.clear(), refusals.clear(), lengths.clear(), backs.clear(), ends.clear(), extras.clear());
 
 /** What a service said, without the key: some say back the one they were given, and what failed is shown and recorded. */
 export function withoutKey(words: string, key: string | readonly string[] | undefined): string {
@@ -160,18 +171,19 @@ export function withoutKey(words: string, key: string | readonly string[] | unde
 }
 
 /** The kernel's model over any wire-layer provider (also how tests give it a scripted one). `hide`: takes out of a failure's words what must not be told. */
-export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RETRY, hide: (words: string) => string = (words) => words, sight: Sight = openSight(), length: Length = openLength(), depth?: Depth, back: Wanted = wantedBy({ protocol: '', model: '' }), end: End = { marked: undefined }, token?: Connection['token']): Model {
+export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RETRY, hide: (words: string) => string = (words) => words, sight: Sight = openSight(), length: Length = openLength(), depth?: Depth, back: Wanted = wantedBy({ protocol: '', model: '' }), end: End = { marked: undefined }, token?: Connection['token'], known: Extras = noExtras()): Model {
   return {
     async ask(request: Request, signal: AbortSignal, live: (event: ModelLive) => void, waiting?: (askNow: () => void) => void): Promise<Answer | Failure> {
       let pictures = sight.prepare(request.messages);
       // First what holds here, after a system text that is the same everywhere (`kernel/types.ts`).
       const opening: Message[] = request.here === undefined || request.here === '' ? [] : [{ role: 'user', content: wrap([{ type: 'text', text: request.here }], 'sccode'), toolCalls: [] }];
       const field = fieldOf(request.messages);
+      const beside = openBeside(known, request.conversation, request.messages);
       /** How the thinking of earlier answers went back in the last request. */
       let how = back.how;
       const wired = (): Message[] => {
         how = back.how;
-        return [...opening, ...request.messages.filter(saysSomething).map((message) => toWire(message.role === 'assistant' ? { ...message, parts: givenBack(message, back, how, field) } : message, pictures))].map(inWhole);
+        return [...opening, ...request.messages.filter(saysSomething).map((message) => toWire(message.role === 'assistant' ? { ...message, parts: beside.given(givenBack(message, back, how, field)) } : message, pictures))].map(inWhole);
       };
       let history = wired();
       const system = whole(request.system);
@@ -203,6 +215,8 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
         const spent = (): Cost => ({ ...costOf(opened, Date.now() - started, first, writes.thought(Date.now())), ...(before === undefined ? {} : { before: { ...before, ms: started - began } }), ...(pictures.unseen.length === 0 ? {} : { unseen: unseen() }) });
         const signed = token === undefined ? undefined : await token(renewed);
         if (token !== undefined && signed === undefined) return { failure: 'unavailable', kind: 'key', message: SIGN_IN_OVER, ...(before === undefined ? {} : { cost: { before: { ...before, ms: started - began } } }) };
+        const naming = beside.naming();
+        const auth = { ...(signed === undefined ? {} : { apiKey: signed }), ...(naming?.headers === undefined ? {} : { headers: { ...naming.headers } }) };
         try {
           const thinking = unthinking ? provider.withThinking('off') : (depth?.of(provider) ?? provider);
           const result = await generate(asked === undefined ? thinking : (thinking.withMaxCompletionTokens?.(asked) ?? thinking), system, tools, history, {
@@ -221,8 +235,9 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
               // Another message of the same answer: apart from the last one on the screen as well.
               live({ kind: 'delta', part: !joined && spoke && piece.type === 'text' ? { type: 'text', text: `\n\n${piece.text}` } : piece });
             },
-          }, { signal, onStream: (stream) => { opened = stream; }, ...(signed === undefined ? {} : { auth: { apiKey: signed } }) });
+          }, { signal, onStream: (stream) => { opened = stream; }, ...(Object.keys(auth).length === 0 ? {} : { auth }), ...(naming === undefined ? {} : { body: naming.body }) });
           sight.took(pictures);
+          beside.took();
           if (signal.aborted) return stopped(partsOf(written), spent());
           if (result.finishReason !== null) end.marked = true;
           else {
@@ -241,6 +256,8 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
         } catch (error) {
           const ended = spent();
           if (written.length > 0) shown = partsOf(written);
+          if (first === undefined) beside.other();
+          else beside.took();
           if (signal.aborted) return stopped(shown, ended);
           // A request the service answered counts what the service reported, however it ended.
           const cost = opened !== undefined ? { cost: ended } : ended.before === undefined ? {} : { cost: { before: ended.before } };
@@ -263,6 +280,12 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
             history = wired();
             continue;
           }
+          // Refused for what goes beside the question, and the refusal names it: the same question without it, at once.
+          const refused = first === undefined && (kind === 'request' || kind === 'service');
+          if (refused && beside.named(reason)) {
+            history = wired();
+            continue;
+          }
           // Refused for its pictures: the same question without them, at once. Each time there are fewer.
           const fewer = first === undefined ? sight.lesser(request.messages, pictures, error, reason) : undefined;
           if (fewer !== undefined) {
@@ -280,6 +303,13 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
           }
           // Refused for how hard it was to think: the same question with the nearest level left, at once.
           if (kind === 'request' && ofThinking === undefined && first === undefined && error instanceof APIStatusError && depth?.refused(reason) === true) continue;
+          // Refused, and nothing says for what: without what this service has never answered with, at once.
+          if (refused && kind === 'request' && beside.unsure(false)) {
+            // Pictures left out before this, to see: it may not have been they.
+            if (pictures.trial?.about === false) pictures = sight.prepare(request.messages);
+            history = wired();
+            continue;
+          }
           if (kind === 'too-large') return { failure: 'full', kind, message: reason, ...cost };
           const again = worthAsking(error, kind, opened !== undefined);
           // Nothing of it got there: no attempt at an answer, but a network to wait for, where someone waits beside it.
@@ -301,6 +331,8 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
             const until = asksFor > LONGEST_WAIT_MS ? { until: new Date(Date.now() + asksFor).toISOString() } : {};
             return { failure: failureOf(error), kind, message: reason, ...(again ? { transient: true as const } : {}), ...until, ...(away === undefined ? {} : { since: away.since }), ...(shown.length === 0 ? {} : { said: shown }), ...cost };
           }
+          // Some gateways pass a refusal on as a failure of their own: asked again, it is without that as well.
+          if (refused && beside.unsure(true)) history = wired();
           const inMs = waitFor(error, told.attempt - 1);
           live({ ...told, inMs, reason });
           const now = new AbortController();

@@ -574,6 +574,7 @@ export class OpenAILegacyChatProvider implements ChatProvider {
       messages,
       stream: this._stream,
       ...kwargs,
+      ...options?.body,
     };
 
     if (tools.length > 0) {

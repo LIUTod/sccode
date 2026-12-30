@@ -1539,6 +1539,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     return sent.messages(sent.context(writer.lines()).messages);
   };
 
+  /** Whose conversation it is by how it begins: a fork's is the one it came from, until a handoff begins its own. */
+  const conversationOf = (messages: readonly Message[]): string => messages[0]?.source.session ?? id;
+
   /**
    * What the model was told as this stretch began: from the first question after the session
    * opens and from each handoff, it stays as it is, so the head of every request is the same and a service's cache holds.
@@ -1585,7 +1588,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     }
     if (starts) toldNow(sections, writer.lines().length);
     if (full || first || rebuilt.system !== system || rebuilt.here !== here || added.length > 0 || removed.length > 0) rebuilt = rebuildNow();
-    return { system: rebuilt.system, here: rebuilt.here, tools: rebuilt.tools, messages: messagesNow(), ...countedOf(rebuilt) };
+    const messages = messagesNow();
+    return { system: rebuilt.system, here: rebuilt.here, tools: rebuilt.tools, messages, ...countedOf(rebuilt), conversation: conversationOf(messages) };
   };
 
   /**
@@ -1670,7 +1674,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       for (let cuts = 0, calls = 0; ; ) {
         const { system, here, tools } = context();
         const conversation = messages();
-        const outcome = await askModel({ system, ...(here === undefined ? {} : { here }), tools: short ? [] : tools, messages: conversation, ...counted }, signal, live, messages, { handoff: true }).catch((error: unknown): Failure => ({ failure: 'other', message: error instanceof Error ? error.message : String(error) }));
+        const outcome = await askModel({ system, ...(here === undefined ? {} : { here }), tools: short ? [] : tools, messages: conversation, ...counted, conversation: conversationOf(conversation) }, signal, live, messages, { handoff: true }).catch((error: unknown): Failure => ({ failure: 'other', message: error instanceof Error ? error.message : String(error) }));
         if (!short) tookLess(outcome);
         if ('failure' in outcome) {
           write({ kind: 'model', ...outcome.cost, finish: outcome.failure, handoff: true, ...(outcome.kind === undefined ? {} : { failure: outcome.kind }) });
@@ -2414,7 +2418,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         request(read) {
           const rebuilt = rebuildFor(read, to.speaking);
           const { system, here, tools, messages } = rebuilt;
-          return { system, here, tools, messages: messages.map(located), ...countedOf(rebuilt) };
+          return { system, here, tools, messages: messages.map(located), ...countedOf(rebuilt), conversation: conversationOf(messages) };
         },
         model: to.model,
         window: limits.of(to.speaking, to.window),

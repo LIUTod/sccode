@@ -1101,6 +1101,7 @@ export class AnthropicChatProvider implements ChatProvider {
     if (this._metadata !== undefined) {
       createParams['metadata'] = this._metadata;
     }
+    Object.assign(createParams, options?.body);
 
     const requestOptions: Record<string, unknown> = {};
     const headers = mergeRequestHeaders(extraHeaders, options?.auth?.headers);
