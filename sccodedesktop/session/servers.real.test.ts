@@ -1,22 +1,32 @@
 /**
- * The system's own ssh and a real sshd, on this computer's own address: the way in, what is asked on it, a look, and a
- * command by way of the connection that is open. Only on the build farm: nowhere else is a server begun or reached.
+ * The system's own ssh and a real sshd, on this computer's own address: the way in, what is asked on it, a look, a
+ * command by way of the connection that is open, the ports there, and a project there from the choice of its folder to
+ * its commit. Only on the build farm: nowhere else is a server begun or reached.
  */
 
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createServer as createSite, type Server } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 
+import { fetchThere } from '@sccode/hands';
 import { openHome } from '@sccode/home/store';
+import type { Answer } from '@sccode/kernel';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
-import { until } from '../limits.ts';
-import { openServers, type Servers } from './servers.ts';
+import { atLeast, until } from '../limits.ts';
+import { openHost } from './host.ts';
+import type { Notice, Request } from './protocol.ts';
+import { openServers, type ServerComing, type Servers } from './servers.ts';
+import { posixShell } from './testing.ts';
 
-describe.runIf(process.env['CI'] !== undefined && process.platform === 'linux')('a real server', () => {
-  const place = mkdtempSync(join(tmpdir(), 'sccode-sshd-'));
+describe.runIf(process.env['CI'] !== undefined && process.platform !== 'win32')('a real server', () => {
+  const place = realpathSync(mkdtempSync(join(tmpdir(), 'sccode-sshd-')));
+  /** Two sites there, of which others may come through to the first alone; and a port where nothing listens. */
+  const sites: Server[] = [];
+  let [open, shut, none] = [0, 0, 0];
   const word = ['open', 'made', 'up'].join('-');
   let sshd: ChildProcess;
   let servers: Servers | undefined;
@@ -25,11 +35,23 @@ describe.runIf(process.env['CI'] !== undefined && process.platform === 'linux')(
   beforeAll(async () => {
     for (const [name, its] of [['host', ''], ['mine', word]] as const) execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', its, '-C', 'made up', '-f', join(place, name)]);
     writeFileSync(join(place, 'allowed'), readFileSync(join(place, 'mine.pub')));
-    const free = createServer().listen(0, '127.0.0.1');
-    await new Promise((done) => free.once('listening', done));
-    const { port } = free.address() as AddressInfo;
-    await new Promise((done) => free.close(done));
-    writeFileSync(join(place, 'sshd_config'), [`ListenAddress 127.0.0.1:${String(port)}`, `HostKey ${join(place, 'host')}`, `AuthorizedKeysFile ${join(place, 'allowed')}`, `PidFile ${join(place, 'pid')}`, 'StrictModes no', 'UsePAM no', 'PasswordAuthentication no', 'Subsystem sftp internal-sftp', ''].join('\n'));
+    const free = async (): Promise<number> => {
+      const its = createServer().listen(0, '127.0.0.1');
+      await new Promise((done) => its.once('listening', done));
+      const { port } = its.address() as AddressInfo;
+      await new Promise((done) => its.close(done));
+      return port;
+    };
+    const site = async (): Promise<number> => {
+      const its = createSite((request, response) => response.end(`${request.headers.host ?? ''}${request.url ?? ''}`)).listen(0, '127.0.0.1');
+      await new Promise((done) => its.once('listening', done));
+      sites.push(its);
+      return (its.address() as AddressInfo).port;
+    };
+    [open, shut] = [await site(), await site()];
+    none = await free();
+    const port = await free();
+    writeFileSync(join(place, 'sshd_config'), [`ListenAddress 127.0.0.1:${String(port)}`, `HostKey ${join(place, 'host')}`, `AuthorizedKeysFile ${join(place, 'allowed')}`, `PidFile ${join(place, 'pid')}`, 'StrictModes no', 'UsePAM no', 'PasswordAuthentication no', 'Subsystem sftp internal-sftp', `PermitOpen localhost:${String(open)} 127.0.0.1:${String(open)} localhost:${String(none)}`, ''].join('\n'));
     sshd = spawn('/usr/sbin/sshd', ['-D', '-e', '-f', join(place, 'sshd_config')], { stdio: ['ignore', 'ignore', 'pipe'] });
     sshd.on('error', (error) => (said += error.message));
     sshd.stderr!.on('data', (text: Buffer) => (said += text.toString()));
@@ -40,6 +62,7 @@ describe.runIf(process.env['CI'] !== undefined && process.platform === 'linux')(
   });
   afterAll(() => {
     servers?.close();
+    for (const its of sites) its.close();
     sshd.kill();
   });
 
@@ -78,5 +101,86 @@ describe.runIf(process.env['CI'] !== undefined && process.platform === 'linux')(
     writeFileSync(join(place, 'sent'), 'as it is\n');
     execFileSync(join(bin, 'scp'), ['-q', join(place, 'sent'), `farm:${join(place, 'came')}`]);
     expect(readFileSync(join(place, 'came'), 'utf8')).toBe('as it is\n');
+  });
+
+  test('its ports: many at once through the one connection; where nothing listens, and where nobody is let through', async () => {
+    const one = servers!;
+    const get = fetchThere({ server: 'farm', ports: one.forSessions.machine(one.far('farm')!).ports, names: () => [] });
+    const read = async (path: string): Promise<string> => (await get(`http://localhost:${String(open)}/${path}`)).text();
+    expect(await read('a')).toBe(`localhost:${String(open)}/a`);
+    const names = Array.from({ length: 24 }, (_, n) => String(n));
+    expect(await Promise.all(names.map(read))).toEqual(names.map((name) => `localhost:${String(open)}/${name}`));
+    await expect(get(`http://localhost:${String(none)}/`)).rejects.toMatchObject({ cause: { message: `nothing takes connections at localhost:${String(none)} on farm` } });
+    await expect(get(`http://localhost:${String(shut)}/`)).rejects.toMatchObject({ cause: { message: 'the ssh service of farm lets nobody through to its ports (AllowTcpForwarding in its sshd_config)' } });
+    // From this computer's own browser: by a port here.
+    expect(await (await fetch(await one.openHere('farm', `http://0.0.0.0:${String(open)}/b`))).text()).toMatch(/^localhost:\d+\/b$/);
+  });
+
+  test('a project there: its folder is chosen, a session works in it, its changes are committed there', { timeout: atLeast(120_000) }, async () => {
+    const shop = join(place, 'srv', 'shop');
+    mkdirSync(join(shop, 'src'), { recursive: true });
+    writeFileSync(join(shop, 'src', 'a.js'), 'const price = 1;\n');
+    const git = (...args: string[]): string => execFileSync('git', args, { cwd: shop, encoding: 'utf8' }).trim();
+    git('init', '-q', '-b', 'main');
+    for (const [key, value] of [['user.name', 'deploy'], ['user.email', 'deploy@example.invalid'], ['commit.gpgsign', 'false']] as const) git('config', key, value);
+    git('add', '-A');
+    git('commit', '-qm', 'Start');
+
+    const calls = (...all: (readonly [tool: string, args: object])[]): Answer => ({ said: [], calls: all.map(([tool, args], n) => ({ id: `c${String(n)}`, tool, args })), cost: {}, finish: 'calls' });
+    const answers: Answer[] = [
+      calls(['read', { path: 'src/a.js' }]),
+      calls(['edit', { path: 'src/a.js', old_string: 'price = 1', new_string: 'price = 100' }], ['write', { path: 'src/new/b.js', content: 'export {};\n' }]),
+      calls(['shell', { command: 'pwd; echo "over $SSH_CONNECTION"; git status --short' }]),
+      { said: [{ type: 'text', text: 'done' }], calls: [], cost: {}, finish: 'end' },
+    ];
+    const heard: string[] = [];
+    const notices: Notice[] = [];
+    const host = openHost(
+      {
+        home: join(place, 'home-2'),
+        confinement: { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] },
+        connect: () => ({ model: { ask: async (request) => (heard.push(JSON.stringify(request.messages.at(-1))), answers.shift()!) } }),
+        shell: posixShell,
+        env: process.env,
+        timeZone: 'UTC',
+        scheduleEveryMs: 0,
+        servers: { person: join(place, 'person') },
+      },
+      (notice) => notices.push(notice),
+    );
+    let id = 0;
+    const ask = async <R>(request: Record<string, unknown>): Promise<R> => {
+      const answer = await host.handle({ id: (id += 1), ...request } as Request);
+      if (!answer.ok) throw new Error(`${String(request['kind'])}: ${answer.error}\n${said}`);
+      return answer as R;
+    };
+    try {
+      await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+      expect(await ask({ kind: 'server-add', to: 'farm' })).not.toHaveProperty('serverNot');
+      await until(async () => {
+        const { servers: all, coming } = await ask<{ servers: readonly unknown[]; coming?: ServerComing }>({ kind: 'servers', near: true });
+        if (coming?.why !== undefined) throw new Error(`${coming.why}: ${coming.said ?? ''}\n${said}`);
+        if (coming?.asks !== undefined) await ask({ kind: 'server-answer', value: coming.asks.kind === 'print' ? 'yes' : word });
+        return all.length === 1;
+      });
+      expect(await ask({ kind: 'far-folder', server: 'farm', path: join(place, 'srv') })).toMatchObject({ folder: { folders: [{ name: 'shop', repository: true }] } });
+      const { project } = await ask<{ project: string }>({ kind: 'far-project', server: 'farm', folder: shop });
+      const { session } = await ask<{ session: string }>({ kind: 'open', project });
+      await ask({ kind: 'mode', session, mode: 'ask' });
+      await ask({ kind: 'send', session, text: 'prices in cents' });
+      await until(() => notices.some((one) => one.notice === 'turn' && !one.running) || notices.some((one) => one.notice === 'question'));
+      expect(notices.filter((one) => one.notice === 'question')).toEqual([]);
+      expect(readFileSync(join(shop, 'src', 'a.js'), 'utf8')).toBe('const price = 100;\n');
+      expect(heard.at(-1)).toContain(shop);
+      expect(heard.at(-1)).toContain('over 127.0.0.1');
+      expect(heard.at(-1)).toContain('?? src/new/');
+      const { read } = await ask<{ read: { files: readonly { path: string; stamp: string }[] } }>({ kind: 'far-files', project, ask: { what: 'head' } });
+      expect(read.files.map(({ path }) => path).sort()).toEqual(['src/a.js', 'src/new/b.js']);
+      expect(await ask({ kind: 'repository-do', project, act: { what: 'commit', files: read.files.map(({ path, stamp }) => ({ path, stamp })), message: 'In cents' } })).toMatchObject({ did: { ok: true, subject: 'In cents' } });
+      expect(git('log', '-1', '--format=%an %s')).toBe('deploy In cents');
+      expect(git('status', '--short')).toBe('');
+    } finally {
+      await host.close();
+    }
   });
 });
