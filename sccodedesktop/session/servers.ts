@@ -134,13 +134,15 @@ export interface SessionServer {
   /** The folders of the projects that work with it. */
   readonly projects?: readonly string[];
   readonly system?: string;
+  /** When the person added it. */
+  readonly added: string;
   /** It lets sccode in by what the person typed, and this system's ssh cannot share that way: no command gets there. */
   readonly apart?: true;
 }
 export interface ServersForSessions {
   all(): readonly SessionServer[];
-  /** The way there of one session: to those it is joined to, by name, and to no others. */
-  wayFor(joined: (server: string) => boolean): SessionWay;
+  /** The way there of one session: to those it is joined to, and to no others. */
+  wayFor(joined: (server: Pick<SessionServer, 'name' | 'added'>) => boolean): SessionWay;
 }
 export interface SessionWay {
   /** Undefined while there is no server. What is started with it goes by it for as long as it runs. */
@@ -360,7 +362,7 @@ export function openServers(setup: ServersSetup): Servers {
     return Buffer.byteLength(path) > 84 ? undefined : path;
   };
   /** A folder of settings for each session that reaches them, with those it is joined to alone: an open connection is a way in that asks nothing. */
-  const ways = new Set<{ readonly joined: (server: string) => boolean; its?: { readonly folder: string; readonly way: Way } }>();
+  const ways = new Set<{ readonly joined: Parameters<ServersForSessions['wayFor']>[0]; its?: { readonly folder: string; readonly way: Way } }>();
   let folders = 0;
   const writeSettings = (at: string, folder: string, those: readonly Held[]): void => {
     const reached: Reached[] = those.map((one) => {
@@ -372,7 +374,7 @@ export function openServers(setup: ServersSetup): Servers {
     writeFileSync(partial, sshConfig(reached, person), { mode: 0o600 });
     renameOver(partial, configAt(at));
   };
-  const writeWay = (folder: string, { joined, its }: Parameters<typeof ways.add>[0]): void => void (its !== undefined && writeSettings(its.folder, folder, [...held.values()].filter((one) => joined(one.its.name))));
+  const writeWay = (folder: string, { joined, its }: Parameters<typeof ways.add>[0]): void => void (its !== undefined && writeSettings(its.folder, folder, [...held.values()].filter((one) => joined(one.its))));
   const writeConfig = (folder: string): void => {
     writeSettings(folder, folder, [...held.values(), ...(coming === undefined ? [] : [coming])]);
     for (const one of ways) writeWay(folder, one);
@@ -928,7 +930,7 @@ export function openServers(setup: ServersSetup): Servers {
           const itself = bare(own?.to ?? its.to);
           const port = own?.port ?? its.port;
           const hosts = [...new Set([itself, ...theirs.filter(({ to, port }) => bare(to) === itself && (alias || (port ?? 22) === (its.port ?? 22))).map(({ name }) => name)])].filter((host) => host !== its.name);
-          return { name: its.name, address: shownAs(its), hosts, ...(port === undefined ? {} : { port }), ...(its.projects === undefined ? {} : { projects: its.projects }), ...(one.system === undefined ? {} : { system: one.system }), ...(apartNow(one) ? { apart: true } : {}) };
+          return { name: its.name, address: shownAs(its), added: its.added, hosts, ...(port === undefined ? {} : { port }), ...(its.projects === undefined ? {} : { projects: its.projects }), ...(one.system === undefined ? {} : { system: one.system }), ...(apartNow(one) ? { apart: true } : {}) };
         });
       },
       wayFor(joined) {

@@ -830,18 +830,25 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   }
   /** The servers it is joined to (`servers.ts`), by name, as the record says them; a member's are its lead's. */
   let joined: readonly string[] = Array.isArray(settings['servers']) ? (settings['servers'] as unknown[]).filter((name) => typeof name === 'string') : [];
+  /** When that was last said: a server added since is another, also under the name of one that was taken away. */
+  let joinedAt = Date.parse(writer.lines().findLast((line) => line.kind === 'set' && line.what === 'servers')?.at ?? '');
+  const isJoined = ({ name, added }: Pick<SessionServer, 'name' | 'added'>): boolean => joined.includes(name) && !(Date.parse(added) > joinedAt);
+  const joinedNow = (): readonly string[] => {
+    const all = joined.length === 0 ? [] : (setup.servers?.all() ?? []);
+    return joined.filter((name) => all.every((one) => one.name !== name || isJoined(one)));
+  };
   if (setup.id === undefined && setup.from === undefined && memberOf === undefined && (setup.joins ?? []).length > 0) {
     joined = [...new Set(setup.joins)];
-    write({ kind: 'set', what: 'servers', to: joined, by: 'app' });
+    joinedAt = Date.parse(write({ kind: 'set', what: 'servers', to: joined, by: 'app' }).at);
   }
   /** Those of the person's there are now. */
   const serversNow = (): readonly SessionServer[] => {
-    const its = new Set(setup.leadServers?.joined() ?? joined);
+    const its = new Set(setup.leadServers?.joined() ?? joinedNow());
     return its.size === 0 ? [] : (setup.servers?.all() ?? []).filter(({ name }) => its.has(name));
   };
   /** Those its project works with and it does not: told where someone is there to be asked. */
-  const serversNear = (): readonly SessionServer[] => (memberOf !== undefined || setup.isWatched?.() === false ? [] : (setup.servers?.all() ?? []).filter(({ name, projects }) => projects?.includes(belongs) === true && !joined.includes(name)));
-  const route = setup.leadServers === undefined ? setup.servers?.wayFor((name) => joined.includes(name)) : setup.leadServers.route;
+  const serversNear = (): readonly SessionServer[] => (memberOf !== undefined || setup.isWatched?.() === false ? [] : (setup.servers?.all() ?? []).filter(({ name, projects }) => projects?.includes(belongs) === true && !joinedNow().includes(name)));
+  const route = setup.leadServers === undefined ? setup.servers?.wayFor(isJoined) : setup.leadServers.route;
   const way = (): Way | undefined => (serversNow().length === 0 ? undefined : route?.way());
   /** Those worked in now: one that is not there, or that something has taken the place of, waits until it is back. */
   const folders = (): readonly string[] => (memberOf === undefined ? added.filter(isThere) : usable(setup.leadFolders?.() ?? [], ground));
@@ -873,10 +880,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       : {
           servers: {
             all: () => {
-              const its = new Set(setup.leadServers?.joined() ?? joined);
+              const its = new Set(setup.leadServers?.joined() ?? joinedNow());
               return setup.servers!.all().map(({ name, hosts, port }) => ({ name, hosts, ...(port === undefined ? {} : { port }), joined: its.has(name) }));
             },
-            join: (names) => (setup.leadServers === undefined ? setServers([...joined, ...names]) : setup.leadServers.join(names)),
+            join: (names) => (setup.leadServers === undefined ? setServers([...joinedNow(), ...names]) : setup.leadServers.join(names)),
           },
         }),
     get undo() {
@@ -1210,7 +1217,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
               ...(opening.from === undefined ? {} : { from: opening.from }),
               leadRules: () => [...(setup.leadRules?.() ?? []), ...allowed],
               leadFolders: folders,
-              leadServers: { joined: () => joined, join: (names) => setServers([...joined, ...names]), route },
+              leadServers: { joined: joinedNow, join: (names) => setServers([...joinedNow(), ...names]), route },
               leadReady: untilReady,
               leadHolds: () => crew?.hold(opening.member.name) ?? ((): void => undefined),
               project: opening.project,
@@ -1954,10 +1961,11 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
   /** Joined to these servers from here on; each once. */
   const setServers = (next: readonly string[], only = false): void => {
-    const its = [...new Set(next)];
-    if (its.length === joined.length && its.every((name, at) => joined[at] === name)) return;
-    const came = only ? [] : its.filter((name) => !joined.includes(name));
+    const [was, its] = [joinedNow(), [...new Set(next)]];
+    if (its.length === was.length && its.every((name, at) => was[at] === name)) return;
+    const came = only ? [] : its.filter((name) => !was.includes(name));
     joined = its;
+    joinedAt = now().getTime();
     route?.changed();
     set('servers', its);
     emit({ kind: 'servers', servers: session.servers(), ...(came.length === 0 ? {} : { came }) });
@@ -2836,13 +2844,13 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       else if (!waking()) goalTurn();
     },
     folders: () => (memberOf === undefined ? added : folders()).map((path) => (isThere(path) ? { path } : { path, gone: true })),
-    servers: () => (memberOf === undefined ? joined : (setup.leadServers?.joined() ?? [])),
+    servers: () => (memberOf === undefined ? joinedNow() : (setup.leadServers?.joined() ?? [])),
     joinServer(name, only) {
       if (memberOf !== undefined || setup.servers?.all().some((one) => one.name === name) !== true) return false;
-      setServers([...joined, name], only);
+      setServers([...joinedNow(), name], only);
       return true;
     },
-    leaveServer: (name) => setServers(joined.filter((one) => one !== name)),
+    leaveServer: (name) => setServers(joinedNow().filter((one) => one !== name)),
     async addFolder(path) {
       const why = (): FolderWhy | undefined => cannotAdd(path, { ...ground, folders: added });
       if (why() !== undefined) return why();
