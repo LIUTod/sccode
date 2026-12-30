@@ -477,6 +477,27 @@ describe('the servers', () => {
     expect(servers.one('db')!.readings[2]!.past.filter((one) => one !== null)).toEqual([0.2]);
   });
 
+  test('for as long as the person paused it is told as that, also when sccode was started again meanwhile', async () => {
+    const { servers, start, state, now, pass } = begin({ 'web-1.example': {} });
+    servers.add('web-1.example');
+    await until(() => state('web-1') === 'ok');
+    const pausedFor = async (between: () => Servers): Promise<void> => {
+      servers.change('web-1', { paused: now().toISOString() });
+      pass(3_600_000);
+      const its = between();
+      pass(3_600_000);
+      its.change('web-1', { paused: null });
+      await until(() => state('web-1') === 'ok');
+      const [last] = its.one('web-1')!.notes;
+      expect(last).toMatchObject({ kind: 'unwatched', paused: true });
+      expect(Math.round((last as { ms: number }).ms / 3_600_000)).toBe(2);
+    };
+    await pausedFor(() => servers);
+    expect(kinds(servers, 'web-1')).toEqual(['unwatched', 'added']);
+    await pausedFor(() => (servers.close(), start()));
+    expect(kinds(open!, 'web-1')).toEqual(['unwatched', 'unwatched', 'added']);
+  });
+
   test('a server the file does not hold any more is not watched; one written into it is', async () => {
     const { servers, home, state, now } = begin({ 'web-1.example': {}, 'db.example': {} });
     servers.add('web-1.example');

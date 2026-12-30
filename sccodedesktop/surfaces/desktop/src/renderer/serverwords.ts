@@ -155,7 +155,7 @@ export function noteWords(note: ServerNote): { readonly words: string; readonly 
     case 'again':
       return { words: t('连接中断，{time}后恢复', { time: span(note.ms) }), look: 'ok' };
     case 'unwatched':
-      return { words: t('{time}未监测：sccode 未运行或本机睡眠', { time: span(note.ms) }), look: 'off' };
+      return { words: note.paused === true ? t('监测暂停了 {time}', { time: span(note.ms) }) : t('{time}未监测：sccode 未运行或本机睡眠', { time: span(note.ms) }), look: 'off' };
     case 'patrol':
       return note.needs === 0 ? { words: t('巡检：正常'), look: 'ok' } : { words: t('巡检：{n} 项需要处理', { n: note.needs }), look: 'wait' };
     case 'check':

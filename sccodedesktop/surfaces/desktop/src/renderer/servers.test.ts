@@ -95,8 +95,9 @@ describe('the servers in the window', () => {
     const at = SINCE;
     const notes = [
       { at, kind: 'added' }, { at, kind: 'over', what: 'disk', line: 0.85 }, { at, kind: 'back', what: 'cpu', line: 0.9, ms: 60_000 }, { at, kind: 'failed', name: 'nginx', of: 'service' }, { at, kind: 'well', name: 'api', of: 'container' },
-      { at, kind: 'away', why: 'timeout' }, { at, kind: 'again', ms: 60_000 }, { at, kind: 'unwatched', ms: 3_600_000 }, { at, kind: 'patrol', needs: 0 }, { at, kind: 'patrol', needs: 2 }, { at, kind: 'check', session: 's' },
+      { at, kind: 'away', why: 'timeout' }, { at, kind: 'again', ms: 60_000 }, { at, kind: 'unwatched', ms: 3_600_000 }, { at, kind: 'unwatched', ms: 3_600_000, paused: true }, { at, kind: 'patrol', needs: 0 }, { at, kind: 'patrol', needs: 2 }, { at, kind: 'check', session: 's' },
     ] as never[];
+    expect(noteWords(notes[8]!).words).toBe('监测暂停了 1 小时');
     for (const language of ['zh', 'en'] as const) {
       setPrefs({ language });
       for (const why of whys) for (const words of [shortWhy(why), whyWords(why, 'web-1.example')]) expect(words, String(why)).toMatch(language === 'zh' ? /[\u4e00-\u9fff]/ : /^[^\u4e00-\u9fff]{4,}$/);

@@ -287,6 +287,8 @@ export function openServers(setup: ServersSetup): Servers {
     failed: Map<string, { readonly since: number; readonly of: 'service' | 'container'; told: boolean }>;
     /** `from`: when it was found to be gone, whatever the reason was then. */
     away?: { readonly since: number; readonly from: number; told: boolean; why: DialWhy; said: string };
+    /** Since when it is watched again, where the person had paused that. */
+    resumed?: number;
     quiet: boolean;
     log: ServerLog;
     /** The part of the day the log was last written in. */
@@ -479,7 +481,7 @@ export function openServers(setup: ServersSetup): Servers {
         }
         const seconds = Math.max(0.001, (at - before.at) / 1000);
         // After a sleep the connection is most often gone: what counts is up to when that was found.
-        const gone = one.log.last === undefined ? 0 : (one.away?.from ?? at) - Date.parse(one.log.last);
+        const gone = one.log.last === undefined ? 0 : (one.away?.from ?? at) - Math.max(Date.parse(one.log.last), one.resumed ?? 0);
         if (gone > UNWATCHED_MS) note(one, { at: new Date(at).toISOString(), kind: 'unwatched', ms: gone });
         one.before = before;
         one.last = { look, at, busy, ms: event.ms, net: { down: Math.max(0, (look.net.down - before.look.net.down) / seconds), up: Math.max(0, (look.net.up - before.look.net.up) / seconds) } };
@@ -663,6 +665,7 @@ export function openServers(setup: ServersSetup): Servers {
       } else {
         const moved = had.its.to !== its.to || had.its.port !== its.port;
         const [was, is] = [had.its.paused !== undefined, its.paused !== undefined];
+        const paused = Date.parse(had.its.paused ?? '');
         if (moved) {
           // Another machine, for all that is known: what was read and given there was of the one before. What happened to it stays.
           forget(had);
@@ -673,6 +676,11 @@ export function openServers(setup: ServersSetup): Servers {
         }
         had.its = its;
         had.alias = alias;
+        if (was && !is) {
+          had.resumed = time();
+          const ms = had.resumed - paused;
+          if (ms > UNWATCHED_MS) note(had, { at: now().toISOString(), kind: 'unwatched', ms, paused: true });
+        }
         if (is && !was) stop(had);
         else if (!is && (was || moved)) {
           stop(had);

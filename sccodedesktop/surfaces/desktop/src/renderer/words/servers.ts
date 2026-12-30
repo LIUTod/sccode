@@ -87,6 +87,7 @@ export const words: Readonly<Record<string, string>> = {
   '{what} {name} 已恢复': '{what} {name} is back',
   '连接中断，{time}后恢复': 'Connection lost, back after {time}',
   '{time}未监测：sccode 未运行或本机睡眠': 'Not watched for {time}: sccode was not running, or the computer slept',
+  '监测暂停了 {time}': 'Monitoring was paused for {time}',
   '巡检：正常': 'Daily check: all well',
   '巡检：{n} 项需要处理': 'Daily check: {n} {n|needs|need} attention',
   检查原因: 'Find the cause',

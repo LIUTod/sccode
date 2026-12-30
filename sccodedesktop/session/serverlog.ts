@@ -21,7 +21,8 @@ export type ServerNote = { readonly at: string } & (
   | { readonly kind: 'failed'; readonly name: string; readonly of: 'service' | 'container' }
   | { readonly kind: 'well'; readonly name: string; readonly of: 'service' | 'container' }
   | { readonly kind: 'away' }
-  | { readonly kind: 'again' | 'unwatched'; readonly ms: number }
+  | { readonly kind: 'again'; readonly ms: number }
+  | { readonly kind: 'unwatched'; readonly ms: number; /** The person did not want it watched. */ readonly paused?: true }
   | { readonly kind: 'patrol'; readonly needs: number; readonly session?: string }
   | { readonly kind: 'check'; readonly session: string }
 );
