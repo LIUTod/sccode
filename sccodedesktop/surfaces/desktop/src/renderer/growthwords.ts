@@ -111,6 +111,11 @@ export function linesOf(rows: readonly SeedRow[]): SeedRow[] {
 /** How far in a line stands, by the spaces before its mark; a heading's level. */
 export const depthOf = (line: string): number => Math.min(3, Math.floor((/^\s*/.exec(line)?.[0].replaceAll('\t', '  ').length ?? 0) / 2));
 export const isHeading = (line: string): boolean => /^#+\s/.test(line);
+/** What it comes to: the lines the agent is told, how many of them are on trial (none where that only takes lines out), and how much was tried and is not in use. */
+export function learnt({ seed, trial }: Pick<GrowthView, 'seed' | 'trial'>, steps: readonly GrowthStep[]): { readonly lines: number; readonly tried: number; readonly back: number } {
+  const lines = linesOf(seed.rows).filter((row) => !isHeading(row.text));
+  return { lines: lines.length, tried: trial === undefined ? 0 : lines.filter(({ from }) => from?.id === trial.id).length, back: steps.filter((step) => step.trial?.ended?.to === 'back' || (step.kind === 'aside' && step.back === undefined)).length };
+}
 /** The words written for a line, with the mark the line had; a new one is one of a list. */
 export const marked = (words: string, was?: string): string => `${was === undefined ? '- ' : (/^\s*(?:(?:[-*+]|\d+[.)])\s+|#+\s+)?/.exec(was)?.[0] ?? '')}${words.trim()}`;
 

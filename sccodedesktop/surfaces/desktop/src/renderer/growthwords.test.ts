@@ -1,7 +1,7 @@
 import type { GrowthStep, GrowthView } from '@sccode/session/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { depthOf, endedWords, foundWhen, isHeading, lineRefusal, linesOf, lineWords, marked, noteLine, percentOf, plain, refusedWords, stepTitle, together } from './growthwords.ts';
+import { depthOf, endedWords, foundWhen, isHeading, learnt, lineRefusal, linesOf, lineWords, marked, noteLine, percentOf, plain, refusedWords, stepTitle, together } from './growthwords.ts';
 import { setPrefs } from './prefs.ts';
 
 afterEach(() => setPrefs({ language: 'zh' }));
@@ -98,6 +98,18 @@ describe('the way of working, line by line', () => {
     expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'kept', by: 'ruler' }, before: count(3), after: count(1, 5) } })[1]).toBe('撤销、停止、纠正的比例：10% → 20%');
     // Ended by a change of the person's: it stands, and nothing was found out about it.
     expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'person', by: 'person' }, before: count(3), after: count(1, 5) } })).toEqual([expect.stringMatching(/ 提前结束试行，没有比较结果$/)]);
+  });
+
+  it('what it comes to: each line of a trial counted; a skill that is in use again is not one that was not kept', () => {
+    const from = (id: string) => ({ id, at: '2025-03-01T10:00:00Z', by: 'program' as const, began: 'gathered' as const, words: [], of: 30 });
+    const seed = { path: '', text: '', rows: [{ at: 0, text: '## Answers', from: from('t') }, { at: 1, text: '- Mine.' }, { at: 2, text: '- Kept.', from: from('s') }, { at: 3, text: '- One.', from: from('t') }, { at: 4, text: '- Two.', from: from('t') }] };
+    const trial = { ...from('t'), why: '', lines: [], against: [] };
+    expect(learnt({ seed, trial }, [])).toEqual({ lines: 4, tried: 2, back: 0 });
+    expect(learnt({ seed }, [])).toEqual({ lines: 4, tried: 0, back: 0 });
+    // One that only takes lines out has none of its own.
+    expect(learnt({ seed: { ...seed, rows: seed.rows.slice(0, 3) }, trial: { ...trial, id: 'u' } }, [])).toEqual({ lines: 2, tried: 0, back: 0 });
+    const back = step({ kind: 'seed', trial: { ...trial, ended: { at: '', to: 'back', by: 'ruler' } }, back: { at: '' } });
+    expect(learnt({ seed }, [back, step({ kind: 'aside', skill: 'a' }), step({ kind: 'aside', skill: 'b', back: { at: '' } }), step({ kind: 'skill' })]).back).toBe(2);
   });
 
   it('why a line could not be changed, in the window\'s words; one not known here as it was said', () => {

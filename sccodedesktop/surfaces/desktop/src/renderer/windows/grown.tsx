@@ -12,7 +12,7 @@ import { Empty, Waiting } from '../controls.tsx';
 import { NOTE_NAMES } from '../grown.ts';
 import { cancelSchedule, endTrial, growth, moreSteps, putBackSkill, revert, useGrowth } from '../growth.ts';
 import { Against, Numbers, Said, SeedChanges } from '../growthparts.tsx';
-import { beganWords, costWords, effectOf, endedWords, foundWhen, harmWords, isHeading, linesOf, madeNow, noteLine, stepTitle } from '../growthwords.ts';
+import { beganWords, costWords, effectOf, endedWords, foundWhen, harmWords, learnt, madeNow, noteLine, stepTitle } from '../growthwords.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { notes } from '../notes.ts';
@@ -232,11 +232,10 @@ function Step({ step, open, onOpen }: { readonly step: GrowthStep; readonly open
 /** What it comes to: how much is in use of what the person said, and how much was tried and not kept. */
 function Learnt({ view, steps, more }: { readonly view: GrowthView; readonly steps: readonly GrowthStep[]; readonly more: boolean }) {
   const kept = notes.use((state) => state.view);
-  const asks = linesOf(view.seed.rows).filter((row) => !isHeading(row.text)).length;
+  const { lines, tried, back } = learnt(view, steps);
   const noted = kept === undefined || kept === null ? undefined : [kept.person, kept.self, kept.project].reduce((sum, one) => sum + (one?.entries.length ?? 0), 0);
-  const back = steps.filter((step) => step.trial?.ended?.to === 'back' || step.kind === 'aside').length;
   const figures: readonly (readonly [name: string, count: string, beside?: string])[] = [
-    view.trial === undefined ? [t('长期要求'), String(asks)] : [t('长期要求'), String(asks), t('{n} 条试行中', { n: 1 })],
+    view.trial === undefined ? [t('长期要求'), String(lines)] : [t('长期要求'), String(lines), tried === 0 ? t('试行中') : t('{n} 条试行中', { n: tried })],
     ...(noted === undefined ? [] : [[t('Agent 笔记'), String(noted)] as const]),
     ...(view.drafting.state === 'going' ? [[t('Agent 编写的技能'), String(view.skills.length)] as const] : []),
     [t('试行后未保留'), more ? `${String(back)}+` : String(back)],
