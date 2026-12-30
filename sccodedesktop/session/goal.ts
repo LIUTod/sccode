@@ -309,7 +309,7 @@ export function goalHands(setup: GoalSetup): Hand[] {
   const set: Hand = {
     name: 'goal.set',
     description:
-      'Set a goal for this session: a task worked on turn after turn, with no one needing to be there, until you say it is done (goal.done) or needs the person (goal.blocked), or its budget runs out. Begins when this turn ends. Needs the person\'s yes.',
+      'Set a goal for this session: a task worked on turn after turn, with no one needing to be there, until you say it is done (goal.done) or needs the person (goal.blocked), or it reaches a limit given here; without one it has none. Begins when this turn ends. Needs the person\'s yes.',
     parameters: {
       type: 'object',
       properties: {

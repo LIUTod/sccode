@@ -42,10 +42,10 @@ const DOORS: Readonly<Record<string, Door>> = {
   skill: { entries: ['skill.list', 'skill.restore'], says: 'skill.list, skill.restore: every skill and why one is not in use, its earlier versions, and restoring one.' },
   goal: {
     entries: ['goal.set', 'goal.done', 'goal.blocked'],
-    says: 'goal.set, goal.done, goal.blocked: a task of this session worked on turn after turn with no one there, until it is done, needs the person, or its budget runs out.',
+    says: 'goal.set, goal.done, goal.blocked: a task of this session worked on turn after turn with no one there, until it is done, needs the person, or reaches a limit it was given.',
   },
-  jobs: { entries: ['jobs.list', 'jobs.stop'], says: 'jobs.list, jobs.stop {id}: your commands in the background.' },
-  member: { entries: ['member.list', 'member.stop'], says: 'member.list: how far each is, and where recall reads its work; member.stop {member}.' },
+  jobs: { entries: ['jobs.list', 'jobs.stop'], says: 'jobs.list, jobs.stop {id}: your commands and Python in the background.' },
+  member: { entries: ['member.list', 'member.stop'], says: 'member.list: how far each is, in the background too, and where recall reads its work; member.stop {member}.' },
 };
 
 /** `browser` of `browser.open`; a name without a dot is of no kind. */

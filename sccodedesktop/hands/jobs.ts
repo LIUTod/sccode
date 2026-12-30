@@ -406,7 +406,7 @@ function newsOf(entry: Entry): string {
 export function jobHands(jobs: Jobs): Hand[] {
   const list: Hand = {
     name: 'jobs.list',
-    description: 'The commands of this session running in the background, and those that ended: each with its id, how it stands, the command and where its output is.',
+    description: 'The commands and Python of this session running in the background, and those that ended: each with its id, how it stands, the command and where its output is.',
     parameters: { type: 'object', properties: {}, additionalProperties: false },
     concurrent: true,
     async run(): Promise<HandResult> {
