@@ -7,11 +7,12 @@
 import { bench } from '../bench.ts';
 import { waitingRows } from '../benchrows.ts';
 import { bridge } from '../bridge.ts';
+import { reducedMotion } from '../motion.ts';
 import { setPrefs } from '../prefs.ts';
 import { staged } from '../staged.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { aligned } from './aligned.ts';
-import { chat, pause, present, running, sizeTo, until, type AreaWalk } from './kit.ts';
+import { chat, endAll, pause, present, running, sizeTo, until, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const click = (selector: string): void => document.querySelector<HTMLElement>(selector)?.click();
@@ -135,7 +136,12 @@ export const walk: AreaWalk = {
       return getState().active;
     };
     const stop = counting();
-    // What waits for the person would stand on the workbench beside it: put away until the end.
+    // On a computer that asks for less movement, as those of the CI do, nothing would move: that is asked otherwise until the end.
+    await bridge.call('side.test-still', 'moves');
+    await until(() => !reducedMotion(), 3000);
+    // What is at work, or waits for the person, would stand on the workbench beside it: ended, or put away until the end.
+    await endAll();
+    await until(() => getState().summaries.every((one) => one.running !== true), 10_000);
     const waits = [...new Set(waitingRows({ questions: [], summaries: getState().summaries, owed: bench.get().owed }).map((its) => its.session))];
     for (const its of waits) await actions.ask({ kind: 'keep-session', session: its, archived: true });
     try {
@@ -298,6 +304,7 @@ export const walk: AreaWalk = {
     } finally {
       stop();
       setPrefs({ still: false });
+      await bridge.call('side.test-still', false);
       for (const its of waits) await actions.ask({ kind: 'keep-session', session: its, archived: false });
     }
     await begin('');

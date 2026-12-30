@@ -43,8 +43,8 @@ export const walk: AreaWalk = {
     'heard-first': '發出的第一句話馬上在對話裡',
     'heard-at-once': '按下發送後馬上看得見',
     'heard-once': '從看見起一直在，而且只有一份',
-    'heard-joins': '運行中補充的話馬上在輸入框頂上，寫明何時加入',
-    'heard-says-when': '寫明結束後加入',
+    'heard-joins': '運行中補充的話馬上在輸入框頂上，寫明何時發出',
+    'heard-says-when': '寫明結束後發出',
     'heard-joined': '加入以後',
     'heard-landed': '模型讀到以後在對話裡，上面那一行沒有了',
     'heard-thinking': '連著的思考：進行中',
@@ -80,7 +80,7 @@ export const walk: AreaWalk = {
     await pause(50);
     const joining = watched('先看登录的重试', () => bubblesOf('先看登录的重试').length > 0);
     // On a slow computer it may have joined by the time this looks: what every frame had counts as well.
-    const waiting = (): boolean => all('.queue-row').length === 1 && /结束后加入$/.test(document.querySelector('.queue-state')?.textContent ?? '');
+    const waiting = (): boolean => all('.queue-row').length === 1 && /结束后发出$/.test(document.querySelector('.queue-state')?.textContent ?? '');
     const frames = everyFrame(waiting);
     const said = (await Promise.race([until(waiting, 2000), joining.then(() => false)])) || frames().includes(true);
     await step('heard-joins', [['heard-says-when', () => said]]);

@@ -527,7 +527,8 @@ describe('a goal\'s check', () => {
   it('opened again, it has what came of it, and counts on', async () => {
     const first = setup([() => done(), () => said('Not yet.')]);
     first.session.setGoal('Make it green.', { turns: 9 }, false, 'test -e ready');
-    await settled(() => first.requests.length === 2);
+    // It goes on by itself: by the time this looks there may be more.
+    await settled(() => first.requests.length >= 2);
     first.session.goalState('paused');
     await settled(() => !first.session.running);
     const { id } = first.session;

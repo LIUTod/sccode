@@ -6,10 +6,9 @@ import { closeSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { staged } from '../staged.ts';
-import { stopJob } from '../work.ts';
 import { aligned, inOtherFonts, onlySeen } from './aligned.ts';
 import * as saying from './stagesay.ts';
-import { clearOfSystem, comesBack, drawnOn, pause, present, sizeTo, until, whole, type AreaWalk } from './kit.ts';
+import { clearOfSystem, comesBack, drawnOn, endAll, pause, present, sizeTo, until, whole, type AreaWalk } from './kit.ts';
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const words = (selector: string): string => all(selector).map((one) => one.textContent ?? '').join('\n');
@@ -382,9 +381,7 @@ export const walk: AreaWalk = {
 
     // All of them end, what goes on of other areas too, and a goal that waits for the person.
     for (const one of getState().summaries.filter((its) => its.goal !== undefined)) await actions.goalState('ended', one.id);
-    for (const one of getState().summaries.filter((its) => its.running === true)) await actions.stop(one.id);
-    const jobs = await actions.ask({ kind: 'jobs' });
-    if ('jobs' in jobs) for (const job of jobs.jobs.filter((its) => its.ended === undefined)) await stopJob(job);
+    await endAll();
     const allOver = await until(() => headIs() === 'over' && headSays() === '全部结束', 10_000);
     await pause(700);
     await step('stage-head-over', [

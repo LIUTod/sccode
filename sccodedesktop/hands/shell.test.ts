@@ -22,7 +22,12 @@ import { commandLine, defaultShell, FRONT_MS, LEAVES, shellHand, type Front } fr
 import { folderPrinted, posixShell, printFolder, takeAway } from './testing.ts';
 
 const made: string[] = [];
-afterAll(() => takeAway(made));
+const hands: ReturnType<typeof shellHand>[] = [];
+// What a test left at work stands in its folder, which Windows then does not remove.
+afterAll(async () => {
+  for (const hand of hands) hand.close();
+  await takeAway(made);
+});
 afterEach(() => vi.unstubAllEnvs());
 
 const node = JSON.stringify(process.execPath);
@@ -60,6 +65,7 @@ function setup(options: { mode?: Mode; answer?: boolean; linger?: number; confin
     },
   });
   const hand = shellHand({ lock, project, files, shell: posixShell, env: process.env, linger: options.linger ?? 300, ...(options.front === undefined ? {} : { front: options.front }) });
+  hands.push(hand);
   return { root, project, files, hand, tables, leaving, asked, places };
 }
 

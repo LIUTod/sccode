@@ -9,6 +9,7 @@ import { bridge } from '../bridge.ts';
 import { follows } from '../follow.ts';
 import { getPrefs, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState, questionsIn } from '../store.ts';
+import { stopJob } from '../work.ts';
 
 /** How long each step stays on screen before its picture: long enough to see what changed; off screen, for what moves to come to rest. */
 export const SHOW_MS = bridge.selftestHidden ? 500 : 1200;
@@ -268,6 +269,13 @@ export function approveAll(): void {
 
 /** What waits in the session has been there long enough for a press to be for it. */
 export const armed = (): Promise<boolean> => until(() => questionsIn(getState(), getState().active).every((one) => isArmed(one.question)), 3000);
+
+/** Ends what is at work in every session, turns and background commands: it would stand on the workbench beside what is looked at there. */
+export async function endAll(): Promise<void> {
+  for (const one of getState().summaries.filter((its) => its.running === true)) await actions.stop(one.id);
+  const jobs = await actions.ask({ kind: 'jobs' });
+  if ('jobs' in jobs) for (const job of jobs.jobs.filter((its) => its.ended === undefined)) await stopJob(job);
+}
 
 /** Every button in the tools row that opens a small window, as the row shows them now. */
 export const toolButtons = (): string[] => [...document.querySelectorAll<HTMLButtonElement>('.tools [data-tool]')].map((button) => button.dataset['tool'] ?? '').filter((tool) => tool !== '');

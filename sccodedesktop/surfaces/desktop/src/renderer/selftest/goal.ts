@@ -5,8 +5,9 @@
  */
 
 import { bridge } from '../bridge.ts';
+import { keyOf } from '../keyed.ts';
 import { setPrefs } from '../prefs.ts';
-import { actions, BENCH, getState } from '../store.ts';
+import { actions, BENCH, getState, questionsIn } from '../store.ts';
 import { aligned } from './aligned.ts';
 import { approveAll, armed, keyIn, pause, present, running, setField, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
 
@@ -15,7 +16,14 @@ const words = (selector: string): string => all(selector).at(-1)?.textContent ??
 const CHECK = 'grep 5_000 src/limit.ts';
 /** Nothing sticks out of the window, and what stands in a line stands in one. */
 const fits = (line: string) => (): boolean => document.documentElement.scrollWidth <= innerWidth && aligned(line);
-const asked = (): boolean => getState().questions.some((one) => one.session === getState().active && one.kind === 'key');
+/**
+ * Says yes to everything the session asks but what is looked for, until that one's card is there. Told apart by the
+ * question itself: its card is drawn a moment after it came, on a slow computer a good while.
+ */
+async function untilAsked(looked: (text: string) => boolean): Promise<boolean> {
+  const waits = (): boolean => questionsIn(getState(), getState().active).some((one) => one.kind === 'key' && looked(one.text));
+  return (await until(() => waits() || (approveAll(), false), 20_000)) && until(() => present('.capsule .ask .cmd'), 5000);
+}
 
 async function opened(mode: 'careful' | 'trust'): Promise<string> {
   await actions.newSession(bridge.selftestProject);
@@ -114,11 +122,9 @@ export const walk: AreaWalk = {
     // Its check goes past the same lock as any other command.
     all('.goal-check input')[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     const card = (): string => words('.capsule .ask .cmd');
-    /** Every card but the one looked for is said yes to. */
-    const untilAsked = (what: () => boolean): Promise<boolean> => until(() => what() || (asked() && (approveAll(), false)), 20_000);
-    const own = await untilAsked(() => card().includes(CHECK) && !card().includes('sccode call'));
+    const own = await untilAsked((text) => text.includes(CHECK) && !text.includes('sccode call'));
     await armed();
-    await step('goal-check-asks', [['goal-check-own', () => own], ['goal-in', fits('.capsule')]]);
+    await step('goal-check-asks', [['goal-check-own', () => own && card().includes(CHECK) && !card().includes('sccode call')], ['goal-in', fits('.capsule')]]);
     approveAll();
     // The record is told of it only as the turn ends: that it has run is seen by the answer to the call that asked for it.
     const lines = () => getState().sessions[getState().active]?.lines ?? [];
@@ -231,7 +237,7 @@ export const walk: AreaWalk = {
     // Set by the model: nothing of it is begun without the person's yes, and the check is part of what is asked.
     await opened('careful');
     await actions.send('设一个目标：三个平台的测试都通过');
-    await untilAsked(() => (document.querySelector('.capsule .ask')?.textContent ?? '').includes('无人值守'));
+    await untilAsked((text) => keyOf(text).what === 'unattended');
     await armed();
     await step('goal-asked', [['goal-asked-check', () => /^目标：[^\n]+\n用量上限：不限\n完成检查：pnpm test --run\n项目：[^\n]+$/.test(document.querySelector('.capsule .ask .cmd')?.textContent ?? '')], ['goal-in', fits('.capsule')]]);
     for (const question of getState().questions.filter((one) => one.session === getState().active)) actions.giveAnswer(question.question, false);
