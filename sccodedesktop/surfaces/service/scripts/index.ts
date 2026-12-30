@@ -16,8 +16,9 @@ import { script as side } from './side.ts';
 import { script as talk } from './talk.ts';
 import { script as work } from './work.ts';
 import { script as crew } from './crew.ts';
+import { script as behind } from './behind.ts';
 import { script as platform } from './platform.ts';
 import { script as load } from './load.ts';
 import { script as stage } from './stage.ts';
 
-export const SCRIPTS: readonly Script[] = [memory, growth, extend, terminal, browser, settings, changes, edit, folders, sessions, side, talk, crew, work, platform, load, stage];
+export const SCRIPTS: readonly Script[] = [memory, growth, extend, terminal, browser, settings, changes, edit, folders, sessions, side, talk, crew, behind, work, platform, load, stage];

@@ -26,6 +26,8 @@ export interface Branch {
   /** Not its first: words that joined what it was at, or a turn begun with them. */
   readonly again?: 'joins' | 'goesOn';
   readonly state: BranchState;
+  /** At work, and not waited for: the call that gave the task came back before it had ended, and no later one waits for it. */
+  readonly behind?: true;
   /** Its latest steps, while it works. */
   readonly lately: readonly CallView[];
   readonly steps?: number;
@@ -91,7 +93,7 @@ export function branchOf(call: CallView, member: MemberView | undefined, asking:
   // Its last task is this one: the member itself says how it stands. Told more since, this task has its own end.
   if (report?.since !== true && member !== undefined && isAt(member, task) && (member.working || member.ended !== undefined)) {
     const counts = { steps: member.steps, edited: member.edited.length };
-    if (member.working) return { ...base, ...counts, state: asking ? 'waiting' : member.inLine === true ? 'line' : 'running', lately: member.lately, ...(member.began === undefined || member.inLine === true ? {} : { began: member.began }) };
+    if (member.working) return { ...base, ...counts, state: asking ? 'waiting' : member.inLine === true ? 'line' : 'running', ...(result?.ok === true && !REPORT.test(textOfResult(result)) && member.awaited !== true ? { behind: true as const } : {}), lately: member.lately, ...(member.began === undefined || member.inLine === true ? {} : { began: member.began }) };
     const took = member.began === undefined || member.over === undefined ? result?.ms : Date.parse(member.over) - Date.parse(member.began);
     return { ...base, ...counts, state: ENDED[member.ended!] ?? 'failed', ...(member.ended === 'cut' ? { left: 'limit' as const } : member.left === undefined ? {} : { left: member.left }), ...(member.last === undefined ? {} : { said: member.last }), ...(member.failure === undefined ? {} : { failure: member.failure }), ...(took === undefined ? {} : { took }) };
   }

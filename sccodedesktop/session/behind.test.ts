@@ -240,11 +240,14 @@ describe('a member sent to the background by the person', { timeout: atLeast(3 *
     const { session } = setup([() => said('', [member('Read it all.', { name: 'api' })])], () => new Promise((done) => (answer = done)));
     const turn = session.send('Give it out.');
     await until(() => answer !== undefined, LONG_MS);
+    expect(session.members()).toMatchObject([{ awaited: true }]);
     expect(session.steps.background('c1.1')).toBe(true);
     // Pressed again before it is seen: nothing more comes of it.
     session.steps.background('c1.1');
     expect(await within(turn)).toEqual({ reason: 'done' });
     expect(textOf(session, 'c1.1')).toMatch(ON_IT('api'));
+    expect(session.members()).toMatchObject([{ working: true }]);
+    expect(session.members()[0]).not.toHaveProperty('awaited');
     expect(session.steps.background('c1.1')).toBe(false);
     // There it is no step of the turn's any more.
     expect(session.steps.stop('c1.1')).toBe(false);

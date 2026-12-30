@@ -257,6 +257,9 @@
 .line-acts button { display: inline-flex; align-items: center; gap: 4px; }
 .line-acts svg { width: 14px; height: 14px; flex: none; }
 @container app (max-width: 619px) { .line-acts span { display: none; } }
+/* 本輪之後還在後台做的事：窄了就換行，圓點留在第一行 */
+.foot-behind { display: inline-flex; align-items: start; gap: 8px; }
+.foot-behind > .dot { flex: none; margin-top: 6px; width: 9px; height: 9px; border-width: 1.5px; }
 /* 途中說的話下面沒有收尾那一行：站在它和下一樣東西之間的空隙裡，不佔地方，不蓋住字。指針移過去時還在這段話裡。鍵盤走進來也出現；用指針點過裡面的東西，指針離開就收起。`--acts-at`：展開的一段裡空隙在這段話自己裡面（course.css） */
 .answer-acts { position: absolute; inset: var(--acts-at, calc(100% + (var(--say-gap, 16px) - 20px) / 2) 4px auto auto); z-index: 2; white-space: nowrap; user-select: none; opacity: 0; pointer-events: none; transition: opacity var(--t-press) linear; }
 :is(.msg.agent, .reply):hover .answer-acts, :is(.msg.agent, .reply):has(:focus-visible) .answer-acts { opacity: 1; pointer-events: auto; transition: opacity var(--t-press) linear 180ms; }

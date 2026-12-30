@@ -4,7 +4,7 @@
  * one line says what it came to. A branch opens to its whole task and answer. How each stands is `crewview.ts`.
  */
 
-import { memo, type CSSProperties } from 'react';
+import { memo, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 import type { MemberView } from '@sccode/session/protocol';
 import type { CallView } from '@sccode/session/transcript';
@@ -25,17 +25,17 @@ import { Fold } from './steps.tsx';
 import { useSeconds } from './still.ts';
 import { actions, useStore, type Question } from './store.ts';
 import { goneOn, textOfResult, tookOf } from './stepview.ts';
-import { leadOf } from './work.ts';
+import { leadOf, toBackground } from './work.ts';
 
 const DOTS: Readonly<Record<BranchState, string>> = { running: 'dot running', line: 'dot unread', waiting: 'dot waiting', done: 'dot ok', given: 'dot unread', stopped: 'dot unread', budget: 'dot unread', failed: 'dot bad', refused: 'dot unread', lost: 'dot unread' };
 
-const wordOf = (state: BranchState): string | undefined => {
+const wordOf = ({ state, behind }: Branch): string | undefined => {
   if (state === 'stopped') return t('已停止');
   if (state === 'budget') return t('预算已用完');
   if (state === 'failed') return t('未完成');
   if (state === 'refused') return t('未获批准');
   if (state === 'lost') return t('已中断');
-  if (state === 'given') return t('在后台运行');
+  if (state === 'given' || (state === 'running' && behind === true)) return t('在后台运行');
   if (state === 'line') return t('排队中');
   return undefined;
 };
@@ -47,6 +47,36 @@ export const AGAIN = { joins: phrase('补充|member'), goesOn: phrase('继续|me
 function Clock({ began }: { readonly began: string }) {
   useSeconds();
   return <>{goneOn(Date.now() - Date.parse(began))}</>;
+}
+
+/** Two presses of a double click are no further apart than this. */
+const TWICE_MS = 500;
+/**
+ * Has the turn go on without the members it waits for (`held`, their calls). Once pressed, its room stays while the turn
+ * runs (`live`) and a moment longer: nothing else comes under a second press.
+ */
+function LetGo({ session, held, live }: { readonly session: string; readonly held: readonly string[]; readonly live: boolean }) {
+  const [asked, setAsked] = useState<readonly string[]>([]);
+  const [room, setRoom] = useState(false);
+  useEffect(() => {
+    if (live || !room) return;
+    const timer = setTimeout(() => setRoom(false), TWICE_MS);
+    return () => clearTimeout(timer);
+  }, [live, room]);
+  if (held.length === 0 && !room) return null;
+  const left = held.filter((call) => !asked.includes(call));
+  const press = (): void => {
+    setRoom(true);
+    setAsked([...asked, ...left]);
+    // Nothing came of it (it was just ending): it can be asked again.
+    for (const call of left) void toBackground(session, call).then((done) => done || setAsked((had) => had.filter((one) => one !== call)));
+  };
+  return (
+    <button type="button" className="link crew-behind on-line" data-act="background" data-gone={held.length === 0 ? '' : undefined} aria-disabled={left.length === 0} title={`${t('转到后台')} · ${t('成员继续工作，本轮不再等待')}`} onClick={press}>
+      <Icon name="suspend" />
+      <span>{t('转到后台')}</span>
+    </button>
+  );
 }
 
 /** A count that is cut short first where its row has no room for all there is: its number stays. */
@@ -64,11 +94,11 @@ const SHORT = 40;
 export const branchName = (session: string, call: string): string => `branch:${session}:${call}`;
 export const crewName = (session: string, first: string): string => `crew:${session}:${first}`;
 
-function Limb({ session, project, call, branch, member, question }: { readonly session: string; readonly project: string; readonly call: CallView; readonly branch: Branch; readonly member: MemberView | undefined; readonly question: Question | undefined }) {
+function Limb({ session, project, call, branch, member, question, letGo }: { readonly session: string; readonly project: string; readonly call: CallView; readonly branch: Branch; readonly member: MemberView | undefined; readonly question: Question | undefined; readonly letGo: ReactNode }) {
   const [open, setOpen] = useKept(branchName(session, call.id), false);
   const { state, said, steps, edited, took, began } = branch;
   const going = state === 'running' || state === 'line' || state === 'waiting';
-  const word = branch.left === undefined ? wordOf(state) : endWord(branch.left === 'limit' ? { state: 'cut' } : { left: branch.left });
+  const word = branch.left === undefined ? wordOf(branch) : endWord(branch.left === 'limit' ? { state: 'cut' } : { left: branch.left });
   const task = (call.args as { readonly task?: unknown } | null)?.task;
   const answer = answerIn(textOfResult(call.result));
   const files = member !== undefined && isAt(member, task) ? member.edited : [];
@@ -105,6 +135,7 @@ function Limb({ session, project, call, branch, member, question }: { readonly s
             {t('查看过程')}
           </button>
         )}
+        {letGo}
       </div>
       <Fold open={going}>{() => <Lately steps={branch.lately} project={project} asking={state === 'waiting'} />}</Fold>
       <Fold open={!going && !open && said !== undefined && said !== word}>
@@ -159,9 +190,11 @@ export const CrewTree = memo(function CrewTree({ session, project, name, calls, 
   const [running, inLine, waiting, unfinished] = [count('running'), count('line'), count('waiting'), count('failed', 'lost', 'refused')];
   const going = running + inLine + waiting > 0;
   const longest = Math.max(0, ...limbs.map(({ branch }) => branch.took ?? 0));
-  const rows = limbs.map(({ call, member, branch, question }) => <Limb key={call.id} session={session} project={project} call={call} branch={branch} member={member} question={question} />);
+  const one = calls.length === 1;
+  const letGo = <LetGo session={session} held={limbs.flatMap(({ call, member }) => (live && call.result === undefined && member?.awaited === true ? [call.id] : []))} live={live} />;
+  const rows = limbs.map(({ call, member, branch, question }) => <Limb key={call.id} session={session} project={project} call={call} branch={branch} member={member} question={question} letGo={one ? letGo : null} />);
   // One alone has nothing to be counted or folded: its branch says all of it.
-  if (calls.length === 1)
+  if (one)
     return (
       <div className="crew crew-one" data-crew={name} data-going={going ? '' : undefined}>
         <ol className="branches">{rows}</ol>
@@ -178,6 +211,7 @@ export const CrewTree = memo(function CrewTree({ session, project, name, calls, 
         {unfinished === 0 ? null : <span className="crew-count bad">{t('{n} 个未完成', { n: unfinished })}</span>}
         {going || longest === 0 ? null : <span className="crew-count">{tookOf(longest)}</span>}
       </button>
+      {letGo}
       <Fold open={!shut}>
         {() => (
           <ol className="branches">

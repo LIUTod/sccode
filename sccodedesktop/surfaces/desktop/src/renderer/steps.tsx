@@ -2,7 +2,7 @@
  * The steps the agent takes, as the person sees them: a stretch of them that is over is one line that says what was
  * done; those of a turn under way are in its line (`turnline.tsx`). Opened, each step has a row of its own; a row opens to
  * what it did: the command and its output, a change to a file, a page, what a search found, pictures, a member. Nothing
- * opens by itself. One step can be stopped, or a command moved to the background, while the turn goes on.
+ * opens by itself. One step can be stopped, or a command or a member moved to the background, while the turn goes on.
  */
 
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -86,11 +86,13 @@ function Tail({ session, call }: { readonly session: string; readonly call: stri
 /** A press this soon after another step took the place was meant for the one before it. */
 const MEANT_MS = 300;
 /**
- * What can be done to the step that runs: a command goes on in the background, any step is stopped. Seen when the row is
- * pointed at or has the keyboard; its room is kept whether or not anything runs (`call`), so nothing moves as steps come
- * and go. A step that was over by then was not pressed.
+ * What can be done to the step that runs: a command, or a member that is waited for, goes on in the background, any step
+ * is stopped. Seen when the row is pointed at or has the keyboard; its room is kept whether or not anything runs
+ * (`call`), so nothing moves as steps come and go. A step that was over by then was not pressed. `inside`: a script made
+ * it, and waits for it itself.
  */
-export function Acts({ session, call }: { readonly session: string; readonly call: CallView | undefined }) {
+export function Acts({ session, call, inside = false }: { readonly session: string; readonly call: CallView | undefined; readonly inside?: boolean }) {
+  const member = useStore((state) => !inside && call?.tool === 'member' && memberOf(state.members[leadOf(session)]?.members, call)?.awaited === true);
   const [asked, setAsked] = useState<{ readonly of: string; readonly what: 'stop' | 'move' } | undefined>();
   const id = call?.id;
   const came = useRef({ id, at: -Infinity });
@@ -113,7 +115,7 @@ export function Acts({ session, call }: { readonly session: string; readonly cal
   );
   return (
     <span className="step-acts" data-on={id === undefined ? undefined : ''} data-asked={now}>
-      {act('move', t('转到后台'), `${t('转到后台')} · ${t('命令继续运行，本轮不再等待')}`, call?.tool === 'shell')}
+      {act('move', t('转到后台'), `${t('转到后台')} · ${member ? t('成员继续工作，本轮不再等待') : t('命令继续运行，本轮不再等待')}`, call?.tool === 'shell' || member)}
       {act('stop', now === 'stop' ? t('正在停止') : t('停止这一步'), now === 'stop' ? t('正在停止') : `${t('停止这一步')} · ${t('只停止这一步，本轮继续')}`, id !== undefined)}
     </span>
   );
@@ -471,8 +473,8 @@ export const workWords = (calls: readonly CallView[], project: string): string =
 /** So many of a script's own steps stand under it while it is closed. */
 const INNER = 6;
 
-/** A step that runs a script is told by the script's own steps too, under it. `prints`: what a command prints stands under it while it runs, without its being opened. */
-export const StepRow = memo(function StepRow({ call, prints = false, ...shared }: Shared & { readonly call: CallView; readonly prints?: boolean }) {
+/** A step that runs a script is told by the script's own steps too, under it (`inside`). `prints`: what a command prints stands under it while it runs, without its being opened. */
+export const StepRow = memo(function StepRow({ call, prints = false, inside = false, ...shared }: Shared & { readonly call: CallView; readonly prints?: boolean; readonly inside?: boolean }) {
   const { session } = shared;
   const state = standsAt(call, shared);
   const [open, setOpen] = useKept(`step:${session}:${call.id}`, false);
@@ -492,14 +494,14 @@ export const StepRow = memo(function StepRow({ call, prints = false, ...shared }
         </button>
         <Beyond session={session} call={call} />
         <KeptRule call={call} />
-        {state === 'running' ? <Acts session={session} call={call} /> : null}
+        {state === 'running' ? <Acts session={session} call={call} inside={inside} /> : null}
       </div>
       {prints ? <Fold open={long && !open}>{() => <Tail session={session} call={call.id} />}</Fold> : null}
       <Fold open={open}>{() => <><Detail session={session} call={call} state={state} />{going ? <Tail session={session} call={call.id} /> : null}</>}</Fold>
       {inner.length === 0 ? null : (
         <ol className="steps-in">
           {inner.map((one) => (
-            <StepRow key={one.id} call={seenAs(one)} prints={prints} {...shared} />
+            <StepRow key={one.id} call={seenAs(one)} prints={prints} inside {...shared} />
           ))}
           {inner.length === call.nested.length ? null : (
             <li>

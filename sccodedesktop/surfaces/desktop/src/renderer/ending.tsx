@@ -1,7 +1,8 @@
 /**
- * How a turn ended, at its foot: how long it took and its steps, how the goal did that ended with it, the rest (when, its
- * tokens, copying the answer) once the pointer or the keyboard is there; and, for one that failed or was cut off, what
- * happened, the one thing that helps, going on with it, and asking again from where it stood.
+ * How a turn ended, at its foot: how long it took and its steps, what goes on after the last one and begins the next,
+ * how the goal did that ended with it, the rest (when, its tokens, copying the answer) once the pointer or the keyboard
+ * is there; and, for one that failed or was cut off, what happened, the one thing that helps, going on with it, and
+ * asking again from where it stood.
  */
 
 import { memo, useState } from 'react';
@@ -11,6 +12,7 @@ import { goesByItself, type Goal } from '@sccode/session/goal';
 import type { TurnView } from '@sccode/session/transcript';
 import { tookWords, turnLine } from '@sccode/session/words';
 
+import { bench } from './bench.ts';
 import { clock } from './clock.ts';
 import { dayLimitIn } from './appwords.ts';
 import { endedWell } from './endwords.ts';
@@ -78,6 +80,15 @@ const useCanSayOn = (session: string, turn: TurnView, last: boolean): boolean =>
 
 /** The goal that ended, or stopped, with the last turn. */
 const useGoalEnd = (session: string, last: boolean): Goal | undefined => useStore((state) => (last ? goalEnded(state.sessions[session]) : undefined));
+/** The members and commands at work in the background whose end begins the next turn by itself, as the service tells of them. */
+function useBehind(session: string, last: boolean): string | undefined {
+  const members = bench.use((now) => (last ? (now.doing[session]?.awaits?.members ?? 0) : 0));
+  const jobs = bench.use((now) => (last ? (now.doing[session]?.awaits?.jobs ?? 0) : 0));
+  if (members + jobs === 0) return undefined;
+  if (jobs === 0) return t('后台还有 {n} 个成员，结束后自动继续', { n: members });
+  if (members === 0) return t('后台还有 {n} 条命令，结束后自动继续', { n: jobs });
+  return t('后台还有 {n} 个成员、{m} 条命令，结束后自动继续', { n: members, m: jobs });
+}
 
 export const Foot = memo(function Foot({ turn, last, said: told = false, answer }: FootProps) {
   const session = useStore((state) => state.active);
@@ -85,6 +96,7 @@ export const Foot = memo(function Foot({ turn, last, said: told = false, answer 
   const says = useCanSayOn(session, turn, last);
   const goal = useGoalEnd(session, last);
   const goalEnd = goal === undefined ? undefined : goalEndWords(goal);
+  const behind = useBehind(session, last);
   const took = turn.ended === undefined ? undefined : tookWords(Date.parse(turn.ended) - Date.parse(turn.started), getPrefs().language);
   const steps = stepsTold(turn);
   const line = endedWell(turn) ? [took, ...(steps > 0 ? [t('{n} 步', { n: steps })] : [])].join(' · ') : turnLine({ ...turn, steps }, getPrefs().language);
@@ -94,6 +106,12 @@ export const Foot = memo(function Foot({ turn, last, said: told = false, answer 
     <div className={`foot${endedWell(turn) ? '' : ' told'}`}>
       <div className="foot-line">
         {told ? null : <span>{line}</span>}
+        {behind === undefined ? null : (
+          <span className="foot-behind">
+            <i className="dot running" />
+            {behind}
+          </span>
+        )}
         {goalEnd === undefined ? null : <span className="foot-goal">{goalEnd.said}</span>}
         {/* One that ended otherwise says why itself. */}
         {goalEnd?.why === undefined || !endedWell(turn) ? null : <span className="ell">{goalEnd.why}</span>}

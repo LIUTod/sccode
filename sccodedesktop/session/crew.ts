@@ -61,6 +61,8 @@ export interface MemberView {
   readonly working: boolean;
   /** Working, and waiting to begin: as many as this computer has room for are at work (`atonce.ts`). */
   readonly inLine?: true;
+  /** A call of its lead's waits for it: the turn, which can be let go of (`background-step`), or a script. */
+  readonly awaited?: true;
   /** How its last turn ended; absent while its first runs. */
   readonly ended?: TurnReason;
   /** With `ended: done`: what its last answer left undone. */
@@ -282,7 +284,7 @@ const within = (project: string) => (path: string): string => {
 };
 
 /** A member as a face shows it, from its record and what is known beside it. */
-function memberView(lines: readonly Line[], its: Pick<MemberView, 'session' | 'name' | 'call' | 'working' | 'folder'> & { readonly words: Told } & { readonly inLine?: boolean; readonly label?: string; readonly edited: (lines: readonly Line[]) => string[] }): MemberView {
+function memberView(lines: readonly Line[], its: Pick<MemberView, 'session' | 'name' | 'call' | 'working' | 'folder'> & { readonly words: Told } & { readonly inLine?: boolean; readonly awaited?: boolean; readonly label?: string; readonly edited: (lines: readonly Line[]) => string[] }): MemberView {
   const { working } = its;
   const last = lines.findLast((line) => line.kind === 'turn-end');
   const turn = lines.slice(Math.max(0, lines.findLastIndex((line) => line.kind === 'turn-start')));
@@ -297,6 +299,7 @@ function memberView(lines: readonly Line[], its: Pick<MemberView, 'session' | 'n
     ...its.words,
     working,
     ...(working && its.inLine === true ? { inLine: true as const } : {}),
+    ...(its.awaited === true ? { awaited: true as const } : {}),
     // One that is over and has no end in its record could not be written there.
     ...(!working && began !== undefined && !turn.some((line) => line.kind === 'turn-end') ? { ended: 'lost' as const } : last?.kind === 'turn-end' ? { ended: last.reason, ...(working || last.left === undefined ? {} : { left: last.left }) } : {}),
     steps: stepsIn(lines),
@@ -598,6 +601,7 @@ export function openCrew(setup: CrewSetup): Crew {
         words: member.words,
         working: member.session?.running === true,
         inLine: member.session?.inLine === true,
+        awaited: [...waits.values()].some((one) => one.member === member && one.letGo() !== undefined),
         ...(member.label === undefined ? {} : { label: member.label }),
         ...(folder === member.project && !(setup.folders?.() ?? []).some((one) => inside(real(folder), one)) ? {} : { folder }),
         edited: editedIn,

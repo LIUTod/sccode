@@ -30,6 +30,18 @@ describe('a branch', () => {
     expect(branchOf(given, undefined, false, false).state).toBe('lost');
   });
 
+  it('not waited for, from the beginning or since: at work in the background until it has ended', () => {
+    const given = (text: string): CallView => call('c1.1', { name: 'api', task: 'Check the timeouts.' }, { result: { ok: true, session: 's1', text } });
+    const now = given('Member api is working on it; you are told when it ends.');
+    expect(branchOf(now, api, false, false)).toMatchObject({ state: 'running', behind: true });
+    expect(branchOf(given('Member api is working on it; you are told when it ends. So far: 4 steps in 2 min.'), { ...api, inLine: true }, false, true)).toMatchObject({ state: 'line', behind: true });
+    expect(branchOf(now, { ...api, working: false, ended: 'done' }, false, false)).not.toHaveProperty('behind');
+    // Told more at its work, by a call that waits for it: the turn waits for it again.
+    expect(branchOf(now, { ...api, latest: { who: 'lead', text: 'And the retries.', joins: true }, awaited: true }, false, true)).not.toHaveProperty('behind');
+    // Its lead has its report: what it is at now, it was asked by the person.
+    expect(branchOf(given('Member api: done, 4 steps.\n\nBoth are 5 s.'), api, false, false)).not.toHaveProperty('behind');
+  });
+
   it('ended: what it came to in a line, how long it took, no steps', () => {
     const ended: MemberView = { ...api, working: false, ended: 'done', over: '2026-12-23T08:01:30Z', last: 'Both are 5 s.', edited: ['a.ts'] };
     expect(branchOf(given, ended, false, false)).toMatchObject({ state: 'done', said: 'Both are 5 s.', took: 90_000, edited: 1, lately: [] });
