@@ -50,7 +50,7 @@ esac`,
 const shells = process.platform === 'win32' ? [] : ['/bin/sh', '/bin/dash', '/bin/bash', '/bin/ksh'].filter((path) => existsSync(path));
 
 /** The script at work in one of the shells: sent a line at a time, as the connection does. */
-function atWork(shell: string, server: ReturnType<typeof madeUpServer>) {
+function atWork(shell: string, server: ReturnType<typeof madeUpServer> & { readonly panel?: string }) {
   const child = spawn(shell, [], { env: server.env, stdio: ['pipe', 'pipe', 'pipe'] });
   let said = '';
   child.stdout.setEncoding('utf8').on('data', (text: string) => (said += text));
@@ -61,7 +61,7 @@ function atWork(shell: string, server: ReturnType<typeof madeUpServer>) {
     said = said.slice(said.indexOf(words) + words.length);
     return before.split('\n');
   };
-  child.stdin.write(lookScript('m1', server.proc, server.release));
+  child.stdin.write(lookScript('m1', server.proc, server.release, server.panel ?? join(server.root, 'no-panel')));
   return { send: (words: string) => child.stdin.write(`${words}\n`), until, end: () => (child.stdin.end(), ended), rest: () => said };
 }
 
@@ -154,6 +154,36 @@ test.each(shells)('%s: what can only be read and has no room is full as it was m
   expect(await disk([root, '/dev/vdc 100 90 10 90% /old'], [...mounted, '/dev/vdc /old ext4 ro,nodev 0 0'])).toMatchObject({ at: '/old' });
   // Nothing else is there: it is told as it is, rather than nothing at all.
   expect(await disk(['/dev/sr0 700 700 0 100% /'], ['/dev/sr0 / iso9660 ro 0 0'])).toMatchObject({ at: '/' });
+});
+
+test.each(shells)('%s tells what a hosting panel runs by the process files it keeps, not by the list of the system', async (shell) => {
+  const server = madeUpServer();
+  const panel = join(server.root, 'www');
+  const runs = (file: string, pid: number, name?: string): void => {
+    mkdirSync(join(panel, file, '..'), { recursive: true });
+    writeFileSync(join(panel, file), `${String(pid)}\n`);
+    if (name === undefined) return;
+    mkdirSync(join(server.proc, String(pid)), { recursive: true });
+    writeFileSync(join(server.proc, String(pid), 'comm'), `${name}\n`);
+  };
+  runs('panel/logs/panel.pid', 201, 'BT-Panel');
+  runs('nginx/logs/nginx.pid', 202, 'nginx');
+  // One file is of a name the server had before.
+  runs('data/old-name.pid', 9_001);
+  runs('data/web-1.pid', 203, 'mysqld');
+  runs('php/74/var/run/php-fpm.pid', 204, 'php-fpm');
+  // Ended by itself: its number is no process now, or another's.
+  runs('php/81/var/run/php-fpm.pid', 9_002);
+  runs('redis/redis.pid', 205, 'node');
+  const its = atWork(shell, { ...server, panel });
+  await its.until('@m1 ready\n');
+  its.send('s');
+  await its.until('@m1 begin\n');
+  const { list } = readLook(await its.until('@m1 end\n'))!.services!;
+  const of = (names: RegExp) => list.filter(({ name }) => names.test(name)).map(({ name, is }) => `${name} ${is}`).sort();
+  expect(of(/^(?:bt|nginx|mysqld|redis|php.*|httpd|memcached)$/)).toEqual(['bt ok', 'mysqld ok', 'nginx ok', 'php-fpm-74 ok', 'php-fpm-81 bad', 'redis bad']);
+  expect(of(/^worker$/), 'and the system\'s own as before').toEqual(['worker bad']);
+  await its.end();
 });
 
 /** One whose `uname` says another name, and that has no `/proc`. */

@@ -16,7 +16,7 @@ export type Wanted = 'p' | 's';
  * what it is sent. A list of disks that another machine holds could wait for that machine without an end: only this
  * one's own are asked for. A system it cannot read says its name, and is there all the same.
  */
-export const lookScript = (mark: string, proc = '/proc', release = '/etc/os-release'): string => `sccode_linux() {
+export const lookScript = (mark: string, proc = '/proc', release = '/etc/os-release', panel = '/www/server'): string => `sccode_linux() {
 grep '^cpu' ${proc}/stat
 grep -E '^(MemTotal|MemFree|MemAvailable|Buffers|Cached):' ${proc}/meminfo
 echo "up $(cat ${proc}/uptime)"
@@ -29,7 +29,36 @@ cat ${proc}/[0-9]*/stat 2>/dev/null | awk '{ from = index($0, "("); if (from == 
 echo "page $(getconf PAGESIZE 2>/dev/null)";;
 esac
 }
+# A hosting panel starts its programs by scripts of its own, and the system's list has them wrong or not at all. One that
+# was stopped takes its process file away; one that ended by itself leaves it.
+sccode_panel_one() {
+name=$1; as=$2; is=; shift 2
+for file in "$@"; do
+[ -r "$file" ] || continue
+[ -n "$is" ] || is=bad
+pid=; read -r pid <"$file"
+runs=$(cat ${proc}/"\${pid:-none}"/comm 2>/dev/null)
+[ -n "$runs" ] || continue
+case "|$as|" in '||'|*"|$runs|"*) is=ok;; esac
+done
+[ -z "$is" ] || echo "svc $is - 1 $name"
+}
+sccode_panel() {
+[ -d ${panel}/panel ] || return 0
+sccode_panel_one nginx nginx ${panel}/nginx/logs/nginx.pid
+sccode_panel_one httpd httpd ${panel}/apache/logs/httpd.pid
+sccode_panel_one mysqld 'mysqld|mariadbd' ${panel}/data/*.pid
+sccode_panel_one redis redis-server ${panel}/redis/redis.pid /var/run/redis_6379.pid
+sccode_panel_one memcached memcached /var/run/memcached.pid
+sccode_panel_one pure-ftpd pure-ftpd /var/run/pure-ftpd.pid
+sccode_panel_one bt '' ${panel}/panel/logs/panel.pid
+for one in ${panel}/php/*/var/run/php-fpm.pid; do
+version=\${one#${panel}/php/}
+sccode_panel_one "php-fpm-\${version%%/*}" php-fpm "$one"
+done
+}
 sccode_linux_services() {
+sccode_panel
 command -v systemctl >/dev/null 2>&1 || return 0
 units=$(sccode_within systemctl list-units --type=service --state=running,failed,activating --plain --no-legend --no-pager 2>/dev/null) || [ $? -lt 124 ] || return 124
 units=$(printf '%s\\n' "$units" | awk '{ print $1 }')
@@ -273,7 +302,9 @@ export function readLook(lines: readonly string[]): Look | undefined {
     return name === undefined ? [] : [[name, { ticks: Number(cpu), memory: Number(pages) * page }] as const];
   });
   const told = lines.slice(services + 1, containers === -1 ? undefined : containers);
-  const units = services === -1 ? undefined : told.some((line) => line.startsWith('svc ')) ? namedOf(told) : unitsOf(told, up);
+  // Those of a panel are said a line each, and before the system's own list: what that has of the same names does not hold.
+  const [named, listed] = [namedOf(told), unitsOf(told.filter((line) => !line.startsWith('svc ')), up)];
+  const units = services === -1 ? undefined : { list: [...named.list, ...listed.list.filter(({ name }) => !named.list.some((one) => one.name === name))], others: named.others + listed.others };
   const held = containers === -1 ? [] : lines.slice(containers + 1).flatMap((line) => (line.includes('|') ? (containerOf(line.slice(0, line.indexOf('|')), line.slice(line.indexOf('|') + 1)) ?? []) : []));
   const rank = { bad: 0, wait: 1, ok: 2 };
   return {
