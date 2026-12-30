@@ -1,0 +1,51 @@
+/**
+ * How a command reaches the person's servers: `ssh web-1 …`, `scp`, `sftp`, and what uses them (`rsync`, git). In a
+ * folder that comes first on PATH they are the system's own programs with sccode's settings (`config.ts`): the same
+ * names in a script, in Python and in a terminal, and a way through the connection that is open.
+ */
+
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
+
+import type { Environment } from '../shell.ts';
+
+export interface Way {
+  /** The folder. */
+  readonly bin: string;
+  /** The same for PowerShell, as functions: a program started by way of `cmd` is given its arguments changed. */
+  readonly functions: string;
+}
+
+/** A program with what comes before the settings, when something else stands for it. */
+export interface Program {
+  readonly program: string;
+  readonly first?: readonly string[];
+}
+
+const single = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
+const psSingle = (text: string): string => `'${text.replaceAll("'", "''")}'`;
+
+export function wayTo(folder: string, config: string, programs: Readonly<Record<string, Program>>): Way {
+  const bin = join(folder, 'bin');
+  mkdirSync(bin, { recursive: true, mode: 0o700 });
+  // It is Git's bash that runs these on Windows: what looks like a path on the server stays as it is written.
+  const asGiven = process.platform === 'win32' ? "export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'\n" : '';
+  const functions: string[] = [];
+  for (const [name, { program, first = [] }] of Object.entries(programs)) {
+    const words = [program, ...first, '-F', config];
+    writeFileSync(join(bin, name), `#!/bin/sh\n${asGiven}exec ${words.map(single).join(' ')} "$@"\n`);
+    chmodSync(join(bin, name), 0o700);
+    if (process.platform !== 'win32') continue;
+    writeFileSync(join(bin, `${name}.cmd`), `@${words.map((word) => `"${word}"`).join(' ')} %*\r\n`);
+    const call = `& ${words.map(psSingle).join(' ')} @args`;
+    functions.push(`function ${name} { if ($MyInvocation.ExpectingInput) { $input | ${call} } else { ${call} } }`);
+  }
+  return { bin, functions: functions.join('; ') };
+}
+
+/** An environment in which a folder comes first on PATH. Windows spells it Path, and treats names without case: the one already there is the one to change. */
+export function ahead(env: Environment, folder: string): Record<string, string | undefined> {
+  const key = Object.keys(env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH';
+  const path = env[key] ?? '';
+  return { ...env, [key]: path === '' ? folder : `${folder}${delimiter}${path}` };
+}

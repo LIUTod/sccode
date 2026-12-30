@@ -3,7 +3,12 @@
 export { Allowed } from './allowed.ts';
 export { fileHands, LINE_CHARACTERS, PICTURE_BYTES, READ_BYTES, READ_LINES, READ_TEXT, type FilesSetup } from './files.ts';
 export { hashOf, keep, Keeping, type Kept } from './keep.ts';
-export { openLibrary, type Library, type LibraryHandler } from './library.ts';
+export { addressIn, knownHosts, nameFor, shownAs, sshConfig, type Address, type KnownHost, type Reached } from './servers/config.ts';
+export { openAskpass, type Askpass, type Prompt } from './servers/askpass.ts';
+export { wayTo, type Way } from './servers/way.ts';
+export { dial, type Dial, type DialEvent, type DialWhy, type HostKey } from './servers/dial.ts';
+export { busyBetween, mostOf, type Look as ServerLook, type Service as ServiceNow, type Wanted } from './servers/look.ts';
+export { openLibrary, ownChannel, type Library, type LibraryHandler } from './library.ts';
 export { CALL_MS, callable, connectServer, START_MS, WAIT_MS, withoutKeys, type Auth, type McpSetup, type Offer, type Server, type ServerSettings, type ServerState, type ServiceResult, type TroubleKind, type Why } from './mcp.ts';
 export { commandPath } from './mcp-wire.ts';
 export { signIn, SignInTrouble, signOut, withGrant, type Grant, type SignInKind, type SignInSetup } from './oauth.ts';

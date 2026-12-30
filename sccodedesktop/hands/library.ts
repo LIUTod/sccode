@@ -18,13 +18,14 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 
 import type { ToolDeclaration } from '@sccode/home/format';
 import type { HandResult } from '@sccode/kernel';
 
+import { ahead, type Way } from './servers/way.ts';
 import type { Environment } from './shell.ts';
 import { listed, matching } from './usage.ts';
 
@@ -45,6 +46,8 @@ export interface Library {
   tokenFor(call: string): string;
   /** `env` with what a process inside the call `call` needs to reach the library: the address, the call's token, the call, `sccode` on its PATH. */
   environment(env: Environment, call: string): Environment;
+  /** How the servers are reached now; undefined while the session is joined to none. */
+  way(): Way | undefined;
   close(): Promise<void>;
 }
 
@@ -55,6 +58,8 @@ export interface LibraryOptions {
    * closes. This user's own folder (`ownFolder`) when not given; the temporary folder only where there is none.
    */
   readonly place?: string;
+  /** How a command reaches the servers the session is joined to (`servers/way.ts`), read as each begins; undefined while it is joined to none. */
+  readonly way?: () => Way | undefined;
   /** The Node that runs the command; this one by default. */
   readonly node?: string;
 }
@@ -149,6 +154,21 @@ function channelFor(folder: string, made: string[]): string {
   throw new Error(`the channel's path is too long for a socket (${inFolder}), and this user has no folder of their own with a shorter one`);
 }
 
+/** A folder this user alone enters, and a channel to listen on in it: for what this process has started to speak to it. `remove`: both are done with. */
+export function ownChannel(place: string = ownFolder() ?? tmpdir()): { readonly folder: string; readonly address: string; remove(): void } {
+  const folder = folderIn(place);
+  const made = [folder];
+  const remove = (): void => {
+    for (const dir of made) clear(dir);
+  };
+  try {
+    return { folder, address: channelFor(folder, made), remove };
+  } catch (error) {
+    remove();
+    throw error;
+  }
+}
+
 export async function openLibrary(handler: LibraryHandler, options: LibraryOptions = {}): Promise<Library> {
   const node = options.node ?? process.execPath;
   const token = randomBytes(24).toString('hex');
@@ -212,16 +232,9 @@ export async function openLibrary(handler: LibraryHandler, options: LibraryOptio
   };
 
   const server: Server = createServer(serve);
-  const folder = folderIn(options.place ?? ownFolder() ?? tmpdir());
-  /** Every folder this library made: removed when it closes, or when it cannot open. */
-  const made = [folder];
-  const remove = (): void => {
-    for (const dir of made) clear(dir);
-  };
+  const { folder, address, remove } = ownChannel(options.place);
   const bin = join(folder, 'bin');
-  let address: string;
   try {
-    address = channelFor(folder, made);
     // The command, for every shell: a script that runs the CLI under the Node that runs sccode.
     mkdirSync(bin, { mode: 0o700 });
     // On Windows it is Git's bash that runs this one: what looks like a path in the arguments is not to be written as a Windows one.
@@ -245,11 +258,10 @@ export async function openLibrary(handler: LibraryHandler, options: LibraryOptio
     address,
     tokenFor,
     environment(env, call) {
-      // Windows spells it Path, and treats names without case: the one already there is the one to change.
-      const key = Object.keys(env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH';
-      const path = env[key] ?? '';
-      return { ...env, [key]: path === '' ? bin : `${bin}${delimiter}${path}`, SCCODE_SOCKET: address, SCCODE_TOKEN: tokenFor(call), SCCODE_CALL: call };
+      const way = options.way?.();
+      return { ...ahead(way === undefined ? env : ahead(env, way.bin), bin), SCCODE_SOCKET: address, SCCODE_TOKEN: tokenFor(call), SCCODE_CALL: call };
     },
+    way: () => options.way?.(),
     close: () =>
       new Promise<void>((done) => {
         for (const socket of sockets) socket.destroy();

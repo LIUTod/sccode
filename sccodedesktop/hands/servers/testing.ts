@@ -1,0 +1,155 @@
+/**
+ * For trying what is done with servers without one: a program that stands for ssh. It connects to nothing. It says and
+ * asks what ssh would, by a file that tells how the made-up servers stand, read anew at each look, so a test can have
+ * one fill up, end or come back.
+ */
+
+import { mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { onPath } from '../findpython.ts';
+
+export interface MadeUpServer {
+  /** The share of its processors at work, of its memory and its disk in use. */
+  readonly cpu?: number;
+  readonly memory?: number;
+  readonly disk?: number;
+  readonly system?: string;
+  /** Asked for when it signs in; without one, a key lets in. */
+  readonly password?: string;
+  /** Its key is not known yet: whether it is the right one is asked. */
+  readonly unknown?: true;
+  /** What ssh says in place of a connection, and ends; when it was there, it ends now. */
+  readonly down?: string;
+  /** Lines of `systemctl show` and `docker ps`, as the script prints them. */
+  readonly services?: string;
+  readonly containers?: string;
+  /** Which programs there are: name and memory in bytes. */
+  readonly programs?: Readonly<Record<string, number>>;
+  /** What a command run there prints; any other prints nothing. `exit N` as the first line: how it ends. */
+  readonly runs?: Readonly<Record<string, string>>;
+}
+
+const PROGRAM = `
+import { appendFileSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+const [, , world, ...argv] = process.argv;
+const its = () => JSON.parse(readFileSync(world, 'utf8'));
+const say = (text) => process.stderr.write(text + '\\n');
+let config, shared, at = 0;
+for (; at < argv.length && argv[at].startsWith('-'); at += 1) {
+  if (argv[at] === '--') { at += 1; break; }
+  if (argv[at] === '-F') config = argv[at += 1];
+  else if (argv[at] === '-o') { const [name, value] = argv[at += 1].split('='); if (name === 'ControlPath') shared = value; }
+  else if (/^-[pliS]$/.test(argv[at])) at += 1;
+}
+const name = argv[at], command = argv.slice(at + 1).join(' ');
+const blockOf = (path) => { try { return readFileSync(path, 'utf8').split(/\\n(?=Host )/).find((one) => one.startsWith('Host ' + name + '\\n')) ?? ''; } catch { return ''; } };
+// By the settings it is given, else by those of the person that they take in.
+const known = config === undefined ? '' : blockOf(config) + blockOf(/Include "?(.*?)"?\\n/.exec(readFileSync(config, 'utf8'))?.[1] ?? '');
+const host = /HostName (\\S+)/.exec(known)?.[1] ?? name.replace(/^.*@/, '');
+const of = () => its()[host] ?? { down: 'ssh: Could not resolve hostname ' + host + ': nodename nor servname provided, or not known' };
+appendFileSync(world + '.log', JSON.stringify({ host, command: command === 'sh' ? 'sh' : command }) + '\\n');
+const ask = (prompt) => spawnSync(process.env.SSH_ASKPASS, [prompt], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+const first = of();
+if (first.down !== undefined) { say(first.down); process.exit(255); }
+const print = 'SHA256:p2QmXc7Rk1vT9dLw4ZbNf8sYh3GjUe6AqKo5xMiVtBE';
+if (command !== 'sh') {
+  // Through the connection that is there, nothing is asked again.
+  const through = /ControlPath "?(.*?)"?\\n/.exec(known)?.[1];
+  if (first.password !== undefined && !(through !== undefined && existsSync(through))) { say('deploy@' + host + ': Permission denied (publickey,password).'); process.exit(255); }
+  const out = first.runs?.[command] ?? '';
+  const code = /^exit (\\d+)\\n/.exec(out);
+  process.stdout.write(code === null ? out : out.slice(code[0].length));
+  process.exitCode = code === null ? 0 : Number(code[1]);
+} else {
+  say('debug1: Connection established.');
+  say('debug1: Server host key: ssh-ed25519 ' + print);
+  if (first.unknown === true) {
+    const { status, stdout } = ask("The authenticity of host '" + host + "' can't be established.\\nED25519 key fingerprint is " + print + '.\\nAre you sure you want to continue connecting (yes/no/[fingerprint])? ');
+    if (status !== 0 || stdout.trim() !== 'yes') { say('Host key verification failed.'); process.exit(255); }
+    writeFileSync(world + '.partial', JSON.stringify({ ...its(), [host]: { ...of(), unknown: undefined } }));
+    (await import('node:fs')).renameSync(world + '.partial', world);
+  }
+  if (first.password !== undefined) {
+    let given;
+    for (let n = 0; n < 3 && given !== first.password; n += 1) {
+      const { status, stdout } = ask('deploy@' + host + "'s password: ");
+      if (status !== 0) break;
+      given = stdout.replace(/\\n$/, '');
+      if (given !== first.password) say('Permission denied, please try again.');
+    }
+    if (given !== first.password) { say('deploy@' + host + ': Permission denied (publickey,password).'); process.exit(255); }
+  }
+  say('Authenticated to ' + host + ' ([192.0.2.9]:22) using "' + (first.password === undefined ? 'publickey' : 'password') + '".');
+  let had = '', mark, busy = 0, all = 0, sent = 0, looks = 0;
+  const out = (lines) => process.stdout.write(lines.filter((one) => one !== undefined && one !== '').join('\\n') + '\\n');
+  const look = (wanted) => {
+    const now = of();
+    if (now.down !== undefined) { say(now.down); process.exit(255); }
+    const { cpu = 0.1, memory = 0.4, disk = 0.3, programs = { node: 5e8 } } = now;
+    all += 1000; busy += Math.round(cpu * 1000); sent += 1e6; looks += 1;
+    const total = 16e6;
+    out(['@' + mark + ' begin', 'cpu ' + busy + ' 0 0 ' + (all - busy) + ' 0 0 0 0', 'cpu0 0 0 0 0', 'cpu1 0 0 0 0', 'MemTotal: ' + total + ' kB', 'MemAvailable: ' + Math.round(total * (1 - memory)) + ' kB', 'up ' + (3628800 + looks) + ' 1',
+      '  eth0: ' + sent * 3 + ' 1 0 0 0 0 0 0 ' + sent + ' 1 0 0 0 0 0 0', '/dev/vda1 1000000 ' + Math.round(disk * 1e6) + ' ' + Math.round((1 - disk) * 1e6) + ' 1% /',
+      ...(wanted.includes('p') ? [...Object.entries(programs).map(([one, bytes]) => 'ps ' + busy + '\\t' + Math.round(bytes / 4096) + '\\t' + one), 'page 4096'] : []),
+      ...(wanted.includes('s') ? ['services', now.services ?? 'Id=nginx.service\\nActiveState=active\\nSubState=running\\nNRestarts=0\\nActiveEnterTimestampMonotonic=1000000\\n\\nId=cron.service\\nActiveState=active\\nSubState=running', 'containers', now.containers ?? ''] : []), '@' + mark + ' end']);
+  };
+  process.stdin.setEncoding('utf8').on('data', (text) => {
+    had += text;
+    if (mark === undefined) {
+      const begins = /@(\\w+) ready/.exec(had);
+      const script = had.lastIndexOf('\\nsccode_look\\n');
+      if (begins === null || script === -1) return;
+      mark = begins[1];
+      had = had.slice(script + 13);
+      const [os, version = ''] = (of().system ?? 'Debian 12').split(' ');
+      out(['Welcome to ' + host, '@' + mark + ' here', 'NAME="' + os + '"', 'VERSION_ID="' + version + '"', 'ip 192.0.2.1 50000 192.0.2.9 22', '@' + mark + ' ready']);
+    }
+    const lines = had.split('\\n');
+    had = lines.pop();
+    for (const line of lines) look(line);
+  });
+  process.stdin.on('end', () => process.exit(0));
+  if (shared !== undefined) { try { writeFileSync(shared, ''); } catch {} process.on('exit', () => rmSync(shared, { force: true })); }
+}
+`;
+
+/** What runs it. The app as its own Node takes a word for that in the environment, and the environment ssh gets has none of it. */
+function node(folder: string): string {
+  if (process.versions['electron'] === undefined) return process.execPath;
+  if (process.platform === 'win32') return onPath(['node'], process.env) ?? process.execPath;
+  const path = join(folder, 'node');
+  writeFileSync(path, `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec '${process.execPath}' "$@"\n`, { mode: 0o700 });
+  return path;
+}
+
+/** The program in a folder of its own, and the file that tells how its servers stand; `config`: the made-up person's ssh settings. */
+export function madeUpSsh(servers: Readonly<Record<string, MadeUpServer>> = {}, config?: string) {
+  const folder = mkdtempSync(join(tmpdir(), 'sccode-madeup-'));
+  const home = join(folder, 'person');
+  mkdirSync(join(home, '.ssh'), { recursive: true });
+  const [program, world] = [join(folder, 'ssh.mjs'), join(folder, 'world.json')];
+  writeFileSync(program, PROGRAM);
+  if (config !== undefined) writeFileSync(join(home, '.ssh', 'config'), config);
+  let now = servers;
+  const write = (): void => {
+    // Never half written: one of them may read it just now.
+    writeFileSync(`${world}.next`, JSON.stringify(now));
+    renameSync(`${world}.next`, world);
+  };
+  write();
+  return {
+    /** What stands for `ssh`, with what comes before its arguments. */
+    ssh: { program: node(folder), first: [program, world] } as const,
+    /** A person's own folder, with an empty `.ssh`. */
+    home,
+    log: `${world}.log`,
+    /** Some of them stand otherwise from now on. */
+    set(changed: Readonly<Record<string, MadeUpServer>>): void {
+      now = { ...now, ...changed };
+      write();
+    },
+  };
+}
