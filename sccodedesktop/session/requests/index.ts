@@ -11,6 +11,7 @@ import { settings, type Answers as SettingsAnswers, type Notices as SettingsNoti
 import { changes, type Answers as ChangesAnswers, type Notices as ChangesNotices, type Requests as ChangesRequests } from './changes.ts';
 import { copies, type Answers as CopiesAnswers, type Notices as CopiesNotices, type Requests as CopiesRequests } from './copies.ts';
 import { folders, type Answers as FoldersAnswers, type Notices as FoldersNotices, type Requests as FoldersRequests } from './folders.ts';
+import { servers, type Answers as ServersAnswers, type Notices as ServersNotices, type Requests as ServersRequests } from './servers.ts';
 import { sessions, type Answers as SessionsAnswers, type Notices as SessionsNotices, type Requests as SessionsRequests } from './sessions.ts';
 import { side, type Answers as SideAnswers, type Notices as SideNotices, type Requests as SideRequests } from './side.ts';
 import { work, type Answers as WorkAnswers, type Notices as WorkNotices, type Requests as WorkRequests } from './work.ts';
@@ -20,8 +21,8 @@ import { platform, type Answers as PlatformAnswers, type Notices as PlatformNoti
 import { plan, type Answers as PlanAnswers, type Notices as PlanNotices, type Requests as PlanRequests } from './plan.ts';
 import { moving, type Answers as MovingAnswers, type Notices as MovingNotices, type Requests as MovingRequests } from './moving.ts';
 
-export type AreaRequest = MemoryRequests | GrowthRequests | ExtendRequests | TerminalRequests | BrowserRequests | SettingsRequests | ChangesRequests | CopiesRequests | FoldersRequests | SessionsRequests | SideRequests | WorkRequests | PlatformRequests | MovingRequests | ImportRequests | BalanceRequests | PlanRequests;
-export type AreaAnswer = MemoryAnswers | GrowthAnswers | ExtendAnswers | TerminalAnswers | BrowserAnswers | SettingsAnswers | ChangesAnswers | CopiesAnswers | FoldersAnswers | SessionsAnswers | SideAnswers | WorkAnswers | PlatformAnswers | MovingAnswers | ImportAnswers | BalanceAnswers | PlanAnswers;
-export type AreaNotice = MemoryNotices | GrowthNotices | ExtendNotices | TerminalNotices | BrowserNotices | SettingsNotices | ChangesNotices | CopiesNotices | FoldersNotices | SessionsNotices | SideNotices | WorkNotices | PlatformNotices | MovingNotices | ImportNotices | BalanceNotices | PlanNotices;
+export type AreaRequest = MemoryRequests | GrowthRequests | ExtendRequests | TerminalRequests | BrowserRequests | SettingsRequests | ChangesRequests | CopiesRequests | FoldersRequests | ServersRequests | SessionsRequests | SideRequests | WorkRequests | PlatformRequests | MovingRequests | ImportRequests | BalanceRequests | PlanRequests;
+export type AreaAnswer = MemoryAnswers | GrowthAnswers | ExtendAnswers | TerminalAnswers | BrowserAnswers | SettingsAnswers | ChangesAnswers | CopiesAnswers | FoldersAnswers | ServersAnswers | SessionsAnswers | SideAnswers | WorkAnswers | PlatformAnswers | MovingAnswers | ImportAnswers | BalanceAnswers | PlanAnswers;
+export type AreaNotice = MemoryNotices | GrowthNotices | ExtendNotices | TerminalNotices | BrowserNotices | SettingsNotices | ChangesNotices | CopiesNotices | FoldersNotices | ServersNotices | SessionsNotices | SideNotices | WorkNotices | PlatformNotices | MovingNotices | ImportNotices | BalanceNotices | PlanNotices;
 
-export const openAreas = (parts: HostParts): HostArea<{ readonly kind: string }, object>[] => [memory, growth, extend, terminal, browser, settings, changes, copies, folders, sessions, side, work, platform, moving, importing, balance, plan].map((open) => open(parts) as unknown as HostArea<{ readonly kind: string }, object>);
+export const openAreas = (parts: HostParts): HostArea<{ readonly kind: string }, object>[] => [memory, growth, extend, terminal, browser, settings, changes, copies, folders, servers, sessions, side, work, platform, moving, importing, balance, plan].map((open) => open(parts) as unknown as HostArea<{ readonly kind: string }, object>);

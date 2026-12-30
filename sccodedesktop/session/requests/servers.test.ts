@@ -1,0 +1,138 @@
+/** The person's servers, asked for by a face: adding one, how it stands, the sessions joined to it, and what sccode looks into by itself. */
+
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, describe, expect, it } from 'vitest';
+
+import type { Confinement } from '@sccode/hands';
+import type { Answer, Request as ModelRequest } from '@sccode/kernel';
+
+import { madeUpSsh, type MadeUpServer } from '../../hands/servers/testing.ts';
+import { until } from '../../limits.ts';
+import { openHost, type Host } from '../host.ts';
+import type { Notice, Request, Response } from '../protocol.ts';
+import { readRecord, sessionFolder, openHome, addSchedule } from '@sccode/home/store';
+import { posixShell } from '../testing.ts';
+import type { ServerView } from './servers.ts';
+
+const made: string[] = [];
+const hosts: Host[] = [];
+afterAll(async () => {
+  for (const host of hosts) await host.close();
+  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
+const said = (text: string): Answer => ({ said: [{ type: 'text', text }], calls: [], cost: {}, finish: 'end' });
+
+async function setup(world: Readonly<Record<string, MadeUpServer>>, answers: (Answer | ((request: ModelRequest) => Answer | Promise<Answer>))[] = []) {
+  const root = mkdtempSync(join(tmpdir(), 'sccode-asked-'));
+  made.push(root);
+  const project = join(root, 'project');
+  mkdirSync(project);
+  const ssh = madeUpSsh(world);
+  const notices: Notice[] = [];
+  const asked: ModelRequest[] = [];
+  const model = {
+    async ask(request: ModelRequest) {
+      asked.push(request);
+      const next = answers.shift() ?? said('ok');
+      return typeof next === 'function' ? next(request) : next;
+    },
+  };
+  const host = openHost({ home: join(root, '.sccode'), confinement: notShutIn, connect: () => ({ model }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0, servers: { ssh: ssh.ssh, person: ssh.home, paces: { near: 40, far: 40, again: [60] } }, plainShells: true }, (notice) => notices.push(notice));
+  hosts.push(host);
+  let id = 0;
+  const ask = async <R = Response>(request: Record<string, unknown>): Promise<R> => (await host.handle({ id: (id += 1), ...request } as Request)) as R;
+  await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+  const servers = async (): Promise<readonly ServerView[]> => (await ask<{ servers: readonly ServerView[] }>({ kind: 'servers', near: true })).servers;
+  const add = async (to: string): Promise<void> => {
+    const before = (await servers()).length;
+    expect(await ask({ kind: 'server-add', to })).toMatchObject({ ok: true });
+    await until(async () => (await servers()).length > before);
+  };
+  const begin = async (): Promise<string> => (await ask<{ session: string }>({ kind: 'open', project })).session;
+  return { root, project, host, ask, ssh, notices, asked, servers, add, begin, home: openHome(join(root, '.sccode'), '') };
+}
+
+describe('the servers, asked for', () => {
+  it('one is added; each change is told with those that changed alone; removed, it is gone from the sessions too', async () => {
+    const { ask, add, servers, notices, begin } = await setup({ 'web-1.example': {}, 'db.example': {} });
+    expect(await ask({ kind: 'server-add', to: 'no address at all' })).toMatchObject({ ok: true, serverNot: 'address' });
+    await add('web-1.example');
+    await add('db.example');
+    expect((await servers()).map(({ name }) => name)).toEqual(['web-1', 'db']);
+    const told = () => notices.filter((one) => one.notice === 'servers');
+    await until(() => told().at(-1)?.names.length === 2);
+    expect(told().at(-1)!.names).toEqual(['web-1', 'db']);
+    expect(told().some(({ changed }) => changed.length === 1)).toBe(true);
+    const session = await begin();
+    expect(await ask({ kind: 'session-servers', session, join: 'web-1' })).toMatchObject({ ok: true, joined: ['web-1'] });
+    expect(notices.filter((one) => one.notice === 'session-servers')).toEqual([{ notice: 'session-servers', session, joined: ['web-1'] }]);
+    expect(await ask({ kind: 'session-servers', session, join: 'nowhere' })).toMatchObject({ ok: false, error: 'there is no server nowhere' });
+    expect(await ask({ kind: 'server-change', server: 'web-1', patch: { lines: { cpu: 0.5 } } })).toMatchObject({ ok: true });
+    expect(await ask({ kind: 'server-change', server: 'web-1', patch: { lines: { disk: 0.7 } } })).toMatchObject({ ok: true });
+    expect((await servers())[0]!.readings.map(({ line }) => line)).toEqual([0.5, 0.9, 0.7]);
+    expect(await ask({ kind: 'server-change', server: 'web-1', patch: { to: 'two words' } })).toMatchObject({ ok: false, error: 'its address cannot be used' });
+    expect(await ask({ kind: 'server-change', server: 'web-1', patch: { to: 'ops@web-9.example -p 2222' } })).toMatchObject({ ok: true });
+    expect((await servers())[0]).toMatchObject({ name: 'web-1', address: 'ops@web-9.example:2222' });
+    await until(async () => (await servers())[0]!.state === 'away');
+    expect(await ask({ kind: 'server-do', server: 'web-1', what: 'remove' })).toMatchObject({ ok: true });
+    expect((await servers()).map(({ name }) => name)).toEqual(['db']);
+    expect(await ask({ kind: 'session-servers', session })).toMatchObject({ joined: [] });
+    expect(await ask({ kind: 'server-do', server: 'web-1', what: 'retry' })).toMatchObject({ ok: false });
+  }, 30_000);
+
+  it('a full disk is told once, and looked into only where the person said so: read-only, joined to that server alone', async () => {
+    const { ask, add, notices, asked, ssh, begin, home } = await setup({ 'web-1.example': {} }, [said('hello')]);
+    const session = await begin();
+    await ask({ kind: 'send', session, text: 'hello' });
+    await until(() => notices.some((one) => one.notice === 'turn' && !one.running));
+    await add('web-1.example');
+    ssh.set({ 'web-1.example': { disk: 0.97 } });
+    await until(() => notices.some((one) => one.notice === 'server-news'));
+    expect(notices.filter((one) => one.notice === 'server-news')).toMatchObject([{ server: 'web-1', news: { kind: 'over', what: 'disk', line: 0.85 } }]);
+    expect(asked).toHaveLength(1);
+    await ask({ kind: 'server-change', server: 'web-1', patch: { looks: true, lines: { disk: 0.99 } } });
+    await until(() => notices.some((one) => one.notice === 'servers' && one.changed[0]?.state === 'ok' && one.changed[0].notes[0]?.kind === 'back'));
+    await ask({ kind: 'server-change', server: 'web-1', patch: { lines: { disk: 0.9 } } });
+    await until(() => asked.length > 1);
+    const noted = () => notices.findLast((one) => one.notice === 'servers')?.changed[0]?.notes.find((one) => one.kind === 'check');
+    await until(() => noted() !== undefined);
+    const check = (noted() as { session: string }).session;
+    const { lines } = readRecord(sessionFolder(home, check));
+    expect(lines.filter((line) => line.kind === 'set').map((line) => [line.what, line.to])).toEqual(expect.arrayContaining([['servers', ['web-1']], ['permission', 'read-only']]));
+    expect(JSON.stringify(asked[1])).toContain('A check of the server web-1 (web-1.example, Debian 12), which sccode watches. No one is watching this run. Disk (/) is at 97 %, its line is 90 %.');
+  }, 30_000);
+
+  it('named with @ in what the person says, one is joined at once; the address of one is no such word', async () => {
+    const { ask, add, begin, notices, asked } = await setup({ 'web-1.example': {}, 'db.example': {} }, [said('ok'), () => new Promise((done) => setTimeout(() => done(said('ok')), 600))]);
+    await add('web-1.example');
+    await add('db.example');
+    const session = await begin();
+    const over = () => notices.filter((one) => one.notice === 'turn' && !one.running).length;
+    await ask({ kind: 'send', session, text: 'Mail ops@db and look at @web-10.' });
+    await until(() => over() === 1);
+    expect(await ask({ kind: 'session-servers', session })).toMatchObject({ joined: [] });
+    await ask({ kind: 'send', session, text: 'Is @web-1 well?' });
+    await until(() => over() === 2);
+    expect(await ask({ kind: 'open', session })).toMatchObject({ servers: ['web-1'] });
+    expect(notices.findLast((one) => one.notice === 'doing' && one.session === session && one.doing !== null)).toMatchObject({ doing: { servers: ['web-1'] } });
+    expect(JSON.stringify(asked.at(-1))).toContain('this session works on: web-1 (');
+    await ask({ kind: 'server-checked', server: 'web-1', session });
+    const { servers } = await ask<{ servers: readonly ServerView[] }>({ kind: 'servers' });
+    expect(servers[0]!.notes[0]).toMatchObject({ kind: 'check', session });
+  }, 30_000);
+
+  it('a scheduled task is joined to the servers its words name', async () => {
+    const { host, add, project, asked, home } = await setup({ 'web-1.example': {}, 'db.example': {} });
+    await add('web-1.example');
+    await add('db.example');
+    addSchedule(home, { task: 'Look at the log of web-1 (the db-backup is another matter).', project, every: { kind: 'day', at: '08:00' }, budget: 1000 }, new Date('2026-12-29T00:00:00Z'));
+    await host.tick(new Date('2026-12-30T08:00:10Z'));
+    await until(() => asked.length > 0);
+    const text = JSON.stringify(asked[0]);
+    expect(text).toContain("Servers of the person's this session works on: web-1 (web-1.example, Debian 12).");
+  }, 30_000);
+});

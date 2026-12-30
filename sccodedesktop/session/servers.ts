@@ -1,0 +1,816 @@
+/**
+ * The person's servers, watched. The program does it, no model: each has one connection of its own
+ * (`hands/servers/dial.ts`), read often while someone looks and once a minute otherwise. What it comes to is told to
+ * the window; what goes over a line the person set, fails or cannot be reached any more is noted, and told once.
+ * Nothing is watched while this computer sleeps or sccode does not run: that is noted too.
+ *
+ * What ssh asks (a password, whether a server's key is the right one) is the person's to answer, in the window. A
+ * password is held in memory while sccode runs, for the connection to come back by itself; it is written nowhere.
+ */
+
+import { existsSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+import { addressIn, busyBetween, dial, knownHosts, mostOf, nameFor, onPath, openAskpass, ownChannel, shownAs, sshConfig, wayTo, type Address, type Askpass, type Dial, type DialEvent, type DialWhy, type Environment, type HostKey, type KnownHost, type Prompt, type Reached, type ServerLook as Look, type ServiceNow, type Wanted, type Way } from '@sccode/hands';
+import { addServer, changeServer, isServerName, LINES, readServers, removeServer, type Home, type KeptServer, type ServerPatch, type ServerReading } from '@sccode/home/store';
+
+import { dayOf, dropLog, NO_LOG, PART_MS, readLog, withNote, withReading, writeLog, type ServerLog, type ServerNote } from './serverlog.ts';
+
+export type { DialWhy, HostKey, KnownHost, ServerNote, ServerReading, ServiceNow };
+
+export interface ReadingView {
+  readonly id: ServerReading;
+  /** Of all there is, 0 to 1; and from where on the person is told. */
+  readonly of: number;
+  readonly line: number;
+  /** Bytes, of the memory and the disk; `at`: which disk it is, the fullest of them. */
+  readonly used?: number;
+  readonly all?: number;
+  readonly at?: string;
+  /** The last 24 hours in equal parts, the newest last; null: nothing was read then. */
+  readonly past: readonly (number | null)[];
+}
+
+/** What is wrong with one: a reading over its line, or a service or container that failed; since when. */
+export type ServerTrouble = { readonly since: string } & ({ readonly what: ServerReading; readonly most?: { readonly name: string; readonly of: number } } | { readonly what: 'service'; readonly name: string; readonly of: 'service' | 'container' });
+
+/** What ssh asks the person. `again`: what they gave before was not taken. */
+export interface ServerAsks {
+  readonly kind: Prompt['kind'];
+  readonly text: string;
+  readonly key?: HostKey;
+  readonly again?: true;
+}
+
+/** How far a connection is: `net`, the way there; `print`, its key; `login`; `read`, how it stands. */
+export type ServerStep = 'net' | 'print' | 'login' | 'read';
+
+export interface ServerView {
+  readonly name: string;
+  /** As it is given to ssh: `deploy@web-1.example:2222`. */
+  readonly address: string;
+  readonly ip?: string;
+  readonly system?: string;
+  readonly cores?: number;
+  /** Seconds since it was started. */
+  readonly up?: number;
+  /** Milliseconds there and back. */
+  readonly delay?: number;
+  /** `comes`: not read yet; `ok`; `over`: something is wrong with it (`trouble`); `away`: it cannot be reached; `off`: the person has it not watched. */
+  readonly state: 'comes' | 'ok' | 'over' | 'away' | 'off';
+  /** Since when it is away. */
+  readonly since?: string;
+  readonly why?: DialWhy;
+  /** What ssh said last. */
+  readonly said?: string;
+  readonly step?: ServerStep;
+  /** How it let sccode in: `publickey`, `password`. */
+  readonly by?: string;
+  readonly asks?: ServerAsks;
+  readonly trouble?: ServerTrouble;
+  /** The person wants to hear no more of what is wrong until it is over. */
+  readonly quiet?: true;
+  readonly readings: readonly ReadingView[];
+  /** Bytes a second. */
+  readonly net?: { readonly down: number; readonly up: number };
+  readonly services: readonly ServiceNow[];
+  /** So many others of the system's own are well. */
+  readonly others: number;
+  readonly notes: readonly ServerNote[];
+  readonly patrol?: string;
+  readonly looks: boolean;
+  /** No command of a session gets there: see `SessionServer`. */
+  readonly apart?: true;
+}
+
+/** One on its way in: kept once its state was read. */
+export interface ServerComing {
+  readonly name: string;
+  readonly address: string;
+  readonly step: ServerStep;
+  readonly by?: string;
+  readonly system?: string;
+  readonly asks?: ServerAsks;
+  readonly why?: DialWhy;
+  readonly said?: string;
+}
+
+/** What the person is told of, once for each time. */
+export type ServerNews = Extract<ServerNote, { readonly kind: 'over' | 'failed' | 'away' }>;
+
+export interface ServersSetup {
+  readonly home: Home;
+  readonly now: () => Date;
+  readonly environment: () => Promise<Environment>;
+  /** The person's own folder, with their ssh settings. */
+  readonly person?: string;
+  /** Another program in the place of the system's ssh: for trying the app. */
+  readonly ssh?: { readonly program: string; readonly first: readonly string[] };
+  /** These stand otherwise now, or the one on its way in does: told a few times a second at most. */
+  readonly changed: (names: readonly string[]) => void;
+  readonly news: (server: string, news: ServerNews) => void;
+  /** The agent is given one to look into, unwatched; gives the session. Undefined when it cannot be now. */
+  readonly check?: (server: KeptServer, about: 'over' | 'patrol') => string | undefined;
+  /** How often one is read while someone looks, and otherwise; how long until a connection is tried again. For tests. */
+  readonly paces?: { readonly near: number; readonly far: number; readonly again: readonly number[]; readonly lasts?: Readonly<Record<ServerReading, number>> };
+}
+
+/** One of them as a session knows it. */
+export interface SessionServer {
+  readonly name: string;
+  /** As it is given to ssh. */
+  readonly address: string;
+  /** What else it is called in a command: its address, and names of it in the person's ssh settings. */
+  readonly hosts: readonly string[];
+  readonly system?: string;
+  /** It lets sccode in by what the person typed, and this system's ssh cannot share that way: no command gets there. */
+  readonly apart?: true;
+}
+export interface ServersForSessions {
+  all(): readonly SessionServer[];
+  way(): Way | undefined;
+}
+
+export interface Servers {
+  list(): readonly ServerView[];
+  one(name: string): ServerView | undefined;
+  coming(): ServerComing | undefined;
+  /** Someone looks: read often for a while from now on. */
+  near(): void;
+  /** The hosts of the person's own ssh settings that are not here yet. */
+  known(): readonly KnownHost[];
+  /** Begins to add one, as the person typed it, or by its name in their settings (`known`); why not. */
+  add(typed: string, known?: true): 'address' | 'there' | undefined;
+  /** What ssh asks of this one (of the one on its way in without a name) is answered; undefined: it is not. */
+  answer(server: string | undefined, value: string | undefined): void;
+  /** The one on its way in is given up. */
+  leave(): void;
+  change(name: string, patch: ServerPatch): void;
+  /** No more is said of what is wrong now, until it is over. */
+  hush(name: string): void;
+  retry(name: string): void;
+  /** The person had it looked into, in this session: it stands among what happened to it. */
+  checked(name: string, session: string): void;
+  remove(name: string): void;
+  /** Looks at what is due by the clock. */
+  beat(now: Date): void;
+  /** How one is reached from a command: ssh by sccode's settings. Undefined while there is none to reach. */
+  reach(): { readonly program: string; readonly first: readonly string[]; readonly config: string } | undefined;
+  /** The same as `reach`, for the commands of a session. */
+  readonly forSessions: ServersForSessions;
+  close(): void;
+}
+
+export const [NEAR_MS, FAR_MS] = [5_000, 60_000];
+/** Read often for so long after someone looked. */
+export const LOOKED_MS = 15_000;
+const AGAIN_MS = [2_000, 5_000, 15_000, 30_000];
+/** How long a reading is over its line before the person is told; a full disk does not empty by itself. */
+export const LASTS_MS: Readonly<Record<ServerReading, number>> = { cpu: 5 * 60_000, memory: 5 * 60_000, disk: 0 };
+export const AWAY_MS = 3 * 60_000;
+/** With no reading for longer than this it was not watched. */
+const UNWATCHED_MS = 10 * 60_000;
+/** It looks into one by itself so often a day at most. */
+export const CHECKS_A_DAY = 3;
+/** What was not looked through at its time is within so long after it. */
+const PATROL_LATE_MS = 12 * 3_600_000;
+const SERVICES_MS = 60_000;
+/** What no new try will mend: it waits for the person. */
+const STAYS: ReadonlySet<DialWhy> = new Set(['ssh', 'changed', 'declined', 'denied', 'system']);
+
+/** The system's ssh. On Windows its own before one that came with another program: only its own signs in by the system's keys. */
+function systemSsh(env: Environment): string {
+  const own = join(env['SystemRoot'] ?? 'C:/Windows', 'System32/OpenSSH/ssh.exe');
+  return (process.platform === 'win32' && existsSync(own) ? own : onPath(['ssh'], env)) ?? 'ssh';
+}
+
+const READINGS: readonly ServerReading[] = ['cpu', 'memory', 'disk'];
+const dayHere = (at: Date): string => `${String(at.getFullYear())}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Those a text names, by name or address, each as a word of its own: who said yes to the text said yes to them. */
+export const namedIn = (text: string, all: readonly SessionServer[]): readonly string[] =>
+  all.filter(({ name, hosts }) => [name, ...hosts].some((one) => new RegExp(`(?<![\\w.-])${escaped(one)}(?![\\w-]|\\.\\w)`).test(text))).map(({ name }) => name);
+
+/** Those the person points at with `@` in their words: `@web-1`, not the `deploy@web-1` of an address. */
+export const pointedAt = (text: string, all: readonly SessionServer[]): readonly string[] =>
+  all.filter(({ name }) => new RegExp(`(?<![\\p{L}\\p{N}_.+-])@${escaped(name)}(?![\\p{L}\\p{N}_-]|[.:][\\p{L}\\p{N}])`, 'u').test(text)).map(({ name }) => name);
+
+/** What one look into a server may spend, when sccode has it looked into by itself. */
+export const CHECK_TOKENS = 200_000;
+const SAID: Readonly<Record<ServerReading, string>> = { cpu: 'CPU', memory: 'Memory', disk: 'Disk' };
+const share = (of: number): string => `${String(Math.round(of * 100))} %`;
+/** The session's name and what it is given, when sccode has a server looked into that is not well. */
+export function checkOf({ name, address, system, readings, services, trouble }: ServerView): { readonly title: string; readonly words: string } {
+  const over = readings.filter(({ of, line }) => of >= line);
+  const bad = services.filter(({ is }) => is === 'bad');
+  const most = trouble !== undefined && 'most' in trouble && trouble.most !== undefined ? ` ${trouble.most.name} uses most of it.` : '';
+  const found = [
+    ...over.map(({ id, of, line, at }) => `${SAID[id]}${at === undefined ? '' : ` (${at})`} is at ${share(of)}, its line is ${share(line)}.${trouble?.what === id ? `${most} So since ${trouble.since}.` : ''}`),
+    ...bad.map((one) => `The ${one.kind} ${one.name} has failed.`),
+  ];
+  return {
+    title: `${name} · ${[...over.map(({ id }) => SAID[id]), ...bad.map((one) => one.name)].slice(0, 2).join(' · ')}`,
+    words: `A check of the server ${name} (${[address, ...(system === undefined ? [] : [system])].join(', ')}), which sccode watches. No one is watching this run. ${found.join(' ')} Find out why by looking there; nothing can be changed in this run. End with the cause, what shows it, and what would mend it, for the person to decide.`,
+  };
+}
+
+export function openServers(setup: ServersSetup): Servers {
+  const { home, now } = setup;
+  const person = setup.person ?? homedir();
+  const paces = { near: NEAR_MS, far: FAR_MS, again: AGAIN_MS, lasts: LASTS_MS, ...setup.paces };
+  /** What it takes to connect, made when there is the first to connect to. */
+  let ground: Promise<{ readonly askpass: Askpass; readonly folder: string; readonly program: string; readonly way: Way; readonly env: Environment; remove(): void }> | undefined;
+  let standing: Awaited<NonNullable<typeof ground>> | undefined;
+  let closed = false;
+  let lookedAt = -Infinity;
+  let problem = false;
+
+  const time = (): number => now().getTime();
+  let telling: ReturnType<typeof setTimeout> | undefined;
+  const others = new Set<string>();
+  const changed = (one?: Held): void => {
+    if (closed) return;
+    if (one !== undefined) others.add(one.its.name);
+    telling ??= setTimeout(() => {
+      telling = undefined;
+      const names = [...others].filter((name) => held.has(name));
+      others.clear();
+      setup.changed(names);
+    }, 50);
+    telling.unref();
+  };
+
+  const kept = (): KeptServer[] => {
+    try {
+      const all = readServers(home);
+      problem = false;
+      return all;
+    } catch {
+      // Not readable as the person left it: those known go on as they were.
+      problem = true;
+      return [...held.values()].map(({ its }) => its);
+    }
+  };
+
+  interface Held {
+    its: KeptServer;
+    /** By its number, so what an old connection still says is passed over. */
+    line: number;
+    dial?: Dial;
+    alias: boolean;
+    tries: number;
+    again?: ReturnType<typeof setTimeout>;
+    next?: ReturnType<typeof setTimeout>;
+    step: ServerStep;
+    by?: string;
+    key?: HostKey;
+    asks?: ServerAsks & { readonly settle: (value: string | undefined) => void };
+    system?: string;
+    ip?: string;
+    before?: { readonly look: Look; readonly at: number };
+    last?: { readonly look: Look; readonly at: number; readonly busy: number; readonly net: { readonly down: number; readonly up: number }; readonly ms: number };
+    /** What was read last, also once it is away. */
+    stood?: { readonly look: Look; readonly busy: number };
+    services?: { readonly list: readonly ServiceNow[]; readonly others: number; readonly at: number };
+    /** Since when each reading is over its line, and whether that was told. */
+    over: Partial<Record<ServerReading, { readonly since: number; told: boolean; most?: { readonly name: string; readonly of: number } }>>;
+    /** What failed, and since when. */
+    failed: Map<string, { readonly since: number; readonly of: 'service' | 'container' }>;
+    away?: { readonly since: number; told: boolean; why: DialWhy; said: string };
+    quiet: boolean;
+    log: ServerLog;
+    /** The part of the day the log was last written in. */
+    wrote: number;
+  }
+  const held = new Map<string, Held>();
+  /** The one on its way in, not kept yet. */
+  let coming: Held | undefined;
+  /** What the person gave to get in, by what was asked, while sccode runs. */
+  const given = new Map<string, string>();
+
+  const openGround = () =>
+    (ground ??= (async () => {
+      const { folder, remove } = ownChannel(join(home.root, 'run'));
+      try {
+        const env = await setup.environment();
+        const askpass = await openAskpass(join(home.root, 'run'));
+        const program = setup.ssh?.program ?? systemSsh(env);
+        // The two that go with it, from the same place.
+        const besides = setup.ssh === undefined ? ['scp', 'sftp'].map((name) => [name, join(dirname(program), program.endsWith('.exe') ? `${name}.exe` : name)] as const).filter(([, path]) => existsSync(path)) : [];
+        const way = wayTo(folder, configAt(folder), { ssh: { program, first: setup.ssh?.first ?? [] }, ...Object.fromEntries(besides.map(([name, path]) => [name, { program: path }])) });
+        standing = { askpass, folder, program, way, env, remove };
+        writeConfig(folder);
+        return standing;
+      } catch (error) {
+        remove();
+        ground = undefined;
+        throw error;
+      }
+    })());
+  const configAt = (folder: string): string => join(folder, 'config');
+  /** Where others go through the connection of one: a short name, for a socket's path may not be long. */
+  const sharedOf = (folder: string, one: Held): string | undefined => {
+    if (process.platform === 'win32') return undefined;
+    const path = join(folder, `c${String([...held.values()].includes(one) ? [...held.values()].indexOf(one) : held.size)}-${one.its.added.replace(/\D/g, '').slice(-9)}`);
+    // ssh adds 17 characters while it makes it; 104 is the most a socket's path may be on macOS.
+    return Buffer.byteLength(path) > 84 ? undefined : path;
+  };
+  const writeConfig = (folder: string): void => {
+    const all = [...held.values(), ...(coming === undefined ? [] : [coming])];
+    const reached: Reached[] = all.map((one) => {
+      const shared = sharedOf(folder, one);
+      return { name: one.its.name, to: one.its.to, ...(one.its.port === undefined ? {} : { port: one.its.port }), alias: one.alias, ...(shared === undefined ? {} : { shared }) };
+    });
+    writeFileSync(configAt(folder), sshConfig(reached, person), { mode: 0o600 });
+  };
+
+  const note = (one: Held, what: ServerNote): void => {
+    one.log = withNote(one.log, what);
+    if (one !== coming) writeLog(home, one.its.name, one.log);
+  };
+  const lineOf = (its: KeptServer, id: ServerReading): number => its.lines?.[id] ?? LINES[id];
+  const sharesIn = ({ look, busy }: { readonly look: Look; readonly busy: number }): Readonly<Record<ServerReading, number>> => ({ cpu: busy, memory: look.memory.used / look.memory.all, disk: look.disk.used / look.disk.all });
+  const shares = ({ last }: Pick<Held, 'last'>): Readonly<Record<ServerReading, number>> | undefined => (last === undefined ? undefined : sharesIn(last));
+
+  /** What is wrong with it now and lasted long enough: what failed first, then what does not mend by itself. */
+  const troubleOf = (one: Held): ServerTrouble | undefined => {
+    const [failed] = one.failed;
+    if (failed !== undefined) return { what: 'service', name: failed[0], of: failed[1].of, since: new Date(failed[1].since).toISOString() };
+    for (const id of ['disk', 'memory', 'cpu'] as const) {
+      const over = one.over[id];
+      if (over?.told === true) return { what: id, since: new Date(over.since).toISOString(), ...(over.most === undefined ? {} : { most: over.most }) };
+    }
+    return undefined;
+  };
+
+  const news = (one: Held, what: ServerNews): void => {
+    note(one, what);
+    if (one === coming) return;
+    if (!one.quiet) setup.news(one.its.name, what);
+    if (what.kind !== 'away' && one.its.looks === true) checks(one, 'over');
+  };
+  /** The agent is given it to look into, so often a day at most. */
+  const checks = (one: Held, about: 'over' | 'patrol'): string | undefined => {
+    const today = dayHere(now());
+    if (one.log.notes.filter((it) => (it.kind === 'check' || (it.kind === 'patrol' && it.session !== undefined)) && dayHere(new Date(it.at)) === today).length >= CHECKS_A_DAY) return undefined;
+    const session = setup.check?.(one.its, about);
+    if (session !== undefined && about === 'over') note(one, { at: now().toISOString(), kind: 'check', session });
+    return session;
+  };
+
+  /** How long each reading is over its line now, and what of that is news. */
+  const measure = (one: Held): void => {
+    const is = shares(one);
+    if (is === undefined || one.last === undefined) return;
+    const at = one.last.at;
+    for (const id of READINGS) {
+      const line = lineOf(one.its, id);
+      const was = one.over[id];
+      if (is[id] < line) {
+        if (was === undefined) continue;
+        delete one.over[id];
+        if (was.told) note(one, { at: new Date(at).toISOString(), kind: 'back', what: id, line, ms: at - was.since });
+        continue;
+      }
+      const over = was ?? (one.over[id] = { since: at, told: false });
+      if (id !== 'disk') {
+        const most = mostOf(id, one.before?.look, one.last.look);
+        if (most !== undefined) over.most = most;
+      }
+      if (over.told || at - over.since < paces.lasts[id]) continue;
+      over.told = true;
+      news(one, { at: new Date(at).toISOString(), kind: 'over', what: id, line });
+    }
+  };
+  const listen = (one: Held, list: readonly ServiceNow[], others: number, at: number): void => {
+    const first = one.services === undefined;
+    one.services = { list, others, at };
+    const ailing = list.filter(({ is }) => is === 'bad').map(({ name }) => name);
+    // Those that were so when it was added, or when sccode last looked, are no news.
+    const known = new Set(first ? (one.log.last === undefined ? ailing : one.log.ailing) : one.log.ailing);
+    for (const { name, kind, is } of list) {
+      if (is !== 'bad' || known.has(name)) continue;
+      one.failed.set(name, { since: at, of: kind });
+      news(one, { at: new Date(at).toISOString(), kind: 'failed', name, of: kind });
+    }
+    for (const [name, { of }] of one.failed) {
+      if (ailing.includes(name)) continue;
+      one.failed.delete(name);
+      note(one, { at: new Date(at).toISOString(), kind: 'well', name, of });
+    }
+    one.log = { ...one.log, ailing };
+  };
+
+  const isNear = (): boolean => time() - lookedAt < LOOKED_MS;
+  /** It is read again after the while that holds now. */
+  const later = (one: Held, ms = isNear() || one === coming ? paces.near : paces.far): void => {
+    clearTimeout(one.next);
+    one.next = setTimeout(() => ask(one), ms);
+    one.next.unref();
+  };
+  const ask = (one: Held): void => {
+    clearTimeout(one.next);
+    const wanted: Wanted[] = [];
+    if (one.services === undefined || time() - one.services.at >= SERVICES_MS - 1_000) wanted.push('s');
+    // Which program uses it is only asked for when that is a question.
+    if (one.over.cpu !== undefined || one.over.memory !== undefined) wanted.push('p');
+    one.dial?.look(wanted);
+  };
+
+  const heard = (one: Held, line: number, event: DialEvent): void => {
+    if (closed || one.line !== line) return;
+    switch (event.kind) {
+      case 'reached':
+        one.key = event.key;
+        one.step = 'print';
+        break;
+      case 'in':
+        one.by = event.by;
+        one.step = 'read';
+        delete one.asks;
+        break;
+      case 'ready':
+        one.system = event.system;
+        if (event.ip !== undefined) one.ip = event.ip;
+        one.tries = 0;
+        delete one.before;
+        ask(one);
+        return;
+      case 'look': {
+        const at = time();
+        const { look } = event;
+        const before = one.last === undefined ? one.before : { look: one.last.look, at: one.last.at };
+        const busy = before === undefined ? undefined : busyBetween(before.look, look);
+        if (look.services !== undefined) listen(one, look.services.list, look.services.others, at);
+        one.before = before ?? { look, at };
+        if (before === undefined || busy === undefined) {
+          // The share of the processors is between two looks: the second follows at once.
+          delete one.last;
+          one.before = { look, at };
+          return later(one, Math.min(1_000, paces.near));
+        }
+        const seconds = Math.max(0.001, (at - before.at) / 1000);
+        const gone = one.log.last === undefined ? undefined : at - Date.parse(one.log.last);
+        if (gone !== undefined && gone > UNWATCHED_MS && one.away === undefined) note(one, { at: new Date(at).toISOString(), kind: 'unwatched', ms: gone });
+        one.before = before;
+        one.last = { look, at, busy, ms: event.ms, net: { down: Math.max(0, (look.net.down - before.look.net.down) / seconds), up: Math.max(0, (look.net.up - before.look.net.up) / seconds) } };
+        one.stood = { look, busy };
+        if (one.away !== undefined) {
+          const { since, told } = one.away;
+          delete one.away;
+          if (told) note(one, { at: new Date(at).toISOString(), kind: 'again', ms: at - since });
+        }
+        if (one === coming) settle(one);
+        one.log = withReading(one.log, new Date(at), shares(one)!);
+        measure(one);
+        if (troubleOf(one) === undefined) one.quiet = false;
+        const part = Math.floor(at / PART_MS);
+        if (part !== one.wrote) {
+          one.wrote = part;
+          writeLog(home, one.its.name, one.log);
+        }
+        later(one);
+        break;
+      }
+      case 'ended': {
+        clearTimeout(one.next);
+        delete one.dial;
+        delete one.asks;
+        delete one.last;
+        delete one.before;
+        one.step = 'net';
+        if (event.why === 'denied') for (const key of [...given.keys()]) if (key.startsWith(`${one.its.name}\n`)) given.delete(key);
+        one.away = one.away === undefined ? { since: time(), told: false, why: event.why, said: event.said } : { ...one.away, why: event.why, said: event.said };
+        if (one !== coming && !STAYS.has(event.why)) {
+          const wait = paces.again[Math.min(one.tries, paces.again.length - 1)]!;
+          one.tries += 1;
+          one.again = setTimeout(() => void connect(one), wait);
+          one.again.unref();
+        }
+        awayFor(one);
+      }
+    }
+    changed(one);
+  };
+  /** One that cannot be reached is news once that lasts; not while this computer is in no network itself. */
+  const awayFor = (one: Held): void => {
+    if (one === coming || one.away === undefined || one.away.told || one.away.why === 'offline') return;
+    if (time() - one.away.since < AWAY_MS && !STAYS.has(one.away.why)) return;
+    one.away.told = true;
+    news(one, { at: now().toISOString(), kind: 'away' });
+    changed(one);
+  };
+
+  /** What ssh asks: what the person gave before, once for each connection; then they are asked. */
+  const answering = (one: Held, line: number) => {
+    const tried = new Set<string>();
+    return (prompt: Prompt, key: HostKey | undefined): Promise<string | undefined> => {
+      if (closed || one.line !== line) return Promise.resolve(undefined);
+      const about = `${one.its.name}\n${prompt.kind}\n${prompt.kind === 'phrase' ? prompt.text : ''}`;
+      const had = given.get(about);
+      if (had !== undefined && !tried.has(about)) {
+        tried.add(about);
+        return Promise.resolve(had);
+      }
+      const again = tried.has(about);
+      tried.add(about);
+      given.delete(about);
+      if (prompt.kind !== 'print') one.step = 'login';
+      return new Promise((done) => {
+        one.asks = {
+          kind: prompt.kind,
+          text: prompt.text,
+          ...(prompt.kind !== 'print' || (key ?? one.key) === undefined ? {} : { key: key ?? one.key! }),
+          ...(again ? { again } : {}),
+          settle: (value) => {
+            delete one.asks;
+            // A code is good once.
+            if (value !== undefined && (prompt.kind === 'password' || prompt.kind === 'phrase')) given.set(about, value);
+            done(value);
+            changed(one);
+          },
+        };
+        changed(one);
+      });
+    };
+  };
+
+  async function connect(one: Held): Promise<void> {
+    clearTimeout(one.again);
+    one.dial?.close();
+    one.asks?.settle(undefined);
+    const line = (one.line += 1);
+    one.step = 'net';
+    let at: Awaited<ReturnType<typeof openGround>>;
+    try {
+      at = await openGround();
+    } catch (error) {
+      return heard(one, line, { kind: 'ended', why: 'other', said: error instanceof Error ? error.message : String(error) });
+    }
+    if (closed || one.line !== line) return;
+    writeConfig(at.folder);
+    const shared = sharedOf(at.folder, one);
+    one.dial = dial({
+      ssh: at.program,
+      ...(setup.ssh === undefined ? {} : { first: setup.ssh.first }),
+      name: one.its.name,
+      config: configAt(at.folder),
+      ...(shared === undefined ? {} : { shared }),
+      env: at.env,
+      askpass: at.askpass,
+      answer: answering(one, line),
+      heard: (event) => heard(one, line, event),
+    });
+    changed(one);
+  }
+
+  const newOne = (its: KeptServer, alias: boolean, log: ServerLog): Held => ({ its, alias, line: 0, tries: 0, step: 'net', over: {}, failed: new Map(), quiet: false, log, wrote: 0 });
+  const stop = (one: Held): void => {
+    one.line += 1;
+    clearTimeout(one.again);
+    clearTimeout(one.next);
+    one.asks?.settle(undefined);
+    one.dial?.close();
+    delete one.dial;
+    delete one.last;
+    delete one.before;
+    delete one.away;
+    delete one.by;
+    one.over = {};
+    one.failed.clear();
+    one.step = 'net';
+  };
+  /** The one on its way in was read: it is one of them from now on. */
+  const settle = (one: Held): void => {
+    coming = undefined;
+    const why = addServer(home, one.its);
+    if (why !== undefined) return stop(one);
+    held.set(one.its.name, one);
+    note(one, { at: now().toISOString(), kind: 'added' });
+    if (standing !== undefined) writeConfig(standing.folder);
+  };
+
+  /** Those the file has are held, and no others: also when the person changed it by hand. */
+  const follow = (): void => {
+    const all = kept();
+    const names = new Set(all.map(({ name }) => name));
+    for (const [name, one] of held) {
+      if (names.has(name)) continue;
+      stop(one);
+      held.delete(name);
+    }
+    const aliases = all.some(({ to, name }) => to === name) ? new Set(knownHosts(person).map(({ name }) => name)) : new Set<string>();
+    for (const its of all) {
+      const had = held.get(its.name);
+      const alias = its.to === its.name && its.port === undefined && aliases.has(its.name);
+      if (had === undefined) {
+        const one = newOne(its, alias, readLog(home, its.name));
+        held.set(its.name, one);
+        // Not watched, it can be worked on all the same.
+        if (its.paused === undefined) void connect(one);
+        else void openGround().catch(() => undefined);
+      } else {
+        const moved = had.its.to !== its.to || had.its.port !== its.port;
+        const [was, is] = [had.its.paused !== undefined, its.paused !== undefined];
+        had.its = its;
+        had.alias = alias;
+        if (is && !was) stop(had);
+        else if (!is && (was || moved)) {
+          stop(had);
+          void connect(had);
+        }
+      }
+    }
+  };
+
+  /** Let in by what the person typed, where a second connection cannot go through the first. */
+  const apartNow = ({ by }: Held): boolean => process.platform === 'win32' && by !== undefined && by !== 'publickey';
+  const viewOf = (one: Held): ServerView => {
+    const { its, last, away, services, asks, stood } = one;
+    const is = stood === undefined ? undefined : sharesIn(stood);
+    const trouble = troubleOf(one);
+    const state = its.paused !== undefined ? 'off' : away !== undefined ? 'away' : last === undefined ? 'comes' : trouble !== undefined ? 'over' : 'ok';
+    const its_ = (id: ServerReading): Pick<ReadingView, 'used' | 'all' | 'at'> => (stood === undefined || id === 'cpu' ? {} : id === 'memory' ? stood.look.memory : stood.look.disk);
+    const parts = one.log.parts.at(-1);
+    return {
+      name: its.name,
+      address: shownAs(its),
+      ...(one.ip === undefined ? {} : { ip: one.ip }),
+      ...(one.system === undefined ? {} : { system: one.system }),
+      ...(stood === undefined ? {} : { cores: stood.look.cores }),
+      ...(last === undefined ? {} : { up: last.look.up, delay: last.ms, net: last.net }),
+      state,
+      ...(away === undefined ? {} : { since: new Date(away.since).toISOString(), why: away.why, ...(away.said === '' ? {} : { said: away.said }) }),
+      ...(state === 'away' || state === 'comes' ? { step: one.step } : {}),
+      ...(one.by === undefined ? {} : { by: one.by }),
+      ...(asks === undefined ? {} : { asks: { kind: asks.kind, text: asks.text, ...(asks.key === undefined ? {} : { key: asks.key }), ...(asks.again === undefined ? {} : { again: asks.again }) } }),
+      ...(trouble === undefined ? {} : { trouble }),
+      ...(one.quiet ? { quiet: true } : {}),
+      // While it cannot be read, as it was last.
+      readings: is === undefined && parts === undefined ? [] : READINGS.map((id) => ({ id, of: is?.[id] ?? parts!.sums[id] / parts!.count, line: lineOf(its, id), ...its_(id), past: dayOf(one.log, id, now()) })),
+      services: services?.list ?? [],
+      others: services?.others ?? 0,
+      notes: one.log.notes,
+      ...(its.patrol === undefined ? {} : { patrol: its.patrol }),
+      looks: its.looks === true,
+      ...(apartNow(one) ? { apart: true } : {}),
+    };
+  };
+
+  /** Looked through at its time, once a day: by the program first; the agent is given it only when something is found. */
+  const patrol = (one: Held, at: Date): void => {
+    const { patrol: due, paused } = one.its;
+    if (due === undefined || paused !== undefined) return;
+    const today = dayHere(at);
+    if (one.log.patrolled === today) return;
+    const [hour, minute] = due.split(':').map(Number);
+    const begins = new Date(at);
+    begins.setHours(hour!, minute!, 0, 0);
+    if (at < begins) return;
+    if (at.getTime() - begins.getTime() > PATROL_LATE_MS) {
+      one.log = { ...one.log, patrolled: today };
+      return;
+    }
+    // Not reached yet: a little later, or it is away and that is what is found.
+    if (one.last === undefined && one.away?.told !== true) return;
+    const needs = one.last === undefined ? 1 : READINGS.filter((id) => shares(one)![id] >= lineOf(one.its, id)).length + (one.services?.list.filter(({ is }) => is === 'bad').length ?? 0);
+    one.log = { ...one.log, patrolled: today };
+    const session = needs === 0 || one.last === undefined ? undefined : checks(one, 'patrol');
+    note(one, { at: at.toISOString(), kind: 'patrol', needs, ...(session === undefined ? {} : { session }) });
+    changed(one);
+  };
+
+  const must = (name: string): Held => {
+    const one = held.get(name);
+    if (one === undefined) throw new Error(`there is no server ${name}`);
+    return one;
+  };
+  const set = (name: string, { to, lines, ...more }: ServerPatch): void => {
+    // An address as the person types it, with its port; of the lines, those that are told are other than they were.
+    const address = to === undefined || to === null ? undefined : addressIn(to);
+    if (to !== undefined && address === undefined) throw new Error('its address cannot be used');
+    const patch: ServerPatch = { ...more, ...(address === undefined ? {} : { to: address.to, port: address.port ?? null }), ...(lines === undefined ? {} : { lines: lines === null ? null : { ...held.get(name)?.its.lines, ...lines } }) };
+    if (!changeServer(home, name, patch)) throw new Error(`there is no server ${name}`);
+    follow();
+    const one = held.get(name);
+    // Another line holds for what was read last.
+    if (one !== undefined && patch.lines !== undefined) measure(one);
+    changed(one);
+  };
+  follow();
+
+  return {
+    list: () => [...held.values()].map(viewOf),
+    one: (name) => (held.has(name) ? viewOf(held.get(name)!) : undefined),
+    coming() {
+      if (coming === undefined) return undefined;
+      const { its, step, by, system, asks, away } = coming;
+      return {
+        name: its.name,
+        address: shownAs(its),
+        step,
+        ...(by === undefined ? {} : { by }),
+        ...(system === undefined ? {} : { system }),
+        ...(asks === undefined ? {} : { asks: { kind: asks.kind, text: asks.text, ...(asks.key === undefined ? {} : { key: asks.key }), ...(asks.again === undefined ? {} : { again: asks.again }) } }),
+        ...(away === undefined ? {} : { why: away.why, ...(away.said === '' ? {} : { said: away.said }) }),
+      };
+    },
+    near() {
+      const was = isNear();
+      lookedAt = time();
+      if (was) return;
+      for (const one of held.values()) if (one.dial !== undefined && one.last !== undefined && time() - one.last.at >= paces.near) ask(one);
+      for (const one of held.values()) if (one.last !== undefined && time() - one.last.at < paces.near) later(one, paces.near);
+    },
+    known: () => knownHosts(person).filter((host) => ![...held.values()].some(({ its }) => its.name === host.name || (its.to === host.to && its.port === host.port))),
+    add(typed, its) {
+      const known = its === undefined ? undefined : knownHosts(person).find(({ name }) => name === typed);
+      const address: Address | undefined = known !== undefined ? { to: known.name } : its === undefined ? addressIn(typed) : undefined;
+      if (address === undefined) return 'address';
+      if ([...held.values()].some(({ its }) => its.to === address.to && its.port === address.port)) return 'there';
+      // A name of the person's own settings typed by hand means what it means to them.
+      const theirs = known !== undefined || (address.port === undefined && knownHosts(person).some(({ name }) => name === address.to));
+      const name = theirs ? address.to : nameFor(address.to, [...held.keys()]);
+      if (!isServerName(name)) return 'address';
+      if (held.has(name)) return 'there';
+      if (coming !== undefined) stop(coming);
+      coming = newOne({ name, ...address, added: now().toISOString() }, theirs, NO_LOG);
+      void connect(coming);
+      changed();
+      return undefined;
+    },
+    answer(server, value) {
+      (server === undefined ? coming : held.get(server))?.asks?.settle(value);
+    },
+    leave() {
+      if (coming !== undefined) stop(coming);
+      coming = undefined;
+      changed();
+    },
+    change: set,
+    hush(name) {
+      must(name).quiet = true;
+      changed(must(name));
+    },
+    retry(name) {
+      const one = must(name);
+      one.tries = 0;
+      void connect(one);
+      changed(one);
+    },
+    checked(name, session) {
+      const one = must(name);
+      note(one, { at: now().toISOString(), kind: 'check', session });
+      changed(one);
+    },
+    remove(name) {
+      const one = must(name);
+      stop(one);
+      held.delete(name);
+      for (const key of [...given.keys()]) if (key.startsWith(`${name}\n`)) given.delete(key);
+      removeServer(home, name);
+      dropLog(home, name);
+      if (standing !== undefined) writeConfig(standing.folder);
+      changed();
+    },
+    beat(at) {
+      follow();
+      for (const one of held.values()) {
+        awayFor(one);
+        patrol(one, at);
+      }
+      if (problem) changed();
+    },
+    reach() {
+      return standing === undefined || held.size === 0 ? undefined : { program: standing.program, first: setup.ssh?.first ?? [], config: configAt(standing.folder) };
+    },
+    forSessions: {
+      all() {
+        if (held.size === 0) return [];
+        const theirs = knownHosts(person);
+        return [...held.values()].map((one) => {
+          const { its, alias } = one;
+          const bare = (to: string): string => to.slice(to.lastIndexOf('@') + 1);
+          const itself = alias ? bare(theirs.find(({ name }) => name === its.name)?.to ?? its.to) : bare(its.to);
+          const hosts = [...new Set([itself, ...theirs.filter(({ to, port }) => bare(to) === itself && (alias || (port ?? 22) === (its.port ?? 22))).map(({ name }) => name)])].filter((host) => host !== its.name);
+          return { name: its.name, address: shownAs(its), hosts, ...(one.system === undefined ? {} : { system: one.system }), ...(apartNow(one) ? { apart: true } : {}) };
+        });
+      },
+      way: () => (held.size === 0 ? undefined : standing?.way),
+    },
+    close() {
+      closed = true;
+      clearTimeout(telling);
+      for (const one of [...held.values(), ...(coming === undefined ? [] : [coming])]) {
+        if (one !== coming) writeLog(home, one.its.name, one.log);
+        stop(one);
+      }
+      void ground?.then((at) => {
+        at.askpass.close();
+        at.remove();
+      }, () => undefined);
+    },
+  };
+}

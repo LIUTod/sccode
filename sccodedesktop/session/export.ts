@@ -275,6 +275,8 @@ function beganBy({ by, again, continues, items }: TurnView, { words, hide }: Say
   if (goal !== undefined) return { why: begins.goal(goalTurnOf(text)!), aim: [words.goal, hide(goal).trim()] };
   const task = /^A scheduled task(?: \([^)]*\))?\. No one is watching this run\. ([\s\S]*)$/.exec(text)?.[1];
   if (task !== undefined) return { why: begins.schedule, aim: [words.task, hide(task).trim()] };
+  const check = /^A check of the server [^\n]*? No one is watching this run\. ([\s\S]*)$/.exec(text)?.[1];
+  if (check !== undefined) return { why: begins.schedule, aim: [words.task, hide(check).trim()] };
   const gone = goneOnWith(text);
   if (gone !== undefined) return { why: begins[gone.set ? 'atTime' : 'goesOn'](gone.turn) };
   if (continues !== undefined) return { why: begins[/^sccode stopped at \S+ and started again at /.test(text) ? 'restarted' : 'goesOn'](continues) };

@@ -226,6 +226,15 @@ const REQUESTS = [
   'search',
   'seed-line',
   'send',
+  // The person's servers over ssh: watched by the program, worked on by a session that is joined to one (1.0.6).
+  'server-add',
+  'server-answer',
+  'server-change',
+  'server-checked',
+  'server-do',
+  'server-known',
+  'server-terminal',
+  'servers',
   'service-approve',
   'service-paste',
   'service-preset',
@@ -240,6 +249,7 @@ const REQUESTS = [
   'services',
   // What was allowed for a session, seen and taken back.
   'session-rules',
+  'session-servers',
   'sessions',
   'settings',
   'sides',
@@ -295,7 +305,10 @@ const NOTICES = ['aside', 'background', 'browser', 'browser-picture', 'doing', '
   // What came of a model chosen for a conversation too long for it: its handoff is written after the answer.
   'model', 'notes', 'plan', 'question',
   // What of the person's rules cannot be used: found while a session works, not only when their page is opened.
-  'rules', 'scheduled', 'schedules-changed', 'services', 'settled',
+  'rules', 'scheduled', 'schedules-changed',
+  // How the servers stand, what of it the person is told once, and which a session is joined to.
+  'server-news', 'servers',
+  'services', 'session-servers', 'settled',
   // Words said that no turn has in the record yet: a face shows them at once, and the same ones after it was closed.
   'spoken', 'terminal-front', 'terminal-output', 'terminals', 'turn',
   // The record could not be written: something of the session is missing there.

@@ -94,6 +94,8 @@ export interface Doing {
   readonly goal?: { readonly text: string; readonly state: Goal['state']; readonly budget: Goal['budget']; readonly used: { readonly turns: number; readonly minutes: number; readonly tokens: number }; /** Seconds it was worked on before this turn. */ readonly worked: number; readonly resumeAt?: string };
   /** `used`: tokens in this turn, by the member's session. */
   readonly members?: { readonly working: number; readonly all: number; readonly used?: Readonly<Record<string, number>> };
+  /** The person's servers it is joined to, by name (`servers.ts`). */
+  readonly servers?: readonly string[];
   /** What the person lets it use in all, and what is used of that, its members' counted in. */
   readonly budget?: { readonly tokens: number; readonly spent: number };
   /** Background commands running now, its members' among them; `behind`: the one that has run longest. */
@@ -307,6 +309,7 @@ export function doingOf(session: Session, followed: ReturnType<typeof follow>): 
   const spoken = session.spoken().findLast((one) => one.who === 'person');
   const saying = spoken === undefined ? undefined : saidOf(spoken.parts);
   const last = saying === undefined ? person : spoken!.joins ? { ...saying, waits: true as const } : saying;
+  const joined = session.servers();
   const changed = [...new Set([...files, ...members.flatMap((member) => (member.working ? member.edited : []))])].slice(0, FILES);
   return {
     ...(turn === undefined ? (session.running ? { between: true as const } : {}) : { turn }),
@@ -320,6 +323,7 @@ export function doingOf(session: Session, followed: ReturnType<typeof follow>): 
     ...(todo === undefined ? {} : { todo }),
     ...(goal === undefined || use === undefined || !waits ? {} : { goal: { text: goal.text, state: goal.state, budget: goal.budget, used: { turns: use.turns, minutes: use.minutes, tokens: use.tokens }, worked: Math.max(0, Math.round(use.minutes * 60 - (turn === undefined ? 0 : (Date.now() - Date.parse(turn.since)) / 1000))), ...(goal.resumeAt === undefined ? {} : { resumeAt: goal.resumeAt }) } }),
     ...(members.length === 0 ? {} : { members: { working, all: members.length, ...(Object.keys(spent).length === 0 ? {} : { used: spent }) } }),
+    ...(joined.length === 0 ? {} : { servers: joined }),
     ...(limit === undefined ? {} : { budget: { tokens: limit, spent: whole } }),
     ...(jobs === 0 ? {} : { jobs, ...(behind === undefined ? {} : { behind: { command: cutCommand(behind.command), began: behind.began } }) }),
     ...(awaits === undefined ? {} : { awaits }),

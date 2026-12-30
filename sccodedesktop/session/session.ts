@@ -13,7 +13,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
 import { mend, openHistory, openWriter, readRecord, rulesNow, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
-import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn } from '@sccode/hands';
+import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
 import { withoutWritten } from '@sccode/model/written';
 
@@ -29,6 +29,7 @@ import { canWaitUntil, cutOff, goesOnAt, goOnNews, notWritten } from './cutoff.t
 import { doorsOf, kindOf, within } from './doors.ts';
 import { pictureHand, type Draws } from './drawing.ts';
 import { earlier, MOST_EARLIER } from './earlier.ts';
+import type { ServersForSessions, SessionServer } from './servers.ts';
 import { cannotAdd, stands as isThere, together, usable, type FolderNow, type FolderWhy } from './folders.ts';
 import { foundNews, type Earlier } from './found.ts';
 import { carried, HANDOFF, HANDOFF_ASKED, handoffAsked, HANDOFF_SMALLER, keptFrom, NO_HANDOFF, retold, roomIn, setAsideHere, unanswered } from './handoff.ts';
@@ -174,6 +175,12 @@ export interface SessionSetup {
   readonly before?: (project: string) => Promise<void>;
   /** A new session's: the folders beside its project it begins with (`folders.ts`), as far as they can still be. */
   readonly folders?: readonly string[];
+  /** The person's servers (`servers.ts`), of which it works on those it is joined to. */
+  readonly servers?: ServersForSessions;
+  /** A new session's: the servers it begins joined to. */
+  readonly joins?: readonly string[];
+  /** A member's: its lead's servers, which are its own; a yes to one of its commands joins its lead. */
+  readonly leadServers?: { readonly joined: () => readonly string[]; readonly join: (names: readonly string[]) => void };
   /** A member's: the folders its lead works in now, which it works in too. */
   readonly leadFolders?: () => readonly string[];
   /** A member's: what its lead's turn waits for before it touches anything, which a member waits for too. */
@@ -213,6 +220,8 @@ export type SessionEvent =
   | { readonly kind: 'goal-next'; readonly goal?: NextGoal }
   /** Its record could not be written, and `why`; without it, it can be again (`unsaved`). */
   | { readonly kind: 'unsaved'; readonly why?: string }
+  /** The session was joined to a server of the person's, or is no longer (`servers.ts`): their names. */
+  | { readonly kind: 'servers'; readonly servers: readonly string[] }
   /** The person added a folder beside the project, or took one away (`folders.ts`). */
   | { readonly kind: 'folders'; readonly folders: readonly FolderNow[] }
   /** One of its members' sessions says something (`crew.ts`). */
@@ -354,6 +363,11 @@ export interface Session {
   addFolder(path: string): Promise<FolderWhy | undefined>;
   /** They take one away, there or not: from the next step on it is outside again. False: it was none of them. */
   removeFolder(path: string): boolean;
+  /** The servers it is joined to (`servers.ts`), by name; one that is gone since is among them. */
+  servers(): readonly string[];
+  /** The person joins it to one of theirs, from the next step on. False: there is none of that name. */
+  joinServer(name: string): boolean;
+  leaveServer(name: string): void;
   /** A rule the person said holds for this session (`set allowed`): their members' work too. */
   allow(rule: Rule): void;
   /** The rules said to hold for this session, as they stand now. */
@@ -810,6 +824,18 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     added = usable(setup.folders ?? [], ground);
     if (added.length > 0) write({ kind: 'set', what: 'folders', to: added, by: 'app' });
   }
+  /** The servers it is joined to (`servers.ts`), by name, as the record says them; a member's are its lead's. */
+  let joined: readonly string[] = Array.isArray(settings['servers']) ? (settings['servers'] as unknown[]).filter((name) => typeof name === 'string') : [];
+  if (setup.id === undefined && setup.from === undefined && memberOf === undefined && (setup.joins ?? []).length > 0) {
+    joined = [...new Set(setup.joins)];
+    write({ kind: 'set', what: 'servers', to: joined, by: 'app' });
+  }
+  /** Those of the person's there are now. */
+  const serversNow = (): readonly SessionServer[] => {
+    const its = new Set(setup.leadServers?.joined() ?? joined);
+    return its.size === 0 ? [] : (setup.servers?.all() ?? []).filter(({ name }) => its.has(name));
+  };
+  const way = (): Way | undefined => (serversNow().length === 0 ? undefined : setup.servers?.way());
   /** Those worked in now: one that is not there, or that something has taken the place of, waits until it is back. */
   const folders = (): readonly string[] => (memberOf === undefined ? added.filter(isThere) : usable(setup.leadFolders?.() ?? [], ground));
   const table = placesFor({ project, home: setup.home.root, ...(copy === undefined ? {} : { alsoWritable: gitsPlaces(copy) }) });
@@ -835,6 +861,17 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     ask: (question, signal) => awaited(setup.ask?.(question, signal)),
     rules: () => [...homeRules(), ...(setup.leadRules?.() ?? []), ...allowed],
     unread: () => unread,
+    ...(setup.servers === undefined
+      ? {}
+      : {
+          servers: {
+            all: () => {
+              const its = new Set(setup.leadServers?.joined() ?? joined);
+              return setup.servers!.all().map(({ name, hosts }) => ({ name, hosts, joined: its.has(name) }));
+            },
+            join: (names) => (setup.leadServers === undefined ? setServers([...joined, ...names]) : setup.leadServers.join(names)),
+          },
+        }),
     get undo() {
       return { project, folders: folders(), lost: (paths: readonly string[]) => lost(paths) };
     },
@@ -891,7 +928,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const shell = shellHand({ lock, project, files: folder.files, ...env, shell: shellPath, library: () => library, front, ...(setup.defaultTimeout === undefined ? {} : { defaultTimeout: setup.defaultTimeout }) });
   libraryHands.push(...jobHands(shell.jobs));
   /** The commands the person runs themselves. */
-  const ownRuns = openOwnRuns({ project, files: folder.files, shell: shellPath, ...env, lines: () => writer.lines(), write: (fact) => void write(fact), owed: (fact) => (owed.push({ ...fact, at: now().toISOString() }), missing(refused)), heard: (id, text) => emit({ kind: 'live', event: { kind: 'progress', call: id, text } }) });
+  const ownRuns = openOwnRuns({ project, files: folder.files, shell: shellPath, ...env, way, lines: () => writer.lines(), write: (fact) => void write(fact), owed: (fact) => (owed.push({ ...fact, at: now().toISOString() }), missing(refused)), heard: (id, text) => emit({ kind: 'live', event: { kind: 'progress', call: id, text } }) });
   // The browser (this computer's Chrome): pages of this session's own, its profile in the home so sign-ins stay. A
   // member's pages are among its lead's, where the person sees them.
   const browser = browserHands({
@@ -915,7 +952,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   libraryHands.push(webSearch.hand);
   // Terminals (`hands/terminal/`): this session's own, and the person's to read. A member reads them, and opens none.
   const terminals = setup.terminals ?? new Terminals();
-  libraryHands.push(...terminalHands({ lock, terminals, project, session: id, shell: shellPath, ...env, place: join(setup.home.root, 'run', 'shell'), ...(memberOf === undefined ? {} : { reads: true }) }));
+  // One opened before a server is joined goes there as well once it is.
+  libraryHands.push(...terminalHands({ lock, terminals, project, session: id, shell: shellPath, ...env, way: () => setup.servers?.way(), place: join(setup.home.root, 'run', 'shell'), ...(memberOf === undefined ? {} : { reads: true }) }));
   const python = pythonHand({ lock, project, files: folder.files, ...env, library: () => library, background: { front, jobs: shell.jobs } });
   const { read: readHand, write: writeHand, edit } = fileHands({ lock, project, files: folder.files, shown: (text) => inFront(text) });
   const ask: Hand = {
@@ -1156,7 +1194,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
               const made = setup.modelChoices!.make(opening.model);
               given = { model: made.model, window: made.window ?? DEFAULT_WINDOW, label: made.label.replace(/ thinking=\S+$/, '') };
             }
-            const { id: _id, member: _member, snapshots: _snapshots, from: _from, purse: _purse, modelName: _modelName, folders: _folders, ...rest } = setup;
+            const { id: _id, member: _member, snapshots: _snapshots, from: _from, purse: _purse, modelName: _modelName, folders: _folders, joins: _joins, ...rest } = setup;
             // Under this session's mode as it is now (and as the person changes it, below), and spending from this
             // session's purse: members working at the same time share it.
             return openSession({
@@ -1165,6 +1203,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
               ...(opening.from === undefined ? {} : { from: opening.from }),
               leadRules: () => [...(setup.leadRules?.() ?? []), ...allowed],
               leadFolders: folders,
+              leadServers: { joined: () => joined, join: (names) => setServers([...joined, ...names]) },
               leadReady: untilReady,
               leadHolds: () => crew?.hold(opening.member.name) ?? ((): void => undefined),
               project: opening.project,
@@ -1422,7 +1461,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     },
   };
   // The command and its channel live in the home, which no command may write (`hands/library.ts`).
-  const opening = openLibrary(handler, { place: join(setup.home.root, 'run') }).then(
+  const opening = openLibrary(handler, { place: join(setup.home.root, 'run'), way }).then(
     (opened) => {
       library = opened;
       return opened;
@@ -1547,6 +1586,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         ...(inProject === undefined ? {} : { inProject }),
         ...(instructed === undefined ? {} : { instructed }),
         ...(beside.length === 0 ? {} : { folders: beside.map((path) => ({ path, git: gitOf(path), ...seen.get(path) })) }),
+        ...((its) => (its.length === 0 ? {} : { servers: its }))(serversNow()),
         lock: { confined: confinement.working, ...(confinement.why === undefined ? {} : { why: confinement.why }), mode },
         home: setup.home.root,
         library: [
@@ -1903,6 +1943,14 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     // Looked at now, so the next turn does not wait for the first look at it.
     if (!fewer) void snapshots?.take();
     emit({ kind: 'folders', folders: session.folders() });
+  };
+  /** Joined to these servers from here on; each once. */
+  const setServers = (next: readonly string[]): void => {
+    const its = [...new Set(next)];
+    if (its.length === joined.length && its.every((name, at) => joined[at] === name)) return;
+    joined = its;
+    set('servers', its);
+    emit({ kind: 'servers', servers: session.servers() });
   };
   /** The goal changed: kept in memory at once, written between turns. */
   const setGoalTo = (next: Goal, by: 'person' | 'app'): void => {
@@ -2777,6 +2825,13 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       else if (!waking()) goalTurn();
     },
     folders: () => (memberOf === undefined ? added : folders()).map((path) => (isThere(path) ? { path } : { path, gone: true })),
+    servers: () => (memberOf === undefined ? joined : (setup.leadServers?.joined() ?? [])),
+    joinServer(name) {
+      if (memberOf !== undefined || setup.servers?.all().some((one) => one.name === name) !== true) return false;
+      setServers([...joined, name]);
+      return true;
+    },
+    leaveServer: (name) => setServers(joined.filter((one) => one !== name)),
     async addFolder(path) {
       const why = (): FolderWhy | undefined => cannotAdd(path, { ...ground, folders: added });
       if (why() !== undefined) return why();

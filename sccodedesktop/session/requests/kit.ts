@@ -18,6 +18,7 @@ import type { HostSetup } from '../host.ts';
 import type { Installer } from '../install.ts';
 import type { Programs } from '../programs.ts';
 import type { Attachment, Notice, SessionSummary, SettingsView } from '../protocol.ts';
+import type { Servers } from '../servers.ts';
 import type { Session, SessionEvent } from '../session.ts';
 
 export interface HostParts {
@@ -37,6 +38,8 @@ export interface HostParts {
   readonly search: Search;
   /** Every terminal, the person's and the agents' (`hands/terminal/`). */
   readonly terminals: Terminals;
+  /** The person's servers, watched (`servers.ts`). */
+  readonly servers: Servers;
   /** What a project's repository would have git run, and what of it the person knows (`programs.ts`). */
   readonly programs: Programs;
   readonly now: () => Date;

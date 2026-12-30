@@ -58,6 +58,7 @@ import { openAreas } from './requests/index.ts';
 import { wrongIn } from './requests/settings.ts';
 import { sidesOf } from './side.ts';
 import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
+import { CHECK_TOKENS, checkOf, namedIn, openServers, pointedAt, type ServersSetup } from './servers.ts';
 import { standInFrom } from './standin.ts';
 import { connectionOf } from './start.ts';
 import { trialProgress } from './trial.ts';
@@ -95,6 +96,8 @@ export interface HostSetup {
   readonly agents?: string;
   /** Where the person reads the sessions this host opens: the sccode window (said to the model, `prompt.ts`). */
   readonly face?: 'window';
+  /** For trying the app: what stands for the system's ssh, the folder of the person's its settings are in, and how often is looked. */
+  readonly servers?: Pick<ServersSetup, 'ssh' | 'person' | 'paces'>;
   /** The person's terminals start without their own start-up files and history: for trying the app, which must not touch them. */
   readonly plainShells?: true;
 }
@@ -332,6 +335,19 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   });
   /** The terminals, beside the sessions: they outlast a session's tab and the window, and end with the host. */
   const terminals = new Terminals();
+  /** The person's servers, watched while sccode runs. */
+  const servers = openServers({
+    home,
+    now: () => setup.now?.() ?? new Date(),
+    environment,
+    ...setup.servers,
+    changed(names) {
+      const coming = servers.coming();
+      tell({ notice: 'servers', changed: names.flatMap((name) => servers.one(name) ?? []), names: servers.list().map(({ name }) => name), ...(coming === undefined ? {} : { coming }) });
+    },
+    news: (server, news) => tell({ notice: 'server-news', server, news }),
+    check: ({ name }) => lookInto(name),
+  });
   /** The number of the last question. Starts from the time: a card left from the host before does not answer one of this host's. */
   let asked = Date.now();
   const waiting = new Map<number, (value: GivenAnswer | undefined, remember?: 'session' | 'always', words?: string) => void>();
@@ -681,7 +697,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   };
 
   /** Opens a session (or gives the one open). `unattended`: no one is asked anything (a schedule's run). `along`: what a new one takes from the session it begins from. */
-  const openOne = (id: string | undefined, project: string | undefined, unattended = false, from?: { session: string; turn: number }, along?: Along): Entry => {
+  const openOne = (id: string | undefined, project: string | undefined, unattended = false, from?: { session: string; turn: number }, along?: Along, joins?: readonly string[]): Entry => {
     if (id !== undefined) {
       const already = open.get(id);
       if (already !== undefined) {
@@ -752,6 +768,8 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       history,
       search,
       connections,
+      servers: servers.forSessions,
+      ...(joins === undefined ? {} : { joins }),
       book,
       meant: lookFor,
       terminals,
@@ -911,7 +929,8 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     const at = setup.now?.() ?? new Date();
     const run = { schedule: schedule.id, name: nameOf(schedule), ...(dueAt === undefined ? {} : { due: dueAt.toISOString() }), at: at.toISOString() };
     try {
-      const entry = openOne(undefined, schedule.project, true);
+      // The servers its words name: the person said yes to them, or wrote them.
+      const entry = openOne(undefined, schedule.project, true, undefined, undefined, namedIn(schedule.task, servers.forSessions.all()));
       const { session } = entry;
       noteRun(home, { ...run, session: session.id });
       try {
@@ -929,6 +948,37 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     } catch (error) {
       noteRun(home, { ...run, why: error instanceof Error ? error.message : String(error) });
       throw error;
+    }
+  };
+
+  /** The person named a server with `@` in what they say to it: it works there from then on. */
+  const joinNamed = (session: Session, text: string): void => {
+    for (const name of pointedAt(text, servers.forSessions.all())) session.joinServer(name);
+  };
+  /** Looks into one of the servers that is not well, unwatched and read-only, in the project worked in last; undefined when it cannot now. */
+  const lookInto = (server: string): string | undefined => {
+    if (resting) return undefined;
+    const view = servers.one(server);
+    const [last] = ownDigests()
+      .filter((one) => existsSync(one.belongs ?? one.project))
+      .sort((a, b) => b.updated.localeCompare(a.updated));
+    if (view === undefined || last === undefined) return undefined;
+    try {
+      const entry = openOne(undefined, last.belongs ?? last.project, true, undefined, undefined, [server]);
+      const { session } = entry;
+      const { title, words } = checkOf(view);
+      try {
+        keepSession(home, session.id, { title, titleBy: 'schedule' });
+      } catch {
+        // The names cannot be written now: it is looked into all the same.
+      }
+      session.setBudget(CHECK_TOKENS);
+      session.setMode('read-only');
+      void session.run(words, 'schedule').then(closeWhenDone(entry));
+      return session.id;
+    } catch {
+      // No model that can be asked, say: what is wrong was told all the same.
+      return undefined;
     }
   };
 
@@ -1197,6 +1247,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     book,
     search,
     terminals,
+    servers,
     programs,
     now: () => setup.now?.() ?? new Date(),
     environment,
@@ -1319,7 +1370,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             const carried = carriedOf(all);
             const its = request.had === undefined || request.had > all.length ? { lines: all } : { lines: all.slice(request.had), had: request.had };
             const beside = session.folders();
-            return { id, ok: true, session: session.id, ...its, running: session.running, mode: session.mode(), model, window: session.window(), ...(thinking === undefined ? {} : { thinking }), ...(carried.length === 0 ? {} : { carried }), ...(beside.length === 0 ? {} : { folders: beside }), ...(session.spoken().length === 0 ? {} : { spoken: session.spoken() }), ...(session.unsaved() === undefined ? {} : { unsaved: session.unsaved()! }), ...(session.goalNext() === undefined ? {} : { goalNext: session.goalNext()! }), ...(session.modelNext() === undefined ? {} : { modelNext: nameIn(session.modelNext())! }), ...soFar(session.id) };
+            return { id, ok: true, session: session.id, ...its, running: session.running, mode: session.mode(), model, window: session.window(), ...(thinking === undefined ? {} : { thinking }), ...(carried.length === 0 ? {} : { carried }), ...(beside.length === 0 ? {} : { folders: beside }), ...(session.servers().length === 0 ? {} : { servers: session.servers() }), ...(session.spoken().length === 0 ? {} : { spoken: session.spoken() }), ...(session.unsaved() === undefined ? {} : { unsaved: session.unsaved()! }), ...(session.goalNext() === undefined ? {} : { goalNext: session.goalNext()! }), ...(session.modelNext() === undefined ? {} : { modelNext: nameIn(session.modelNext())! }), ...soFar(session.id) };
           }
           case 'record': {
             const folder = sessionFolder(home, request.session);
@@ -1340,6 +1391,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             if (first?.kind === 'session' && !existsSync(first.project)) throw new Error(first.copy === undefined ? `the project folder is not there: ${first.project}` : 'the copy of the project this session worked in was taken away');
             const { session, name } = entryOf(request.session);
             if (gone.has(name)) throw new Error(notThere(name));
+            joinNamed(session, request.text);
             const parts = (request.attachments ?? []).map((attachment) => attach(session.folder.files, attachment));
             void session.send(request.text, parts.length === 0 ? undefined : parts);
             return { id, ok: true };
@@ -1411,6 +1463,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
           }
           case 'goal': {
             const session = known(request.session);
+            if (request.set !== undefined) joinNamed(session, request.set.text);
             if (request.set !== undefined) session.setGoal(request.set.text, request.set.budget, request.set.auto === true, request.set.check);
             if (request.state !== undefined) session.goalState(request.state);
             const use = session.goalUse();

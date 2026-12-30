@@ -21,6 +21,7 @@ import { MOST_DRAFTS } from './reflect.ts';
 import { QUIET_MS } from './reviews.ts';
 import { TRIAL_TURNS, trialOf, WORSE_BY } from './trial.ts';
 import { PRESETS } from './presets.ts';
+import { AWAY_MS, CHECKS_A_DAY, FAR_MS, NEAR_MS } from './servers.ts';
 
 export interface AboutSetup {
   readonly home: Home;
@@ -79,7 +80,7 @@ export const TOPICS: readonly Topic[] = [
       'A session is named by itself, after the first thing asked in it that says what it is about; a name the person gives stays.',
       `「会话 / Sessions」 (/resume): every session, to open, rename, pin, archive or delete; a deleted one can be brought back for ${String(TRASH_DAYS)} days. Its field finds what was said in any of them, and notes, projects, functions and settings by name.`,
       '/fork begins another session with the conversation so far, /new an empty one, /clear one in the place of this; /export writes the conversation as Markdown: first the version, the system, the model and what did not get done. Keys, passwords, links that sign someone in, public IP addresses and account names are taken out by their form, so some may be missed; e-mail addresses stay.',
-      'Sessions work side by side, each in its tab. 「工作台 / Workbench」 shows every session at work with its steps and members as they go, what waits for the person, answered there, and what ended meanwhile. At its top are instruments: with one session at work its context, output speed, time to first token and cache hits; with several the fullest contexts, the speed of all together and the time to first token of each model; always the computer\'s processor and memory, with what sccode uses of them, and its IP address.',
+      'Sessions work side by side, each in its tab. 「工作台 / Workbench」 shows every session at work with its steps and members as they go, what waits for the person, answered there, and what ended meanwhile. At its top are instruments: with one session at work its context, output speed, time to first token and cache hits; with several the fullest contexts, the speed of all together and the time to first token of each model; always the computer\'s processor, memory and disk and its IP address, and the same of the person\'s servers.',
     ],
   },
   {
@@ -119,7 +120,7 @@ export const TOPICS: readonly Topic[] = [
       `The mode now is 「${MODE_NAMES[mode()]}」. Only the person changes it: 「权限 / Permission」 beside the input or /permissions, at once; for new sessions in 「设置 / Settings」. Without a choice of theirs one begun in the window is in 「${MODE_NAMES.careful}」.`,
       `「${MODE_NAMES.careful}」: every change, command, act on a page, line typed into a program and address reached asks first, unless a rule of theirs answers. Reading files does not, nor, where the system shuts commands in, do commands that only look.`,
       `「${MODE_NAMES.ask}」: work in the project does not ask, nor does looking at what is beyond this computer. What writes outside the project, runs outside the system's lock, changes something beyond this computer (a push, another machine, an MCP server) or is set up to run later does.`,
-      `「${MODE_NAMES.trust}」: nothing asks but a project's own MCP servers, the first time.`,
+      `「${MODE_NAMES.trust}」: nothing asks but a project's own MCP servers and a server of the person's, the first time.`,
       `「${MODE_NAMES['read-only']}」: the project and caches are not written, and nothing is changed beyond this computer; pages can still be searched for and read. It is not among the ones offered in the window; a scheduled task can be set to it.`,
       `In every mode but 「${MODE_NAMES.trust}」 a file that holds keys is opened only with their yes, and what cannot be taken back (deleting what an undo does not bring back, a force push, a dropped database, publishing) asks each time, whatever the rules.`,
       'In every mode sccode\'s home stays closed to tools, but for your skills, and a rule of the person\'s that forbids something holds.',
@@ -172,6 +173,17 @@ export const TOPICS: readonly Topic[] = [
     lines: () => [
       'terminal.open, terminal.type, terminal.press, terminal.read, terminal.wait, terminal.show, terminal.close, terminal.list: for a program that asks, a full-screen one, a server to watch. Yours end with the session.',
       '「终端 / Terminal」 above the session has yours and the person\'s in one row. Theirs you can read, not type into. Yours they take over by typing in them, until they give them back.',
+    ],
+  },
+  {
+    name: 'servers',
+    says: 'the person\'s servers over ssh: how each does, being told, checks, commands there from a session',
+    lines: () => [
+      '「服务器 / Servers」 (/servers): the person adds one there with 「添加服务器 / Add a server」, from the hosts in this computer\'s ssh settings or as user@address. It connects with the system\'s own ssh and the keys it uses. Nothing is installed on the server and no root is needed: how it does is read with ordinary commands. A password is kept in memory only. Linux servers can be watched.',
+      `While sccode runs it reads each every ${String(FAR_MS / 1000)} seconds, every ${String(NEAR_MS / 1000)} while the person looks: processor, memory, disk, network, services and containers, with the last 24 hours of the first three. All of them stand at the top of 「工作台 / Workbench」 beside this computer; a press opens the server\'s page.`,
+      `The person is told when a reading stays over its threshold, a service fails or the server cannot be reached for ${String(AWAY_MS / 60_000)} minutes. The thresholds are set on its page. With 「通知并检查 / Notify and check」 there sccode also begins a session by itself that looks for the cause, by reading only, at most ${String(CHECKS_A_DAY)} times a day; 「每天巡检 / Daily check」 does so once a day. Both are off until turned on. While sccode does not run, nothing is watched.`,
+      'A session uses a server of theirs only once it is joined to it: the person names it with @, begins the session on its page or says yes to the first command that goes there, which is asked in every mode. The input then shows its name, and 「断开 / Disconnect」 there ends it.',
+      'Joined, you run commands there with ssh and its name in the shell, as in `ssh web-1 uptime`; the connection that is there is used, so nothing has to be signed in to again. What only looks is not asked about; what changes something there is, by the mode. /undo does not bring back what was changed on a server.',
     ],
   },
   {

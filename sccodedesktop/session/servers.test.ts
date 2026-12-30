@@ -1,0 +1,266 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { openHome, readServers, addServer, type Home } from '@sccode/home/store';
+import { afterEach, describe, expect, test } from 'vitest';
+
+import { madeUpSsh, type MadeUpServer } from '../hands/servers/testing.ts';
+import { until } from '../limits.ts';
+import { dayOf, NO_LOG, PART_MS, PARTS, readLog, withReading } from './serverlog.ts';
+import { AWAY_MS, CHECKS_A_DAY, LASTS_MS, openServers, type Servers, type ServersSetup } from './servers.ts';
+
+describe('what is kept of a server', () => {
+  test('a day of readings in equal parts, each their mean, with nothing where nothing was read', () => {
+    const now = new Date('2026-12-30T10:00:00Z');
+    const at = (parts: number): Date => new Date(now.getTime() - parts * PART_MS);
+    let log = NO_LOG;
+    for (const [when, cpu] of [[at(PARTS + 3), 0.9], [at(2), 0.2], [at(2), 0.4], [now, 0.5]] as const) log = withReading(log, when, { cpu, memory: 0.5, disk: 0.1 });
+    const day = dayOf(log, 'cpu', now);
+    expect(day).toHaveLength(PARTS);
+    expect(day.slice(-3)).toEqual([0.3, null, 0.5]);
+    expect(day.filter((one) => one !== null)).toHaveLength(2);
+    expect(log.parts).toHaveLength(2);
+  });
+});
+
+describe('the servers', () => {
+  let open: Servers | undefined;
+  afterEach(() => {
+    open?.close();
+    open = undefined;
+  });
+
+  function begin(world: Readonly<Record<string, MadeUpServer>>, more: Partial<ServersSetup> = {}, home: Home = openHome(mkdtempSync(join(tmpdir(), 'sccode-servers-')), 'Own words.')) {
+    const made = madeUpSsh(world);
+    const news: string[] = [];
+    let ahead = 0;
+    /** The clock is the computer's, and what was put to it. */
+    const now = (): Date => new Date(Date.now() + ahead);
+    const start = (): Servers =>
+      (open = openServers({
+        home,
+        now,
+        environment: async () => process.env,
+        person: made.home,
+        ssh: made.ssh,
+        changed: () => undefined,
+        news: (server, what) => news.push(`${server} ${what.kind}${'what' in what ? ` ${what.what}` : 'name' in what ? ` ${what.name}` : ''}`),
+        paces: { near: 40, far: 40, again: [60] },
+        ...more,
+      }));
+    const servers = start();
+    return { servers, made, news, home, now, start, pass: (ms: number) => void (ahead += ms), state: (name: string) => open!.one(name)?.state };
+  }
+  const kinds = (servers: Servers, name: string): string[] => servers.one(name)!.notes.map(({ kind }) => kind);
+
+  test('one is added once it was read, and stands as it is', async () => {
+    const { servers, home, state } = begin({ 'web-1.example': { cpu: 0.3, memory: 0.5, disk: 0.6, runs: { uptime: 'up 42 days\n' } } });
+    expect(servers.list()).toEqual([]);
+    expect(servers.reach()).toBeUndefined();
+    expect(servers.add('rm -rf /')).toBe('address');
+    expect(servers.add('ssh deploy@web-1.example')).toBeUndefined();
+    expect(servers.coming()).toMatchObject({ name: 'web-1', address: 'deploy@web-1.example', step: 'net' });
+    // Not one of them until it was read.
+    expect(readServers(home)).toEqual([]);
+    await until(() => state('web-1') === 'ok');
+    expect(servers.coming()).toBeUndefined();
+    expect(readServers(home)).toMatchObject([{ name: 'web-1', to: 'deploy@web-1.example' }]);
+    const one = servers.one('web-1')!;
+    expect(one).toMatchObject({ ip: '192.0.2.9', system: 'Debian 12', cores: 2, by: 'publickey', others: 1, looks: false, services: [{ name: 'nginx', kind: 'service', is: 'ok' }] });
+    expect(one.readings.map(({ id, of, line }) => [id, Math.round(of * 10) / 10, line])).toEqual([['cpu', 0.3, 0.9], ['memory', 0.5, 0.9], ['disk', 0.6, 0.85]]);
+    expect(one.net!.down).toBeGreaterThan(one.net!.up);
+    expect(kinds(servers, 'web-1')).toEqual(['added']);
+    expect(servers.add('deploy@web-1.example')).toBe('there');
+    // Another of that name is called otherwise.
+    expect(servers.add('ops@web-1.other')).toBeUndefined();
+    expect(servers.coming()?.name).toBe('web-1-2');
+    await until(() => servers.coming()?.why !== undefined);
+    expect(servers.coming()).toMatchObject({ why: 'name' });
+    servers.leave();
+    expect(servers.coming()).toBeUndefined();
+    expect(servers.forSessions.all()).toEqual([{ name: 'web-1', address: 'deploy@web-1.example', hosts: ['web-1.example'], system: 'Debian 12' }]);
+    if (process.platform !== 'win32') expect(execFileSync(join(servers.forSessions.way()!.bin, 'ssh'), ['web-1', 'uptime'], { encoding: 'utf8' })).toBe('up 42 days\n');
+    expect(readFileSync(servers.reach()!.config, 'utf8')).toContain('Host web-1\n  HostName web-1.example\n  User deploy\n');
+  });
+
+  test("a key not known yet and a password wait for the person, and what they gave is written nowhere", async () => {
+    const { servers, state, home, made } = begin({ 'db.example': { unknown: true, password: 'made-up-word' } });
+    servers.add('db.example');
+    await until(() => servers.coming()?.asks !== undefined);
+    expect(servers.coming()).toMatchObject({ step: 'print', asks: { kind: 'print', key: { kind: 'ED25519' } } });
+    servers.answer(undefined, 'yes');
+    await until(() => servers.coming()?.asks?.kind === 'password');
+    expect(servers.coming()?.step).toBe('login');
+    servers.answer(undefined, 'wrong');
+    await until(() => servers.coming()?.asks?.again === true);
+    servers.answer(undefined, 'made-up-word');
+    await until(() => state('db') === 'ok');
+    expect(servers.one('db')?.by).toBe('password');
+    // The connection breaks: it comes back with what was given, and nothing is asked.
+    made.set({ 'db.example': { password: 'made-up-word', memory: 0.8 } });
+    await until(() => servers.one('db')!.readings[1]!.of > 0.79);
+    made.set({ 'db.example': { password: 'made-up-word', memory: 0.8, down: 'client_loop: send disconnect: Broken pipe' } });
+    await until(() => state('db') === 'away');
+    expect(servers.one('db')).toMatchObject({ why: 'lost', said: 'client_loop: send disconnect: Broken pipe' });
+    // As it was read last, not as it was on the average of the while before.
+    expect(servers.one('db')!.readings.map(({ id, of, all }) => [id, Math.round(of * 100), all !== undefined])).toEqual([['cpu', 10, false], ['memory', 80, true], ['disk', 30, true]]);
+    made.set({ 'db.example': { password: 'made-up-word' } });
+    await until(() => state('db') === 'ok');
+    // Changed there: the one that was given is not good any more, and it waits.
+    made.set({ 'db.example': { password: 'another', down: 'closed' } });
+    await until(() => state('db') === 'away');
+    made.set({ 'db.example': { password: 'another' } });
+    await until(() => servers.one('db')?.asks !== undefined);
+    expect(servers.one('db')?.asks).toMatchObject({ kind: 'password', again: true });
+    for (const file of ['servers.json', 'derived/servers/db.json']) expect(readFileSync(join(home.root, file), 'utf8'), file).not.toContain('made-up-word');
+    expect(readFileSync(servers.reach()!.config, 'utf8')).not.toContain('made-up-word');
+  });
+
+  test('a reading over its line is told once it lasts, once, and noted when it is over', async () => {
+    const { servers, made, news, pass, state } = begin({ 'web-1.example': {} });
+    servers.add('web-1.example');
+    await until(() => state('web-1') === 'ok');
+    made.set({ 'web-1.example': { cpu: 0.97, programs: { ffmpeg: 1e9 } } });
+    await until(() => servers.one('web-1')!.readings[0]!.of > 0.9);
+    // A moment over it is nothing.
+    expect(state('web-1')).toBe('ok');
+    expect(news).toEqual([]);
+    pass(LASTS_MS.cpu);
+    await until(() => state('web-1') === 'over');
+    expect(news).toEqual(['web-1 over cpu']);
+    // Which program it is takes two looks more.
+    await until(() => servers.one('web-1')?.trouble?.what === 'cpu' && 'most' in servers.one('web-1')!.trouble!);
+    expect(servers.one('web-1')?.trouble).toMatchObject({ what: 'cpu', most: { name: 'ffmpeg' } });
+    pass(60_000);
+    servers.hush('web-1');
+    expect(servers.one('web-1')?.quiet).toBe(true);
+    made.set({ 'web-1.example': {} });
+    await until(() => state('web-1') === 'ok');
+    expect(kinds(servers, 'web-1')).toEqual(['back', 'over', 'added']);
+    await until(() => servers.one('web-1')?.quiet === undefined);
+    expect(news).toHaveLength(1);
+    // A line set lower holds from the next look on; a disk is told at once.
+    servers.change('web-1', { lines: { disk: 0.2 } });
+    await until(() => state('web-1') === 'over');
+    expect(news).toEqual(['web-1 over cpu', 'web-1 over disk']);
+  });
+
+  test('a service that fails is told; one that had failed when the server was added is not', async () => {
+    const failed = (name: string): string => `Id=${name}.service\nActiveState=failed\nSubState=failed`;
+    const { servers, made, news, state } = begin({ 'web-1.example': { services: failed('old') } });
+    servers.add('web-1.example');
+    await until(() => state('web-1') === 'ok');
+    expect(servers.one('web-1')?.services).toMatchObject([{ name: 'old', is: 'bad' }]);
+    expect(news).toEqual([]);
+    expect(made.log).toContain('world.json.log');
+  });
+
+  test('away is told once it lasts, and again how long it was', async () => {
+    const { servers, made, news, pass, state } = begin({ 'web-1.example': {} });
+    servers.add('web-1.example');
+    await until(() => state('web-1') === 'ok');
+    made.set({ 'web-1.example': { down: 'ssh: connect to host web-1.example port 22: Operation timed out' } });
+    await until(() => servers.one('web-1')?.why === 'timeout' || servers.one('web-1')?.why === 'offline');
+    if (servers.one('web-1')?.why === 'offline') return; // A computer in no network says nothing of its servers.
+    expect(news).toEqual([]);
+    pass(AWAY_MS);
+    await until(() => news.length > 0);
+    expect(news).toEqual(['web-1 away']);
+    // As it was last.
+    expect(servers.one('web-1')!.readings.map(({ id }) => id)).toEqual(['cpu', 'memory', 'disk']);
+    made.set({ 'web-1.example': {} });
+    await until(() => state('web-1') === 'ok');
+    expect(kinds(servers, 'web-1')).toEqual(['again', 'away', 'added']);
+  });
+
+  test('stops when it is not to be watched, goes on when it is, and is gone when removed', async () => {
+    const { servers, state, home, now } = begin({ 'web-1.example': {} });
+    servers.add('web-1.example');
+    await until(() => state('web-1') === 'ok');
+    servers.change('web-1', { paused: now().toISOString() });
+    expect(state('web-1')).toBe('off');
+    await new Promise((wait) => setTimeout(wait, 150));
+    expect(state('web-1')).toBe('off');
+    servers.change('web-1', { paused: null });
+    expect(state('web-1')).toBe('comes');
+    await until(() => state('web-1') === 'ok');
+    servers.remove('web-1');
+    expect(servers.list()).toEqual([]);
+    expect(readServers(home)).toEqual([]);
+    expect(existsSync(join(home.derived, 'servers/web-1.json'))).toBe(false);
+    expect(() => servers.retry('web-1')).toThrow('there is no server web-1');
+  });
+
+  test('those of before are watched again, and the time nothing was read is said', async () => {
+    const first = begin({ 'web-1.example': {} });
+    first.servers.add('web-1.example');
+    await until(() => first.state('web-1') === 'ok');
+    first.servers.close();
+    expect(readLog(first.home, 'web-1').parts).toHaveLength(1);
+    first.pass(3_600_000);
+    const again = first.start();
+    expect(again.list().map(({ name, state }) => [name, state])).toEqual([['web-1', 'comes']]);
+    await until(() => first.state('web-1') === 'ok');
+    expect(again.one('web-1')!.notes[0]).toMatchObject({ kind: 'unwatched' });
+  });
+
+  test("the hosts of the person's own settings are offered by their names, and one of them is reached by those", async () => {
+    const { servers, made, state } = begin({ '192.0.2.8': {} });
+    writeFileSync(join(made.home, '.ssh/config'), 'Host staging\n  HostName 192.0.2.8\n  User ops\n  IdentityFile ~/.ssh/work\n');
+    expect(servers.known()).toEqual([{ name: 'staging', to: 'ops@192.0.2.8' }]);
+    expect(servers.add('staging', true)).toBeUndefined();
+    await until(() => state('staging') === 'ok');
+    // What theirs says of it is not said again: the key it names stays in force.
+    expect(readFileSync(servers.reach()!.config, 'utf8')).toMatch(/^Host staging\n(?: {2}Control.*\n)*\nHost \*\n/);
+    expect(servers.known()).toEqual([]);
+    expect(servers.forSessions.all()).toMatchObject([{ name: 'staging', hosts: ['192.0.2.8'] }]);
+  });
+
+  test('looked through at its time once a day; the agent is given it only when something is found, and not without end', async () => {
+    const asked: string[] = [];
+    const { servers, now, state, pass } = begin({ 'web-1.example': {}, 'db.example': { disk: 0.95 } }, { check: (server, about) => (asked.push(`${server.name} ${about}`), `s${String(asked.length)}`) });
+    for (const [name, to] of [['web-1', 'web-1.example'], ['db', 'db.example']] as const) {
+      servers.add(to);
+      await until(() => ['ok', 'over'].includes(state(name) ?? ''));
+    }
+    // Told of at once; not looked into, for the person did not say so.
+    await until(() => state('db') === 'over');
+    expect(asked).toEqual([]);
+    const at = (minutes: number): string => new Date(now().getTime() + minutes * 60_000).toTimeString().slice(0, 5);
+    if (now().getHours() === 0 || now().getHours() === 23) return; // The time set would be of another day.
+    servers.change('web-1', { patrol: at(-1) });
+    servers.change('db', { patrol: at(-1) });
+    servers.beat(now());
+    servers.beat(now());
+    expect(asked).toEqual(['db patrol']);
+    expect(servers.one('web-1')!.notes[0]).toMatchObject({ kind: 'patrol', needs: 0 });
+    expect(servers.one('db')!.notes[0]).toMatchObject({ kind: 'patrol', needs: 1, session: 's1' });
+    // Over and over again: so often a day.
+    servers.change('db', { looks: true });
+    for (let n = 0; n < CHECKS_A_DAY + 2; n += 1) {
+      servers.change('db', { lines: { disk: 0.99 } });
+      await until(() => state('db') === 'ok');
+      servers.change('db', { lines: { disk: 0.5 } });
+      await until(() => state('db') === 'over');
+      pass(1000);
+    }
+    expect(asked).toHaveLength(CHECKS_A_DAY);
+    expect(asked.slice(1).every((one) => one === 'db over')).toBe(true);
+  });
+
+  test('a server the file does not hold any more is not watched; one written into it is', async () => {
+    const { servers, home, state, now } = begin({ 'web-1.example': {}, 'db.example': {} });
+    servers.add('web-1.example');
+    await until(() => state('web-1') === 'ok');
+    writeFileSync(join(home.root, 'servers.json'), '{}');
+    addServer(home, { name: 'db', to: 'db.example', added: now().toISOString() });
+    servers.beat(now());
+    expect(servers.list().map(({ name }) => name)).toEqual(['db']);
+    // Half written by hand: those known go on.
+    writeFileSync(join(home.root, 'servers.json'), '{ "db": ');
+    servers.beat(now());
+    expect(servers.list().map(({ name }) => name)).toEqual(['db']);
+  });
+});

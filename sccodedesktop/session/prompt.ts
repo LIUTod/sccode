@@ -43,6 +43,8 @@ export interface Surroundings {
   readonly instructed?: readonly string[];
   /** The folders worked in beside it (`folders.ts`); what is in one (`inFolder`) and below it, as when it was first told. */
   readonly folders?: readonly { readonly path: string; readonly git: { readonly branch?: string } | null; readonly holds?: string; readonly instructed?: readonly string[] }[];
+  /** The servers of the person's the session is joined to (`servers.ts`). */
+  readonly servers?: readonly { readonly name: string; readonly address: string; readonly system?: string; readonly apart?: true }[];
   readonly lock: {
     readonly confined: boolean;
     /** Why commands are not shut in, when they are not. */
@@ -103,6 +105,7 @@ function day(today: Date, timeZone: string): string {
 const NO_GIT = ' (not a git repository)';
 const GIT = ', a git repository';
 const BESIDE = '- Beside the project: ';
+const SERVERS = '- Servers of the person\'s this session works on: ';
 const PROJECT = '# This project';
 const OF_PROJECT = '- The project: ';
 
@@ -124,6 +127,10 @@ function project(s: Surroundings): string {
     lines.push(`- That folder is a copy of ${of} made for this session: a git worktree with a branch of its own, written like any project though it lies in sccode's home. The person and other sessions work in ${of} itself; what is done here stays here until the person brings it over.${lacks.length === 0 ? '' : ` The copy began without ${lacks.join(' and without ')}.`}`);
   }
   for (const { path, git } of s.folders ?? []) lines.push(`${BESIDE}${at(path, git)} This session works in it as in the project.${s.copy === undefined ? '' : ' It is the folder itself, not a copy.'}`);
+  if (s.servers !== undefined) {
+    const each = s.servers.map(({ name, address, system, apart }) => `${name} (${[address, ...(system === undefined || system === '' ? [] : [system]), ...(apart === undefined ? [] : ['not reachable from here: it takes a password, which no command can give'])].join(', ')})`);
+    lines.push(`${SERVERS}${each.join('; ')}. \`ssh <name> '<command>'\` runs a command there, also from code; scp, sftp and rsync take the same names. What only looks there is not asked about; an undo does not bring back what was changed there.`);
+  }
   // Of one beginning in every mode, so that a change of mode is told as one line in place of another (`linesSince`).
   const lost = '(deleting what an undo does not bring back, a force push, a dropped database, publishing)';
   const keys = 'A file that holds keys (.env, a private key) is opened only with their yes; a search passes over it.';
