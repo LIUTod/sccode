@@ -12,6 +12,7 @@ import { bridge } from '../bridge.ts';
 import { Segmented, Switch } from '../controls.tsx';
 import { extending } from '../extending.ts';
 import { Menu, type MenuItem } from '../floating.tsx';
+import { shownPath } from '../foldername.ts';
 import { folderNames } from '../historyrows.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
@@ -250,7 +251,7 @@ function Projects({ one: { name, projects } }: { readonly one: ServerView }) {
     if (folder !== undefined) add(folder);
   };
   const others = all.filter((path) => !projects.includes(path));
-  const items: (MenuItem | null)[] = [...others.map((path): MenuItem => ({ id: path, icon: 'folder', name: named.get(path)!, hint: path, run: () => add(path) })), ...(others.length === 0 ? [] : [null]), { id: 'pick', icon: 'plus', name: t('选择文件夹…'), run: () => void pick() }];
+  const items: (MenuItem | null)[] = [...others.map((path): MenuItem => ({ id: path, icon: 'folder', name: named.get(path)!, hint: shownPath(path), run: () => add(path) })), ...(others.length === 0 ? [] : [null]), { id: 'pick', icon: 'plus', name: t('选择文件夹…'), run: () => void pick() }];
   return (
     <section className="whole">
       <div className="sv-head">
@@ -269,7 +270,7 @@ function Projects({ one: { name, projects } }: { readonly one: ServerView }) {
               <Icon name="folder" />
               <span>
                 <b>{named.get(path)}</b>
-                <small title={path}>{path}</small>
+                <small title={shownPath(path)}>{shownPath(path)}</small>
               </span>
               <button type="button" className="btn quiet small" data-act="begin" onClick={() => void serverActions.begin(name, path)}>
                 {t('新会话')}

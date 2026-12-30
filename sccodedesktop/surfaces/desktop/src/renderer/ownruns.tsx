@@ -14,6 +14,7 @@ import { CopyWords } from './ending.tsx';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { Output, shownOf } from './printed.tsx';
+import { brokeWords } from './resultwords.ts';
 import { printedOf, tookOf, TIMED_MS } from './stepview.ts';
 import { Running } from './steps.tsx';
 import { actions } from './store.ts';
@@ -25,6 +26,7 @@ function endingOf({ end }: OwnCommand, own: ReturnType<typeof printedOf>): { rea
   if (end === undefined) return undefined;
   if (end.lost === true) return { word: t('已中断') };
   if (end.stopped !== undefined) return { word: end.stopped === 'app' ? t('随会话停止') : t('已停止') };
+  if (own.broke !== undefined) return { word: t('连接中断'), bad: true };
   if (own.notRun !== undefined) return { word: t('无法运行'), bad: true };
   if (own.signal !== undefined) return { word: t('被 {signal} 结束', { signal: own.signal }), bad: true };
   if (!end.ok) return { word: t('退出码 {code}', { code: own.code ?? '' }), bad: true };
@@ -88,6 +90,7 @@ export const OwnRun = memo(function OwnRun({ session, project, one }: { readonly
         <Output name={`${session}:${one.id}`} text={own.output} source={end.file === undefined ? undefined : { session, file: end.file }} />
       )}
       {own.notRun === undefined ? null : <p className="step-note">{own.notRun}</p>}
+      {own.broke === undefined ? null : <p className="step-note">{brokeWords(own.broke)}</p>}
       <div className="acts">
         <time dateTime={one.at}>{clock(one.at)}</time>
         <CopyWords text={() => command} label={t('复制命令')} icon />

@@ -13,6 +13,7 @@ import { bench } from '../bench.ts';
 import { within } from '../changed.ts';
 import { endedWell, endWord } from '../endwords.ts';
 import { Counts } from '../filechange.tsx';
+import { shownPath } from '../foldername.ts';
 import { nameOf as folder } from '../found.ts';
 import { lineOf, stateOf, type Asking, type Waits } from '../historyrows.ts';
 import { t } from '../i18n.ts';
@@ -57,7 +58,7 @@ function Files({ files, project }: { readonly files: NonNullable<Answers['files'
       {shown.map(({ path, added, removed }) => (
         <li key={path}>
           <Icon name="doc" />
-          <MidPath className="look-path" path={within(path, project)} title={path} />
+          <MidPath className="look-path" path={within(path, project)} title={shownPath(path)} />
           {added === undefined && removed === undefined ? null : (
             <span className="counts">
               <Counts added={added ?? 0} removed={removed ?? 0} />
@@ -109,7 +110,7 @@ export function SessionLook({ summary, waits, asking, children }: { readonly sum
         <div className="look-body soft-end" key={its.id} tabIndex={-1}>
           <header>
             <h3>{called(its)}</h3>
-            <small title={its.project}>{[folder(projectOf(its)), dayAndTime(its.updated)].filter((part) => part !== '').join(' · ')}</small>
+            <small title={shownPath(its.project)}>{[folder(projectOf(its)), dayAndTime(its.updated)].filter((part) => part !== '').join(' · ')}</small>
           </header>
           <Stands summary={its} waits={waits.get(its.id)} asking={asking} />
           {person === undefined ? null : <Said {...person} />}

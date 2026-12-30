@@ -1,6 +1,6 @@
 /**
- * A project that lies on a server. A folder of the home stands for it on this computer: `far/<id>/root/` for the
- * server's own root, and in it the project under the path it has there. So each file there has a path here that is no
+ * A project that lies on a server. A folder of the home stands for it on this computer: `far/<id>/root/` (the id is
+ * `web-1.3f2a`, so that a path alone says which server it is about: `format/standin.ts`) for the server's own root, and in it the project under the path it has there. So each file there has a path here that is no
  * other file's, and all that goes by paths (the record, the list of projects, the notes about one, the lock) knows it
  * as it knows any other. Nothing of the server's is in it: only the project's own folder is made, and stays empty.
  *
@@ -30,7 +30,7 @@ export interface FarPlace extends FarServer {
   readonly project: string;
 }
 
-const ID = /^\d{4}-[0-9a-f]{4}$/;
+const ID = /^.+\.[0-9a-f]{4}$/;
 const NOTE = 'place.json';
 
 const farIn = (home: Home): string => {
@@ -99,16 +99,15 @@ export function farPlaces(home: Home): FarPlace[] {
 export const sameServer = (a: FarServer, b: FarServer): boolean => a.server === b.server && (a.added === b.added || (a.to === b.to && (a.port ?? 22) === (b.port ?? 22)));
 
 /** The place of a project on a server, `folder` being its real path there; the one there is when it was one before. */
-export function placeFar(home: Home, server: FarServer, folder: string, now: Date): FarPlace {
+export function placeFar(home: Home, server: FarServer, folder: string): FarPlace {
   const its = `/${partsOf(folder).join('/')}`;
   const had = farPlaces(home).find((one) => one.folder === its && sameServer(one, server));
   if (had !== undefined) {
     mkdirSync(had.project, { recursive: true });
     return had;
   }
-  const day = `${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
   let id = '';
-  do id = `${day}-${randomBytes(2).toString('hex')}`;
+  do id = `${asName(server.server)}.${randomBytes(2).toString('hex')}`;
   while (existsSync(join(farIn(home), id)));
   const at = join(farIn(home), id);
   const project = standsFor({ root: join(at, 'root'), folder: its }, its);

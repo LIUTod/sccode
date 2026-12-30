@@ -24,6 +24,8 @@ export interface AskedAbout {
   readonly change?: ProposedChange;
   /** The file of the person's rules cannot be read, and why, naming it: every step is asked about until it can. */
   readonly unread?: string;
+  /** The project lies on this server: what is asked about is there, and so are the paths. */
+  readonly on?: string;
 }
 
 /** Lines kept around a change. */
@@ -52,12 +54,13 @@ export function changeOf(path: string, proposed: Proposed): ProposedChange {
 }
 
 export function askedAbout(asking: Asking): AskedAbout {
-  const { action, dangers, marks, unread } = asking;
+  const { action, dangers, marks, unread, on } = asking;
   const proposed = action.kind === 'write' || action.kind === 'seed' ? action.proposed?.() : undefined;
   return {
     ...(dangers === undefined || dangers.length === 0 ? {} : { dangers }),
     ...(marks === undefined || marks.length === 0 ? {} : { marks: marks.map(({ start, end }) => ({ start, end })) }),
-    ...(proposed === undefined || !('path' in action) ? {} : { change: changeOf(action.path, proposed) }),
+    ...(proposed === undefined || !('path' in action) ? {} : { change: changeOf(on?.named(action.path) ?? action.path, proposed) }),
     ...(unread === undefined ? {} : { unread }),
+    ...(on === undefined ? {} : { on: on.name }),
   };
 }

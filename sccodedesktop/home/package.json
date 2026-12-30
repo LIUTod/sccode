@@ -10,6 +10,7 @@
     "./over": "./store/over.ts",
     "./closed": "./store/closed.ts",
     "./within": "./store/within.ts",
+    "./standin": "./format/standin.ts",
     "./identity": "./identity.ts"
   }
 }

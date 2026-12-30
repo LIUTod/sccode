@@ -48,6 +48,8 @@ function keyWords(text: string): string {
     case 'run':
     case 'unread':
     case 'outward':
+    case 'outward-there':
+    case 'server':
     case 'unconfined':
     case 'print-keys':
     case 'home':

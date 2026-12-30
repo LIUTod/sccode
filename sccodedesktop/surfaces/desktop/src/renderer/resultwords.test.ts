@@ -49,6 +49,8 @@ describe('what a tool answers in fixed sentences', () => {
     expect(resultWords('Not run: writable names folders, and /p/a.sock is a file.')).toBe('未运行：/p/a.sock 是文件，不是文件夹');
     expect(resultWords('Not given: there is no file /p/a.png.')).toBe('未提供：未找到文件 /p/a.png');
     expect(resultWords('No goal set. The lock said no.')).toBe('未设定目标');
+    expect(resultWords('Not run: web-1 cannot be reached: it does not answer; ssh: connect to host 192.0.2.9 port 22: Operation timed out.')).toBe('未运行：无法连接 web-1：连接超时');
+    expect(resultWords('Not run: web-1 cannot be reached: ssh: something new.')).toBe('未运行：无法连接 web-1：ssh: something new');
     // What the check printed stands under its own step.
     expect(resultWords('Noted: the goal is done, as this turn ends.')).toBe('目标已完成，本轮结束时停止');
     expect(resultWords('Noted: the goal is done, as this turn ends. Its check passed.\nnpm test\n12 passed')).toBe('目标已完成，检查已通过；本轮结束时停止');

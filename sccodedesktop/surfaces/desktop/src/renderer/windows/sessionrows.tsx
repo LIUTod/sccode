@@ -13,6 +13,7 @@ import { projectOf } from '../belongs.ts';
 import { nameOf as folder, type Marked, type SearchHit } from '../found.ts';
 import type { FoundItem } from '../foundrows.ts';
 import type { Doings } from '../benchrows.ts';
+import { shownPath } from '../foldername.ts';
 import { hasFailed, lineOf, outcomeOf, runsStand, stateOf, type Asking, type HistoryItem, type Pieces, type SessionItem, type Waits } from '../historyrows.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
@@ -83,7 +84,7 @@ function End({ iso, today = false, path, shown, children }: { readonly iso: stri
   return (
     <span className="end">
       <span className="time">{iso === '' ? '' : today ? clock(iso) : stamp(iso, undefined, true)}</span>
-      {path === undefined || path === '' || !shown.project ? null : <Named className="proj" title={path} of={shown.pieces.get(path) ?? [folder(path)]} />}
+      {path === undefined || path === '' || !shown.project ? null : <Named className="proj" title={shownPath(path)} of={shown.pieces.get(path) ?? [folder(path)]} />}
       {children}
     </span>
   );
@@ -117,7 +118,7 @@ function SessionRow({ item, tab, shown, acts }: { readonly item: SessionItem; re
       {shown.renaming === id ? (
         <Renaming summary={summary} onDone={acts.renamed} />
       ) : (
-        <button type="button" className="title" data-row={item.key} tabIndex={tab} title={[name, line, summary.project, dayAndTime(summary.updated)].filter((part) => part !== undefined && part !== '').join('\n')} onFocus={() => acts.focused(item)} onClick={(event) => acts.press(item, event)} {...(id === shown.active ? { 'aria-current': 'true' as const } : {})}>
+        <button type="button" className="title" data-row={item.key} tabIndex={tab} title={[name, line, shownPath(summary.project), dayAndTime(summary.updated)].filter((part) => part !== undefined && part !== '').join('\n')} onFocus={() => acts.focused(item)} onClick={(event) => acts.press(item, event)} {...(id === shown.active ? { 'aria-current': 'true' as const } : {})}>
           <span className="line">
             <span className="ell">{run ? outcomeOf(summary, shown.asking) : found === undefined || summary.title === '' ? name : <Marks {...found} />}</span>
             {from === undefined ? null : <span className="kind">{from}</span>}

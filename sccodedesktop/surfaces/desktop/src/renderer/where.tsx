@@ -11,6 +11,7 @@ import { BranchPlace } from './branches.tsx';
 import { bridge } from './bridge.ts';
 import { CopyMark } from './copies.tsx';
 import { Menu, type At, type MenuItem } from './floating.tsx';
+import { shownPath } from './foldername.ts';
 import { folderItems, useFolders } from './folders.tsx';
 import { folderNames, folderPieces } from './historyrows.ts';
 import { t } from './i18n.ts';
@@ -106,7 +107,7 @@ export function Where() {
         onContextMenu={(event) => (event.preventDefault(), setMenu(true))}
       >
         <Icon name="folder" />
-        <span title={project === undefined ? undefined : [project, ...beside.map((one) => one.path)].join('\n')}>{project === undefined ? t('未选择项目') : folderName(project)}</span>
+        <span title={project === undefined ? undefined : [project, ...beside.map((one) => one.path)].map(shownPath).join('\n')}>{project === undefined ? t('未选择项目') : folderName(project)}</span>
         {beside.length === 0 ? null : <small className="folders-count">+{beside.length}</small>}
         <Icon name="down" />
       </button>

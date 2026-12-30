@@ -5,6 +5,7 @@ import type { Goal } from '@sccode/session/goal';
 
 import { goalWaits, hoursLate, missedWhy, type Doings } from './benchrows.ts';
 import { endedWell, endWord } from './endwords.ts';
+import { folderName } from './foldername.ts';
 import { GOAL_STATES, goalWhy } from './goalview.ts';
 import { t } from './i18n.ts';
 import { tokens } from './meters.ts';
@@ -81,7 +82,6 @@ export interface GoalRow {
   readonly act: 'pause' | 'resume';
 }
 const GOAL_NAME = 60;
-const folderName = (path: string): string => path.split(/[\\/]/).filter((part) => part !== '').at(-1) ?? path;
 /** Goals not yet done, of sessions not put away: those at work first, each then by when it last moved. */
 export function goalRows(summaries: readonly SessionSummary[], doing: Doings): GoalRow[] {
   return summaries

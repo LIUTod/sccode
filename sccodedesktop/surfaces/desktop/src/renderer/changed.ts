@@ -6,6 +6,7 @@ import type { FileChange } from '@sccode/session/requests/changes';
 import { folderNames } from './historyrows.ts';
 import { scanned } from './scanned.ts';
 import type { Line } from './store.ts';
+import { pathThere } from './foldername.ts';
 
 export interface TurnThatChanged {
   /** What it changed will not change any more: it has ended, and the picture taken at its end is in the record. */
@@ -64,9 +65,10 @@ export function turnsThatChanged(lines: readonly Line[], running: boolean): Read
 
 /** A path inside its project, with `/`; one outside of it as it is. */
 export function within(path: string, project: string): string {
-  const root = project.replace(/[\\/]+$/, '');
-  if (root === '' || !path.startsWith(root) || !/[\\/]/.test(path[root.length] ?? '')) return path;
-  return path.slice(root.length + 1).replaceAll('\\', '/');
+  // In a project on a server a path is the one there, whichever of the two it is given by.
+  const [its, root] = [pathThere(path), pathThere(project).replace(/[\\/]+$/, '')];
+  if (project === '' || !its.startsWith(root) || !/[\\/]/.test(its[root.length] ?? '') || (root === '' && its === path)) return its;
+  return its.slice(root.length + 1).replaceAll('\\', '/');
 }
 
 /** For showing only: a path in a folder worked in beside the project by that folder's name, `api/src/a.ts`; any other as it is. */

@@ -211,6 +211,20 @@ const SERVICES_MS = 60_000;
 /** What is to be done there waits so long for one that is on its way in. */
 const COMES_MS = 20_000;
 /** What no new try will mend: it waits for the person. */
+/** Why one is not reached, as the model is told, before what ssh said of it. */
+const AWAY: Readonly<Partial<Record<DialWhy, string>>> = {
+  ssh: 'this computer has no ssh',
+  offline: 'this computer is in no network',
+  name: 'there is no such address',
+  route: 'no way leads to it',
+  timeout: 'it does not answer',
+  refused: 'it refused the connection',
+  closed: 'it closed the connection',
+  changed: 'it shows another key than it did, which the person has to look into',
+  declined: 'its key was not accepted by the person',
+  denied: 'it did not let the person in',
+  lost: 'the connection was lost',
+};
 const STAYS: ReadonlySet<DialWhy> = new Set(['ssh', 'changed', 'declined', 'denied']);
 
 /** The system's ssh. On Windows its own before one that came with another program: only its own signs in by the system's keys. */
@@ -710,7 +724,7 @@ export function openServers(setup: ServersSetup): Servers {
   /** Until one that is to be worked on is reached. One the person has not watched is reached by each command for itself. */
   const reached = async (one: Held): Promise<void> => {
     if (one.its.paused !== undefined) return;
-    const said = (): string => (one.away === undefined || one.away.said === '' ? `it cannot be reached (${one.away?.why ?? 'other'})` : one.away.said);
+    const said = (): string => (one.away === undefined ? 'it does not answer' : [AWAY[one.away.why], one.away.said].filter((words) => words !== undefined && words !== '').join('; ') || 'ssh did not say why');
     if (one.away !== undefined && STAYS.has(one.away.why)) throw new FarError('gone', said());
     const { ends } = one;
     const until = Date.now() + COMES_MS;

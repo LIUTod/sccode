@@ -13,6 +13,7 @@ import type { NoteAbout, NotesView } from '@sccode/session/protocol';
 import { Choose } from '../choose.tsx';
 import { Empty, Waiting } from '../controls.tsx';
 import { projectNow } from '../extending.ts';
+import { shownPath } from '../foldername.ts';
 import { wordsOf } from '../found.ts';
 import { growth, useGrowth } from '../growth.ts';
 import { noteLine } from '../growthwords.ts';
@@ -165,14 +166,14 @@ function Upkeep({ view }: { readonly view: NotesView }) {
 
 /** A folder by its name; and the one it is in, when another here has the same name. */
 function nameAmong(path: string, all: readonly string[]): string {
-  const [parent = '', name = path] = path.split(/[\\/]/).filter((part) => part !== '').slice(-2);
+  const [parent = '', name = path] = shownPath(path).split(/[\\/]/).filter((part) => part !== '').slice(-2);
   return all.filter((one) => one.endsWith(name) && folderName(one) === name).length > 1 ? `${name} · ${parent}` : name;
 }
 
 /** Which project's notes are shown: the one in front, or another the person looks at. */
 function Which({ project, projects, onChoose }: { readonly project: string; readonly projects: readonly string[]; readonly onChoose: (path: string) => void }) {
   const all = projects.includes(project) ? projects : [project, ...projects];
-  if (all.length < 2) return <span title={project}>{folderName(project)}</span>;
+  if (all.length < 2) return <span title={shownPath(project)}>{folderName(project)}</span>;
   return <Choose small label={t('切换项目')} options={all.map((path) => ({ value: path, name: nameAmong(path, all) }))} value={project} onChange={onChoose} />;
 }
 

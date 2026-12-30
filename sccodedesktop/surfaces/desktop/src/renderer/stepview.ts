@@ -79,6 +79,8 @@ export interface Printed {
   readonly job?: string;
   /** It could not be started: why. */
   readonly notRun?: string;
+  /** The connection to the server it was for: `ran`: it broke while the command ran; else there was none. */
+  readonly broke?: { readonly server: string; readonly ran: boolean };
 }
 
 const MIDDLE = /\n\n\[… (\d+) characters in between; [^\n]* …\]\n\n/;
@@ -87,7 +89,7 @@ const NOTE = /(?:^|\n)\(([^\n]+)\)$/;
 
 export function printedOf(call: CallView): Printed {
   let output = textOfResult(call.result);
-  const found: { code?: number; signal?: string; timedOut?: number; job?: string; notRun?: string } = {};
+  const found: { code?: number; signal?: string; timedOut?: number; job?: string; notRun?: string; broke?: NonNullable<Printed['broke']> } = {};
   const began = /^Running in the background as job ([\w.-]+)\. /.exec(output);
   if (began !== null) return { output: '', job: began[1]! };
   for (;;) {
@@ -99,7 +101,9 @@ export function printedOf(call: CallView): Printed {
     const time = /^(?:stopped|interrupted) after (\d+) s: it ran past its time/.exec(words);
     const job = /goes on(?: in the background)? as job ([\w.-]+)[,;]/.exec(words);
     const start = /^could not run: (.*)$/.exec(words) ?? /^Python could not start: (.*)$/.exec(words);
-    if (code !== null) found.code = Number(code[1]);
+    const broke = /^(?:not run: (\S+) could not be reached|the connection to (\S+) broke while it ran: .*)$/.exec(words);
+    if (broke !== null) found.broke = { server: broke[1] ?? broke[2]!, ran: broke[1] === undefined };
+    else if (code !== null) found.code = Number(code[1]);
     else if (signal !== null) found.signal = signal[1]!;
     else if (time !== null) found.timedOut = Number(time[1]);
     else if (job !== null) found.job = job[1]!;

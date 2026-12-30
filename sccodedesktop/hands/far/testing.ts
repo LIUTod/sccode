@@ -61,4 +61,4 @@ export function madeUpMachine(name = 'web-1', idle?: number): MadeUpMachine {
 }
 
 /** The project on it, as the home knows it. */
-export const madeUpPlace = (home: Home, { machine, folder }: MadeUpMachine): FarPlace => placeFar(home, { server: machine.name, added: '2026-12-30T10:00:00.000Z', to: 'deploy@192.0.2.9' }, folder, new Date());
+export const madeUpPlace = (home: Home, { machine, folder }: MadeUpMachine): FarPlace => placeFar(home, { server: machine.name, added: '2026-12-30T10:00:00.000Z', to: 'deploy@192.0.2.9' }, folder);

@@ -19,7 +19,7 @@ import { within } from './changed.ts';
 import { dotOf, standsOf } from './crewview.ts';
 import { endedWell, endWord } from './endwords.ts';
 import { failureWords } from './failures.ts';
-import { folderName } from './foldername.ts';
+import { folderName, shownPath } from './foldername.ts';
 import { goalPill } from './goalview.ts';
 import { useGitState } from './gitstates.ts';
 import { t } from './i18n.ts';
@@ -147,7 +147,7 @@ function Result({ went, session, project }: { readonly went: Answers; readonly s
           <ul>
             {files.first.slice(0, 3).map(({ path, added, removed }) => (
               <li key={path}>
-                <span className="ell" title={path}>
+                <span className="ell" title={shownPath(path)}>
                   {within(path, project)}
                 </span>
                 {added === undefined ? null : <span className="add num">+{added}</span>}

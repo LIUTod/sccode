@@ -35,8 +35,28 @@ const NOT: Readonly<Record<string, string>> = {
   'No goal set': phrase('未设定目标'),
 };
 
+/** What became of a command there when the way to its server did not hold. */
+export const brokeWords = ({ server: name, ran }: { readonly server: string; readonly ran: boolean }): string => (ran ? t('与 {name} 的连接在命令运行中断开，命令随之结束；已完成的部分保留。', { name }) : t('未运行：无法连接 {name}。', { name }));
+
 /** Why not. */
 const WHY: readonly Known[] = [
+  [/^(\S+) cannot be reached: ([\s\S]*?)\.?$/, (found) => t('无法连接 {name}：{why}', { name: found[1]!, why: first(WHY, found[2]!) ?? found[2]! })],
+  [/^this computer has no ssh(?:; |$)/, () => t('未找到 ssh 命令')],
+  [/^this computer is in no network(?:; |$)/, () => t('本机未连接网络')],
+  [/^there is no such address(?:; |$)/, () => t('找不到此地址')],
+  [/^no way leads to it(?:; |$)/, () => t('网络不可达')],
+  [/^it does not answer(?:; |$)/, () => t('连接超时')],
+  [/^it refused the connection(?:; |$)/, () => t('连接被拒绝')],
+  [/^it closed the connection(?:; |$)/, () => t('连接被关闭')],
+  [/^it shows another key than it did, /, () => t('指纹已改变')],
+  [/^its key was not accepted by the person(?:; |$)/, () => t('指纹未确认')],
+  [/^it did not let the person in(?:; |$)/, () => t('登录被拒绝')],
+  [/^the connection was lost(?:; |$)/, () => t('连接中断')],
+  [/^it asks for something to sign in, /, () => t('等待登录，在 SSH 页面输入')],
+  [/^it is not (?:among the servers of sccode any more|there any more)$/, () => t('服务器列表中没有该服务器')],
+  [/^it runs Windows, /, () => t('服务器运行 Windows，暂不支持在其上的项目')],
+  [/^there is no such file or folder$/, () => t('文件或文件夹不存在')],
+  [/^permission denied$/, () => t('没有权限')],
   [/^stopped(?: before it began)?\.$/i, () => t('已停止')],
   [/^there is no skill called (.+)\. skill\.list has all of them\.$/, (found) => t('未找到技能 {name}', { name: found[1]! })],
   [/^(\S+) has no version (\S+)\. skill\.list /, (found) => t('技能 {name} 没有版本 {id}', { name: found[1]!, id: found[2]! })],

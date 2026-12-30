@@ -9,6 +9,7 @@ import type { FolderNow, FolderWhy } from '@sccode/session/requests/folders';
 import { bridge } from './bridge.ts';
 import { failure } from './client.ts';
 import type { MenuItem } from './floating.tsx';
+import { shownPath } from './foldername.ts';
 import { folderNames } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -69,7 +70,7 @@ export function FoldersLine() {
   if (folders.length === 0) return null;
   const names = namesOf(folders);
   return (
-    <small className="w-folders" title={folders.map((one) => one.path).join('\n')}>
+    <small className="w-folders" title={folders.map((one) => shownPath(one.path)).join('\n')}>
       {t('同时使用：{names}', { names: folders.map((one) => names.get(one.path)!).join(t('、')) })}
     </small>
   );

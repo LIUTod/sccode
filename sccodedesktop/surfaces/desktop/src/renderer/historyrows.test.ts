@@ -58,6 +58,11 @@ describe('the sessions, as rows', () => {
   });
   it('folders of one name by where they are, as far up as tells them apart', () => {
     const said = (paths: readonly string[]): string[] => [...folderNames(paths).values()];
+    // On a server: its name goes with it, and where it is there when that server has two of one name.
+    const on = (server: string, folder: string): string => `/Users/a/.sccode/far/${server}.3f2a/root${folder}`;
+    expect(said([on('web-1', '/srv/shop')])).toEqual(['shop — web-1']);
+    expect(said(['/Users/a/shop', on('web-1', '/srv/shop'), on('web-2', '/srv/shop')])).toEqual(['shop — a', 'shop — web-1', 'shop — web-2']);
+    expect(said([on('web-1', '/srv/shop'), on('web-1', '/var/www/shop')])).toEqual(['shop — web-1:/srv', 'shop — web-1:/var/www']);
     expect(said(['/w/2026/shop/web', '/w/2027/shop/web', '/w/2027/blog/web', '/w/api'])).toEqual(['web — 2026/shop', 'web — 2027/shop', 'web — blog', 'api']);
     expect(said(['C:\\work\\a\\x\\web', 'C:\\work\\b\\x\\web', '/web'])).toEqual(['web — a\\x', 'web — b\\x', 'web — /']);
     // One folder, by a link in its path.

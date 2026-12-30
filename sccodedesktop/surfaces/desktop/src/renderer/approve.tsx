@@ -21,6 +21,7 @@ import { within } from './changed.ts';
 import { Difference } from './difference.tsx';
 import { startsOf } from './extendwords.ts';
 import { Counts, PathName } from './filechange.tsx';
+import { shownPath } from './foldername.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { focusInput } from './inputs.ts';
@@ -66,7 +67,7 @@ function Allowed({ rule, project, file = false }: { readonly rule: string; reado
   const subject = <code title={words.subject}>{inner === '' || inner === words.subject ? words.subject : file ? inner : `${inner}/`}</code>;
   return words.kind === 'command' ? (
     <>
-      {t('以')}
+      {words.on === undefined ? t('以') : t('在 {name} 上以', { name: words.on })}
       {subject}
       {more.map((one) => (
         <Fragment key={one}>
@@ -149,7 +150,7 @@ function FileChange({ change, path }: { readonly change: Change; readonly path: 
   return (
     <>
       <div className="file-head">
-        <span title={change.path}>
+        <span title={shownPath(change.path)}>
           <PathName path={path} />
         </span>
         <ChangeSaid change={change} />
@@ -177,6 +178,8 @@ function CommandSaid({ question, subject, rules }: { readonly question: Question
 
 /** Asked about a file: what is shown is its path, in the project from there. */
 const FILES: ReadonlySet<KeyWhat> = new Set(['read', 'write', 'seed', 'read-keys', 'write-keys']);
+/** Only read: nothing is changed. */
+const READS: ReadonlySet<KeyWhat> = new Set(['read', 'read-keys', 'print-keys']);
 /** Asked about services: what is shown is how each is started. */
 const STARTS: ReadonlySet<KeyWhat> = new Set(['services', 'services-changed', 'service-adds', 'service-changes', 'service-removes']);
 /** What a key is for and the thing itself: a file by its place in the project, a service by how it is started. */
@@ -410,6 +413,9 @@ export function KeyCard({ card, cards, waiting, row, writing, enter, refuse }: {
   }, [card.id, folded]);
   const { what, subject } = wanted(question, project);
   const far = askedThere(question.text);
+  // The project itself lies on a server: what is asked about is there.
+  const { on } = question;
+  const there = far ?? (on === undefined ? undefined : { server: on, joins: false });
   if (folded)
     return (
       <button type="button" className="ask-fold on-line" aria-expanded="false" onClick={unfoldCard}>
@@ -432,9 +438,9 @@ export function KeyCard({ card, cards, waiting, row, writing, enter, refuse }: {
       <div className="q-head">
         <Icon name="shield" />
         <span>
-          {keys.length > 1 ? t('待批准 {n} 项', { n: keys.length }) : t('待批准')} · {far === undefined ? t(KEY_WHAT[what]) : far.joins ? t('接入 {name} 并运行命令', { name: far.server }) : t('在 {name} 上运行命令', { name: far.server })}
+          {keys.length > 1 ? t('待批准 {n} 项', { n: keys.length }) : t('待批准')} · {there === undefined ? t(KEY_WHAT[what]) : far === undefined && what !== 'run' ? t('{what}（{name}）', { what: t(KEY_WHAT[what]), name: there.server }) : there.joins ? t('接入 {name} 并运行命令', { name: there.server }) : t('在 {name} 上运行命令', { name: there.server })}
         </span>
-        {far === undefined ? null : <ServerIp of={far.server} />}
+        {there === undefined ? null : <ServerIp of={there.server} />}
         <OfMember name={question.member} />
         <span className="spacer" />
         {same.length > 1 ? (
@@ -453,7 +459,7 @@ export function KeyCard({ card, cards, waiting, row, writing, enter, refuse }: {
           ) : (
             <li key={one.id} className="wait-one on" aria-current={cards.length > 1 ? true : undefined}>
               <KeySaid question={question} project={project} rules={danger ? undefined : question.rule} />
-              {far === undefined ? null : <p className="rule">{thereWords(far.joins)}</p>}
+              {there === undefined || (far === undefined && question.change !== undefined) || READS.has(what) ? null : <p className="rule">{thereWords(there.joins)}</p>}
               {danger ? <p className="rule">{t('无法撤销的命令每次单独批准，不保存规则。')}</p> : null}
               <Answers question={question} project={project} danger={danger} enter={enter} refuse={refuse} />
             </li>

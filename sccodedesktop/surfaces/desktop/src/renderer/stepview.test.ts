@@ -101,6 +101,12 @@ describe('steps as the hands leave them', () => {
     expect(word(13)).toBe(windows ? '退出码 3840' : '被 SIGTERM 结束');
   });
 
+  it('a command on a server whose connection did not hold: what it printed, and that it broke', () => {
+    const of = (text: string) => printedOf({ id: 'a', tool: 'shell', args: { command: 'npm test' }, nested: [], result: { ok: false, text } });
+    expect(of('12 passed\n(the connection to web-1 broke while it ran: it is ended there once the server notices, and what it had done by then stands)')).toEqual({ output: '12 passed', broke: { server: 'web-1', ran: true } });
+    expect(of('(not run: web-1 could not be reached)')).toEqual({ output: '', broke: { server: 'web-1', ran: false } });
+  });
+
   it('a long output: the part left out is counted, and where the whole is kept is in the record', () => {
     const { output, between } = printedOf(all[4]!);
     expect(between).toBeGreaterThan(1000);

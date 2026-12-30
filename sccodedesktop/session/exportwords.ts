@@ -52,7 +52,7 @@ const zh = {
   cleared: '已清空', skipped: '已跳过', noOne: '无人回答',
 
   done: '已完成', going: '进行中', failed: '失败', refused: '未批准', stopped: '已停止', cut: '中断', short: '未完成', nothing: '没有结果',
-  code: (n: string) => `退出码 ${n}`, signal: (name: string) => `被 ${name} 信号结束`, late: (s: string) => `超过 ${s} 秒时限`, notStarted: '无法运行', walled: (where: string) => `沙箱不允许写入 ${where.replaceAll(' and /', '、/')}`,
+  code: (n: string) => `退出码 ${n}`, signal: (name: string) => `被 ${name} 信号结束`, late: (s: string) => `超过 ${s} 秒时限`, notStarted: '无法运行', unreached: (name: string) => `未运行：无法连接 ${name}`, broke: (name: string) => `与 ${name} 的连接在运行中断开`, walled: (where: string) => `沙箱不允许写入 ${where.replaceAll(' and /', '、/')}`,
   unknown: '是否完成不明', neverRan: '没有运行',
   behind: '在后台运行', movedBehind: (s: string, person: boolean) => (person ? `用户在 ${s} 秒后转到后台` : `${s} 秒后转到后台`), memberBehind: (name: string) => `成员 ${name} 在后台运行`, memberTold: (name: string) => `已补充给成员 ${name}`,
   held: '未运行', heldAfter: '前面的步骤已转到后台', heldPython: 'Python 正在后台运行另一段代码',
@@ -102,7 +102,7 @@ const en: Words = {
   cleared: 'cleared', skipped: 'skipped', noOne: 'no one was available to answer',
 
   done: 'done', going: 'in progress', failed: 'failed', refused: 'not approved', stopped: 'stopped', cut: 'interrupted', short: 'not finished', nothing: 'no result',
-  code: (n) => `Exit code ${n}`, signal: (name) => `Ended by ${name}`, late: (s) => `Ran past its limit of ${s} s`, notStarted: 'Could not be run', walled: (where) => `the sandbox does not allow writing to ${where}`,
+  code: (n) => `Exit code ${n}`, signal: (name) => `Ended by ${name}`, late: (s) => `Ran past its limit of ${s} s`, notStarted: 'Could not be run', unreached: (name) => `Not run: ${name} could not be reached`, broke: (name) => `The connection to ${name} was lost while it ran`, walled: (where) => `the sandbox does not allow writing to ${where}`,
   unknown: 'Whether it finished is not known', neverRan: 'It was not run',
   behind: 'Running in the background', movedBehind: (s, person) => `Moved to the background ${person ? 'by the user ' : ''}after ${s} s`, memberBehind: (name) => `Member ${name} is running in the background`, memberTold: (name) => `Added to the work of member ${name}`,
   held: 'not run', heldAfter: 'An earlier step was moved to the background', heldPython: 'Python was running other code in the background',
@@ -182,6 +182,8 @@ const HOW: readonly Noted[] = [
   [/^\(exit code (\d+)\)$/, ([, code], words) => words.code(code!)],
   [/^\(ended by (\w+)\)$/, ([, name], words) => words.signal(name!)],
   [/^\((?:stopped|interrupted) after ([\d.]+) s: it ran past its time(?:;[^\n]*)?\)$/, ([, s], words) => words.late(s!)],
+  [/^\(not run: (\S+) could not be reached\)$/, ([, name], words) => words.unreached(name!)],
+  [/^\(the connection to (\S+) broke while it ran:[^\n]*\)$/, ([, name], words) => words.broke(name!)],
   [/^\((?:could not run|Python could not start): ([^\n]*)\)$/, ([, why], words) => `${words.notStarted}${words.aside(why!)}`],
   [/^\(Python ended \((?:exit code (\d+)|by (\w+))\)(?:;[^\n]*)?\)$/, ([, code, name], words) => (code === undefined ? words.signal(name!) : words.code(code))],
 ];

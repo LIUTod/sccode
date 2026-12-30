@@ -23,7 +23,7 @@ import { projectOf } from './belongs.ts';
 import { Switch } from './controls.tsx';
 import { endedWell, endWord } from './endwords.ts';
 import { everyWords } from './every.ts';
-import { folderName } from './foldername.ts';
+import { folderName, shownPath } from './foldername.ts';
 import { useGitStates } from './gitstates.ts';
 import { askingOf, folderNames, folderPieces, projectsStand } from './historyrows.ts';
 import { Gauges } from './gauges.tsx';
@@ -119,7 +119,7 @@ function Projects({ held }: { readonly held: Held<ProjectRow> }) {
             return (
               <li key={path} className="b-proj" data-project={path}>
                 <div className="b-line">
-                  <button type="button" className="b-name" aria-expanded={on} title={path} onClick={() => opened.set({ path: on ? '' : path })}>
+                  <button type="button" className="b-name" aria-expanded={on} title={shownPath(path)} onClick={() => opened.set({ path: on ? '' : path })}>
                     <Icon name="right" />
                     <span className="grow">
                       <span>

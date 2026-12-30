@@ -11,6 +11,7 @@ import { projectOf } from '../belongs.ts';
 import { bridge } from '../bridge.ts';
 import { beginInCopy, CopyList } from '../copies.tsx';
 import { Menu, type At, type MenuItem } from '../floating.tsx';
+import { shownPath } from '../foldername.ts';
 import { FolderList } from '../folders.tsx';
 import { nameOf } from '../found.ts';
 import { t } from '../i18n.ts';
@@ -106,7 +107,7 @@ export function Projects() {
         <span className="slot">
           <Icon name={pinned === undefined ? 'folder' : 'pin'} />
         </span>
-        <button type="button" className="proj-name" disabled={!there} title={[path, ...(folders ?? [])].join('\n')} aria-label={t('在 {name} 新建会话', { name })} {...(path === current ? { 'aria-current': 'true' as const } : {})} onClick={() => begin(project)}>
+        <button type="button" className="proj-name" disabled={!there} title={[path, ...(folders ?? [])].map(shownPath).join('\n')} aria-label={t('在 {name} 新建会话', { name })} {...(path === current ? { 'aria-current': 'true' as const } : {})} onClick={() => begin(project)}>
           <b>{folders === undefined ? name : `${name} +${String(folders.length)}`}</b>
           {there ? (
             <Path path={tilde(path)} />

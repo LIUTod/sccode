@@ -13,6 +13,7 @@ import { BrandMark } from './brand.tsx';
 import { bridge } from './bridge.ts';
 import { hasNew } from './bringchoice.ts';
 import { apps, bringing } from './bringing.ts';
+import { folderName } from './foldername.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { MidPath } from './midpath.tsx';
@@ -37,7 +38,6 @@ export function useFirstRun(): { readonly model: boolean; readonly folder: strin
   return !connected || (model && (begun || (!guide && folder !== undefined))) ? undefined : { model, folder };
 }
 
-const folderName = (path: string): string => path.split(/[\\/]/).filter((part) => part !== '').at(-1) ?? path;
 
 type Step = 1 | 2 | 3;
 

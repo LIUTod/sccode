@@ -1,9 +1,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { homeAt, placeFar, standsFor } from '../../../../home/store/index.ts';
+import { HERE } from '../../../../hands/lock/danger.ts';
 import { lockOf, type Action, type Mode } from '../../../../hands/lock/lock.ts';
 import { placesFor, real } from '../../../../hands/lock/places.ts';
 import { describeRule, offersFor } from '../../../../hands/lock/rules.ts';
@@ -54,6 +56,7 @@ describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
       { kind: 'connect', how: 'adds', what: 'a: b' }, { kind: 'connect', how: 'changes', what: 'a: b' }, { kind: 'connect', how: 'removes', what: 'a: b' },
       { kind: 'browse', what: 'a' }, { kind: 'type', what: 'a', program: 'a' }, { kind: 'type', what: 'a' }, { kind: 'fetch', url: 'https://a.example/' },
     ];
+    const place = placeFar(homeAt(home), { server: 'web-1', added: '2026-12-30T10:00:00.000Z', to: 'deploy@192.0.2.9' }, '/srv/shop');
     const asked: string[] = [];
     for (const working of [true, false])
       for (const unread of [undefined, 'rules.json cannot be read'])
@@ -68,6 +71,16 @@ describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
             servers: { all: () => [{ name: 'web-1', hosts: ['192.0.2.10'], joined: false }], join: () => undefined },
           });
           for (const action of ACTIONS) await lock.check(action, new AbortController().signal);
+          // And of a project that lies on a server.
+          const there = lockOf({
+            places: placesFor({ project: place.project, home, far: place.root }),
+            confinement: { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] },
+            mode: () => mode,
+            ask: async ({ why }) => (asked.push(why), false),
+            unread: () => unread,
+            on: { name: 'web-1', place, user: () => '/home/deploy', there: { ...HERE, path: posix, real: (path) => path, kind: () => undefined, isFolder: () => false, names: () => [], text: () => undefined, known: (path) => standsFor(place, path) } },
+          });
+          for (const command of ['npm test', 'systemctl restart nginx', 'git push']) await there.check({ kind: 'run', command, unconfined: false, on: 'web-1', shell: { cwd: '/srv/shop', dialect: 'posix' } }, new AbortController().signal);
         }
     expect(asked.filter((why) => keyOf(why).what === 'other')).toEqual([]);
     // Every thing there are words for is asked somewhere, so none of them is of a lock that was.
@@ -106,6 +119,7 @@ describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
     expect(ruleWords('the outside service tracker.post')).toEqual({ kind: 'service', subject: 'tracker.post', unconfined: false });
     expect(ruleWords('setting up work that runs when no one is watching')).toEqual({ kind: 'unattended', subject: '', unconfined: false });
     expect(ruleWords('typing into review-bot in its terminals')).toEqual({ kind: 'typing', subject: 'review-bot', unconfined: false });
+    expect(ruleWords('commands beginning "systemctl restart nginx", on web-1')).toEqual({ kind: 'command', subject: 'systemctl restart nginx', unconfined: false, on: 'web-1' });
     expect(ruleWords(undefined)).toBeUndefined();
   });
 
@@ -113,6 +127,7 @@ describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
     const rules = [
       { allow: 'run', command: 'pnpm test' },
       { allow: 'run', command: 'npm i', unconfined: true },
+      { allow: 'run', command: 'docker compose up', on: 'web-1' },
       { allow: 'write', path: '/p/src' },
       { deny: 'fetch', host: 'docs.example.com' },
       { allow: 'service', tool: 'tracker.post' },

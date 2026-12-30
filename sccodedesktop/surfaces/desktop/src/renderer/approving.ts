@@ -25,6 +25,8 @@ export const KEY_WHAT: Readonly<Record<KeyWhat, string>> = {
   note: phrase('停用手动添加的笔记或纠正'),
   type: phrase('在终端的程序中输入'),
   outward: phrase('更改本机以外的内容'),
+  'outward-there': phrase('更改服务器以外的内容'),
+  server: phrase('更改服务器上项目以外的内容'),
   unconfined: phrase('在沙箱外运行'),
   'unconfined-terminal': phrase('打开沙箱外的终端，其中的命令都在沙箱外运行'),
   page: phrase('操作网页'),

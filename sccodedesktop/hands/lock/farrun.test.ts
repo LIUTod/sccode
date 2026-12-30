@@ -16,7 +16,7 @@ const PROJECT = '/srv/shop';
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-farrun-')));
 const home = homeAt(join(base, 'home'));
 mkdirSync(home.root);
-const place = placeFar(home, { server: 'web-1', added: '2026-12-30T10:00:00.000Z', to: 'deploy@192.0.2.9' }, PROJECT, new Date());
+const place = placeFar(home, { server: 'web-1', added: '2026-12-30T10:00:00.000Z', to: 'deploy@192.0.2.9' }, PROJECT);
 
 /** What is there; of the project, `src` and `package.json` are in a commit. */
 const FILES = ['src/a.ts', 'src/b.ts', 'package.json', 'data/orders.db', 'dist/app.js', 'node_modules/x/index.js', '.env', '.git/HEAD'].map((name) => `${PROJECT}/${name}`).concat('/etc/nginx/nginx.conf', '/srv/other/a.js', '/var/log/app.log', '/home/deploy/.bashrc');

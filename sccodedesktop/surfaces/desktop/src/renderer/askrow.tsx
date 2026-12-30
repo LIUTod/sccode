@@ -12,6 +12,7 @@ import { answerOf, ARMED_MS, cameUp, type Card } from './answering.ts';
 import { KeySaid, lookAt } from './approve.tsx';
 import { askedFor, KEY_WHAT } from './approving.ts';
 import { WAITING_DOTS, WAITING_TAGS, type WaitingRow } from './benchrows.ts';
+import { shownPath } from './foldername.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';
 import { ServerIp, ServerMark } from './servermark.tsx';
@@ -133,7 +134,7 @@ export function AskRow({ row, gone, project, where, leave }: { /** Said before t
         <button type="button" className="b-title" title={t('打开会话')} onClick={open}>
           {row.title}
         </button>
-        <span className="b-about ell" title={project}>
+        <span className="b-about ell" title={shownPath(project)}>
           {about}
         </span>
       </div>

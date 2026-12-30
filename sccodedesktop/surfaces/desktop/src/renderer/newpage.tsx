@@ -15,6 +15,7 @@ import { hasNew } from './bringchoice.ts';
 import { apps } from './bringing.ts';
 import { CopyChoice, workIn } from './copies.tsx';
 import { Floating } from './floating.tsx';
+import { shownPath } from './foldername.ts';
 import { FoldersLine } from './folders.tsx';
 import { NEW_GOAL } from './goaldraft.ts';
 import { useGitState, useGitStates } from './gitstates.ts';
@@ -145,7 +146,7 @@ function Projects({ id, project, close }: { readonly id: string; readonly projec
           const its = git[path];
           const now = stands.get(path);
           return (
-            <button key={path} type="button" role="radio" data-project={path} aria-checked={path === project} tabIndex={path === project ? 0 : -1} title={path} onClick={() => void go(path)}>
+            <button key={path} type="button" role="radio" data-project={path} aria-checked={path === project} tabIndex={path === project ? 0 : -1} title={shownPath(path)} onClick={() => void go(path)}>
               <Named className="n-name" of={names.get(path)!} />
               {now === undefined ? null : <i className={`dot ${now.dot}`} role="img" aria-label={now.label} title={now.label} />}
               {/* Its room is there before what it says: where it is no repository, the folder it is in. */}

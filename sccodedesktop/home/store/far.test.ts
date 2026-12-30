@@ -4,19 +4,19 @@ import { join } from 'node:path';
 
 import { expect, test } from 'vitest';
 
+import { standIn } from '../format/standin.ts';
 import { farAt, farName, farPlaces, placeFar, sameServer, standsFor, thereOf } from './far.ts';
 import { homeAt } from './home.ts';
 import { asCompared } from './within.ts';
 
 const home = () => homeAt(realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-far-'))));
 const web = { server: 'web-1', added: '2026-12-30T10:00:00.000Z', to: 'deploy@192.0.2.9', port: 2222 };
-const now = new Date('2026-12-30T12:00:00');
 
 test('a folder here stands for the project there, and is found by any path in it; made once', () => {
   const at = home();
-  const place = placeFar(at, web, '/srv/shop/', now);
+  const place = placeFar(at, web, '/srv/shop/');
   expect(place).toMatchObject({ server: 'web-1', to: 'deploy@192.0.2.9', port: 2222, folder: '/srv/shop' });
-  expect(place.id).toMatch(/^1230-/);
+  expect(place.id).toMatch(/^web-1\.[0-9a-f]{4}$/);
   expect(place.project).toBe(join(place.root, 'srv', 'shop'));
   expect(existsSync(place.project)).toBe(true);
   if (process.platform !== 'win32') expect(statSync(place.project).mode & 0o222).toBe(0);
@@ -25,9 +25,13 @@ test('a folder here stands for the project there, and is found by any path in it
   expect(farAt(at, at.root)).toBeUndefined();
   expect(farAt(at, join(at.root, 'far'))).toBeUndefined();
   expect(farAt(at, join(at.root, '..', 'elsewhere'))).toBeUndefined();
-  expect(placeFar(at, web, '/srv/shop', now)).toEqual(place);
-  expect(placeFar(at, web, '/srv/Shop', now).id).not.toBe(place.id);
+  expect(placeFar(at, web, '/srv/shop')).toEqual(place);
+  expect(placeFar(at, web, '/srv/Shop').id).not.toBe(place.id);
   expect(farPlaces(at)).toHaveLength(2);
+  // Read off the path alone.
+  expect(standIn(join(place.project, 'a b', '中文.md'))).toEqual({ server: 'web-1', there: '/srv/shop/a b/中文.md' });
+  expect(standIn(placeFar(at, { ...web, server: 'fe80::1' }, '/srv/x').project)).toEqual({ server: 'fe80::1', there: '/srv/x' });
+  expect(standIn(join(at.root, 'far', 'notes.md'))).toBeUndefined();
   expect(farName(place)).toBe('shop · web-1');
   expect(farName({ folder: '/', server: 'nas' })).toBe('/ · nas');
 });
@@ -56,7 +60,7 @@ test('every path there has one here that a disk takes, and leads back to it', ()
 
 test('one whose note cannot be read is no project of a server', () => {
   const at = home();
-  const place = placeFar(at, web, '/srv/shop', now);
+  const place = placeFar(at, web, '/srv/shop');
   writeFileSync(join(at.root, 'far', place.id, 'place.json'), '{ "server": 3 }');
   expect(farAt(at, place.project)).toBeUndefined();
   expect(farPlaces(at)).toEqual([]);

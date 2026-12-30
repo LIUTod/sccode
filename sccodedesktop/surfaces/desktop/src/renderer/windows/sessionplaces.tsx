@@ -7,6 +7,7 @@
 import { useRef, useState } from 'react';
 
 import { Choose } from '../choose.tsx';
+import { shownPath } from '../foldername.ts';
 import { ALWAYS, FILTERS, SOMETIMES, type Filter, type Pieces } from '../historyrows.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
@@ -69,7 +70,7 @@ export function Places(shown: PlacesShown) {
       {projects.length === 0 ? null : <h4>{t('项目')}</h4>}
       {few.map(({ path, name, pieces, count }) => (
         <div key={path} className="place-row">
-          <button type="button" className="place on-line" data-place={path} title={path} aria-current={front(path === project)} tabIndex={path === project ? 0 : -1} onClick={() => go({ project: path })}>
+          <button type="button" className="place on-line" data-place={path} title={shownPath(path)} aria-current={front(path === project)} tabIndex={path === project ? 0 : -1} onClick={() => go({ project: path })}>
             <Named of={pieces} />
             {count === 0 ? null : <span className="num">{count}</span>}
           </button>

@@ -75,6 +75,12 @@ describe('a changed file', () => {
     expect(within('C:\\else\\a.ts', 'C:\\work\\p')).toBe('C:\\else\\a.ts');
     expect(within('/project-2/a.ts', '/p')).toBe('/project-2/a.ts');
     expect(within('src/a.ts', '/p')).toBe('src/a.ts');
+    // On a server: by the path that stands for it here, and by the one there.
+    const far = '/Users/a/.sccode/far/web-1.3f2a/root/srv/shop';
+    expect(within(`${far}/src/a.ts`, far)).toBe('src/a.ts');
+    expect(within('/srv/shop/src/a.ts', far)).toBe('src/a.ts');
+    expect(within('/Users/a/.sccode/far/web-1.3f2a/root/etc/hosts', far)).toBe('/etc/hosts');
+    expect(within('/etc/hosts', far)).toBe('/etc/hosts');
     expect(namesIn('src/auth/session.ts')).toEqual({ folder: 'src/auth/', name: 'session.ts' });
     expect(namesIn('a.ts')).toEqual({ folder: '', name: 'a.ts' });
   });

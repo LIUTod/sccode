@@ -36,7 +36,7 @@ import { useSeconds } from './still.ts';
 import { KeptRule, Refused, StepAnswer } from './stepanswer.tsx';
 import { useModelTitle } from './modeltitle.ts';
 import { actions, useStore } from './store.ts';
-import { refusalWords, resultWords } from './resultwords.ts';
+import { brokeWords, refusalWords, resultWords } from './resultwords.ts';
 import { ServerMark } from './servermark.tsx';
 import { onServer } from './servers.ts';
 import type { Thinking } from './stretches.ts';
@@ -299,6 +299,7 @@ function Detail({ session, call, state }: { readonly session: string; readonly c
         {typeof args['cwd'] === 'string' ? <p className="step-note">{t('在 {folder} 中运行', { folder: args['cwd'] })}</p> : null}
         {refused}
         {own.notRun === undefined ? null : <p className="step-note">{own.notRun}</p>}
+        {own.broke === undefined ? null : <p className="step-note">{brokeWords(own.broke)}</p>}
         {state === 'refused' || result === undefined ? null : <Output name={name} text={state === 'done' ? own.output : resultWords(own.output)} source={file === undefined ? undefined : { session, file }} />}
         {own.job === undefined ? null : (
           <p className="step-note">

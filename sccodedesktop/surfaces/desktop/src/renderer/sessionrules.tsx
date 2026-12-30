@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Response } from '@sccode/session/protocol';
 
 import { failure } from './client.ts';
+import { pathThere, shownPath } from './foldername.ts';
 import { phrase, t } from './i18n.ts';
 import { partsOfRule, type RuleKindWords } from './keyed.ts';
 import { Part } from './sections.tsx';
@@ -51,11 +52,11 @@ export function together(rows: readonly AllowedRow[]): readonly (readonly Allowe
 /** Enough of a folder to know it by: from its project on, or its end. */
 export function folderWords(path: string, project: string | undefined): string {
   const parts = (text: string): string[] => text.split(/[\\/]/).filter((part) => part !== '');
-  const [at, root] = [parts(path), parts(project ?? '')];
+  const [at, root] = [parts(pathThere(path)), parts(pathThere(project ?? ''))];
   // The system's own name for a project may have more before it (`/private/var` for `/var`).
   const inside = root.length === 0 ? -1 : at.findIndex((_, from) => root.every((part, n) => at[from + n] === part));
   if (inside >= 0) return at.slice(inside + root.length - 1).join('/');
-  return at.length <= 4 ? path : `…/${at.slice(-3).join('/')}`;
+  return at.length <= 4 ? shownPath(path) : `…/${at.slice(-3).join('/')}`;
 }
 
 export function SessionRules({ session }: { readonly session?: string }) {
@@ -86,15 +87,17 @@ export function SessionRules({ session }: { readonly session?: string }) {
       {listed.map((its) => {
         const [row] = its as [AllowedRow];
         const held = its.some((one) => one.on);
-        const { kind, subject, unconfined } = partsOfRule(row.rule);
+        const { kind, subject: given, unconfined, on } = partsOfRule(row.rule);
+        const subject = shownPath(given);
         const summary = summaries.find((one) => one.id === row.session);
-        const short = kind === 'folder' ? folderWords(subject, summary?.project) : subject;
+        const short = kind === 'folder' ? folderWords(given, summary?.project) : subject;
         const titleOf = (id: string): string => summaries.find((one) => one.id === id)?.title || t('新会话');
         const last = its.map((one) => one.rule.at ?? '').sort().at(-1) ?? '';
         const said = [
           ...(!page ? [] : [its.length === 1 ? titleOf(row.session) : t('{n} 个会话', { n: its.length })]),
           ...(page && last !== '' ? [dayAndTime(last)] : []),
           ...(unconfined ? [t('在沙箱外')] : []),
+          ...(on === undefined ? [] : [t('仅在 {name} 上生效', { name: on })]),
         ];
         const words = `${t(RULE_ABOUT[kind])} ${subject}`.trim();
         return (

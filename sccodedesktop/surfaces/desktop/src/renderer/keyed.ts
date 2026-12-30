@@ -6,7 +6,7 @@
 
 import { tellingLine } from '@sccode/session/words';
 
-export type KeyWhat = 'join' | 'run' | 'unread' | 'read' | 'write' | 'write-outside' | 'write-folder' | 'seed' | 'note' | 'type' | 'outward' | 'unconfined' | 'unconfined-terminal' | 'page' | 'network' | 'unattended' | 'service-adds' | 'service-changes' | 'service-removes' | 'service' | 'services' | 'services-changed' | 'read-keys' | 'write-keys' | 'print-keys' | 'home' | 'other';
+export type KeyWhat = 'join' | 'server' | 'outward-there' | 'run' | 'unread' | 'read' | 'write' | 'write-outside' | 'write-folder' | 'seed' | 'note' | 'type' | 'outward' | 'unconfined' | 'unconfined-terminal' | 'page' | 'network' | 'unattended' | 'service-adds' | 'service-changes' | 'service-removes' | 'service' | 'services' | 'services-changed' | 'read-keys' | 'write-keys' | 'print-keys' | 'home' | 'other';
 
 const REASONS: readonly (readonly [string, KeyWhat])[] = [
   ['write outside the project: ', 'write-outside'],
@@ -15,6 +15,8 @@ const REASONS: readonly (readonly [string, KeyWhat])[] = [
   ["let go of a note that is the person's: ", 'note'],
   ['type into a program: ', 'type'],
   ['reaches beyond this computer: ', 'outward'],
+  ['reaches beyond the server: ', 'outward-there'],
+  ['changes more of the server than the project: ', 'server'],
   ['run without the lock: ', 'unconfined'],
   ['open a terminal without the lock: ', 'unconfined-terminal'],
   ['run while read-only, and nothing would stop it writing: ', 'run'],
@@ -47,7 +49,7 @@ export function keyOf(why: string): { readonly what: KeyWhat; readonly subject: 
   return found === undefined ? { what: 'other', subject: why } : { what: found[1], subject: why.slice(found[0].length) };
 }
 
-const COMMANDS: ReadonlySet<KeyWhat> = new Set(['join', 'run', 'unread', 'outward', 'unconfined', 'print-keys', 'home']);
+const COMMANDS: ReadonlySet<KeyWhat> = new Set(['join', 'server', 'run', 'unread', 'outward', 'outward-there', 'unconfined', 'print-keys', 'home']);
 /** What is asked for, where there is a line for it: of a command of several lines the one that does something. One of one line stays whole: the folder it goes to is asked for too. */
 export function askedLine({ what, subject }: ReturnType<typeof keyOf>): string {
   const said = subject.trim();
@@ -155,10 +157,10 @@ export function pageAct(subject: string): PageAct | undefined {
 export type RuleKindWords = 'command' | 'folder' | 'opened' | 'reading' | 'site' | 'pages' | 'service' | 'unattended' | 'typing' | 'other';
 
 /** The rule a yes "for this session" or "always" would keep, as its parts; undefined when none is offered. */
-export function ruleWords(rule: string | undefined): { readonly kind: RuleKindWords; readonly subject: string; readonly unconfined: boolean } | undefined {
+export function ruleWords(rule: string | undefined): { readonly kind: RuleKindWords; readonly subject: string; readonly unconfined: boolean; readonly on?: string } | undefined {
   if (rule === undefined) return undefined;
-  const command = /^commands beginning "(.*)"(, run without the lock)?$/.exec(rule);
-  if (command !== null) return { kind: 'command', subject: command[1]!, unconfined: command[2] !== undefined };
+  const command = /^commands beginning "(.*)"(, run without the lock)?(?:, on (\S+))?$/.exec(rule);
+  if (command !== null) return { kind: 'command', subject: command[1]!, unconfined: command[2] !== undefined, ...(command[3] === undefined ? {} : { on: command[3] }) };
   const typing = /^typing into (.*) in its terminals$/.exec(rule);
   if (typing !== null) return { kind: 'typing', subject: typing[1]!, unconfined: false };
   const simple: readonly (readonly [string, RuleKindWords])[] = [
@@ -176,11 +178,11 @@ export function ruleWords(rule: string | undefined): { readonly kind: RuleKindWo
 }
 
 /** The parts of a rule as it is kept (`home/store/rules.ts`), the same as those read from the lock's words. */
-export function partsOfRule(rule: { readonly allow?: string; readonly deny?: string; readonly command?: string; readonly unconfined?: boolean; readonly path?: string; readonly opens?: boolean; readonly tool?: string; readonly host?: string }): { readonly kind: RuleKindWords; readonly subject: string; readonly unconfined: boolean } {
+export function partsOfRule(rule: { readonly allow?: string; readonly deny?: string; readonly command?: string; readonly unconfined?: boolean; readonly path?: string; readonly opens?: boolean; readonly tool?: string; readonly host?: string; readonly on?: string }): NonNullable<ReturnType<typeof ruleWords>> {
   const unconfined = rule.unconfined === true;
   switch (rule.allow ?? rule.deny) {
     case 'run':
-      return { kind: 'command', subject: rule.command ?? '', unconfined };
+      return { kind: 'command', subject: rule.command ?? '', unconfined, ...(rule.on === undefined ? {} : { on: rule.on }) };
     case 'write':
       return { kind: rule.opens === true ? 'opened' : 'folder', subject: rule.path ?? '', unconfined: false };
     case 'read':

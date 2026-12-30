@@ -20,6 +20,7 @@ import { RULE_ABOUT, SessionRules } from '../sessionrules.tsx';
 import { modeNote, useShutIn } from '../shutin.ts';
 import { actions, BENCH, useStore, type Mode } from '../store.ts';
 import { dayAndTime } from '../when.ts';
+import { shownPath } from '../foldername.ts';
 import { REFUSED, ruleRefused } from './came.ts';
 import type { Controls } from './controls.ts';
 import { Field, Row, usePointed } from './parts.tsx';
@@ -38,18 +39,19 @@ export const permissionControls = {
 } satisfies Controls;
 
 function RuleLine({ rule, onRemove }: { readonly rule: Rule; readonly onRemove: () => void }) {
-  const { kind, subject, unconfined } = partsOfRule(rule);
+  const { kind, subject, unconfined, on } = partsOfRule(rule);
   const from = useStore((state) => (rule.session === undefined ? undefined : state.summaries.find((summary) => summary.id === rule.session)?.title));
   const said = [
     rule.at === undefined ? undefined : t('{when} 添加', { when: dayAndTime(rule.at) }),
     rule.session === undefined ? undefined : from === undefined || from === '' ? t('批准时保存') : t('来自「{title}」', { title: from }),
     unconfined ? t('在沙箱外') : undefined,
+    on === undefined ? undefined : t('仅在 {name} 上生效', { name: on }),
   ].filter((one) => one !== undefined);
   return (
     <li>
       <span className="set-name">
         <span>
-          {t(RULE_ABOUT[kind])} {subject === '' ? null : <code>{subject}</code>}
+          {t(RULE_ABOUT[kind])} {subject === '' ? null : <code>{shownPath(subject)}</code>}
         </span>
         {said.length === 0 ? null : <small>{said.join(' · ')}</small>}
       </span>

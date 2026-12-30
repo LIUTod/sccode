@@ -14,6 +14,7 @@ import { within } from './changed.ts';
 import { IN_LINE, isGoing } from './crewview.ts';
 import { endedWell } from './endwords.ts';
 import { failureWords } from './failures.ts';
+import { shownPath } from './foldername.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { MidPath } from './midpath.tsx';
@@ -41,7 +42,7 @@ function Files({ files, all, project }: { readonly files: readonly File[]; reado
       {shown.map(({ path, added, removed }) => (
         <li key={path}>
           <Icon name="doc" />
-          <MidPath path={within(path, project)} title={path} className="st-path" />
+          <MidPath path={within(path, project)} title={shownPath(path)} className="st-path" />
           {added === undefined || added === 0 ? null : <span className="add num">+{added}</span>}
           {removed === undefined || removed === 0 ? null : <span className="del num">−{removed}</span>}
         </li>

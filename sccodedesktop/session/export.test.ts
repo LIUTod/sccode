@@ -553,6 +553,8 @@ describe('how each step came out', () => {
     ['a signal', 'compiling\n(ended by SIGKILL)', '被 SIGKILL 信号结束：compiling'],
     ['its time', 'still building\n(stopped after 600 s: it ran past its time)', '超过 600 秒时限：still building'],
     ['never begun', '(could not run: spawn /bin/zsh ENOENT)', '无法运行（spawn /bin/zsh ENOENT）'],
+    ['a server out of reach', '(not run: web-1 could not be reached)', '未运行：无法连接 web-1'],
+    ['a connection that broke', '12 passed\n(the connection to web-1 broke while it ran: it is ended there once the server notices, and what it had done by then stands)', '与 web-1 的连接在运行中断开：12 passed'],
     ['what the lock kept it from', 'cp: /Volumes/release: Operation not permitted\n(exit code 1)\n(the lock lets nothing be written at /Volumes/release and /opt/a, outside the project; writable opens the folders it names)', '退出码 1：cp: /Volumes/release: Operation not permitted（沙箱不允许写入 /Volumes/release、/opt/a）'],
   ])('a command that failed: %s', (_what, output, reason) => {
     expect(of(command(output))).toEqual([output.includes('\n') ? '失败' : `失败：${reason}`, '失败', reason]);

@@ -10,10 +10,12 @@ import type { Response, SessionSummary } from '@sccode/session/protocol';
 import { projectOf } from './belongs.ts';
 import { goalWaits, nowOf, WAITING_DOTS, WAITING_TAGS, type Doings, type WaitingRow } from './benchrows.ts';
 import { endedWell, endWord } from './endwords.ts';
+import { folderName, pathThere, shownPath } from './foldername.ts';
 import type { Marked } from './found.ts';
 import { phrase, t } from './i18n.ts';
 import { causeOf } from './problems.ts';
 import { dayName } from './when.ts';
+import { standIn } from '@sccode/session/standinpath';
 
 export type DeletedView = Extract<Response, { deleted: unknown }>['deleted'][number];
 export type Filter = 'all' | 'waiting' | 'running' | 'unread' | 'schedule' | 'failed' | 'archived' | 'deleted';
@@ -64,7 +66,6 @@ export interface SessionItem {
   readonly found?: Marked;
 }
 
-const nameOf = (path: string): string => path.split(/[\\/]/).filter((part) => part !== '').at(-1) ?? path;
 const above = (path: string): string => path.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '') || path;
 
 /** How a session stands, when that is something to see at a glance. `word`: the same, for a place that holds one word. */
@@ -191,9 +192,12 @@ export function within<T extends Listed>(all: T, project: string | undefined): T
   return { ...all, summaries, waiting: all.waiting.filter((row) => mine.has(row.session)), deleted: all.deleted.filter((one) => one.project === project) };
 }
 
-const foldersOf = (path: string): readonly string[] => path.split(/[\\/]/).filter((part) => part !== '');
+const foldersOf = (path: string): readonly string[] => pathThere(path).split(/[\\/]/).filter((part) => part !== '');
 /** The folder it is in, as others of its name need it: with those over that one where it is called the same too. One folder written in two ways, by a link in its path, is not told apart. */
 function placeOf(path: string, others: readonly string[]): string {
+  const server = standIn(path)?.server;
+  // On a server: which is what tells it apart, and only of two there where each is.
+  if (server !== undefined) return others.some((one) => standIn(one)?.server === server) ? shownPath(path).replace(/(?<=\/)[^/]*$/, '').replace(/(?<=[^:])\/$/, '') : server;
   const its = foldersOf(path).slice(0, -1);
   const ends = (all: readonly string[], end: readonly string[]): boolean => end.length <= all.length && end.every((part, at) => part === all[all.length - end.length + at]);
   const theirs = others.map((one) => foldersOf(one).slice(0, -1)).filter((one) => !ends(one, its) && !ends(its, one));
@@ -217,18 +221,18 @@ function partsAt(place: string, others: readonly string[]): number {
   while (from > 0 && others.some((other) => other.endsWith(signs.slice(from).join('')))) from -= 1;
   return signs.slice(0, from).join('').length;
 }
-/** Each folder by its name, and where two have the same, the one it is in: how that begins as another's does, and its own from where they part. Drawn by `named.tsx`. */
+/** Each folder by its name, and where two have the same, the one it is in: how that begins as another's does, and its own from where they part. One on a server always with that. Drawn by `named.tsx`. */
 export type Pieces = readonly [name: string, alike?: string, own?: string];
 export function folderPieces(paths: readonly string[]): ReadonlyMap<string, Pieces> {
   const namesakes = new Map<string, string[]>();
-  for (const path of new Set(paths)) namesakes.set(nameOf(path), [...(namesakes.get(nameOf(path)) ?? []), path]);
+  for (const path of new Set(paths)) namesakes.set(folderName(path), [...(namesakes.get(folderName(path)) ?? []), path]);
   const pieces = new Map<string, Pieces>();
   for (const [name, its] of namesakes) {
     const places = its.map((path) => placeOf(path, its.filter((one) => one !== path)));
     for (const [n, path] of its.entries()) {
       const place = places[n]!;
       const at = partsAt(place, places.filter((one) => one !== place));
-      pieces.set(path, path === '' ? [t('无项目')] : its.length === 1 ? [name] : [name, place.slice(0, at), place.slice(at)]);
+      pieces.set(path, path === '' ? [t('无项目')] : its.length === 1 && standIn(path) === undefined ? [name] : [name, place.slice(0, at), place.slice(at)]);
     }
   }
   return new Map(paths.map((path) => [path, pieces.get(path)!]));

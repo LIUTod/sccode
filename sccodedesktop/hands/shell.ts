@@ -390,9 +390,9 @@ const FIRST_QUIET_MS = 200;
 /** So many of a session's commands may be started in the background beside each other: each stays until it ends. */
 const MOST_JOBS = 16;
 
-/** What is said of a command whose connection ended before it did. */
+/** What is said of a command whose connection ended before it did, as a line after what it printed. */
 const brokenOff = (when: ReturnType<FarProcess['broke']>, name: string): string | undefined =>
-  when === undefined ? undefined : when === 'before' ? `not run: ${name} could not be reached` : `the connection to ${name} broke while it ran: it is ended there once the server notices, and what it had done by then stands`;
+  when === undefined ? undefined : when === 'before' ? `(not run: ${name} could not be reached)` : `(the connection to ${name} broke while it ran: it is ended there once the server notices, and what it had done by then stands)`;
 
 /** Starts a program of this computer for a command: the leader of a process group of its own, so a stop ends everything it started. */
 function started(argv: readonly string[], how: { readonly cwd: string; readonly env: Environment; readonly verbatim: boolean }): ChildProcess {
@@ -468,7 +468,7 @@ function startJob(child: ChildProcess, how: Pick<Running, 'signal' | 'refused' |
 
 /** The shell of a job has ended, and its output with it: the job's end is told. What it left running stays in its place until that has ended too. */
 async function endJob(job: JobHook, child: ChildProcess, code: number | null, signal: NodeJS.Signals | null, broke?: string): Promise<void> {
-  if (broke !== undefined) return job.end(null, null, undefined, broke);
+  if (broke !== undefined) return job.end(null, null, undefined, broke.slice(1, -1));
   if (!(await leaves(child))) return job.end(code, signal);
   job.leave(code, signal);
   void emptied(child).then(() => job.end(null, null));
@@ -582,7 +582,7 @@ function run(child: ChildProcess, how: Running): Promise<HandResult> {
       else if (error !== undefined) notes.push(`(could not run: ${error.message})`);
       else if (ended === 'timeout') notes.push(`(stopped after ${String(how.timeout)} s: it ran past its time)`);
       else if (ended === 'stopped') notes.push(because === undefined ? '(stopped)' : `(stopped: ${because})`);
-      else if (how.broke?.() !== undefined) notes.push(`(${how.broke()!})`);
+      else if (how.broke?.() !== undefined) notes.push(how.broke()!);
       else if (signal !== null) notes.push(`(ended by ${signal})`);
       else if (code !== 0) notes.push(`(exit code ${String(code)})`);
       if (lingering) notes.push('(the shell exited; something it started is still running, and what it prints from now on is not collected)');

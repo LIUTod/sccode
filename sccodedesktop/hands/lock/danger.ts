@@ -85,8 +85,13 @@ export const HERE: Lookup = {
   inside,
   real,
   kind(path) {
-    const found = lstatSync(path, { throwIfNoEntry: false });
-    return found === undefined ? undefined : found.isDirectory() ? 'folder' : 'file';
+    try {
+      const found = lstatSync(path, { throwIfNoEntry: false });
+      return found === undefined ? undefined : found.isDirectory() ? 'folder' : 'file';
+    } catch (error) {
+      // Under what is a file now there is nothing; where it cannot be looked, something may be.
+      return (error as NodeJS.ErrnoException).code === 'ENOTDIR' ? undefined : 'file';
+    }
   },
   isFolder(path) {
     try {

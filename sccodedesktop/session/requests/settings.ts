@@ -5,6 +5,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { fromHome } from '@sccode/hands';
+import { thereIn } from '@sccode/home/format';
 import { connect, forgetAnswered, withoutKey } from '@sccode/model';
 import { addRule, BadSettings, changeModels, homeModels, rulesNow, type Home, type ModelSettings, type RawModels, type Rule, type RulesNow } from '@sccode/home/store';
 
@@ -116,7 +117,8 @@ export function checkedRule(rule: Rule, home: string, again = false): Rule | Rul
     if (!isAbsolute(open)) return 'not-absolute';
     const path = resolve(open);
     // A rule about writing in sccode's own home would do nothing: the lock refuses that whatever the rules say.
-    const inside = relative(home, path);
+    // What stands there for a server's file is that file (`home/store/far.ts`).
+    const inside = thereIn(path) === undefined ? relative(home, path) : '..';
     if (inside === '' || (!inside.startsWith('..') && !isAbsolute(inside))) return 'home';
     if (rule.allow !== undefined && !again && !(existsSync(path) && statSync(path).isDirectory())) return 'not-there';
     return { ...rule, path, at };

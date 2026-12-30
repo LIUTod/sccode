@@ -789,8 +789,9 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       ask: async (asking, signal) => {
         if (!entry.watched) return undefined;
         // The rules a yes could become, put with the question; kept as the person says: for this session, or from now on.
-        const { offers = [] } = asking;
-        const { value, remember, words } = await question(session!.id, 'key', asking.why, signal, { rule: offers.length === 0 ? undefined : offers.map(describeRule).join('\n'), member: asking.member, about: askedAbout(asking) });
+        const { offers = [], on } = asking;
+        const said = offers.map((offer) => describeRule(on === undefined || offer.path === undefined ? offer : { ...offer, path: on.named(offer.path) })).join('\n');
+        const { value, remember, words } = await question(session!.id, 'key', asking.why, signal, { rule: said === '' ? undefined : said, member: asking.member, about: askedAbout(asking) });
         const kept = value === true && offers.length > 0 ? remember : undefined;
         for (const offer of kept === undefined ? [] : offers) {
           const rule = { ...offer, at: new Date().toISOString(), session: session!.id };

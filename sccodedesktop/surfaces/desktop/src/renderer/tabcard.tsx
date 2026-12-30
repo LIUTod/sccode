@@ -7,6 +7,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import { byPressing } from './benchrows.ts';
+import { shownPath } from './foldername.ts';
 import { stateOf } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -115,7 +116,7 @@ function Card({ id, tab }: { readonly id: string; readonly tab: HTMLElement }) {
       )}
       <span className="in">
         <Icon name="folder" />
-        {project === '' ? t('无项目') : <Path path={project} />}
+        {project === '' ? t('无项目') : <Path path={shownPath(project)} />}
       </span>
       {times.length === 0 ? null : <small>{times.join(' · ')}</small>}
     </div>
