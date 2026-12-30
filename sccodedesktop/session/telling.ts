@@ -40,7 +40,7 @@ function endOf(text: string, from: number): number {
 
 const SETTING = /^(?:#|set\s+[-+])/i;
 /** Where it runs, and what is given to all that follows. */
-const PLACE = /^(?:shopt|trap|cd|pushd|popd|source|\.|export|unset|set-location|push-location|pop-location|set-strictmode|chcp)(?:\s|$)/i;
+const PLACE = /^(?:shopt|trap|cd|pushd|popd|source|\.|unset|set-location|push-location|pop-location|set-strictmode|chcp)(?:\s|$)/i;
 /** A name or a setting of PowerShell's, given a value that no command is run for but one that says where or when. */
 const GIVEN = /^(?:\$[\w:.]+|\[[\w.]+\]::\w+)\s*\+?=\s*(?:["'$@[\d-]|(?:get-date|get-location|join-path|resolve-path|split-path)\b)/i;
 /** What a command prints, taken for a value; the few that only say where or when are not told from a value written out. */
@@ -48,6 +48,7 @@ const TAKEN = /\$\((?!\(|\s*(?:basename|cd|command -v|date|dirname|git rev-parse
 
 /** Names given values, and nothing run with them: `A=1 pnpm test` runs. */
 function onlyNames(said: string): boolean {
+  if (/^export(?:\s|$)/.test(said)) return true;
   let at = 0;
   while (at < said.length && !/^\s*#/.test(said.slice(at))) {
     const name = /^\s*[A-Za-z_]\w*\+?=/.exec(said.slice(at));

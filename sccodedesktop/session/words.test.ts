@@ -54,6 +54,8 @@ describe('a step', () => {
     expect(ran('HERE="$(cd "$(dirname "$0")" && pwd)"\nS=$(mktemp -d)\nN=$((N + 1))\nnode "$HERE/x.mjs"')).toBe('node "$HERE/x.mjs"');
     expect(ran('NODE_ENV=test pnpm test')).toBe('NODE_ENV=test pnpm test');
     expect(ran('set -e\nOUT=$(pnpm test 2>&1)\necho "$OUT" | tail -5')).toBe('OUT=$(pnpm test 2>&1)');
+    expect(ran('set -e\nexport OUT=$(pnpm test 2>&1)\necho "$OUT" | tail -5')).toBe('export OUT=$(pnpm test 2>&1)');
+    expect(ran('export HERE="$(pwd)" CI=1\nnode x.mjs')).toBe('node x.mjs');
   });
   it('a command of one line as it is; one that hands over a text by its beginning; one carried on over several lines as one', () => {
     for (const command of ['', 'pnpm test', 'set -eu', 'cd app', 'A=1', '# nothing yet']) expect(ran(command)).toBe(command);
