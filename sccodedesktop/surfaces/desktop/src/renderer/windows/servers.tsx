@@ -293,15 +293,17 @@ function Projects({ one: { name, projects } }: { readonly one: ServerView }) {
   );
 }
 /** Its ports on this computer: for the system's browser and other programs here. A session's browser needs none. */
-function Opened({ one: { name, ports = [] } }: { readonly one: ServerView }) {
+function Opened({ one: { name, ports = [], listens = [] } }: { readonly one: ServerView }) {
   const [typed, type] = useState<string | undefined>();
+  // What stands open here already is in the list below.
+  const others = listens.filter((its) => !ports.some(({ port }) => port === its.port));
   const port = Number(typed);
   const fits = Number.isInteger(port) && port > 0 && port < 65_536;
   return (
     <section className="whole">
       <div className="sv-head">
         <h4>{t('端口')}</h4>
-        <button type="button" className="btn quiet small" data-act="port" aria-expanded={typed !== undefined} onClick={() => type(typed === undefined ? '' : undefined)}>
+        <button type="button" className="btn quiet small" data-act="port" aria-expanded={typed !== undefined} onClick={() => (typed === undefined && serverActions.act(name, 'listens'), type(typed === undefined ? '' : undefined))}>
           {t('转发端口')}
         </button>
       </div>
@@ -316,6 +318,17 @@ function Opened({ one: { name, ports = [] } }: { readonly one: ServerView }) {
           onChange={type}
           onGo={() => void (fits && serverActions.port(name, port).then((is) => is && type(undefined)))}
         />
+      )}
+      {typed === undefined || others.length === 0 ? null : (
+        <div className="sv-listens" role="group" aria-label={t('服务器上正在监听')}>
+          <small>{t('服务器上正在监听')}</small>
+          {others.map((its) => (
+            <button key={its.port} type="button" className="btn quiet small" data-listens={its.port} title={t('转发 {name}', { name: String(its.port) })} onClick={() => void serverActions.port(name, its.port)}>
+              <b>{its.port}</b>
+              {its.by}
+            </button>
+          ))}
+        </div>
       )}
       {ports.length === 0 ? (
         <p className="quiet">{t('转发后，本机的浏览器和其他程序可通过 localhost 访问服务器上的端口。')}</p>

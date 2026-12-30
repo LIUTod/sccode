@@ -41,6 +41,8 @@ export interface MadeUpServer {
   /** Lines of `systemctl show` and `docker ps`, as the script prints them. */
   readonly services?: string;
   readonly containers?: string;
+  /** Where its programs take connections, as the script prints it: `0.0.0.0:3000 node`. */
+  readonly listens?: readonly string[];
   /** Which programs there are: name and memory in bytes. */
   readonly programs?: Readonly<Record<string, number>>;
   /** A folder of this computer that is the account's own there: files and commands of a project are this computer's own then. */
@@ -158,6 +160,7 @@ if (!reads) {
     out(['@' + mark + ' begin', 'cpu ' + busy + ' 0 0 ' + (all - busy) + ' 0 0 0 0', 'cpu0 0 0 0 0', 'cpu1 0 0 0 0', 'MemTotal: ' + total + ' kB', 'MemAvailable: ' + Math.round(total * (1 - memory)) + ' kB', 'up ' + (3628800 + looks) + ' 1',
       '  eth0: ' + sent * 3 + ' 1 0 0 0 0 0 0 ' + sent + ' 1 0 0 0 0 0 0', now.choked === true ? '' : '/dev/vda1 1000000 ' + Math.round(disk * 1e6) + ' ' + Math.round((1 - disk) * 1e6) + ' 1% /',
       ...(wanted.includes('p') ? [...Object.entries(programs).map(([one, bytes]) => 'ps ' + busy + '\\t' + Math.round(bytes / 4096) + '\\t' + one), 'page 4096'] : []),
+      ...(wanted.includes('o') ? ['listens', ...(now.listens ?? ['0.0.0.0:22 sshd', '0.0.0.0:3000 node', '[::]:80 nginx', '127.0.0.1:3306', '10.0.4.1:9000 php-fpm']).map((one) => 'listen ' + one)] : []),
       ...(wanted.includes('s') ? ['services', now.services ?? 'Id=nginx.service\\nActiveState=active\\nSubState=running\\nNRestarts=0\\nActiveEnterTimestampMonotonic=1000000\\n\\nId=cron.service\\nActiveState=active\\nSubState=running', 'containers', now.containers ?? ''] : []), '@' + mark + ' end']);
   };
   process.stdin.setEncoding('utf8').on('data', (text) => {

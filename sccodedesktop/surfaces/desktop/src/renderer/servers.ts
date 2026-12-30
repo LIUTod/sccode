@@ -110,7 +110,7 @@ export const serverActions = {
   /** No value: what ssh asks is not answered. */
   answer: (server: string | undefined, value?: string): void => void told({ kind: 'server-answer', ...(server === undefined ? {} : { server }), ...(value === undefined ? {} : { value }) }),
   leave: (): void => void told({ kind: 'server-do', what: 'leave' }),
-  act: (server: string, what: 'retry' | 'hush' | 'remove'): void => void told({ kind: 'server-do', server, what }),
+  act: (server: string, what: 'retry' | 'hush' | 'listens' | 'remove'): void => void told({ kind: 'server-do', server, what }),
   change: async (server: string, patch: Extract<Asking, { kind: 'server-change' }>['patch']): Promise<boolean> => (await told({ kind: 'server-change', server, patch })) !== undefined,
   /** To another address: why not, in words; empty: it was said at the top; undefined: it is. */
   async move(server: string, to: string): Promise<string | undefined> {

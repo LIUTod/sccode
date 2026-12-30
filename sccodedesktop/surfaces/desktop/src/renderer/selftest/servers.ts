@@ -64,6 +64,7 @@ export const walk: AreaWalk = {
     'servers-paused': '暫停監測', 'paused-said': '列表寫著已暫停監測，繼續後有讀數',
     'servers-projects': '項目：手動添加一個', 'projects-listed': '列在這一頁，列表裡名字後面有項目名', 'projects-removed': '移除後不再列著',
     'servers-port': '端口：把服務器的 3000 轉發到本機', 'port-wrong': '不是端口的數字不接受', 'port-listed': '寫著本機的地址和服務器的端口', 'port-closed': '停止後不再列著',
+    'servers-listens': '再點「轉發端口」：服務器上正在監聽的端口', 'listens-named': '每個寫著端口和程序', 'listens-others': '已經轉發的和系統自己的不在其中', 'servers-listens-open': '按其中一個', 'listens-opened': '它轉發到了本機，不再列在下面',
     'servers-password': '要密碼：輸入時不顯示，寫明只在內存', 'password-hidden': '輸入框是密碼框', 'servers-password-again': '密碼不對：說沒有被接受，再問一次', 'again-said': '寫著未被接受',
     'servers-timeout': '連不上：原因、ssh 的原話、重試', 'timeout-said': '寫著超時和重試',
     'servers-bench-one': '工作台：本機和一台，各佔一行', 'bench-one': '兩行', 'bench-in-line': '沒有差一點點沒對上的',
@@ -171,6 +172,7 @@ export const walk: AreaWalk = {
     const none = await until(() => !present('.sv-projects') && own(web) === '', 5000);
 
     // ---------- a port of it on this computer
+    find('.ext-page [data-act="port"]')?.scrollIntoView({ block: 'center' });
     click('.ext-page [data-act="port"]');
     await until(() => present('input[name="port"]'), 3000);
     setField('input[name="port"]', '99999');
@@ -182,6 +184,16 @@ export const walk: AreaWalk = {
     click('[data-act="go-port"]');
     await until(() => present('.ext-page li[data-port="3000"]') && !present('input[name="port"]'), 8000);
     await step('servers-port', [['port-wrong', () => wrong && all('.ext-page li[data-port]').length === 1], ['port-listed', () => text('.ext-page li[data-port="3000"] b') === `localhost:${String(one(web)?.ports?.[0]?.here)}` && text('.ext-page li[data-port="3000"] small') === '服务器端口 3000'], ['page-fits', fits]]);
+    // Those its programs take connections at are a press away; the one that stands open here already is not among them.
+    click('.ext-page [data-act="port"]');
+    await until(() => present('.ext-page [data-listens="80"]'), 8000);
+    await step('servers-listens', [['listens-named', () => text('.ext-page [data-listens="80"]').includes('nginx') && present('.ext-page [data-listens="3306"]')], ['listens-others', () => !present('.ext-page [data-listens="3000"]') && !present('.ext-page [data-listens="22"]')], ['page-fits', fits]]);
+    click('.ext-page [data-listens="80"]');
+    const pressed = await until(() => present('.ext-page li[data-port="80"]') && !present('.ext-page [data-listens="80"]'), 8000);
+    await step('servers-listens-open', [['listens-opened', () => pressed]]);
+    click('.ext-page [data-act="port"]');
+    click('.ext-page li[data-port="80"] [data-act="port-off"]');
+    await until(() => !present('.ext-page li[data-port="80"]'), 5000);
     click('.ext-page li[data-port="3000"] [data-act="port-off"]');
     const shut = await until(() => !present('.ext-page li[data-port]') && one(web)?.ports === undefined, 5000);
     await add('deploy@db.shop.test');

@@ -5,7 +5,7 @@ import { delimiter, join } from 'node:path';
 
 import { expect, test } from 'vitest';
 
-import { busyBetween, greetingOf, lookScript, mostOf, readLook } from './look.ts';
+import { busyBetween, greetingOf, listeningIn, lookScript, mostOf, readLook } from './look.ts';
 
 const STAT = (busy: number, idle: number): string => `cpu  ${String(busy)} 0 100 ${String(idle)} 50 0 10 0 0 0\ncpu0 1 0 1 1 1 0 1 0 0 0\ncpu1 1 0 1 1 1 0 1 0 0 0\nintr 12345 0 9\n`;
 const MEMORY = 'MemTotal:       16000000 kB\nMemFree:         1000000 kB\nMemAvailable:    4000000 kB\nBuffers:          200000 kB\nCached:          2000000 kB\nSwapCached:            0 kB\n';
@@ -107,6 +107,50 @@ test.each(shells)('%s reads how the server stands, once for each line it is sent
   expect(busyBetween(first, second)).toBeCloseTo(0.75);
   expect(mostOf('cpu', first, second)).toEqual({ name: 'node', of: 0.5 });
   expect(await its.end()).toBe(0);
+});
+
+test.each(shells)('%s: the ports its programs take connections at are read when they are asked for', async (shell) => {
+  const server = madeUpServer();
+  const row = (at: string, state: string): string => `   0: ${at} 00000000:0000 ${state} 00000000:00000000 00:00000000 00000000  1000        0 1 1 0 100 0 0 10 0\n`;
+  const head = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n';
+  writeFileSync(join(server.proc, 'net/tcp'), `${head}${row('00000000:0BB8', '0A')}${row('0100007F:0CEA', '0A')}${row('0104000A:2328', '0A')}${row('0100007F:1F90', '01')}`);
+  writeFileSync(join(server.proc, 'net/tcp6'), `${head}${row('00000000000000000000000000000000:0050', '0A')}`);
+  // What another account runs has no name there.
+  writeFileSync(join(server.root, 'bin/ss'), `#!/bin/sh
+cat <<'END'
+State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+LISTEN 0      511          0.0.0.0:3000      0.0.0.0:*     users:(("node",pid=101,fd=18))
+LISTEN 0      128          0.0.0.0:22        0.0.0.0:*
+LISTEN 0      80         127.0.0.1:3306      0.0.0.0:*
+END
+`, { mode: 0o755 });
+  const its = atWork(shell, server);
+  await its.until('@m1 ready\n');
+  its.send('p');
+  await its.until('@m1 begin\n');
+  expect(readLook(await its.until('@m1 end\n'))!.listens).toBeUndefined();
+  its.send('o');
+  await its.until('@m1 begin\n');
+  expect(readLook(await its.until('@m1 end\n'))!.listens).toEqual([{ port: 3000, by: 'node' }, { port: 80 }, { port: 3306 }]);
+  expect(await its.end()).toBe(0);
+});
+
+test('where programs take connections, as each system says it', () => {
+  const said = (...lines: string[]) => listeningIn(lines.map((line) => `listen ${line}`));
+  // macOS: `lsof` for the account's own, `netstat` for all.
+  expect(said('*:3000 node', '[::1]:5173 my\\x20app', '127.0.0.1:8080 java', '*.3000', '*.5432', '::1.5173', '192.0.2.9.9000', '*:5000 ControlCe', '*:49152 rapportd', '*.49152')).toEqual([
+    { port: 3000, by: 'node' },
+    { port: 5173, by: 'my app' },
+    { port: 8080, by: 'java' },
+    { port: 5432 },
+  ]);
+  // Windows: its web server is the system's own process.
+  expect(said(':::3000 node', '0.0.0.0:80 System', '0.0.0.0:445 System', '0.0.0.0:49664 lsass', '0.0.0.0:3389 svchost', '192.0.2.9:139 System', '127.0.0.1:1433 sqlservr')).toEqual([
+    { port: 1433, by: 'sqlservr' },
+    { port: 3000, by: 'node' },
+    { port: 80 },
+  ]);
+  expect(said('[::]:50000', '0.0.0.0:50001 java', '0000000000000000FFFF00000100007F:0BB8', '00000000000000000000000001000000:0BB9', 'words', '*:0 x')).toEqual([{ port: 50_001, by: 'java' }, { port: 3000 }, { port: 3001 }]);
 });
 
 test.each(shells)('%s: a service manager that gives no answer holds up nothing else', async (shell) => {

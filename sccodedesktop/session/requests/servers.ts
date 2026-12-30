@@ -21,8 +21,8 @@ export type Requests =
   /** What ssh asks of one (of the one on its way in, without a name); no value: they would rather not. */
   | { readonly kind: 'server-answer'; readonly server?: string; readonly value?: string }
   | { readonly kind: 'server-change'; readonly server: string; readonly patch: ServerPatch }
-  /** `leave`: the one on its way in is given up; `retry`: connected again now; `hush`: no more of what is wrong until it is over. */
-  | { readonly kind: 'server-do'; readonly server?: string; readonly what: 'leave' | 'retry' | 'hush' | 'remove' }
+  /** `leave`: the one on its way in is given up; `retry`: connected again now; `hush`: no more of what is wrong until it is over; `listens`: the ports its programs take connections at are read. */
+  | { readonly kind: 'server-do'; readonly server?: string; readonly what: 'leave' | 'retry' | 'hush' | 'listens' | 'remove' }
   /** The person had it looked into, in this session. */
   | { readonly kind: 'server-checked'; readonly server: string; readonly session: string }
   /** A terminal of the person's on it, among those of the project. */
@@ -87,6 +87,7 @@ export const servers = (parts: HostParts): HostArea<Requests, Answers> => ({
         else if (server === undefined) throw new Error('say which server');
         else if (what === 'retry') all.retry(server);
         else if (what === 'hush') all.hush(server);
+        else if (what === 'listens') all.listens(server);
         else {
           all.remove(server);
           for (const session of parts.sessions()) if (session.servers().includes(server)) session.leaveServer(server);

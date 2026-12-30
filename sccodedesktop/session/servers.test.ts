@@ -227,6 +227,23 @@ describe('the servers', () => {
     expect(news).toEqual(['web-1 over cpu', 'web-1 over disk']);
   });
 
+  test('the ports its programs take connections at are read when they are asked for, and forgotten with the connection', async () => {
+    const { servers, made, state } = begin({ 'web-1.example': {} });
+    servers.add('web-1.example');
+    await until(() => state('web-1') === 'ok');
+    expect(servers.one('web-1')?.listens).toBeUndefined();
+    servers.listens('web-1');
+    await until(() => servers.one('web-1')?.listens !== undefined);
+    expect(servers.one('web-1')?.listens).toEqual([{ port: 80, by: 'nginx' }, { port: 3000, by: 'node' }, { port: 3306 }]);
+    // Asked again, they are as they are then; there may be none.
+    made.set({ 'web-1.example': { listens: [] } });
+    servers.listens('web-1');
+    await until(() => servers.one('web-1')?.listens?.length === 0);
+    made.set({ 'web-1.example': { down: 'ssh: connect to host web-1.example port 22: Connection refused' } });
+    await until(() => state('web-1') === 'away');
+    expect(servers.one('web-1')?.listens).toBeUndefined();
+  });
+
   test('a service that fails is told; one that had failed when the server was added is not', async () => {
     const failed = (name: string): string => `Id=${name}.service\nActiveState=failed\nSubState=failed`;
     const { servers, made, news, state } = begin({ 'web-1.example': { services: failed('old') } });

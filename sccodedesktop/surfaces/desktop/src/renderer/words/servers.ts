@@ -69,6 +69,8 @@ export const words: Readonly<Record<string, string>> = {
   // servers.ts, store.ts
   服务器操作未完成: 'The server action was not completed',
   未能接入服务器: 'Could not connect the session to the server',
+  服务器上正在监听: 'Listening on the server',
+  '转发 {name}': 'Forward {name}',
   // serversbox.tsx: at the input
   重新连接: 'Reconnect',
   查看状态: 'View status',

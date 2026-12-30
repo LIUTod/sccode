@@ -8,8 +8,8 @@
  * print a greeting: what counts stands between marks with a word of this connection's own.
  */
 
-/** What else is wanted with a look: `p`, which programs use the most; `s`, the services and containers. */
-export type Wanted = 'p' | 's';
+/** What else is wanted with a look: `o`, the ports programs take connections at; `p`, which programs use the most; `s`, the services and containers. */
+export type Wanted = 'o' | 'p' | 's';
 
 /**
  * The script for `sh`. It is functions, called in its last line, so the shell has read it to its end before it reads
@@ -27,6 +27,11 @@ sed -n 's/^[^ ]* \\([^ ]*\\) \\([^ ]*\\) ro[, ].*/ro \\2 \\1/p' ${proc}/mounts 2
 case $1 in *p*)
 cat ${proc}/[0-9]*/stat 2>/dev/null | awk '{ from = index($0, "("); if (from == 0 || !match($0, /\\) [A-Za-z] /)) next; name = substr($0, from + 1, RSTART - from - 1); split(substr($0, RSTART + 2), f, " "); cpu[name] += f[12] + f[13]; mem[name] += f[22] } END { for (name in cpu) print "ps " cpu[name] "\\t" mem[name] "\\t" name }'
 echo "page $(getconf PAGESIZE 2>/dev/null)";;
+esac
+case $1 in *o*)
+echo listens
+sccode_within ss -ltnp 2>/dev/null | awk '$1 == "LISTEN" { by = ""; if (match($0, /[(]"[^"]+"/)) by = substr($0, RSTART + 2, RLENGTH - 3); print "listen", $4, by }'
+cat ${proc}/net/tcp ${proc}/net/tcp6 2>/dev/null | awk '$4 == "0A" { print "listen", $2 }';;
 esac
 }
 # A hosting panel starts its programs by scripts of its own, and the system's list has them wrong or not at all. One that
@@ -83,6 +88,11 @@ mount | sed -n 's/^.* on \\(\\/Volumes\\/.*\\) (.*read-only.*$/ro image \\1/p'
 case $1 in *p*)
 ps -A -o time= -o rss= -o comm= 2>/dev/null | awk '{ n = split($1, part, ":"); took = 0; for (i = 1; i <= n; i++) took = took * 60 + part[i]; its = $2; $1 = ""; $2 = ""; sub(/^ +/, ""); sub(/.*\\//, ""); cpu[$0] += took * 100; mem[$0] += its * 1024 } END { for (name in cpu) printf "ps %.0f\\t%.0f\\t%s\\n", cpu[name], mem[name], name }'
 echo 'page 1';;
+esac
+case $1 in *o*)
+echo listens
+sccode_within lsof -nP -iTCP -sTCP:LISTEN -F cn 2>/dev/null | awk '/^c/ { by = substr($0, 2) } /^n/ { print "listen", substr($0, 2), by }'
+netstat -anp tcp 2>/dev/null | awk '/ LISTEN/ { print "listen", $4 }';;
 esac
 }
 # Those that are not the system's own. One that ended with a fault has failed when it is one that is to run always.
@@ -143,6 +153,11 @@ export interface Service {
   /** How often it was begun again by itself. */
   readonly again?: number;
 }
+/** A port a program there takes connections at, by `localhost` too. `by`: which, where the account may see that. */
+export interface Listening {
+  readonly port: number;
+  readonly by?: string;
+}
 /** One look, as it was printed. */
 export interface Look {
   readonly clock: Clock;
@@ -157,6 +172,7 @@ export interface Look {
   readonly up: number;
   /** By program: the time of the processors it used (in the ticks of the clock), and its memory in bytes. */
   readonly programs?: ReadonlyMap<string, { readonly ticks: number; readonly memory: number }>;
+  readonly listens?: readonly Listening[];
   /** Those worth a line, and how many others of the system's own are well. */
   readonly services?: { readonly list: readonly Service[]; readonly others: number };
 }
@@ -199,6 +215,35 @@ const INNER = /^(?:lo|gif|stf|utun|awdl|llw|anpi|ap\d|bridge\d|feth|vmenet|docke
 
 /** The same on Windows, by what an adapter calls itself: that of a guest is a network adapter of its host, not a virtual one. */
 const INNER_ADAPTERS = /virtual|multiplexor|loopback|tunnel|\bTAP-|wintun|wireguard|\bVPN\b|npcap|bluetooth|teredo|isatap|6to4/i;
+
+/** Programs a system has of its own, whose ports nobody looks for: the way in that is used already, and Windows' own. */
+const SYSTEM_LISTENS = /^(?:sshd.*|systemd.*|launchd|rapportd|ControlCe.*|svchost|lsass|services|wininit|spoolsv)$/i;
+const SYSTEM_PORTS: ReadonlySet<number> = new Set([22, 111, 135, 139, 445, 5357, 5985, 47001]);
+/** From here on a system gives out ports by itself: one of no known program is none that somebody chose. */
+const GIVEN_OUT = 32_768;
+/**
+ * Said as `listen 0.0.0.0:3000 node`, `listen *.3000` or, as the kernel has it, `listen 0100007F:0BB8`; each may be
+ * said more than once. Those that `localhost` does not lead to are left out.
+ */
+export function listeningIn(lines: readonly string[]): readonly Listening[] {
+  const found = new Map<number, string | undefined>();
+  for (const line of lines) {
+    const [, at, said = ''] = /^listen (\S+)(?: (.*))?$/.exec(line) ?? [];
+    const raw = at === undefined ? undefined : /^((?:[0-9A-F]{8}){1,4}):([0-9A-F]{4})$/.exec(at);
+    const [, host, port] = raw ?? (at === undefined ? undefined : /^(.*)[.:](\d+)$/.exec(at)) ?? [];
+    if (host === undefined || port === undefined) continue;
+    const its = raw === null || raw === undefined ? Number(port) : Number.parseInt(port, 16);
+    if (!/^(?:\*|0\.0\.0\.0|\[?::\]?|\[?(?:::ffff:)?127\.0\.0\.1\]?|\[?::1\]?|0{8}|0100007F|0{32}|0{24}01000000|0{16}F{4}0{4}0100007F)$/i.test(host) || its === 0) continue;
+    // What Windows itself takes in for its web server goes by its own name, which says nothing.
+    const by = (said.trim() === 'System' ? '' : said.trim()).replace(/\\x([0-9a-f]{2})/gi, (_, code: string) => String.fromCharCode(Number.parseInt(code, 16)));
+    found.set(its, found.get(its) ?? (by === '' ? undefined : by));
+  }
+  return [...found]
+    .filter(([port, by]) => (by === undefined ? port < GIVEN_OUT : !SYSTEM_LISTENS.test(by)) && !SYSTEM_PORTS.has(port))
+    .sort(([a, by], [b, other]) => Number(by === undefined) - Number(other === undefined) || a - b)
+    .slice(0, 40)
+    .map(([port, by]) => ({ port, ...(by === undefined ? {} : { by }) }));
+}
 
 const kilobytes = (text: string | undefined): number => Number(text ?? 0) * 1024;
 
@@ -316,6 +361,7 @@ export function readLook(lines: readonly string[]): Look | undefined {
     net,
     up,
     ...(ps.length === 0 ? {} : { programs: new Map(ps) }),
+    ...(before.includes('listens') ? { listens: listeningIn(before) } : {}),
     ...(units === undefined ? {} : { services: { list: [...held, ...units.list].sort((a, b) => rank[a.is] - rank[b.is]), others: units.others } }),
   };
 }

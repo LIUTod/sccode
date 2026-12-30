@@ -94,6 +94,16 @@ function sccodeLook([string]$wanted) {
         foreach ($name in $cpu.Keys) { $said.Add("ps $($cpu[$name])$([char]9)$($memory[$name])$([char]9)$name") }
         $said.Add('page 1')
       }
+      if ($wanted.Contains('o')) {
+        $said.Add('listens')
+        try {
+          $names = @{}
+          foreach ($one in [Diagnostics.Process]::GetProcesses()) { $names[[string]$one.Id] = $one.ProcessName }
+          foreach ($one in Get-NetTCPConnection -State Listen -ErrorAction Stop) { $said.Add("listen $($one.LocalAddress):$($one.LocalPort) $($names[[string]$one.OwningProcess])") }
+        } catch {
+          foreach ($one in [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()) { $said.Add("listen $one") }
+        }
+      }
       if ($wanted.Contains('s')) {
         try { $services = @(sccodeServices); $held = @(sccodeDocker); $said.Add('services'); $services | ForEach-Object { $said.Add($_) }; $said.Add('containers'); $held | ForEach-Object { $said.Add([string]$_) } } catch { }
       }

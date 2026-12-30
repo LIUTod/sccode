@@ -17,7 +17,7 @@ export { carryingHands } from './far/carrying.ts';
 export { farDisk, farLookup } from './far/disk.ts';
 export { given, quoted } from './far/run.ts';
 export { FarError, type FarStat, type Sftp } from './far/sftp.ts';
-export { busyBetween, mostOf, type Look as ServerLook, type Service as ServiceNow, type Wanted } from './servers/look.ts';
+export { busyBetween, mostOf, type Listening, type Look as ServerLook, type Service as ServiceNow, type Wanted } from './servers/look.ts';
 export { openLibrary, ownChannel, type Library, type LibraryHandler } from './library.ts';
 export { CALL_MS, callable, connectServer, START_MS, WAIT_MS, withoutKeys, type Auth, type McpSetup, type Offer, type Server, type ServerSettings, type ServerState, type ServiceResult, type TroubleKind, type Why } from './mcp.ts';
 export { commandPath } from './mcp-wire.ts';

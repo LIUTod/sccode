@@ -13,7 +13,7 @@ import { isIP } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { addressIn, busyBetween, dial, FarError, farMachine, FOR_OURS, knownHosts, mostOf, nameFor, onPath, openAskpass, openPort, ownChannel, shownAs, sshConfig, thereAs, wayTo, type Address, type Askpass, type Dial, type DialEvent, type DialWhy, type Environment, type FarMachine, type HostKey, type KnownHost, type OpenedPort, type Place, type Program, type Prompt, type Reached, type ServerLook as Look, type ServiceNow, type Wanted, type Way } from '@sccode/hands';
+import { addressIn, busyBetween, dial, FarError, farMachine, FOR_OURS, knownHosts, mostOf, nameFor, onPath, openAskpass, openPort, ownChannel, shownAs, sshConfig, thereAs, wayTo, type Address, type Askpass, type Dial, type DialEvent, type DialWhy, type Environment, type FarMachine, type HostKey, type KnownHost, type Listening, type OpenedPort, type Place, type Program, type Prompt, type Reached, type ServerLook as Look, type ServiceNow, type Wanted, type Way } from '@sccode/hands';
 import { addServer, changeServer, isServerName, LINES, readServers, removeServer, renameOver, sameServer, type FarServer, type Home, type KeptServer, type ServerPatch, type ServerReading } from '@sccode/home/store';
 
 import { checksOn, dayHere, dayOf, dropLog, NO_LOG, PART_MS, readLog, withNote, withReading, writeLog, type ServerLog, type ServerNote } from './serverlog.ts';
@@ -90,6 +90,8 @@ export interface ServerView {
   readonly projects: readonly string[];
   /** Ports of it that stand open on this computer, each with the number it has here. */
   readonly ports?: readonly { readonly port: number; readonly here: number }[];
+  /** Those of its programs, as they were when they were last asked for (`listens`). */
+  readonly listens?: readonly Listening[];
   /** No command of a session gets there: see `SessionServer`. */
   readonly apart?: true;
 }
@@ -193,6 +195,8 @@ export interface Servers {
   works(name: string, project: string, does?: boolean): void;
   /** No more is said of what is wrong now, until it is over. */
   hush(name: string): void;
+  /** Which ports its programs take connections at is read with the next look, which comes now. */
+  listens(name: string): void;
   retry(name: string): void;
   /** The person had it looked into, in this session: it stands among what happened to it. */
   checked(name: string, session: string): void;
@@ -362,6 +366,9 @@ export function openServers(setup: ServersSetup): Servers {
     /** What was read last, also once it is away. */
     stood?: { readonly look: Look; readonly busy: number };
     services?: { readonly list: readonly ServiceNow[]; readonly others: number };
+    /** The ports its programs take connections at, as last read; `seeks`: they are to be read with the next look. */
+    listens?: readonly Listening[];
+    seeks?: true;
     /** When they were asked for last over this connection: not all of them may have answered. */
     sought?: number;
     /** Since when each reading is over its line, whether that lasted, and whether it was told. */
@@ -548,6 +555,8 @@ export function openServers(setup: ServersSetup): Servers {
       one.sought = time();
       wanted.push('s');
     }
+    if (one.seeks === true) wanted.push('o');
+    delete one.seeks;
     // Which program uses it is only asked for when that is a question.
     if (one.over.cpu !== undefined || one.over.memory !== undefined) wanted.push('p');
     one.dial?.look(wanted);
@@ -586,6 +595,7 @@ export function openServers(setup: ServersSetup): Servers {
         const { look } = event;
         const before = one.last === undefined ? one.before : { look: one.last.look, at: one.last.at };
         const busy = before === undefined ? undefined : busyBetween(before.look, look);
+        if (look.listens !== undefined) one.listens = look.listens;
         if (look.services !== undefined) listen(one, look.services.list, look.services.others, at);
         one.before = before ?? { look, at };
         if (before === undefined || busy === undefined) {
@@ -611,7 +621,7 @@ export function openServers(setup: ServersSetup): Servers {
           one.wrote = part;
           writeLog(home, one.its.name, one.log);
         }
-        later(one);
+        later(one, one.seeks === true ? Math.min(1_000, paces.near) : undefined);
         break;
       }
       case 'there':
@@ -640,6 +650,8 @@ export function openServers(setup: ServersSetup): Servers {
         delete one.there;
         delete one.last;
         delete one.before;
+        delete one.listens;
+        delete one.seeks;
         one.ends += 1;
         one.step = 'net';
         if (event.why === 'denied') forget(one);
@@ -962,6 +974,7 @@ export function openServers(setup: ServersSetup): Servers {
       looks: its.looks === true,
       projects: its.projects ?? [],
       ...(one.ports.size === 0 ? {} : { ports: [...one.ports.values()].map(({ place, here }) => ({ port: place.port, here })) }),
+      ...(one.listens === undefined ? {} : { listens: one.listens }),
       ...(apartNow(one) ? { apart: true } : {}),
     };
   };
@@ -1082,6 +1095,12 @@ export function openServers(setup: ServersSetup): Servers {
     hush(name) {
       must(name).quiet = true;
       changed(must(name));
+    },
+    listens(name) {
+      const one = must(name);
+      one.seeks = true;
+      // Not so soon after another that the share of the processors between the two would say nothing.
+      if (one.dial !== undefined) later(one, Math.max(0, Math.min(1_000, paces.near) - (time() - (one.last?.at ?? 0))));
     },
     retry(name) {
       const one = must(name);
