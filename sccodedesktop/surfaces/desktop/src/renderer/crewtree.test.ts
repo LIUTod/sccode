@@ -48,7 +48,7 @@ const states = (): readonly string[] => all('.limb').map(({ dataset }) => `${dat
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'], now: Date.UTC(2026, 0, 2) });
   page = openPage();
-  PageElement.prototype['animate'] = function (this: PageElement, _: unknown, { delay = 0, pseudoElement }: { readonly delay?: number; readonly pseudoElement?: string }) {
+  PageElement.prototype.animate = function (_, { delay = 0, pseudoElement }) {
     const limb = this.closest('.limb');
     if (limb !== null) moves.push(`${limb.dataset['member']!} ${pseudoElement ?? (this.getAttribute('class') ?? this.tagName).split(' ')[0]!} ${String(Math.round(delay))}`);
   };
@@ -77,7 +77,6 @@ afterEach(async () => {
   [lights(), moved()];
 });
 afterAll(() => {
-  delete PageElement.prototype['animate'];
   page.end();
   vi.useRealTimers();
   vi.unstubAllGlobals();

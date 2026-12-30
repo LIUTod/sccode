@@ -272,7 +272,7 @@ describe('a member sent to the background by the person', { timeout: atLeast(3 *
     await until(() => session.members()[0]?.working === true, LONG_MS);
     expect(session.steps.background('c1.1.1')).toBe(true);
     await turn;
-    expect([textOf(session, 'c1.1').includes('the person moved it to the background'), session.members()[0]?.working]).toEqual([true, true]);
+    expect([textOf(session, 'c1.1')?.includes('the person moved it to the background'), session.members()[0]?.working]).toEqual([true, true]);
     session.stopMember(session.members()[0]!.session);
     await until(() => session.jobs() === 0 && !session.running, LONG_MS);
     expect(JSON.stringify(session.lines())).toContain('went on\\n');
