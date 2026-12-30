@@ -25,7 +25,7 @@ export interface Ending {
   readonly how: How;
 }
 
-/** How a command ended, and how many seconds after it went to the background; the line it is known by follows. The end of what it left running is told in another form: it is not the command's. */
+/** How a command ended, and how many seconds after it began; the line it is known by follows. The end of what it left running is told in another form: it is not the command's. */
 const JOB =
   /^Background job (\S+) (?:ended with exit code (?<code>\d+)|was ended by (?<signal>\w+)|could not run \((?<error>[^\n]*?)\)(?= after \d)|was stopped \((?<why>[^()\n]*)\)|(?<lost>ended when sccode stopped)|(?<unknown>was running when sccode stopped; whether it still runs is not known))(?: after (?<seconds>\d+) s)?: /;
 /** How much it printed in all, and the last of it. */
@@ -57,6 +57,9 @@ function endedAt(told: string, from: string | undefined, seconds: number, since 
   const then = Date.parse(from ?? '') + seconds * 1000;
   return then >= since && then < Date.parse(told) ? new Date(then).toISOString() : told;
 }
+
+/** When a command ended that ran for so many seconds. It ran still as its call came back (`back`): over before that, they were counted from there, as they were before 1.0.6. */
+const jobEndedAt = (told: string, began: string | undefined, back: string, seconds: number): string => endedAt(told, Date.parse(began ?? '') + seconds * 1000 >= Date.parse(back) ? began : back, seconds);
 
 /** How a command ended, by what `JOB` found in `told`. Code in Python has no exit code of its own: the last of what it printed says how it ended. */
 function jobEnd({ tool, args }: CallLine, told: string, { code, signal, error, why, lost, unknown }: Readonly<Record<string, string | undefined>>): How {
@@ -114,7 +117,7 @@ export function endingsIn(lines: readonly Line[]): ReadonlyMap<string, readonly 
     const job = JOB.exec(text);
     if (job !== null) {
       const [call, from, { seconds }] = [calls.get(job[1]!), back.get(job[1]!), job.groups!];
-      if (call !== undefined && from !== undefined) add({ call, ...(seconds === undefined ? {} : { at: endedAt(at, from, Number(seconds)) }), how: jobEnd(call, text, job.groups!) });
+      if (call !== undefined && from !== undefined) add({ call, ...(seconds === undefined ? {} : { at: jobEndedAt(at, began.get(call.id), from, Number(seconds)) }), how: jobEnd(call, text, job.groups!) });
       return;
     }
     const off = NOT_ON.exec(text);

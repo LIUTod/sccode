@@ -485,6 +485,23 @@ describe('a command started there says when its end is told, and that is when it
   });
 });
 
+describe('how long a command ran', { timeout: atLeast(3 * LONG_MS) }, () => {
+  it('is counted from its beginning, not from when it went to the background: where it is listed, and where its end is told', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+    const { session, project } = setup([() => said('', [shell({ command: `: > begun; ${HOLDS}`, timeout: 600 })]), () => said('', [shell({ command: 'sccode call jobs.list' })]), () => said('It goes on.')]);
+    const turn = session.send('Go.');
+    await seen(() => existsSync(join(project, 'begun')));
+    vi.advanceTimersByTime(120_000);
+    await turn;
+    expect(textOf(session, 'c1.1')).toMatch(/\(still running after 120 s: /);
+    expect(textOf(session, 'c1.2')).toMatch(/^c1\.1 · running for 120 s · /);
+    vi.advanceTimersByTime(60_000);
+    writeFileSync(join(project, 'go'), '');
+    await seen(() => news(session).length === 1 && !session.running);
+    expect(news(session)).toEqual([expect.stringMatching(/^Background job c1\.1 ended with exit code 0 after 180 s: /)]);
+  });
+});
+
 describe('moved there, it ends with what it belongs to', { timeout: atLeast(3 * LONG_MS) }, () => {
   it('set read-only, the command is ended, and the model is told with what the person says next', async () => {
     const { session } = setup([() => said('', [shell({ command: HOLDS, timeout: 60 })]), () => said('It goes on.')], undefined, FRONT);

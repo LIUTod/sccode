@@ -766,6 +766,14 @@ describe('how what a step left at work in the background ended', () => {
     expect(python({ code: 1 }, '(Python ended (by SIGSEGV); its variables are gone, and the next call starts a new session)\n')).toEqual([`  - ${then} 失败：被 SIGSEGV 信号结束`, `${then} | 运行 Python \`load()\` | 失败 | 被 SIGSEGV 信号结束`]);
   });
 
+  it.each([
+    ['counted from its beginning', 188 - 8],
+    ['counted from when it went there, as before 1.0.6', 188 - 128],
+  ])('one the turn had waited for ended so long after: %s', (_what, seconds) => {
+    const lines = turn(did('c1.1', 8, 'shell', { command: BUILD }, { ms: 120_000, text: `(still running after 120 s: it ${MOVED})`, job: true }), says(600, 'app', `Background job c1.1 ended with exit code 0 after ${String(seconds)} s: ${BUILD}\nIt printed nothing.`));
+    expect(under(lines)).toEqual([`  - ${clock(188)} 已完成`]);
+  });
+
   it.each([[0, '已完成'], [3, `失败\n${block('ready', '(exit code 3)')}`]])('one that left something running ends with its shell, with code %i; when that ends too it is not told again', (code, zh) => {
     const jobs = new Jobs(files(), () => undefined);
     const told: string[] = [];

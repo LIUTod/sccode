@@ -385,7 +385,7 @@ function endOrphan(pid: number | undefined, began: string): 'ended' | 'unknown' 
 /** How a job ended, in words; one lost with sccode ended at a time no one saw, so none is given. */
 export function endOf(view: JobView): string {
   const ended = view.ended!;
-  const after = ` after ${seconds(view.started, ended.at)} s`;
+  const after = ` after ${seconds(view.began, ended.at)} s`;
   if (ended.lost === 'unknown') return 'was running when sccode stopped; whether it still runs is not known';
   if (ended.lost === 'ended') return ended.stopped === undefined ? 'ended when sccode stopped' : `was stopped (${ended.stopped})`;
   if (ended.error !== undefined) return `could not run (${ended.error})${after}`;
@@ -417,7 +417,7 @@ export function jobHands(jobs: Jobs): Hand[] {
         ok: true,
         text: all
           .map((job) => {
-            const state = job.ended === undefined ? `running for ${seconds(job.started, now)} s` : endOf(job).replace(/^was /, '');
+            const state = job.ended === undefined ? `running for ${seconds(job.began, now)} s` : endOf(job).replace(/^was /, '');
             const left = job.moved === 'left' ? ' · left running by a command that had exited: what it prints is not collected' : '';
             return `${job.id} · ${state} · ${lineOf(job.command)}${left}${left !== '' && job.bytes === 0 ? '' : ` · output: ${job.output} (${String(job.bytes)} bytes)`}`;
           })
