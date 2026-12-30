@@ -5,13 +5,12 @@
 
 import { useState } from 'react';
 
+import { amountOf, budgetWords, grouped, isRound } from '../amounts.ts';
 import { bench } from '../bench.ts';
 import { t } from '../i18n.ts';
 import { NEARLY, tokens } from '../meters.ts';
 import { Sentence, useChanges } from '../sentence.tsx';
 import { actions } from '../store.ts';
-import { budgetWords, grouped, isRound } from '../taskdrafts.ts';
-import { amountOf } from '../taskrows.ts';
 import { dayAndTime } from '../when.ts';
 
 /** Answers why it could not be changed. */

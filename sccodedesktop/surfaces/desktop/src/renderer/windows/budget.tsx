@@ -3,6 +3,7 @@
 import type { Why } from '@sccode/session/missed';
 import { useState, type ReactNode } from 'react';
 
+import { amountOf, grouped } from '../amounts.ts';
 import { Segmented } from '../controls.tsx';
 import { phrase, t } from '../i18n.ts';
 import { NEARLY, metersOf, missedOf, percent, seconds, tokens } from '../meters.ts';
@@ -11,8 +12,6 @@ import { usePurse } from '../purse.ts';
 import { useWidth } from '../review.ts';
 import { Field } from '../settings/parts.tsx';
 import { actions, type SessionState } from '../store.ts';
-import { grouped } from '../taskdrafts.ts';
-import { amountOf } from '../taskrows.ts';
 import { Context } from './context.tsx';
 
 /** From this width what is read, and the course of the turns, stand beside the context. */

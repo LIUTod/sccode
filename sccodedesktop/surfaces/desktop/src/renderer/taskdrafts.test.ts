@@ -8,7 +8,8 @@ vi.mock('./bench.ts', async () => ({ bench: (await import('./live.ts')).live<{ s
 
 const { bench } = await import('./bench.ts');
 const { setPrefs } = await import('./prefs.ts');
-const { budgetWords, changesIn, differs, draftOf, drafts, draftsIn, keepDraft, unsavedOf } = await import('./taskdrafts.ts');
+const { budgetWords } = await import('./amounts.ts');
+const { changesIn, differs, draftOf, drafts, draftsIn, keepDraft, unsavedOf } = await import('./taskdrafts.ts');
 
 const had = { id: 's-1', task: '检查链接', project: '/w/shop', every: { kind: 'day', at: '03:00' }, when: 'every day at 03:00', budget: 80_000, created: '2026-12-20T00:00:00.000Z', mode: 'read-only' } as const;
 

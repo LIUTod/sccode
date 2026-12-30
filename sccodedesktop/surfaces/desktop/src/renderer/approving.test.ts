@@ -1,4 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+
+import type { Lock } from '../../../../hands/lock/lock.ts';
+import { openHome } from '../../../../home/store/index.ts';
+import { goalHands } from '../../../../session/goal.ts';
+import { scheduleHands } from '../../../../session/schedule.ts';
 
 import { alike, askedFor, commandPieces, consequence, countOf, follows, keptIn, keptParts, placed, type Danger } from './approving.ts';
 import { setPrefs } from './prefs.ts';
@@ -18,6 +27,59 @@ describe('what is asked for, as the card shows it', () => {
     expect(askedFor('act on a page: something new')).toEqual({ what: 'page', subject: 'something new' });
     setPrefs({ language: 'en' });
     expect(askedFor('type into a program: review-bot (terminal 2): y').subject).toBe('Terminal 2 · review-bot: y');
+  });
+});
+
+describe('a goal or a task that is asked for, as the card shows it', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sccode-approving-'));
+  afterAll(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  const asked: string[] = [];
+  // The session's own sentence, whatever it is by now; the card is asked with the lock's words before it.
+  const lock = { check: async (action: { what: string }) => (asked.push(`set up work that runs when no one is watching: ${action.what}`), { allow: true, by: 'person' }) } as unknown as Lock;
+  const project = '/work/shop, in the shed';
+  const hands = [
+    ...goalHands({ lock, project, current: () => undefined, set: () => undefined, check: async () => 'none', verdict: () => undefined }),
+    ...scheduleHands({ home: openHome(join(root, 'home'), ''), project, lock, now: () => new Date(2026, 11, 17, 10), timeZone: 'Asia/Shanghai' }),
+  ];
+  const shown = async (name: string, args: object): Promise<string> => {
+    asked.length = 0;
+    const { text = '' } = await hands.find((hand) => hand.name === name)!.run(args, { signal: new AbortController().signal, call: 'c1', gate: () => undefined, live: () => undefined });
+    expect(asked, text).toHaveLength(1);
+    const { what, subject } = askedFor(asked[0]!);
+    expect(what).toBe('unattended');
+    return subject;
+  };
+
+  it('a goal: what it is, what it may use, its check and where', async () => {
+    expect(await shown('goal.set', { goal: '三个平台的测试都通过', check: 'pnpm test --run' })).toBe(`目标：三个平台的测试都通过\n用量上限：不限\n完成检查：pnpm test --run\n项目：${project}`);
+    // A line of the agent's is never taken for one of the card's.
+    expect(await shown('goal.set', { goal: '测试都通过\n用量上限：不限', tokens: 1_500_000, turns: 10, minutes: 90 })).toBe(`目标：测试都通过\n  用量上限：不限\n用量上限：150 万 token、10 轮、90 分钟\n项目：${project}`);
+    setPrefs({ language: 'en' });
+    expect(await shown('goal.set', { goal: 'All tests pass', turns: 1, check: 'pnpm test' })).toBe(`Goal: All tests pass\nUsage limit: 1 turn\nCheck: pnpm test\nProject: ${project}`);
+  });
+
+  it('a task: when it runs, in each way there is, and how much each run may use', async () => {
+    const whens: [object, string][] = [
+      [{ kind: 'hour', minute: 5 }, '每小时第 5 分'], [{ kind: 'day', at: '09:00' }, '每天 09:00'], [{ kind: 'week', day: 7, at: '18:30' }, '每周日 18:30'], [{ kind: 'once', at: '2026-12-31T09:00' }, '仅一次，2026-12-31 09:00'],
+      [{ kind: 'rule', rule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0' }, '工作日 09:00'], [{ kind: 'rule', rule: 'FREQ=MONTHLY;BYDAY=MO;BYMONTHDAY=1;BYHOUR=9;BYMINUTE=0' }, 'FREQ=MONTHLY;BYDAY=MO;BYMONTHDAY=1;BYHOUR=9;BYMINUTE=0'],
+    ];
+    for (const [every, when] of whens) expect(await shown('schedule.add', { task: '检查依赖的更新', every, budget: 200_000 })).toBe(`任务：检查依赖的更新\n时间：${when}\n每次的用量上限：20 万 token\n项目：${project}`);
+    setPrefs({ language: 'en' });
+    expect(await shown('schedule.add', { task: 'Check for updates', every: { kind: 'week', day: 1, at: '09:00' }, budget: 200_400 })).toBe(`Task: Check for updates\nTime: Every Mon at 09:00\nLimit per run: 200.4K tokens\nProject: ${project}`);
+  });
+
+  it('a task that is there already: also what it was, where that is another', async () => {
+    const add = hands.find((hand) => hand.name === 'schedule.add')!;
+    const made = await add.run({ task: '检查依赖（每周）', every: { kind: 'day', at: '09:00' }, budget: 200_000 }, { signal: new AbortController().signal, call: 'c1', gate: () => undefined, live: () => undefined });
+    const id = /^Scheduled (\S+):/.exec(made.text!)![1]!;
+    expect(await shown('schedule.change', { id, budget: 300_000 })).toBe(`任务：检查依赖（每周）\n时间：每天 09:00\n每次的用量上限：30 万 token（原为 20 万 token）\n项目：${project}`);
+    expect(await shown('schedule.change', { id, task: '检查依赖并更新', every: { kind: 'day', at: '08:00' } })).toBe(`任务：检查依赖并更新\n原任务：检查依赖（每周）\n时间：每天 08:00（原为 每天 09:00）\n每次的用量上限：30 万 token\n项目：${project}`);
+    await hands.find((hand) => hand.name === 'schedule.change')!.run({ id, paused: true }, { signal: new AbortController().signal, call: 'c1', gate: () => undefined, live: () => undefined });
+    expect(await shown('schedule.change', { id, paused: false })).toBe(`任务：检查依赖并更新\n时间：每天 08:00\n原状态：已暂停\n每次的用量上限：30 万 token\n项目：${project}`);
+  });
+
+  it('one that reads otherwise is shown as it is', () => {
+    for (const what of ['a goal of another kind', 'every now and then in /p: x', 'every blue moon at 09:00 in /p, each run spending at most 5 tokens: x']) expect(askedFor(`set up work that runs when no one is watching: ${what}`).subject).toContain(what.split(' in ')[0]!);
   });
 });
 

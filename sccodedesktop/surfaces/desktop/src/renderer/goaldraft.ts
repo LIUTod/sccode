@@ -8,8 +8,8 @@ import { plainLine } from '@sccode/session/titles';
 import type { Item, TurnView } from '@sccode/session/transcript';
 import { meant } from '@sccode/session/words';
 
+import { amountOf } from './amounts.ts';
 import type { Draft } from './inputs.ts';
-import { amountOf } from './taskrows.ts';
 
 export interface GoalDraft {
   /** As typed; 0, or empty: no limit of its own. */

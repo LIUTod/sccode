@@ -87,7 +87,7 @@ export const walk: AreaWalk = {
     'goal-waits': '連不上模型服務',
     'goal-waits-said': '卡片裡寫著目標什麼時候重試',
     'goal-asked': '模型設的目標：問人的卡片',
-    'goal-asked-check': '帶著檢查的命令',
+    'goal-asked-check': '目標、上限、檢查、項目各一行，用窗口的語言',
   },
   async run({ step }) {
     // Written: no limit at all, and a check. The session asks for approval each time, as a new one does.
@@ -233,7 +233,7 @@ export const walk: AreaWalk = {
     await actions.send('设一个目标：三个平台的测试都通过');
     await untilAsked(() => (document.querySelector('.capsule .ask')?.textContent ?? '').includes('无人值守'));
     await armed();
-    await step('goal-asked', [['goal-asked-check', () => (document.querySelector('.capsule .ask')?.textContent ?? '').includes('pnpm test --run')], ['goal-in', fits('.capsule')]]);
+    await step('goal-asked', [['goal-asked-check', () => /^目标：[^\n]+\n用量上限：不限\n完成检查：pnpm test --run\n项目：[^\n]+$/.test(document.querySelector('.capsule .ask .cmd')?.textContent ?? '')], ['goal-in', fits('.capsule')]]);
     for (const question of getState().questions.filter((one) => one.session === getState().active)) actions.giveAnswer(question.question, false);
     await until(() => !running(), 20_000);
     await actions.newSession(bridge.selftestProject);

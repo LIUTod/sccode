@@ -71,6 +71,48 @@ export interface PageAct {
   readonly shown?: string;
 }
 
+/** What one of these may use; a part left out has no limit. */
+export interface Uses {
+  readonly tokens?: number;
+  readonly turns?: number;
+  readonly minutes?: number;
+}
+/** Work that goes on with no one there, a goal or a task set to a time (`session/goal.ts`, `session/schedule.ts`). */
+export interface Unwatched {
+  readonly kind: 'goal' | 'task';
+  readonly project: string;
+  /** What is to be done, in the agent's words. */
+  readonly what: string;
+  readonly uses: Uses;
+  /** The command that says whether a goal is reached. */
+  readonly check?: string;
+  /** When a task runs, as the session says it (`every.ts` reads it). */
+  readonly when?: string;
+  /** A task there is already: what it was until now. */
+  readonly was?: { readonly what: string; readonly when: string; readonly uses: Uses; readonly paused: boolean };
+}
+const CHECKED = '\nIts check, run when it is said to be done: ';
+const GOAL = /^a goal in (?<project>[^\n]+?), worked on until it is done(?:, with no limit| or (?<uses>[^\n:]+) are used): (?<what>[\s\S]*)$/;
+const WHEN = String.raw`every [^\n]+? at \S+|once, at \S+ \S+|by the rule [^\n]+?`;
+const TASK = new RegExp(String.raw`^(?<when>${WHEN}) in (?<project>[^\n]+?), each run spending at most (?<uses>\d+ tokens): (?<what>[\s\S]*)$`);
+const WAS = new RegExp(String.raw`^(?<what>[\s\S]*?) \([\w-]+, until now (?<paused>paused, )?(?<when>${WHEN}), at most (?<uses>\d+ tokens): (?<had>[\s\S]*)\)$`);
+const usesIn = (said: string | undefined): Uses => Object.fromEntries([...(said ?? '').matchAll(/([\d,]+) (token|turn|minute)s?/g)].map(([, n, what]) => [`${what!}s`, Number(n!.replaceAll(',', ''))]));
+
+/** A goal or a task as its parts; undefined when it reads otherwise, and is then shown as it is. */
+export function unwatched(subject: string): Unwatched | undefined {
+  const goal = GOAL.exec(subject)?.groups;
+  if (goal !== undefined) {
+    const { project, what, uses } = goal as { project: string; what: string; uses?: string };
+    const at = what.lastIndexOf(CHECKED);
+    return { kind: 'goal', project, uses: usesIn(uses), ...(at < 0 ? { what } : { what: what.slice(0, at), check: what.slice(at + CHECKED.length) }) };
+  }
+  const task = TASK.exec(subject)?.groups as { when: string; project: string; uses: string; what: string } | undefined;
+  if (task === undefined) return undefined;
+  const { when, project, uses, what } = task;
+  const was = WAS.exec(what)?.groups as { what: string; paused?: string; when: string; uses: string; had: string } | undefined;
+  return { kind: 'task', project, when, uses: usesIn(uses), what: was?.what ?? what, ...(was === undefined ? {} : { was: { what: was.had, when: was.when, uses: usesIn(was.uses), paused: was.paused !== undefined } }) };
+}
+
 const QUOTED = String.raw`"(?:[^"\\]|\\.)*"`;
 const THING = String.raw`(?<ref>\S+) \((?<role>[\w-]*) (?<name>${QUOTED})\)`;
 const ACTS: readonly (readonly [PageAct['act'], RegExp])[] = (

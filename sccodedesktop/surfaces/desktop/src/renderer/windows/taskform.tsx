@@ -6,6 +6,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { amountOf } from '../amounts.ts';
 import { projectOf } from '../belongs.ts';
 import { everyOf } from '../every.ts';
 import { t } from '../i18n.ts';
@@ -14,7 +15,6 @@ import { Sentence } from '../sentence.tsx';
 import { Field, Stands } from '../settings/parts.tsx';
 import { BENCH, getState } from '../store.ts';
 import { differs, draftOf, drafts, keepDraft, type Draft } from '../taskdrafts.ts';
-import { amountOf } from '../taskrows.ts';
 import { openTasks } from '../taskview.ts';
 import { dayAndTime } from '../when.ts';
 import { saveTask, TasksPage } from './taskparts.tsx';

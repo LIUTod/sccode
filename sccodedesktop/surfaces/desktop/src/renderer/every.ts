@@ -71,6 +71,18 @@ export function everyWords(every: Every): string {
   }
 }
 
+const NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+/** When, read from the session's own sentence (`session/schedule.ts`, `describeEvery`); undefined when it reads otherwise. */
+export function everyIn(said: string): Every | undefined {
+  const { minute, day, at, once, rule } = /^(?:every hour at :(?<minute>\d\d)|every (?<day>\w+) at (?<at>\S+)|once, at (?<once>\S+ \S+)|by the rule (?<rule>[^\n]+))$/.exec(said)?.groups ?? {};
+  if (minute !== undefined) return { kind: 'hour', minute: Number(minute) };
+  if (once !== undefined) return { kind: 'once', at: once.replace(' ', 'T') };
+  if (rule !== undefined) return { kind: 'rule', rule };
+  if (day === undefined || at === undefined) return undefined;
+  const its = NAMES.indexOf(day) + 1;
+  return day === 'day' ? { kind: 'day', at } : its === 0 ? undefined : { kind: 'week', day: its, at };
+}
+
 /** The choices of the form; every one keeps its value while another is in use, so changing back loses nothing. */
 export interface EveryForm {
   readonly kind: 'hours' | 'day' | 'workdays' | 'week' | 'once' | 'rule';

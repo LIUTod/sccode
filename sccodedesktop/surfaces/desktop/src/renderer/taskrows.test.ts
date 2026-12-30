@@ -1,8 +1,9 @@
 import type { SessionSummary } from '@sccode/session/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { amountOf } from './amounts.ts';
 import { setPrefs } from './prefs.ts';
-import { amountOf, daysAhead, goalRows, parted, runWords, standOf } from './taskrows.ts';
+import { daysAhead, goalRows, parted, runWords, standOf } from './taskrows.ts';
 
 afterEach(() => setPrefs({ language: 'zh' }));
 const run = { schedule: 's', at: '2026-12-23T03:00:01.000Z' };
