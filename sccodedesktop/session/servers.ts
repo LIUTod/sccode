@@ -291,8 +291,12 @@ export function openServers(setup: ServersSetup): Servers {
   const held = new Map<string, Held>();
   /** The one on its way in, not kept yet. */
   let coming: Held | undefined;
-  /** What the person gave to get in, by what was asked, while sccode runs. */
+  /** What the person gave to get in, by where and what was asked, while sccode runs. */
   const given = new Map<string, string>();
+  const askedAt = ({ its }: Held): string => `${shownAs(its)}\n`;
+  const forget = (one: Held): void => {
+    for (const key of [...given.keys()]) if (key.startsWith(askedAt(one))) given.delete(key);
+  };
   let connections = 0;
 
   const openGround = () =>
@@ -486,7 +490,7 @@ export function openServers(setup: ServersSetup): Servers {
         delete one.last;
         delete one.before;
         one.step = 'net';
-        if (event.why === 'denied') for (const key of [...given.keys()]) if (key.startsWith(`${one.its.name}\n`)) given.delete(key);
+        if (event.why === 'denied') forget(one);
         one.away = one.away === undefined ? { since: time(), told: false, why: event.why, said: event.said } : { ...one.away, why: event.why, said: event.said };
         if (one !== coming && !STAYS.has(event.why)) {
           const wait = paces.again[Math.min(one.tries, paces.again.length - 1)]!;
@@ -513,7 +517,8 @@ export function openServers(setup: ServersSetup): Servers {
     const tried = new Set<string>();
     return (prompt: Prompt, key: HostKey | undefined): Promise<string | undefined> => {
       if (closed || one.line !== line) return Promise.resolve(undefined);
-      const about = `${one.its.name}\n${prompt.kind}\n${prompt.kind === 'phrase' ? prompt.text : ''}`;
+      // Its text names the host: one that is reached through another may ask for both.
+      const about = `${askedAt(one)}${prompt.kind}\n${prompt.text}`;
       const had = given.get(about);
       if (had !== undefined && !tried.has(about)) {
         tried.add(about);
@@ -751,7 +756,10 @@ export function openServers(setup: ServersSetup): Servers {
       (server === undefined ? coming : held.get(server))?.asks?.settle(value);
     },
     leave() {
-      if (coming !== undefined) stop(coming);
+      if (coming !== undefined) {
+        stop(coming);
+        forget(coming);
+      }
       coming = undefined;
       changed();
     },
@@ -775,7 +783,7 @@ export function openServers(setup: ServersSetup): Servers {
       const one = must(name);
       stop(one);
       held.delete(name);
-      for (const key of [...given.keys()]) if (key.startsWith(`${name}\n`)) given.delete(key);
+      forget(one);
       removeServer(home, name);
       dropLog(home, name);
       if (standing !== undefined) writeConfig(standing.folder);

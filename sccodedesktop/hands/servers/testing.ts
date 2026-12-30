@@ -18,6 +18,8 @@ export interface MadeUpServer {
   readonly system?: string;
   /** Asked for when it signs in; without one, a key lets in. */
   readonly password?: string;
+  /** Another host it is reached through asks for a password of its own first. */
+  readonly through?: { readonly host: string; readonly password: string };
   /** Its key is not known yet: whether it is the right one is asked. */
   readonly unknown?: true;
   /** What ssh says in place of a connection, and ends; when it was there, it ends now. */
@@ -72,15 +74,16 @@ if (command !== 'sh') {
     writeFileSync(world + '.partial', JSON.stringify({ ...its(), [host]: { ...of(), unknown: undefined } }));
     (await import('node:fs')).renameSync(world + '.partial', world);
   }
-  if (first.password !== undefined) {
+  for (const { at, word } of [{ at: first.through?.host, word: first.through?.password }, { at: host, word: first.password }]) {
+    if (word === undefined) continue;
     let given;
-    for (let n = 0; n < 3 && given !== first.password; n += 1) {
-      const { status, stdout } = ask('deploy@' + host + "'s password: ");
+    for (let n = 0; n < 3 && given !== word; n += 1) {
+      const { status, stdout } = ask('deploy@' + at + "'s password: ");
       if (status !== 0) break;
       given = stdout.replace(/\\n$/, '');
-      if (given !== first.password) say('Permission denied, please try again.');
+      if (given !== word) say('Permission denied, please try again.');
     }
-    if (given !== first.password) { say('deploy@' + host + ': Permission denied (publickey,password).'); process.exit(255); }
+    if (given !== word) { say('deploy@' + at + ': Permission denied (publickey,password).'); process.exit(255); }
   }
   say('Authenticated to ' + host + ' ([192.0.2.9]:22) using "' + (first.password === undefined ? 'publickey' : 'password') + '".');
   let had = '', mark, busy = 0, all = 0, sent = 0, looks = 0;

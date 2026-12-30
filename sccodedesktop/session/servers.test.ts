@@ -264,6 +264,41 @@ describe('the servers', () => {
     expect(uptime()).toBe('up 3 days\n');
   });
 
+  test('what was given for one address is not given to another of that name', async () => {
+    const { servers, state } = begin({ 'db.wrong': { password: 'of the other' }, 'db.example': { password: 'made-up' }, 'db.moved': { password: 'new there' } });
+    servers.add('db.wrong');
+    await until(() => servers.coming()?.asks !== undefined);
+    servers.answer(undefined, 'typed for the first');
+    await until(() => servers.coming()?.asks?.again === true);
+    servers.answer(undefined, 'of the other, by mistake');
+    servers.leave();
+    // A slip in the address: added again as it is meant.
+    servers.add('db.example');
+    await until(() => servers.coming()?.asks !== undefined);
+    expect(servers.coming()?.asks?.again).toBeUndefined();
+    servers.answer(undefined, 'made-up');
+    await until(() => state('db') === 'ok');
+    servers.change('db', { to: 'db.moved' });
+    await until(() => servers.one('db')?.asks !== undefined);
+    expect(servers.one('db')?.asks?.again).toBeUndefined();
+  });
+
+  test('one behind another asks for the password of each, and is let in again by what was given to each', async () => {
+    const { servers, made, state } = begin({ 'db.example': { password: 'of the server', through: { host: 'gate.example', password: 'of the gate' } } });
+    servers.add('db.example');
+    await until(() => servers.coming()?.asks !== undefined);
+    servers.answer(undefined, 'of the gate');
+    await until(() => servers.coming()?.asks !== undefined);
+    expect(servers.coming()!.asks).toEqual({ kind: 'password', text: "deploy@db.example's password:" });
+    servers.answer(undefined, 'of the server');
+    await until(() => state('db') === 'ok');
+    made.set({ 'db.example': { down: 'kex_exchange_identification: Connection closed by remote host' } });
+    await until(() => state('db') === 'away');
+    made.set({ 'db.example': { password: 'of the server', through: { host: 'gate.example', password: 'of the gate' } } });
+    await until(() => state('db') === 'ok' || servers.one('db')?.asks !== undefined);
+    expect(servers.one('db')?.asks).toBeUndefined();
+  });
+
   test('a server the file does not hold any more is not watched; one written into it is', async () => {
     const { servers, home, state, now } = begin({ 'web-1.example': {}, 'db.example': {} });
     servers.add('web-1.example');
