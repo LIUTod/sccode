@@ -13,6 +13,7 @@
 import { execFile } from 'node:child_process';
 import { chmodSync, existsSync, statSync, write } from 'node:fs';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import type { IPty } from 'node-pty';
@@ -44,6 +45,8 @@ export interface TerminalView {
   readonly shell: string;
   /** What the program in front says it is doing (its window title). */
   readonly title?: string;
+  /** The server its shell runs on, where `cwd` is; none: this computer. */
+  readonly on?: string;
   readonly cwd: string;
   /** A program is in front; without one, the shell stands at its prompt. */
   readonly busy: boolean;
@@ -72,6 +75,8 @@ export type Using = 'reading' | 'typing' | 'waiting';
 export interface Opening {
   readonly project: string;
   readonly cwd: string;
+  /** The server its shell runs on, with the project; `done`: ssh has ended, and asks for nothing any more. */
+  readonly on?: { readonly server: string; readonly done?: () => void };
   readonly by: 'person' | 'agent';
   readonly session?: string;
   /** The program and its arguments as they are run (already shut in, for the agent's), and its whole environment. */
@@ -274,14 +279,15 @@ export class Terminal {
     this.#tell = tell;
     const cols = clamp(opening.cols, 2, 500, 120);
     const rows = clamp(opening.rows, 1, 200, 40);
-    this.screen = new Screen({ cols, rows, reply: (data) => this.#send(data) });
+    this.screen = new Screen({ cols, rows, reply: (data) => this.#send(data), ...(opening.on === undefined ? {} : { there: true }) });
     this.screen.onChange = () => this.#changed();
     const [program, ...args] = opening.start.argv;
     const env = Object.fromEntries(Object.entries(opening.start.env).filter((entry): entry is [string, string] => entry[1] !== undefined));
-    this.#pty = pty().spawn(program!, args, { name: 'xterm-256color', cols, rows, cwd: opening.cwd, env, ...(process.platform === 'win32' ? { useConptyDll: true } : {}) });
+    this.#pty = pty().spawn(program!, args, { name: 'xterm-256color', cols, rows, cwd: opening.on === undefined ? opening.cwd : homedir(), env, ...(process.platform === 'win32' ? { useConptyDll: true } : {}) });
     this.#writeNoMore = writtenWhileOpen(this.#pty);
     this.#pty.onData((data) => this.#take(data));
     this.#pty.onExit(({ exitCode, signal }) => {
+      opening.on?.done?.();
       // The last of what it printed is drawn first.
       this.screen.write('', () => {
         this.#exited = { code: exitCode, ...(signal === undefined || signal === 0 ? {} : { signal }) };
@@ -336,6 +342,7 @@ export class Terminal {
       name: name.length > 80 ? `${firstOf(name, 79)}…` : name,
       shell: this.shell,
       ...(screen.title.trim() === '' ? {} : { title: firstOf(screen.title.trim(), 120) }),
+      ...(this.#opening.on === undefined ? {} : { on: this.#opening.on.server }),
       cwd,
       busy: this.busy,
       ...(command?.code === undefined || this.busy ? {} : { code: command.code }),
@@ -577,7 +584,8 @@ export class Terminal {
    * program a console waits for.
    */
   async #look(): Promise<void> {
-    if (this.#exited !== undefined || process.platform === 'win32') return;
+    // What runs on a server is not among this computer's.
+    if (this.#exited !== undefined || process.platform === 'win32' || this.#opening.on !== undefined) return;
     if (this.#asking !== undefined) return void (this.#asking = 'again');
     let name: string;
     try {
@@ -664,7 +672,7 @@ export class Terminals {
 
   /** Opens one; throws, saying why, when it cannot be. */
   open(opening: Opening): Terminal {
-    if (!existsSync(opening.cwd) || !statSync(opening.cwd).isDirectory()) throw new Error(`there is no folder ${opening.cwd}`);
+    if (opening.on === undefined && (!existsSync(opening.cwd) || !statSync(opening.cwd).isDirectory())) throw new Error(`there is no folder ${opening.cwd}`);
     const live = this.list(opening.project).filter((one) => one.exited === undefined);
     if (opening.by === 'person' && [...this.#all.values()].filter((one) => one.by === 'person' && one.exited === undefined).length >= MOST_PERSON) throw new Error(`${String(MOST_PERSON)} terminals are open, the most there can be`);
     if (opening.by === 'agent' && live.filter((one) => one.session === opening.session).length >= MOST_AGENT) throw new Error(`${String(MOST_AGENT)} of your terminals are open, the most there can be; close one`);

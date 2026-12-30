@@ -12,10 +12,13 @@
  */
 
 import { existsSync, statSync } from 'node:fs';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { isAbsolute, posix, relative, resolve } from 'node:path';
 
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
+import { pathThere } from '../far/disk.ts';
+import { farWhy, type FarMachine } from '../far/machine.ts';
+import { FarError } from '../far/sftp.ts';
 import { fenced } from '../fence.ts';
 import { toGate } from '../gate.ts';
 import { asBash, asWindows, withItsTools } from '../gitbash.ts';
@@ -45,6 +48,8 @@ export interface TerminalHandsSetup {
   readonly place: string;
   /** How a command reaches the person's servers, when they have one. */
   readonly way?: () => Way | undefined;
+  /** The server the project lies on: the agent's terminals are there. */
+  readonly far?: { readonly machine: FarMachine; readonly folder: string };
   /** Only reads (a member's). */
   readonly reads?: boolean;
 }
@@ -112,7 +117,9 @@ function finder(text: string): ((lines: string) => boolean) | undefined {
 }
 
 export function terminalHands(setup: TerminalHandsSetup): Hand[] {
-  const { lock, terminals } = setup;
+  const { lock, terminals, far } = setup;
+  /** What is typed is judged as what it does on the server, where the shell is there. */
+  const on = far === undefined ? {} : { on: far.machine.name };
   /** Where the agent's last input in each terminal was made, and whether it was a line entered. */
   const inputs = new WeakMap<Terminal, { readonly mark: Mark; readonly entered: boolean }>();
   /** The table each one shut in was opened with, and the folders named for it. */
@@ -166,14 +173,16 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
   /** The facts about a terminal, in one line. */
   const facts = (one: Terminal): string => {
     const view = one.view();
-    const at = relative(setup.project, view.cwd);
+    const at = far !== undefined && view.on !== undefined ? posix.relative(far.folder, view.cwd) : relative(setup.project, view.cwd);
     return [
       `Terminal ${String(one.n)}, ${whose(one)}`,
       view.exited !== undefined
         ? `its shell ended${view.exited.signal === undefined ? ` with exit code ${String(view.exited.code)}` : ` by signal ${String(view.exited.signal)}`}`
         : view.busy
           ? `running ${(one.front ?? 'a program').split('\n')[0]!}`
-          : `at the prompt${view.code === undefined ? '' : `, the last command ended with exit code ${String(view.code)}`}`,
+          : view.on !== undefined && one.screen.at === 'unknown'
+            ? `on ${view.on}, whose shell does not say whether a program runs`
+            : `at the prompt${view.code === undefined ? '' : `, the last command ended with exit code ${String(view.code)}`}`,
       ...(view.exited === undefined && view.full ? [`full-screen, ${String(view.cols)}×${String(view.rows)}, the cursor at row ${String(one.screen.cursor.row)}, column ${String(one.screen.cursor.col)}`] : []),
       ...(view.exited === undefined && one.quiet >= 1500 ? [`nothing printed for ${seconds(one.quiet)}`] : []),
       ...(at === '' ? [] : [`in ${at.startsWith('..') || isAbsolute(at) ? view.cwd : at}`]),
@@ -285,9 +294,9 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     const line = read && { ...read, also: [...read.also, ...goesFirst(one, its.dialect).flatMap((way) => [entered!.command, ...entered!.also].map((each) => `${way}${each}`))] };
     const decision =
       prompt && line !== undefined
-        ? await lock.check({ kind: 'run', ...line, unconfined, shell, typed: true, ...(one.agreed ? { agreed: true } : {}), ...(opens.length === 0 ? {} : { opens }) }, ctx.signal)
+        ? await lock.check({ kind: 'run', ...line, unconfined, shell, typed: true, ...on, ...(one.agreed ? { agreed: true } : {}), ...(opens.length === 0 ? {} : { opens }) }, ctx.signal)
         : // Stopping what it started itself is no more than closing it.
-          await lock.check({ kind: 'type', what, ...(prompt || stops ? {} : { program: one.front ?? one.view().name }), ...(line === undefined ? {} : { line: line.command, also: line.also, unconfined, shell }) }, ctx.signal);
+          await lock.check({ kind: 'type', what, ...(prompt || stops ? {} : { program: one.front ?? one.view().name }), ...(line === undefined ? {} : { line: line.command, also: line.also, unconfined, shell, ...on }) }, ctx.signal);
     if (ctx.signal.aborted) return { ok: false, text: 'Not typed: stopped.' };
     await ctx.gate(toGate(decision));
     if (!decision.allow) return refused('Not typed', decision);
@@ -471,10 +480,23 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
       const args = raw as { command?: unknown; cwd?: unknown; name?: unknown; writable?: unknown; unconfined?: unknown };
       const command = typeof args.command === 'string' ? args.command.trim() : '';
       if (CONTROL.test(command)) return { ok: false, text: 'Not opened: the command has control characters in it; keys are pressed with terminal.press.' };
-      const cwd = typeof args.cwd === 'string' ? resolve(setup.project, asWindows(fromHome(args.cwd))) : setup.project;
-      if (!existsSync(cwd) || !statSync(cwd).isDirectory()) return { ok: false, text: `Not opened: there is no folder ${cwd}.` };
-      const unconfined = args.unconfined === true;
-      const named = foldersNamed(args.writable, setup.project);
+      let cwd: string;
+      let there: boolean;
+      if (far === undefined) {
+        cwd = typeof args.cwd === 'string' ? resolve(setup.project, asWindows(fromHome(args.cwd))) : setup.project;
+        there = existsSync(cwd) && statSync(cwd).isDirectory();
+      } else {
+        try {
+          cwd = typeof args.cwd === 'string' ? await pathThere(far.machine, far.folder, args.cwd) : far.folder;
+          there = (await far.machine.files((files) => files.look(cwd), true))?.kind === 'folder';
+        } catch (error) {
+          return { ok: false, text: `Not opened: ${far.machine.name} cannot be reached: ${farWhy(error)}.` };
+        }
+      }
+      if (!there) return { ok: false, text: `Not opened: there is no folder ${cwd}.` };
+      // Nothing shuts a shell in there, so there is nothing to open to it.
+      const unconfined = far === undefined && args.unconfined === true;
+      const named = foldersNamed(far === undefined ? args.writable : undefined, setup.project);
       if ('not' in named) return { ok: false, text: `Not opened: ${named.not}` };
       const opens = unconfined ? [] : named.folders;
       // One decision is recorded for the call: the refusal, or the person's word when they were asked, or the rule.
@@ -487,7 +509,8 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
       const steps: Parameters<Lock['check']>[0][] = [
         { kind: 'type', what: 'open a terminal' },
         ...opens.filter((folder) => !['writable', 'scratch'].includes(writeVerdict(folder, lock.places))).map((path) => ({ kind: 'write', path, folder: true }) as const),
-        { kind: 'run', command: command === '' ? shellName(setup.shell) : command, unconfined, shell: readBy(setup.shell, cwd), typed: true, begins: true, ...(opens.length === 0 ? {} : { opens }) },
+        // A shell alone does nothing there yet: each line entered in it is asked about.
+        ...(far !== undefined && command === '' ? [] : [{ kind: 'run', command: command === '' ? shellName(setup.shell) : command, unconfined, shell: far === undefined ? readBy(setup.shell, cwd) : { cwd, dialect: 'posix' as const }, typed: true, begins: true, ...on, ...(opens.length === 0 ? {} : { opens }) } as const]),
       ];
       let within = lock.places;
       let agreed = false;
@@ -508,7 +531,21 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
       madeFor(opens);
       const { confinement } = lock;
       let one: Terminal;
-      try {
+      const given = typeof args.name === 'string' && args.name.trim() !== '' ? { name: args.name } : {};
+      if (far !== undefined) {
+        const { machine } = far;
+        try {
+          const { argv, env, shell, done } = await machine.terminal(cwd);
+          if (ctx.signal.aborted) {
+            done();
+            return { ok: false, text: 'Not opened: stopped.' };
+          }
+          const start = { argv, env: { ...env, TERM: 'xterm-256color' } };
+          one = terminals.open({ project: setup.project, cwd, on: { server: machine.name, done }, by: 'agent', session: setup.session, shell, start, ...given, confined: false, why: `it runs on ${machine.name}` });
+        } catch (error) {
+          return { ok: false, text: `Not opened: ${error instanceof FarError ? `${machine.name} cannot be reached: ` : ''}${farWhy(error)}.` };
+        }
+      } else try {
         const its = terminalEnvironment(withItsTools(setup.shell, setup.env ?? (await personsEnvironment(setup.shell))));
         const way = setup.way?.();
         // Git's `bash.exe` puts its own programs first at its start, an `ssh` among them: its start-up file puts this before them again (`shells.ts`).
@@ -521,7 +558,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
           session: setup.session,
           shell: start.argv[0]!,
           start: { argv: confinement.wrap(start.argv, within), env: start.env },
-          ...(typeof args.name === 'string' && args.name.trim() !== '' ? { name: args.name } : {}),
+          ...given,
           confined: confinement.working && !unconfined,
           ...(unconfined ? { why: 'opened without the lock' } : confinement.working ? {} : { why: confinement.why ?? 'nothing shuts commands in here' }),
           ...(unconfined ? { unconfined: true, ...(agreed ? { agreed } : {}) } : {}),
@@ -537,7 +574,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
         let ready = await one.settled({ until: () => prompted() || one.screen.text().length > 0, maxMs: PROMPT_MS, signal: ctx.signal });
         if (ready === 'until' && !prompted()) ready = await one.settled({ until: prompted, quietMs: 150, maxMs: PROMPT_MS, signal: ctx.signal });
         const { confined, why } = one.view();
-        const first = `Opened terminal ${String(one.n)}${confined ? '' : `; what runs in it is not shut in${why === undefined ? '' : `: ${why}`}`}.`;
+        const first = `Opened terminal ${String(one.n)}${far !== undefined ? ` on ${far.machine.name}` : confined ? '' : `; what runs in it is not shut in${why === undefined ? '' : `: ${why}`}`}.`;
         if (ready === 'ended') return screenOf(one, first);
         if (command === '') return screenOf(one, first);
         if (completes(one, command)) return { ok: false, text: `${first} Its command was not typed: ${COMPLETES}` };

@@ -54,6 +54,7 @@ export {
   type Pointed,
   type StepView,
 } from './browser.ts';
+export { personsThere } from './far/terminal.ts';
 export { terminalHands, type TerminalHandsSetup } from './terminal/hands.ts';
 export { personsShell, personsStart, shellName, shellsHere, terminalEnvironment, type ShellChoice } from './terminal/shells.ts';
 export { MOST_PERSON, Terminals, type Colors, type Terminal, type TerminalEvent, type TerminalView, type Told, type Using } from './terminal/terminals.ts';

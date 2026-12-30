@@ -100,7 +100,7 @@ unset RPROMPT
 bindkey -e
 `;
 
-const BASH = `# sccode's own terminals: no start-up files of the person's, a prompt that marks itself.
+export const BASH = `# sccode's own terminals: no start-up files of the person's, a prompt that marks itself.
 unset HISTFILE
 set +H
 if [ -n "\${SCCODE_FIRST-}" ]; then PATH=$SCCODE_FIRST:$PATH; unset SCCODE_FIRST; fi

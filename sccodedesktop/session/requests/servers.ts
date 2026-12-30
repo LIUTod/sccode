@@ -2,11 +2,12 @@
 
 import { existsSync } from 'node:fs';
 
-import { personsShell, real, terminalEnvironment, type TerminalView } from '@sccode/hands';
+import { real, type TerminalView } from '@sccode/hands';
 import type { ServerPatch } from '@sccode/home/store';
 
 import type { KnownHost, ServerComing, ServerNews, ServerView } from '../servers.ts';
 import type { HostArea, HostParts } from './kit.ts';
+import { openedOn } from './terminal.ts';
 
 export type { DialWhy, HostKey, KnownHost, ReadingView, ServerAsks, ServerComing, ServerNews, ServerNote, ServerReading, ServerStep, ServerTrouble, ServerView, ServiceNow } from '../servers.ts';
 
@@ -92,18 +93,7 @@ export const servers = (parts: HostParts): HostArea<Requests, Answers> => ({
       case 'server-terminal': {
         const project = real(request.project);
         if (!existsSync(project)) throw new Error(`the project folder is not there: ${request.project}`);
-        const reach = all.reach();
-        if (reach === undefined || all.one(request.server) === undefined) throw new Error(`there is no server ${request.server}`);
-        const env = parts.setup.env ?? process.env;
-        const one = parts.terminals.open({
-          project,
-          cwd: project,
-          by: 'person',
-          name: request.server,
-          shell: personsShell(process.platform, env),
-          start: { argv: [reach.program, ...reach.first, '-F', reach.config, '-t', request.server], env: terminalEnvironment(env) },
-          confined: false,
-        });
+        const one = openedOn(parts, project, request.server);
         return { terminal: one.view() };
       }
       case 'server-project': {

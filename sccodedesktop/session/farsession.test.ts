@@ -83,6 +83,19 @@ const results = (session: Session): string[] => session.lines().flatMap((line) =
 const gates = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'gate' ? [`${String(line.allow)} ${line.rule ?? line.by}`] : []));
 
 describe.skipIf(!canBeFar)('a session whose project lies on a server', () => {
+  it('its terminals are there: what is entered in one is asked about by the server\'s own rule', async () => {
+    const { session, its, asked, there } = setup([
+      calls(['python', { code: "print(sccode.call('terminal.open', {'command': 'touch from-terminal; pwd'}))" }]),
+      calls(['python', { code: "print(sccode.call('terminal.type', {'terminal': 1, 'text': 'sudo systemctl restart nginx', 'enter': True}))" }]),
+      done,
+    ], {}, false);
+    await session.send('look');
+    expect(results(session)[0]).toContain('Opened terminal 1 on web-1.');
+    expect(results(session)[0]).toContain(its.folder);
+    expect(existsSync(there('from-terminal'))).toBe(true);
+    expect(asked.map(({ why, on }) => [why, on?.name])).toEqual([['changes more of the server than the project: sudo systemctl restart nginx', 'web-1']]);
+  }, 60_000);
+
   it('is told of the server, the instructions and the branch there, and its hands work there by its paths', async () => {
     const { session, requests, its, there, place, asked, home } = setup([
       run('pwd; echo $SSH_CONNECTION'),

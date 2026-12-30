@@ -187,6 +187,8 @@ export interface Servers {
   beat(now: Date): void;
   /** How one is reached from a command: ssh by sccode's settings. Undefined while there is none to reach. */
   reach(): { readonly program: string; readonly first: readonly string[]; readonly config: string } | undefined;
+  /** What a terminal of the person's own on one runs here: ssh, which asks in it what it has to know. `command`: what runs there, instead of what a terminal there runs. Undefined: there is no such server now. */
+  terminal(which: string | FarServer, command?: string): readonly string[] | undefined;
   /** For the commands of a session. */
   readonly forSessions: ServersForSessions;
   close(): void;
@@ -756,12 +758,13 @@ export function openServers(setup: ServersSetup): Servers {
   };
   /** What stands for each of them where projects lie on it. */
   const machines = new Map<string, FarMachine>();
+  const heldAs = (which: FarServer): Held | undefined => [...held.values()].find(({ its }) => sameServer(which, { ...its, server: its.name }));
   const machineOf = ({ server, added, to, port }: FarServer): FarMachine => {
     const key = JSON.stringify([server, added, to, port ?? 22]);
     const had = machines.get(key);
     if (had !== undefined) return had;
     const made = farMachine(server, async (before, after) => {
-      const one = [...held.values()].find(({ its }) => sameServer({ server, added, to, ...(port === undefined ? {} : { port }) }, { ...its, server: its.name }));
+      const one = heldAs({ server, added, to, ...(port === undefined ? {} : { port }) });
       if (one === undefined) throw new FarError('gone', 'it is not among the servers of sccode any more');
       await reached(one);
       if (one.windows !== undefined) throw new FarError('unsupported', 'it runs Windows, where sccode does not work in a project yet');
@@ -1063,6 +1066,10 @@ export function openServers(setup: ServersSetup): Servers {
     },
     reach() {
       return standing === undefined || held.size === 0 ? undefined : { program: standing.program, first: setup.ssh?.first ?? [], config: configAt(standing.folder) };
+    },
+    terminal(which, command) {
+      const one = typeof which === 'string' ? held.get(which) : heldAs(which);
+      return one === undefined || standing === undefined ? undefined : [standing.program, ...(setup.ssh?.first ?? []), '-F', configAt(standing.folder), '-t', one.its.name, ...(command === undefined ? [] : [command])];
     },
     forSessions: {
       all() {

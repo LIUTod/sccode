@@ -399,7 +399,7 @@ export const walk: AreaWalk = {
     // The service fails with two open, one of them in another folder.
     click('.term-none .btn');
     await until(() => here().length === 1, 8000);
-    await terminals.open(session, project, undefined, `${here()[0]!.cwd}/tools`);
+    await terminals.open(session, project, undefined, { cwd: `${here()[0]!.cwd}/tools` });
     await until(() => here().length === 2, 8000);
     await actions.closePanel();
     // Something loaded in the page meanwhile, as a preview does: the window is still there for the service that starts after this one.

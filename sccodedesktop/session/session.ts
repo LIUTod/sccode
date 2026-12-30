@@ -986,7 +986,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   // Terminals (`hands/terminal/`): this session's own, and the person's to read. A member reads them, and opens none.
   const terminals = setup.terminals ?? new Terminals();
   // One opened before a server is joined goes there as well once it is.
-  if (far === undefined) libraryHands.push(...terminalHands({ lock, terminals, project, session: id, shell: shellPath, ...env, way: () => route?.way(), place: join(setup.home.root, 'run', 'shell'), ...(memberOf === undefined ? {} : { reads: true }) }));
+  libraryHands.push(...terminalHands({ lock, terminals, project, session: id, shell: shellPath, ...env, ...(far === undefined ? {} : { far: { machine: far.machine, folder: far.folder } }), way: () => route?.way(), place: join(setup.home.root, 'run', 'shell'), ...(memberOf === undefined ? {} : { reads: true }) }));
   const python = pythonHand({ lock, project, files: folder.files, ...env, library: () => library, background: { front, jobs: shell.jobs } });
   /** What the model was told of by its path on this computer: what sccode keeps, and what the person handed over. */
   const isHere = (path: string): boolean => holderOf(path, [setup.home.root, real(setup.home.root), ...(setup.user === undefined ? [] : [join(setup.user, '.agents')])]) !== undefined || writer.lines().some((line) => line.kind === 'said' && line.who === 'person' && (line.parts ?? []).some((part) => part.type === 'file' && part.path === path));

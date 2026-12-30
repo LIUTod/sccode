@@ -94,7 +94,7 @@ export class Screen {
   readonly #modes = new Map<number, boolean>();
   #cursor: string | undefined;
 
-  constructor(setup: { readonly cols: number; readonly rows: number; readonly scrollback?: number; readonly reply: (data: string) => void; readonly platform?: NodeJS.Platform }) {
+  constructor(setup: { readonly cols: number; readonly rows: number; readonly scrollback?: number; readonly reply: (data: string) => void; readonly platform?: NodeJS.Platform; /** Its shell runs on a server: the folders it tells of are there. */ readonly there?: boolean }) {
     const { Terminal, SerializeAddon, Unicode11Addon } = engines();
     const term = new Terminal({ cols: setup.cols, rows: setup.rows, scrollback: setup.scrollback ?? SCROLLBACK, allowProposedApi: true, ...((setup.platform ?? process.platform) === 'win32' ? { windowsPty: WINDOWS_CONSOLE } : {}) });
     this.#term = term;
@@ -121,7 +121,7 @@ export class Screen {
         // A folder with a % in its name, written as it is.
       }
       // On Windows a drive comes as `/C:/a`, or as `/c/a` from Git's bash.
-      this.cwd = /^\/[A-Za-z]:\//.test(folder) ? folder.slice(1) : asWindows(folder);
+      this.cwd = setup.there === true ? folder : /^\/[A-Za-z]:\//.test(folder) ? folder.slice(1) : asWindows(folder);
       this.onChange();
       return true;
     });

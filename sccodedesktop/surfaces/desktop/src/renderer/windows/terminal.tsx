@@ -5,6 +5,7 @@
  * the button over the screen gives it back.
  */
 
+import { standIn } from '@sccode/session/standinpath';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 import { bridge } from '../bridge.ts';
@@ -35,6 +36,8 @@ const KEYS = MAC ? { find: '⌘F', clear: '⌘K', new: '⌘T', close: '⌘W', co
 /** Whose it is, seen from this session: the person's, its agent's, or that of another session's agent. */
 type Whose = 'person' | 'agent' | 'other';
 const whoseOf = (one: TerminalView, session: string): Whose => (one.by === 'person' ? 'person' : one.session === session ? 'agent' : 'other');
+/** Where it stands: on a server with its name before the folder there, which the shell may not have told yet. */
+const standsAt = ({ on, cwd }: TerminalView): string => (on === undefined ? cwd : cwd === '~' ? on : `${on}:${cwd}`);
 const labelOf = (one: TerminalView): string => `${String(one.n)} · ${one.name}`;
 
 /** Sessions whose window opened a terminal by itself, there being none: once, so closing the last one is not undone. */
@@ -190,7 +193,7 @@ export function TerminalWindow({ session, project }: { readonly session: string;
 
   const nothing = named !== undefined && here.length === 0;
   const again = async (gone: TerminalView): Promise<void> => {
-    const one = await terminals.open(session, project, view.current?.room(), gone.cwd);
+    const one = await terminals.open(session, project, view.current?.room(), gone);
     if (one === undefined) return;
     forget([gone]);
     focusSoon.current = true;
@@ -327,10 +330,10 @@ function Ended({ session, project, onAgain }: { readonly session: string; readon
       </header>
       <ul>
         {all.map((one) => (
-          <li key={`${one.id} ${one.opened}`} title={one.cwd}>
+          <li key={`${one.id} ${one.opened}`} title={standsAt(one)}>
             <span className="name">{one.name}</span>
-            <PathName path={one.cwd} />
-            <button type="button" className="lk" title={t('在 {path} 重新打开', { path: one.cwd })} onClick={() => onAgain(one)}>
+            <PathName path={standsAt(one)} />
+            <button type="button" className="lk" title={t('在 {path} 重新打开', { path: standsAt(one) })} onClick={() => onAgain(one)}>
               {t('重新打开')}
             </button>
           </li>
@@ -401,7 +404,7 @@ function Row(props: {
               role="tab"
               aria-selected={on}
               tabIndex={on ? 0 : -1}
-              title={[whose === 'person' ? undefined : t('由会话「{title}」打开', { title: titleOf(one.session) }), stateOf(one), one.cwd].filter((part) => part !== undefined).join('\n')}
+              title={[whose === 'person' ? undefined : t('由会话「{title}」打开', { title: titleOf(one.session) }), stateOf(one), standsAt(one)].filter((part) => part !== undefined).join('\n')}
               onClick={() => props.onGo(one)}
               onDoubleClick={() => props.onRename(one.id)}
               onKeyDown={keys}
@@ -450,7 +453,7 @@ function Facts({ one, session }: { readonly one: TerminalView; readonly session:
   const facts: { readonly text: ReactNode; readonly title?: string | undefined; /** Gives way when there is no room for all. */ readonly long?: true }[] = [];
   if (whose === 'person') facts.push({ text: t('手动打开') });
   if (whose === 'other') facts.push({ text: t('来自「{title}」', { title: titleOf(one.session) }), long: true });
-  facts.push(one.confined ? { text: t('在沙箱中') } : { text: t('不在沙箱中') });
+  facts.push(one.on !== undefined ? { text: t('在 {name} 上', { name: one.on }) } : one.confined ? { text: t('在沙箱中') } : { text: t('不在沙箱中') });
   if (one.exited !== undefined) facts.push({ text: t('已退出（退出码 {code}）', { code: one.exited.code }) });
   else if (whose === 'person') facts.push({ text: t('Agent 可读，不可输入') });
   else if (one.taken) facts.push({ text: t('Agent 的输入已暂停') });
@@ -848,7 +851,7 @@ function Menu(props: {
           +
         </button>
       </div>
-      {shells.length < 2 ? null : (
+      {shells.length < 2 || standIn(one.project) !== undefined ? null : (
         <>
           <hr />
           <div className="tmenu-head">{t('新终端使用')}</div>

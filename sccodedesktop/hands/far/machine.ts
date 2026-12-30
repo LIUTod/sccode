@@ -10,6 +10,7 @@ import { NOT_FOUND } from '../environment.ts';
 import { guarded } from '../guard.ts';
 import { farAccount, startFar, type FarAccount, type FarProcess, type Reached } from './run.ts';
 import { FarError, openSftp, type Sftp } from './sftp.ts';
+import { agentsThere } from './terminal.ts';
 
 /** What to ssh stands before and after the server's name; waits until it is connected, or throws why it is not. */
 export type Reach = (before: readonly string[], after: readonly string[]) => Promise<Reached>;
@@ -27,6 +28,8 @@ export interface FarMachine {
   files<T>(work: (files: Sftp) => Promise<T>, looks?: true): Promise<T>;
   account(): Promise<FarAccount>;
   start(command: string, folder: string, env?: Readonly<Record<string, string>>): Promise<FarProcess>;
+  /** How ssh is started for a terminal of the agent's in a folder there; `shell`: the one that runs in it. */
+  terminal(folder: string): Promise<Reached & { readonly shell: string }>;
   /** A command of sccode's own: short, and its output whole. */
   ask(command: string, folder: string, more?: { readonly env?: Readonly<Record<string, string>>; readonly ms?: number; readonly input?: string | Buffer }): Promise<Came>;
   /** Another machine may answer from now on (its address was changed, it was taken away): what was read of this one is forgotten, its channel shut. */
@@ -112,6 +115,10 @@ export function farMachine(name: string, reach: Reach, idle = IDLE_MS): FarMachi
       guarded(far.child);
       far.child.once('exit', (code) => void (code === NOT_FOUND && account !== undefined && (account.missed = true)));
       return far;
+    },
+    async terminal(folder) {
+      const { bash, env } = await machine.account();
+      return { ...(await reach(['-tt'], [agentsThere({ folder, bash, env })])), shell: bash ? 'bash' : 'sh' };
     },
     async ask(command, folder, { env = {}, ms = ASK_MS, input } = {}) {
       const { shell, env: its } = await machine.account();

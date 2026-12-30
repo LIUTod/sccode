@@ -6,6 +6,7 @@ export const words: Readonly<Record<string, string>> = {
   '已添加的服务器：状态、记录和终端': 'The servers added: status, history and terminal',
   // approve.tsx, approving.ts, serverwords.ts: what a yes lets run there
   '接入 {name} 并运行命令': 'Connect the session to {name} and run a command',
+  '在 {name} 上': 'On {name}',
   '在 {name} 上运行命令': 'Run a command on {name}',
   '更改服务器以外的内容': 'Change something beyond the server',
   '更改服务器上项目以外的内容': 'Change something on the server outside the project',

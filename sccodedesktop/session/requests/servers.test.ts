@@ -9,11 +9,12 @@ import { afterAll, describe, expect, it } from 'vitest';
 import type { Confinement } from '@sccode/hands';
 import type { Answer, Request as ModelRequest } from '@sccode/kernel';
 
+import { canBeFar } from '../../hands/far/testing.ts';
 import { madeUpSsh, type MadeUpServer } from '../../hands/servers/testing.ts';
 import { until } from '../../limits.ts';
 import { openHost, type Host } from '../host.ts';
 import type { Notice, Request, Response } from '../protocol.ts';
-import { readRecord, sessionFolder, openHome, addSchedule } from '@sccode/home/store';
+import { readRecord, readServers, sessionFolder, openHome, addSchedule, placeFar } from '@sccode/home/store';
 import { posixShell } from '../testing.ts';
 import type { ServerView } from './servers.ts';
 
@@ -229,6 +230,39 @@ describe('the servers, asked for', () => {
     // A no is no connection either.
     expect(readFileSync(ssh.log, 'utf8').split('\n').filter((line) => line.includes('uptime') && line.includes('db.example'))).toHaveLength(3);
   }, 30_000);
+
+  it.skipIf(!canBeFar)('a terminal of the person\'s in a project that lies on one is there; one that ended is opened again where it was', async () => {
+    const user = realpathSync(mkdtempSync(join(tmpdir(), 'sccode-account-')));
+    made.push(user);
+    const folder = join(user, "ana's shop");
+    mkdirSync(join(folder, 'src'), { recursive: true });
+    const { ask, add, home, project, notices } = await setup({ 'web-1.example': { real: user } });
+    await add('deploy@web-1.example');
+    const { name: server, added, to } = readServers(home)[0]!;
+    const place = placeFar(home, { server, added, to }, folder);
+    const { session } = await ask<{ session: string }>({ kind: 'open', project: place.project });
+    type Opened = { ok: boolean; error?: string; terminal: { id: string; on?: string; cwd: string; name: string; by: string; project: string } };
+    /** Its screen, once the words are on it. */
+    const shows = async (terminal: string, words: string): Promise<void> => {
+      await ask({ kind: 'terminal-follow', terminal, follow: terminal });
+      await until(() => notices.some((one) => one.notice === 'terminal-output' && one.follow === terminal && JSON.stringify(one).includes(words)));
+    };
+    const { terminal: first } = await ask<Opened>({ kind: 'terminal-open', session, project: place.project });
+    expect(first).toMatchObject({ on: 'web-1', cwd: folder, name: 'web-1', by: 'person', project: place.project });
+    await ask({ kind: 'terminal-write', terminal: first.id, data: 'echo "in $(basename "$PWD")"\r' });
+    await shows(first.id, "in ana's shop");
+    // Where it stood when it ended: a folder there, as its view had it.
+    const { terminal: again } = await ask<Opened>({ kind: 'terminal-open', session, project: place.project, cwd: join(folder, 'src'), on: 'web-1' });
+    expect(again).toMatchObject({ on: 'web-1', cwd: join(folder, 'src') });
+    // One on it from a project of this computer, and that again.
+    const { session: here } = await ask<{ session: string }>({ kind: 'open', project });
+    const { terminal: beside } = await ask<Opened>({ kind: 'server-terminal', server: 'web-1', project });
+    expect(beside).toMatchObject({ on: 'web-1', cwd: '~', project });
+    expect((await ask<Opened>({ kind: 'terminal-open', session: here, project, cwd: '~', on: 'web-1' })).terminal).toMatchObject({ on: 'web-1', cwd: '~', project });
+    // Taken away, it is said; this computer's shell is not opened instead.
+    await ask({ kind: 'server-do', what: 'remove', server: 'web-1' });
+    expect(await ask<Opened>({ kind: 'terminal-open', session, project: place.project })).toMatchObject({ ok: false, error: 'there is no server web-1' });
+  });
 
   it('a scheduled task is joined to the servers its words name', async () => {
     const { host, add, project, asked, home } = await setup({ 'web-1.example': {}, 'db.example': {} });

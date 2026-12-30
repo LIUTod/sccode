@@ -40,14 +40,14 @@ import { statSync } from 'node:fs';
 import { looking, readable, readOnly, real, unlocked, writeVerdict, type Places } from './places.ts';
 import type { Confinement } from './confine.ts';
 import { dangersIn, outwardIn, saidFromHere, type Danger, type Lookup, type LostIn } from './danger.ts';
-import { beyondProject, keysFar, looksFar } from './farrun.ts';
+import { beyondProject, keysFar, looksFar, type FarGround } from './farrun.ts';
 import { looksOnly } from './looks.ts';
-import type { Dialect } from './reading.ts';
+import { commandsIn, type Dialect } from './reading.ts';
 import { isOwn } from './opened.ts';
 import { homeNamed } from './ours.ts';
 import { OUTWARD_IN_CODE } from './outward.ts';
 import { describeRule, offersFor, onlyCalls, ruling } from './rules.ts';
-import { holding, keysNamed, keysUnder } from './secrets.ts';
+import { holding, keysNamed, keysUnder, type KeysNamed } from './secrets.ts';
 import { farIn, type Far, type LockServer } from './there.ts';
 import { standsFor, thereOf, type FarPlace, type Rule } from '@sccode/home/store';
 
@@ -103,9 +103,9 @@ export type Action =
    * was started in: what is asked about is acting in it, as on a page. `line`: what is entered; a program that ends
    * leaves it to the shell, and one that is an agent itself may do it, so a line that reaches beyond this computer, or
    * that the person's rules refuse, or that cannot be taken back, is held to the same as a command. `unconfined` and
-   * `shell`, `also`: as for a `run`.
+   * `shell`, `also`, `on`: as for a `run`.
    */
-  | { readonly kind: 'type'; readonly what: string; readonly program?: string; readonly line?: string; readonly also?: readonly string[]; readonly unconfined?: boolean; readonly shell?: { readonly cwd: string; readonly dialect?: Dialect } }
+  | { readonly kind: 'type'; readonly what: string; readonly program?: string; readonly line?: string; readonly also?: readonly string[]; readonly unconfined?: boolean; readonly on?: string; readonly shell?: { readonly cwd: string; readonly dialect?: Dialect } }
   /** Reaching the network to read an address (a page fetched, a page opened): reading, except that careful asks. */
   | { readonly kind: 'fetch'; readonly url: string };
 
@@ -289,13 +289,25 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
     });
   };
 
+  /** Where a command of the project's on its server stands; undefined for one of this computer. */
+  const groundOf = (action: Extract<Action, { kind: 'run' }>): (FarGround & { readonly server: OnServer }) | undefined => {
+    if (on === undefined || action.on === undefined) return undefined;
+    const user = on.user();
+    return { server: on, project: on.place.folder, cwd: action.shell?.cwd ?? on.place.folder, ...(user === undefined ? {} : { user }) };
+  };
+
   /** What a shell command does that cannot be taken back. */
-  const irreversible = async (action: Extract<Action, { kind: 'run' }>): Promise<readonly Danger[]> =>
+  const irreversible = async (action: Extract<Action, { kind: 'run' }>): Promise<readonly Danger[]> => {
+    const ground = groundOf(action);
+    if (ground !== undefined) return dangersIn(action.command, { ...ground, places: setup.places, confined: false, there: ground.server.there, ...(ground.server.lost === undefined ? {} : { lost: ground.server.lost }) });
+    return irreversibleHere(action);
+  };
+  const irreversibleHere = async (action: Extract<Action, { kind: 'run' }>): Promise<readonly Danger[]> =>
     action.shell === undefined || setup.undo === undefined ? [] : dangersIn(action.command, { ...setup.undo, ...action.shell, places: opening(setup.places, action), confined: confinement.working && !action.unconfined });
 
   /** Where a command names something in sccode's home that nothing would keep it from; none where the system does. What the library is asked for asks by itself. */
   const openHome = (action: Extract<Action, { kind: 'run' }>): readonly { readonly start: number; readonly end: number }[] =>
-    confinement.working || (action.library === true && onlyCalls(action.command, action.shell?.dialect)) ? [] : homeNamed(action.command, action.shell, placesNow());
+    action.on !== undefined || confinement.working || (action.library === true && onlyCalls(action.command, action.shell?.dialect)) ? [] : homeNamed(action.command, action.shell, placesNow());
   const HOME_OPEN = "names sccode's own folder, and nothing would stop it there";
 
   /** Of what a line entered in a terminal may be: one that is never done, else the first that cannot be done unasked, else the line itself. */
@@ -304,12 +316,19 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
     const never = all.find((one) => ruling(rules, one)?.effect === 'deny');
     if (never !== undefined) return never;
     for (const one of all) if ((await irreversible(one)).length > 0 || openHome(one).length > 0 || outward(one).length > 0 || keysIn(one).length > 0) return one;
+    const ground = groundOf(action);
+    // There one that only looks is not asked about: it is that only when it looks whatever it is.
+    if (ground !== undefined) return all.find(({ command }) => looksFar(command, ground) === undefined && beyondProject(command, ground).length > 0) ?? all.find(({ command }) => looksFar(command, ground) === undefined) ?? action;
     return action;
   };
+  /** What the person said is never done, on this computer or there. */
+  const forbidden = (rules: readonly Rule[], action: Action): Rule | undefined =>
+    [action, ...(action.kind === 'run' && action.on !== undefined ? [{ ...action, command: saidFromHere(`ssh ${action.on}`, action.command) }] : [])].map((one) => ruling(rules, one)).find((one) => one?.effect === 'deny')?.rules[0];
 
   /** The files holding keys that a command names and would print, but for those a rule of the person's, for the very file, lets be read. */
-  const keysIn = (action: Extract<Action, { kind: 'run' }>): ReturnType<typeof keysNamed> => {
-    const named = action.shell === undefined ? [] : keysNamed(action.command, action.shell);
+  const keysIn = (action: Extract<Action, { kind: 'run' }>): readonly KeysNamed[] => {
+    const ground = groundOf(action);
+    const named = ground !== undefined ? keysFar(action.command, ground).map((one) => ({ ...one, path: standsFor(ground.server.place, one.path) })) : action.shell === undefined ? [] : keysNamed(action.command, action.shell);
     const may = named.length === 0 ? [] : (setup.rules?.() ?? []).flatMap((rule) => (rule.allow === 'read' && rule.path !== undefined ? [real(rule.path)] : []));
     return named.filter(({ path }) => !may.includes(path));
   };
@@ -367,13 +386,12 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
   };
 
   /** A command of the project's on its server: nothing shuts it in there, so it goes by what it does. */
-  const there = async (server: OnServer, action: Extract<Action, { kind: 'run' }>, mode: Mode, signal: AbortSignal, again: boolean, key: typeof putToPerson): Promise<Decision> => {
-    const user = server.user();
-    const ground = { project: server.place.folder, cwd: action.shell?.cwd ?? server.place.folder, ...(user === undefined ? {} : { user }) };
+  const there = async (ground: NonNullable<ReturnType<typeof groundOf>>, action: Extract<Action, { kind: 'run' }>, mode: Mode, signal: AbortSignal, again: boolean, key: typeof putToPerson): Promise<Decision> => {
+    if (mode === 'read-only' && action.typed === true) return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: terminals are only read now.' };
     const seen = looksFar(action.command, ground);
     // One that goes through folders may come upon keys: whoever has each step put to them is asked.
-    if (seen !== undefined && (mode !== 'careful' || !seen.through)) return { allow: true, by: 'rule', rule: 'looks' };
-    const dangers = mode === 'trust' && !again ? [] : await dangersIn(action.command, { ...ground, places: setup.places, confined: false, there: server.there, ...(server.lost === undefined ? {} : { lost: server.lost }) });
+    if (seen !== undefined && action.unread !== true && (mode !== 'careful' || !seen.through)) return { allow: true, by: 'rule', rule: 'looks' };
+    const dangers = mode === 'trust' && !again ? [] : await irreversible(action);
     if (mode === 'trust' && dangers.length === 0) return { allow: true, by: 'rule', rule: 'trust' };
     if (mode === 'read-only') return key(action, `run while read-only, and nothing would stop it writing: ${action.command}`, signal, undefined, dangers.length === 0 ? {} : { dangers, marks: dangers });
     if (dangers.length > 0) return key(action, `cannot be taken back: ${action.command}`, signal, undefined, { dangers, marks: dangers });
@@ -381,9 +399,10 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
     if (beyond.length > 0) return key(action, `changes more of the server than the project: ${action.command}`, signal, undefined, { marks: beyond });
     const marks = outward(action);
     if (marks.length > 0) return key(action, `reaches beyond the server: ${action.command}`, signal, undefined, { marks });
-    const may = (setup.rules?.() ?? []).flatMap((rule) => (rule.allow === 'read' && rule.path !== undefined ? [rule.path] : []));
-    const printed = keysFar(action.command, ground).map((one) => ({ ...one, path: standsFor(server.place, one.path) })).filter(({ path }) => !may.includes(path));
+    const printed = keysIn(action);
     if (printed.length > 0) return key(action, `print a file that holds keys: ${action.command}`, signal, undefined, { marks: printed.map(({ start, end }) => ({ start, end })), offers: printed.some(({ path }) => /[*?[]/.test(named(path))) ? [] : [...new Set(printed.map(({ path }) => path))].map((path): Rule => ({ allow: 'read', path })) });
+    // A rule of theirs is about a command that is known.
+    if (action.unread === true) return key(action, `run in a terminal, whose line does not show all that was typed: ${action.command}`, signal, undefined, { offers: [] });
     return mode === 'careful' ? key(action, `run: ${action.command}`, signal) : { allow: true, by: 'rule', rule: 'in-the-project' };
   };
 
@@ -430,10 +449,11 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
         if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: terminals are only read now.' };
         const { line } = action;
         if (line !== undefined) {
-          const entered = await asRead({ kind: 'run', command: line, unconfined: action.unconfined === true, ...(action.shell === undefined ? {} : { shell: action.shell }), ...(action.also === undefined ? {} : { also: action.also }) }, rules);
-          const denied = ruling(rules, entered);
-          if (denied?.effect === 'deny') return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${ruleSaid(denied.rules[0]!)}` };
-          const far = farOf({ ...entered, command: line, ...(action.also === undefined ? {} : { also: action.also }) });
+          const entered = await asRead({ kind: 'run', command: line, unconfined: action.unconfined === true, ...(action.shell === undefined ? {} : { shell: action.shell }), ...(action.also === undefined ? {} : { also: action.also }), ...(action.on === undefined ? {} : { on: action.on }) }, rules);
+          const never = forbidden(rules, entered);
+          if (never !== undefined) return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${ruleSaid(never)}` };
+          const ground = groundOf(entered);
+          const far = ground !== undefined ? undefined : farOf({ ...entered, command: line, ...(action.also === undefined ? {} : { also: action.also }) });
           const joined = await joining(entered, far, mode, rules, signal, undefined, key);
           if (joined !== undefined) return joined;
           if (far?.looks === true) return { allow: true, by: 'rule', rule: 'looks' };
@@ -444,8 +464,11 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
           if (mode !== 'trust') {
             const home = openHome(entered);
             if (home.length > 0) return key(entered, `${HOME_OPEN}: ${entered.command}`, signal, undefined, { marks: home, offers: [] });
+            // The program that takes it is not shut in either; words that are no command line are for it alone.
+            const beyond = ground === undefined || commandsIn(entered.command) === undefined ? [] : beyondProject(entered.command, ground);
+            if (beyond.length > 0) return key(entered, `changes more of the server than the project: ${entered.command}`, signal, undefined, { marks: beyond });
             const marks = outward(entered);
-            if (marks.length > 0) return key(entered, `reaches beyond this computer: ${entered.command}`, signal, undefined, { marks });
+            if (marks.length > 0) return key(entered, `reaches beyond ${ground === undefined ? 'this computer' : 'the server'}: ${entered.command}`, signal, undefined, { marks });
           }
         }
         if (mode === 'careful' && action.program !== undefined) return key(action, `type into a program: ${action.what}`, signal);
@@ -468,7 +491,8 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
         if (mode === 'trust') return { allow: true, by: 'rule', rule: 'trust' };
         return key(action, `set up work that runs when no one is watching: ${action.what}`, signal);
       case 'run': {
-        if (on !== undefined && action.on !== undefined) return there(on, action, mode, signal, again, key);
+        const ground = groundOf(action);
+        if (ground !== undefined) return there(ground, action, mode, signal, again, key);
         const far = farOf(asked ?? action);
         const joined = await joining(action, far, mode, rules, signal, action.unconfined ? unlocked(places) : opening(places, action), key);
         if (joined !== undefined) return joined;
@@ -529,8 +553,8 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
       const unread = setup.unread?.();
       const places = placesNow(rules);
       // What the person said is never done is not, whatever the mode.
-      const ruled = [action, ...(action.kind === 'run' && action.on !== undefined ? [{ ...action, command: saidFromHere(`ssh ${action.on}`, action.command) }] : [])].map((one) => ruling(rules, one)).find((one) => one?.effect === 'deny');
-      if (ruled !== undefined) return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${ruleSaid(ruled.rules[0]!)}` };
+      const never = forbidden(rules, action);
+      if (never !== undefined) return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${ruleSaid(never)}` };
       if (unread === undefined) return decided(action, setup.mode(), rules, places, signal, again, putToPerson, whole);
       const asking: typeof putToPerson = (what, why, stopping, within, seen) => putToPerson(what, why, stopping, within, { ...seen, offers: [], unread });
       const mode = setup.mode();

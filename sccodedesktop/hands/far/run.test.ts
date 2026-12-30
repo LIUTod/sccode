@@ -73,7 +73,7 @@ test.skipIf(shells.length === 0)('a command of any length gets there, and what i
 
 const posix = shells.filter((path) => !path.endsWith('tcsh'));
 test.each(posix)('%s: stopped, it ends with all it started; deaf to that, it is ended', async (shell) => {
-  const { child, said, closed } = start(`trap 'echo asked; exit 3' TERM; sleep 60 & echo $!; wait`, { shell });
+  const { child, said, closed } = start(`trap 'echo asked; exit 3' TERM; sleep 60 & p=$!; sleep 0.3; echo $p; wait`, { shell }); // What a shell has only just begun may still take a signal as the shell itself would.
   await until(() => /^\d+\n/.test(said.out));
   void killGroup(child, 'SIGTERM');
   await closed;
@@ -139,7 +139,7 @@ test.each(posix)('the account (%s) is read with what its start-up files set', as
   const home = folder();
   execFileSync('/bin/sh', ['-c', `for f in .profile .bash_profile .zprofile; do printf 'echo hello from the start-up file\\nexport PATH="/opt/managed/bin:$PATH"\\nexport TWO="first\\nsecond"\\n' > "$1/$f"; done`, 'x', home]);
   const { env, ...account } = await farAccount({ argv: ['/bin/sh', '-c'], env: { HOME: home, SHELL: shell, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', SSH_CONNECTION: '192.0.2.1 1 192.0.2.2 22' }, done: () => undefined });
-  expect(account).toEqual({ shell, home });
+  expect(account).toEqual({ shell, home, bash: ['/bin/bash', '/usr/bin/bash'].some((path) => existsSync(path)) });
   expect(env['PATH']).toContain('/opt/managed/bin');
   expect(env['TWO']).toBe('first\nsecond');
   expect(env['SSH_CONNECTION']).toBeUndefined();

@@ -6,7 +6,8 @@
 
 import { existsSync } from 'node:fs';
 
-import { personsShell, personsStart, real, shellName, shellsHere, terminalEnvironment, type Colors, type ShellChoice, type Terminal, type TerminalView, type Told } from '@sccode/hands';
+import { personsShell, personsStart, personsThere, real, shellName, shellsHere, terminalEnvironment, type Colors, type ShellChoice, type Terminal, type TerminalView, type Told } from '@sccode/hands';
+import { farAt, type FarServer } from '@sccode/home/store';
 
 import { again, frontAfter, NO_FRONT, type Front, type FrontEvent } from '../front.ts';
 import type { HostArea, HostParts } from './kit.ts';
@@ -14,8 +15,11 @@ import type { HostArea, HostParts } from './kit.ts';
 export type Requests =
   /** The project's terminals, and which is in front in this session's window; without a project, all there are. */
   | { readonly kind: 'terminals'; readonly project?: string; readonly session?: string }
-  /** A terminal of the person's, in the project's folder or `cwd` (where one that ended stood), with their login shell or one of `terminal-shells`. */
-  | { readonly kind: 'terminal-open'; readonly project: string; readonly session: string; readonly cwd?: string; readonly shell?: string; readonly cols?: number; readonly rows?: number }
+  /**
+   * A terminal of the person's, in the project's folder or `cwd` (where one that ended stood), with their login shell or
+   * one of `terminal-shells`. For a project on a server it is there; `on`: another that ended was on this one.
+   */
+  | { readonly kind: 'terminal-open'; readonly project: string; readonly session: string; readonly cwd?: string; readonly on?: string; readonly shell?: string; readonly cols?: number; readonly rows?: number }
   | { readonly kind: 'terminal-shells' }
   /** What the person typed or pasted, as the keyboard sends it. */
   | { readonly kind: 'terminal-write'; readonly terminal: string; readonly data: string }
@@ -55,6 +59,16 @@ export type Notices =
 
 /** Followings kept at once: a face that went away without a word leaves its own behind, and the oldest go. */
 const MOST_FOLLOWED = 64;
+
+/** The folder a terminal on a server stands in as long as its shell does not say: the account's own. */
+const OWN = '~';
+/** A terminal of the person's on a server: ssh as they would type it, in a folder there. */
+export function openedOn({ terminals, servers, setup }: HostParts, project: string, which: string | FarServer, folder = OWN, size: { readonly cols?: number; readonly rows?: number } = {}): Terminal {
+  const name = typeof which === 'string' ? which : which.server;
+  const argv = servers.terminal(which, folder === OWN ? undefined : personsThere(folder));
+  if (argv === undefined) throw new Error(`there is no server ${name}`);
+  return terminals.open({ project, cwd: folder, on: { server: name }, by: 'person', name, shell: 'sh', start: { argv, env: terminalEnvironment(setup.env ?? process.env) }, confined: false, ...size });
+}
 
 export function terminal(parts: HostParts): HostArea<Requests, Answers> {
   const { terminals, tell } = parts;
@@ -123,6 +137,14 @@ export function terminal(parts: HostParts): HostArea<Requests, Answers> {
         case 'terminal-open': {
           const project = real(request.project);
           if (!existsSync(project)) throw new Error(`the project folder is not there: ${request.project}`);
+          const size = { ...(request.cols === undefined ? {} : { cols: request.cols }), ...(request.rows === undefined ? {} : { rows: request.rows }) };
+          const place = farAt(parts.home, project);
+          const which = place ?? request.on;
+          if (which !== undefined) {
+            const one = openedOn(parts, project, which, request.cwd ?? place?.folder, size);
+            happened(request.session, { kind: 'picks', id: one.id });
+            return { terminal: one.view() };
+          }
           const env = parts.setup.env ?? process.env;
           const shell = request.shell ?? parts.setup.shell ?? personsShell(process.platform, env);
           if (request.shell !== undefined && !shellsHere(process.platform, env).some((one) => one.path === request.shell)) throw new Error(`${request.shell} is not a shell of this computer`);
@@ -134,8 +156,7 @@ export function terminal(parts: HostParts): HostArea<Requests, Answers> {
             shell,
             start: { argv: start.argv, env: { ...terminalEnvironment(env), ...start.env } },
             confined: false,
-            ...(request.cols === undefined ? {} : { cols: request.cols }),
-            ...(request.rows === undefined ? {} : { rows: request.rows }),
+            ...size,
           });
           happened(request.session, { kind: 'picks', id: one.id });
           return { terminal: one.view() };

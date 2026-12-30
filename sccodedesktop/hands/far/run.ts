@@ -235,6 +235,8 @@ export interface FarAccount {
   readonly shell: string;
   readonly env: Readonly<Record<string, string>>;
   readonly home: string;
+  /** Whether there is a bash, for the agent's terminals. */
+  readonly bash: boolean;
 }
 
 /** The shell of the account there, and its environment as a terminal has it: what version managers put on PATH is often set only for one a person types in. */
@@ -246,7 +248,7 @@ export function farAccount(reached: Reached): Promise<FarAccount> {
     's=${SHELL:-/bin/sh}',
     // A shell that reads commands otherwise, or refuses, is not what commands are written for.
     'case ${s##*/} in sh|bash|zsh|ksh|mksh|dash|ash) ;; *) s=$(command -v bash || echo /bin/sh);; esac',
-    `printf '@${mark} %s\\n%s\\n' "$s" "$HOME"`,
+    `printf '@${mark} %s\\n%s\\n%s\\n' "$s" "$HOME" "$(command -v bash)"`,
     `"$s" -i -l -c ${quoted(print)} </dev/null 2>/dev/null &`,
     'p=$!',
     '{ sleep 8; kill "$p"; } >/dev/null 2>&1 &',
@@ -269,7 +271,7 @@ export function farAccount(reached: Reached): Promise<FarAccount> {
       const said = Buffer.concat(out).toString('utf8');
       const from = said.indexOf(`@${mark} `);
       if (from === -1) return fail(new Error(Buffer.concat(err).toString('utf8').trim().split('\n').at(-1) || 'the shell there did not answer'));
-      const [shell = '/bin/sh', home = '/'] = said.slice(from + mark.length + 2).split('\n');
+      const [shell = '/bin/sh', home = '/', bash = ''] = said.slice(from + mark.length + 2).split('\n');
       const printed = said.split(`\n@${mark}\n`)[1] ?? '';
       const env: Record<string, string> = {};
       let last: string | undefined;
@@ -281,7 +283,7 @@ export function farAccount(reached: Reached): Promise<FarAccount> {
         else last = undefined;
       }
       const its = Object.entries(env).filter(([name]) => !OF_THE_CONNECTION.test(name)).map(([name, value]) => [name, value.replace(/\n+$/, '')] as const);
-      done({ shell, home, env: Object.fromEntries(its) });
+      done({ shell, home, bash: bash !== '', env: Object.fromEntries(its) });
     };
     ssh.stdout!.on('data', (chunk: Buffer) => {
       out.push(chunk);
