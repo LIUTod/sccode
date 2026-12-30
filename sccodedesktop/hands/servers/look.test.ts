@@ -109,6 +109,27 @@ test.each(shells)('%s reads how the server stands, once for each line it is sent
   expect(await its.end()).toBe(0);
 });
 
+test.each(shells)('%s: a service manager that gives no answer holds up nothing else', async (shell) => {
+  const server = madeUpServer();
+  const program = (name: string, text: string): void => writeFileSync(join(server.root, 'bin', name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+  program('docker', 'exec sleep 60');
+  // As on Linux: a program is ended after its time, and that is told by 124.
+  program('timeout', `limit=$1; shift; "$@" & its=$!; ( sleep 0.3; kill $its 2>/dev/null ) >/dev/null & wait $its; code=$?; [ $code = 143 ] && code=124; exit $code`);
+  const its = atWork(shell, server);
+  await its.until('@m1 ready\n');
+  its.send('s');
+  await its.until('@m1 begin\n');
+  const look = readLook(await its.until('@m1 end\n'));
+  expect(look).toMatchObject({ cores: 2 });
+  // Which of them there are is not known now, not even that one has gone.
+  expect(look!.services).toBeUndefined();
+  program('docker', "printf 'shop-api|Up 3 days\\n'");
+  its.send('s');
+  await its.until('@m1 begin\n');
+  expect(readLook(await its.until('@m1 end\n'))!.services!.list).toContainEqual({ name: 'shop-api', kind: 'container', is: 'ok', up: 259_200 });
+  await its.end();
+});
+
 test.skipIf(shells.length === 0)('a machine that is no Linux says what it is, and nothing else', () => {
   const server = madeUpServer();
   const said = execFileSync('/bin/sh', { input: lookScript('m1', join(server.root, 'nowhere')), env: server.env, encoding: 'utf8' });

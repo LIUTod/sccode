@@ -278,7 +278,9 @@ export function openServers(setup: ServersSetup): Servers {
     last?: { readonly look: Look; readonly at: number; readonly busy: number; readonly net: { readonly down: number; readonly up: number }; readonly ms: number };
     /** What was read last, also once it is away. */
     stood?: { readonly look: Look; readonly busy: number };
-    services?: { readonly list: readonly ServiceNow[]; readonly others: number; readonly at: number };
+    services?: { readonly list: readonly ServiceNow[]; readonly others: number };
+    /** When they were asked for last over this connection: not all of them may have answered. */
+    sought?: number;
     /** Since when each reading is over its line, whether that lasted, and whether it was told. */
     over: Partial<Record<ServerReading, { readonly since: number; lasted: boolean; told: boolean; most?: { readonly name: string; readonly of: number } }>>;
     /** What failed, since when, and whether that was told. */
@@ -399,7 +401,7 @@ export function openServers(setup: ServersSetup): Servers {
   };
   const listen = (one: Held, list: readonly ServiceNow[], others: number, at: number): void => {
     const first = one.services === undefined;
-    one.services = { list, others, at };
+    one.services = { list, others };
     const ailing = list.filter(({ is }) => is === 'bad').map(({ name }) => name);
     // Those that were so when it was added, or when sccode last looked, are no news.
     const known = new Set(first ? (one.log.last === undefined ? ailing : one.log.ailing) : one.log.ailing);
@@ -434,7 +436,10 @@ export function openServers(setup: ServersSetup): Servers {
   const ask = (one: Held): void => {
     clearTimeout(one.next);
     const wanted: Wanted[] = [];
-    if (one.services === undefined || time() - one.services.at >= SERVICES_MS - 1_000) wanted.push('s');
+    if (one.sought === undefined || time() - one.sought >= SERVICES_MS - 1_000) {
+      one.sought = time();
+      wanted.push('s');
+    }
     // Which program uses it is only asked for when that is a question.
     if (one.over.cpu !== undefined || one.over.memory !== undefined) wanted.push('p');
     one.dial?.look(wanted);
@@ -457,6 +462,7 @@ export function openServers(setup: ServersSetup): Servers {
         if (event.ip !== undefined) one.ip = event.ip;
         one.tries = 0;
         delete one.before;
+        delete one.sought;
         ask(one);
         return;
       case 'look': {

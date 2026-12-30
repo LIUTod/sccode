@@ -19,6 +19,8 @@ export const lookScript = (mark: string, proc = '/proc', release = '/etc/os-rele
 LC_ALL=C; export LC_ALL
 if [ ! -r ${proc}/stat ] || [ ! -r ${proc}/meminfo ]; then echo "@${mark} other $(uname -s 2>/dev/null)"; return; fi
 echo "@${mark} here"
+# One that gives no answer is not waited for, where that can be said.
+limit=; timeout 1 true </dev/null 2>/dev/null && limit='timeout 5'
 grep -E '^(NAME|VERSION_ID)=' ${release} 2>/dev/null
 echo "ip $SSH_CONNECTION"
 echo "@${mark} ready"
@@ -36,13 +38,14 @@ cat ${proc}/[0-9]*/stat 2>/dev/null | awk '{ from = index($0, "("); if (from == 
 echo "page $(getconf PAGESIZE 2>/dev/null)";;
 esac
 case $wanted in *s*)
-echo services
+late=; units=; held=
 if command -v systemctl >/dev/null 2>&1; then
-units=$(systemctl list-units --type=service --state=running,failed,activating --plain --no-legend --no-pager 2>/dev/null | awk '{ print $1 }')
-[ -n "$units" ] && systemctl show --no-pager -p Id,ActiveState,SubState,NRestarts,ActiveEnterTimestampMonotonic -- $units 2>/dev/null
+units=$($limit systemctl list-units --type=service --state=running,failed,activating --plain --no-legend --no-pager 2>/dev/null) || [ $? -lt 124 ] || late=1
+units=$(printf '%s\\n' "$units" | awk '{ print $1 }')
+[ -z "$units" ] || units=$($limit systemctl show --no-pager -p Id,ActiveState,SubState,NRestarts,ActiveEnterTimestampMonotonic -- $units 2>/dev/null) || [ $? -lt 124 ] || late=1
 fi
-echo containers
-command -v docker >/dev/null 2>&1 && docker ps -a --format '{{.Names}}|{{.Status}}' 2>/dev/null;;
+if command -v docker >/dev/null 2>&1; then held=$($limit docker ps -a --format '{{.Names}}|{{.Status}}' 2>/dev/null) || [ $? -lt 124 ] || late=1; fi
+[ -n "$late" ] || printf 'services\\n%s\\ncontainers\\n%s\\n' "$units" "$held";;
 esac
 } </dev/null
 echo "@${mark} end"
