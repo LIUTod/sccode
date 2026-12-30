@@ -23,7 +23,15 @@ afterAll(async () => {
   for (const session of open) await session.close();
   for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
-afterEach(() => void vi.useRealTimers());
+/** Those of `open` an export was not looked at of yet. */
+let looked = 0;
+afterEach(() => {
+  vi.useRealTimers();
+  const since = open.slice(looked);
+  looked = open.length;
+  // What the program said to the model of what goes on in the background stands in no export of any session here.
+  for (const session of since) for (const language of ['zh', 'en'] as const) expect(exportMarkdown(session.lines(), '', language)).not.toMatch(/you are told when it ends|goes on in the background|at work on job/i);
+});
 
 const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
 const said = (text: string, calls: Answer['calls'] = []): Answer => ({ said: text === '' ? [] : [{ type: 'text', text }], calls, cost: { in: 10, out: 1 }, finish: calls.length > 0 ? 'calls' : 'end' });

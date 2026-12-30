@@ -712,6 +712,43 @@ describe('how what a step left at work in the background ended', () => {
     expect(under(lines, 'en')[1]).toMatch(/^Not known \| Run command /);
   });
 
+  const TOLD = 'you are told when it ends';
+  const MOVED = `goes on in the background as job c1.1; its whole output is in /tmp/c1.1.txt, and ${TOLD}, by a turn of its own if none runs then`;
+  const shown = (...lines: string[]): string => ['', '```', ...lines, '```'].map((line) => (line === '' ? '' : `  ${line}`)).join('\n');
+  it.each([
+    ['a command', 'shell', RUNS, '在后台运行', 'Running in the background'],
+    ['and the line it printed at once', 'shell', `${RUNS}\nSo far it printed:\nready on 8080`, '在后台运行：ready on 8080', 'Running in the background: ready on 8080'],
+    ['or several', 'shell', `${RUNS}\nSo far it printed:\nready\non 8080`, `在后台运行\n${shown('ready', 'on 8080')}`, `Running in the background\n${shown('ready', 'on 8080')}`],
+    ['with a time of its own', 'shell', `Running in the background as job c1.1. What it prints goes to /tmp/a; b/c1.1.txt; it is stopped after 60 s, and ${TOLD}.`, '在后台运行', 'Running in the background'],
+    ['over at once', 'shell', 'Running in the background as job c1.1. What it prints goes to /tmp/c1.1.txt; it has ended since, as told next.', '在后台运行', 'Running in the background'],
+    ['one the turn had waited for as long as it does', 'shell', `step 1\nstep 2\n(still running after 120 s: it ${MOVED})`, `120 秒后转到后台\n${shown('step 1', 'step 2')}`, `Moved to the background after 120 s\n${shown('step 1', 'step 2')}`],
+    ['with what the lock kept it from', 'shell', `(still running after 120 s: it ${MOVED})\n(the lock lets nothing be written at /opt)`, '120 秒后转到后台：(the lock lets nothing be written at /opt)', 'Moved to the background after 120 s: (the lock lets nothing be written at /opt)'],
+    ['one the person moved there', 'shell', `(the person moved it to the background after 7 s: it goes on as job c1.1; its whole output is in /tmp/c1.1.txt, and ${TOLD}, by a turn of its own if none runs then)`, '用户在 7 秒后转到后台', 'Moved to the background by the user after 7 s'],
+    ['code in Python', 'python', `50%\n(still running after 120 s: it ${MOVED}; until then this Python runs nothing else)`, '120 秒后转到后台：50%', 'Moved to the background after 120 s: 50%'],
+    ['a member', 'member', `Member api is working on it; ${TOLD}.`, '成员 api 在后台运行', 'Member api is running in the background'],
+    ['one that was waited for', 'member', `Member api is working on it; ${TOLD}. So far: 3 steps in 2 min.`, '成员 api 在后台运行', 'Member api is running in the background'],
+    ['one that goes on with something', 'member', `Member api goes on with it; ${TOLD}.`, '成员 api 在后台运行', 'Member api is running in the background'],
+    ['one that is told more', 'member', `Member api is told: it sees it before its next question; ${TOLD}.`, '已补充给成员 api', 'Added to the work of member api'],
+  ] as const)('the step itself says for a person that it goes on there: %s', (_what, tool, text, zh, en) => {
+    const args = { shell: { command: BUILD }, python: { code: 'load()' }, member: { task: 'Read it.' } }[tool];
+    const own = (language: 'zh' | 'en'): string => /^- 1\.1 [^\n]*? — ([\s\S]*?)\n*(?=^\*)/m.exec(exportMarkdown(turn(did('c1.1', 8, tool, args, { text })), '', language, ADA))![1]!;
+    expect([own('zh'), own('en')]).toEqual([zh, en]);
+    expect(undone(exportMarkdown(turn(did('c1.1', 8, tool, args, { text })), '', 'zh', ADA))).toEqual([]);
+  });
+
+  it.each([
+    ['after one that went there', 'write', { path: 'after.txt', text: 'x' }, 'Not run: it was to come after c1.1, which goes on in the background.', '前面的步骤已转到后台', 'An earlier step was moved to the background'],
+    ['with Python at work there', 'python', { code: 'load()' }, `Not run: Python is at work on job c1.1, for 130 s by now, and runs one piece of code at a time. You are told when that ends; jobs.stop interrupts it, and the variables are kept.`, 'Python 正在后台运行另一段代码', 'Python was running other code in the background'],
+  ] as const)('a step that was not begun: %s', (_what, tool, args, text, zh, en) => {
+    const said = (language: 'zh' | 'en'): string => exportMarkdown(turn(did('c1.1', 8, tool, args, { ok: false, text })), '', language, ADA);
+    expect([/^- 1\.1 .* — (.*)$/m.exec(said('zh'))![1], undone(said('zh'))[0]!.split(' | ').slice(3).join(' | ')]).toEqual([`未运行：${zh}`, `未运行 | ${zh} |`]);
+    expect([/^- 1\.1 .* — (.*)$/m.exec(said('en'))![1], undone(said('en'))[0]!.split(' | ').slice(3).join(' | ')]).toEqual([`not run: ${en}`, `Not run | ${en} |`]);
+  });
+
+  it('what a file or a page says of a background is its own', () => {
+    expect(steps(exportMarkdown(turn(did('c1.1', 8, 'read', { path: 'log.txt' }, { text: RUNS })), '', 'zh'))[0]).toContain(' — Running in the background as job c1.1.');
+  });
+
   it('every reason one is stopped for has its words', () => {
     const sources = ['../hands/shell', '../hands/python', '../hands/jobs', './session'].map((name) => readFileSync(new URL(`${name}.ts`, import.meta.url), 'utf8')).join('\n');
     const reasons = new Set([...sources.matchAll(/(?:jobs\??\.(?:stop|end)\([\w.]+, |shell\.close\(|close\(why = )'([^']+)'/g)].map((found) => found[1]!));

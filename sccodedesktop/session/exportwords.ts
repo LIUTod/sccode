@@ -54,6 +54,8 @@ const zh = {
   done: '已完成', going: '进行中', failed: '失败', refused: '未批准', stopped: '已停止', cut: '中断', short: '未完成', nothing: '没有结果',
   code: (n: string) => `退出码 ${n}`, signal: (name: string) => `被 ${name} 信号结束`, late: (s: string) => `超过 ${s} 秒时限`, notStarted: '无法运行', walled: (where: string) => `沙箱不允许写入 ${where.replaceAll(' and /', '、/')}`,
   unknown: '是否完成不明', neverRan: '没有运行',
+  behind: '在后台运行', movedBehind: (s: string, person: boolean) => (person ? `用户在 ${s} 秒后转到后台` : `${s} 秒后转到后台`), memberBehind: (name: string) => `成员 ${name} 在后台运行`, memberTold: (name: string) => `已补充给成员 ${name}`,
+  held: '未运行', heldAfter: '前面的步骤已转到后台', heldPython: 'Python 正在后台运行另一段代码',
   no: { person: '用户拒绝', noOne: '需要批准，当时无人处理', rule: '已保存的规则禁止此操作', readOnly: '当前为只读权限', keys: '不允许读取密钥和浏览器数据', home: '不允许写入 sccode 的数据目录', address: '不支持这种地址', spent: '用量上限已用完' },
   ends: { cut: '回复达到模型的输出上限', person: '用户停止', agent: 'Agent 停止', readOnly: '权限改为只读', app: 'sccode 关闭', budget: '用量上限已用完', lost: '运行时程序停止' },
   lefts: { named: '最后一条回复只说了下一步，没有执行', written: '工具调用写成了文字，没有执行', empty: '模型没有给出最后的回复', commentary: '最后一条回复只是中途说明，没有给出最后的回复' } as Readonly<Record<TurnLeft, string>>,
@@ -102,6 +104,8 @@ const en: Words = {
   done: 'done', going: 'in progress', failed: 'failed', refused: 'not approved', stopped: 'stopped', cut: 'interrupted', short: 'not finished', nothing: 'no result',
   code: (n) => `Exit code ${n}`, signal: (name) => `Ended by ${name}`, late: (s) => `Ran past its limit of ${s} s`, notStarted: 'Could not be run', walled: (where) => `the sandbox does not allow writing to ${where}`,
   unknown: 'Whether it finished is not known', neverRan: 'It was not run',
+  behind: 'Running in the background', movedBehind: (s, person) => `Moved to the background ${person ? 'by the user ' : ''}after ${s} s`, memberBehind: (name) => `Member ${name} is running in the background`, memberTold: (name) => `Added to the work of member ${name}`,
+  held: 'not run', heldAfter: 'An earlier step was moved to the background', heldPython: 'Python was running other code in the background',
   no: { person: 'Refused by the user', noOne: 'Approval was needed, but no one was available', rule: 'Blocked by a saved rule', readOnly: 'The permission mode is Read-only', keys: 'API keys and browser data cannot be read', home: 'sccode’s data folder cannot be written to', address: 'This kind of address is not supported', spent: 'The usage limit is used up' },
   ends: { cut: 'The reply reached the model’s output limit', person: 'The user stopped it', agent: 'The agent stopped it', readOnly: 'The permission mode was changed to Read-only', app: 'sccode was closed', budget: 'The usage limit is used up', lost: 'sccode stopped while it ran' },
   lefts: { named: 'The last reply named a next step that was not carried out', written: 'A tool call was written as text and not run', empty: 'The model gave no final reply', commentary: 'The last reply was a note on the way; no final reply came' },
@@ -116,7 +120,7 @@ export const WORDS: Readonly<Record<Language, Words>> = { zh, en };
 export interface End {
   readonly what: string;
   readonly why: string;
-  /** It has not: it goes on. */
+  /** It has not: it goes on, or did after the step. */
   readonly open?: true;
 }
 export const endSaid = ({ what, why }: End, words: Words): string => (why === '' ? what : `${what}${words.colon}${why}`);
@@ -219,6 +223,35 @@ export interface Came {
   readonly end?: End;
   readonly text: string;
 }
+/**
+ * What a step that left its work in the background came back with, by its tool (`hands/shell.ts`, `hands/python.ts`,
+ * `crew.ts`): said to the model, and in other words to a person. What it had printed by then stays.
+ */
+const STARTED: Noted = [/^Running in the background as job \S+\. What it prints goes to [^\n]*(?:\nSo far it printed:(?=\n))?/, (_, words) => words.behind];
+const MOVED: Noted = [/(?:^|\n)\((?:still running|(the person) moved it to the background) after ([\d.]+) s: it goes on(?: in the background)? as job [^\n]*\)(?=\n|$)/, ([, person, s], words) => words.movedBehind(s!, person !== undefined)];
+const BEHIND: Readonly<Record<string, readonly Noted[]>> = {
+  shell: [STARTED, MOVED],
+  python: [MOVED],
+  member: [
+    [/^Member (.+?) (?:is working on it|goes on with it); you are told when it ends\.(?: So far: [^\n]*)?$/, ([, name], words) => words.memberBehind(name!)],
+    [/^Member (.+?) is told: it sees it before its next question; you are told when it ends\.$/, ([, name], words) => words.memberTold(name!)],
+  ],
+};
+/** What one came back with that was not begun, for something was at work there (`steps.ts`, `hands/python.ts`). */
+const HELD: readonly Noted[] = [
+  [/^Not run: it was to come after \S+, which goes on in the background\.$/, (_, words) => words.heldAfter],
+  [/^Not run: Python is at work on job /, (_, words) => words.heldPython],
+];
+function leftAtWork(tool: string, text: string, words: Words): Came | undefined {
+  for (const [form, say] of BEHIND[tool] ?? []) {
+    const found = form.exec(text);
+    if (found === null) continue;
+    const printed = `${text.slice(0, found.index)}${text.slice(found.index + found[0].length)}`.replace(/^\n+/, '');
+    return { end: { what: say(found, words), why: printed.trim(), open: true }, text: printed };
+  }
+  return undefined;
+}
+
 /** `text`: its result's words, hidden already; `goesOn`: its turn is under way, so one without a result has one to come. */
 export function cameOf({ tool, gate, result, nested }: Pick<CallView, 'tool' | 'gate' | 'result' | 'nested'>, text: string, saying: Saying, goesOn: boolean): Came {
   const { words } = saying;
@@ -227,9 +260,10 @@ export function cameOf({ tool, gate, result, nested }: Pick<CallView, 'tool' | '
   if (no?.rule === 'stopped') return { end: { what: words.stopped, why: words.neverRan }, text: '' };
   if (no !== undefined) return { end: { what: words.refused, why: refusalSaid(no, saying) }, text: no === gate ? '' : text };
   if (result === undefined) return { end: goesOn ? { what: words.going, why: '', open: true } : { what: words.cut, why: words.unknown }, text: '' };
-  if (result.ok) return { text };
+  if (result.ok) return leftAtWork(tool, text, words) ?? { text };
   if (result.lost === true) return { end: { what: words.cut, why: text.startsWith('Not run: ') ? words.neverRan : words.unknown }, text: '' };
   if (result.stopped === true) return { end: { what: words.stopped, why: '' }, text };
+  for (const [form, say] of HELD) if (form.test(text)) return { end: { what: words.held, why: say([], words) }, text: '' };
   return { end: { what: words.failed, why: whyFailed(tool, text, words) }, text };
 }
 
