@@ -4,12 +4,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { openHome, readServers, addServer, type Home } from '@sccode/home/store';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { madeUpSsh, type MadeUpServer } from '../hands/servers/testing.ts';
 import { until } from '../limits.ts';
 import { dayOf, MOST_NOTES, NO_LOG, PART_MS, PARTS, readLog, withReading } from './serverlog.ts';
 import { AWAY_MS, CHECKS_A_DAY, LASTS_MS, openServers, type Servers, type ServersSetup } from './servers.ts';
+
+/** The networks this computer is in; undefined: as it is. */
+const network = vi.hoisted(() => ({ faces: undefined as object | undefined }));
+vi.mock('node:os', async (actual) => {
+  const os = await actual<typeof import('node:os')>();
+  return { ...os, networkInterfaces: () => network.faces ?? os.networkInterfaces() };
+});
 
 describe('what is kept of a server', () => {
   test('a day of readings in equal parts, each their mean, with nothing where nothing was read', () => {
@@ -30,6 +37,7 @@ describe('the servers', () => {
   afterEach(() => {
     open?.close();
     open = undefined;
+    network.faces = undefined;
   });
 
   function begin(world: Readonly<Record<string, MadeUpServer>>, more: Partial<ServersSetup> = {}, home: Home = openHome(mkdtempSync(join(tmpdir(), 'sccode-servers-')), 'Own words.')) {
@@ -409,6 +417,28 @@ describe('the servers', () => {
     await until(() => state('web-1') === 'ok');
     expect(kinds(servers, 'web-1')).toEqual(['unwatched', 'added']);
     expect(news).toEqual([]);
+  });
+
+  test('back in a network, this computer was not the one to blame: how long a server is away begins then', async () => {
+    const { servers, made, state, now, pass, news } = begin({ 'web-1.example': {} });
+    servers.add('web-1.example');
+    await until(() => state('web-1') === 'ok');
+    network.faces = {};
+    made.set({ 'web-1.example': { down: 'ssh: Could not resolve hostname web-1.example: nodename nor servname provided, or not known' } });
+    await until(() => servers.one('web-1')?.why === 'offline');
+    const { since } = servers.one('web-1')!;
+    pass(2 * 3_600_000);
+    servers.beat(now());
+    await new Promise((done) => setTimeout(done, 500)); // Tried again meanwhile.
+    expect(servers.one('web-1')).toMatchObject({ why: 'offline', since });
+    // The network is there, and names are not known yet.
+    network.faces = { en0: [{ internal: false, address: '192.0.2.1' }] };
+    await until(() => servers.one('web-1')?.why === 'name');
+    servers.beat(now());
+    expect(news).toEqual([]);
+    pass(AWAY_MS);
+    servers.beat(now());
+    expect(news).toEqual(['web-1 away']);
   });
 
   test('a server the file does not hold any more is not watched; one written into it is', async () => {

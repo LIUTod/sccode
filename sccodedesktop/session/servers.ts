@@ -504,7 +504,10 @@ export function openServers(setup: ServersSetup): Servers {
         delete one.before;
         one.step = 'net';
         if (event.why === 'denied') forget(one);
-        one.away = one.away === undefined ? { since: time(), from: time(), told: false, why: event.why, said: event.said } : { ...one.away, why: event.why, said: event.said };
+        const { away } = one;
+        // While this computer was in no network nothing is known of the server: how long it is away begins after that.
+        const anew = away === undefined || (away.why === 'offline' && event.why !== 'offline' && !away.told);
+        one.away = { since: anew ? time() : away.since, from: away?.from ?? time(), told: away?.told === true, why: event.why, said: event.said };
         if (one !== coming && !STAYS.has(event.why)) {
           const wait = paces.again[Math.min(one.tries, paces.again.length - 1)]!;
           one.tries += 1;
