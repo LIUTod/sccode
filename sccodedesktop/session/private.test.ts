@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { patience } from '../limits.ts';
 import { holdsKey } from './notes.ts';
-import { hidingOf, readable, type Hidden, type Person } from './private.ts';
+import { hidingOf, keyGiven, readable, type Hidden, type Person } from './private.ts';
 
 const ADA: Person = { folder: '/Users/ada' };
 const told = (text: string, person: Person = ADA): string => readable(hidingOf(person)(text)).text;
@@ -112,6 +112,43 @@ describe('a key met once', () => {
     expect([...known]).toEqual([]);
     hide('password: 20261230\npwd=hunter2');
     expect([...known]).toEqual(['20261230', 'hunter2']);
+  });
+
+  it('is found from the first when the person has it in their settings, whatever its form; a word they gave instead of one is not', () => {
+    const text = 'relay-2026-spring and ollama, lm-studio, local1';
+    expect(told(text)).toBe(text);
+    expect(told(text, { ...ADA, keys: ['relay-2026-spring', 'ollama', 'lm-studio', 'local1', ''] })).toBe('••• and ollama, lm-studio, local1');
+  });
+});
+
+describe('a key given to words that ask for one', () => {
+  it.each([
+    ['请输入测试账号的密码', 'Abc12345!'],
+    ['数据库密码是什么？', 'hunter2'],
+    ['Which password should I use for the staging server?', 'x9-Kd2!'],
+    ['Password', '20261230'],
+    ['短信验证码', '493018'],
+    ['Paste the API key:', made('4f9a0c7d', '21b84e6a')],
+    ['Token?', RUN],
+  ])('%s', (asked, answer) => {
+    expect(keyGiven(asked, answer)).toBe(answer);
+    expect(keyGiven(asked, ` ${answer}\n`)).toBe(answer);
+  });
+
+  it.each([
+    ['nothing asks for one', 'Which name?', 'Abc12345!'],
+    ['of tests that pass', 'Which tests should pass?', 'unit-2'],
+    ['a number of tokens', '每个请求的 token 上限设为多少？', '200000'],
+    ['how long it may be', '密码最少几位？', '12'],
+    ['how it is kept', '密码用什么算法保存？', 'argon2id'],
+    ['where it is', 'Which file holds the password?', 'config/db2.yml'],
+    ['a file alone', 'Which file holds the password?', 'secrets2.json'],
+    ['a sentence', '数据库密码是什么？', 'the one in .env, line 3'],
+    ['a word', '数据库密码是什么？', 'none'],
+    ['a place for one', 'API key?', '$API_KEY_2'],
+    ['nothing', '数据库密码是什么？', ''],
+  ])('but not: %s', (_what, asked, answer) => {
+    expect(keyGiven(asked, answer)).toBeUndefined();
   });
 });
 

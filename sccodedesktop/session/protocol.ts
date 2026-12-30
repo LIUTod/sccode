@@ -335,8 +335,8 @@ export type Response =
   | { readonly id: number; readonly ok: true; readonly computer: ComputerView }
   | { readonly id: number; readonly ok: true; readonly usage: UsageView }
   | { readonly id: number; readonly ok: true; readonly questions: readonly Asked[] }
-  /** A session exported, as Markdown. */
-  | { readonly id: number; readonly ok: true; readonly markdown: string }
+  /** A session exported, as Markdown; `title`: what it is called there, for the name of its file. A service of earlier code does not say it. */
+  | { readonly id: number; readonly ok: true; readonly markdown: string; readonly title?: string }
   /** How the notes' tidying went: what was moved, merged, retired, or why none of it was applied; what it cost. */
   | { readonly id: number; readonly ok: true; readonly tidied: TidyOutcome }
   /** The person's rules, in order, with what of their file cannot be used. */

@@ -1,54 +1,346 @@
-/** A session as a person reads it: the conversation as it stands, a line for each step, no thinking, no program's words. */
+/** A session as a person reads it and hands it on: what it was done with, what did not get done and why, the words, a line for each step; no thinking, no program's words, and nothing that is theirs alone. */
 
+import { readFileSync } from 'node:fs';
+
+import { fenced } from '@sccode/hands';
+import type { Fact, FailureKind, GateFact, Line, ModelFact, ResultFact, TurnEndFact, TurnLeft, TurnReason } from '@sccode/home/format';
 import { describe, expect, it } from 'vitest';
 
-import type { Fact, Line } from '@sccode/home/format';
+import { exportMarkdown, type ExportAbout } from './export.ts';
+import { WORDS } from './exportwords.ts';
+import { MODE_NAMES } from './prompt.ts';
+import { ASK_NO_ONE, ASK_SKIPPED } from './words.ts';
 
-import { exportMarkdown } from './export.ts';
+/** Two minutes past an hour, or a half or a quarter: what follows within ten minutes is of the same hour and day wherever this runs. */
+const at = (s: number): string => new Date(Date.UTC(2026, 11, 22, 8, 2, 0) + Math.round(s * 1000)).toISOString();
+const two = (n: number): string => String(n).padStart(2, '0');
+const clock = (s: number): string => ((then) => `${two(then.getHours())}:${two(then.getMinutes())}`)(new Date(at(s)));
+const day = (s: number): string => ((then) => `${String(then.getFullYear())}-${two(then.getMonth() + 1)}-${two(then.getDate())}`)(new Date(at(s)));
+/** Expected lines, in which `@5` is the time five seconds in, and `@day` that of the beginning. */
+const text = (...lines: string[]): string => lines.join('\n').replaceAll('@day', day(0)).replace(/@(\d+)/g, (_all, s: string) => clock(Number(s)));
 
-const at = (s: number): string => new Date(Date.UTC(2026, 11, 22, 8, 0, s)).toISOString();
-const clock = (s: number): string => {
-  const then = new Date(at(s));
-  const two = (n: number): string => String(n).padStart(2, '0');
-  return `${String(then.getFullYear())}-${two(then.getMonth() + 1)}-${two(then.getDate())} ${two(then.getHours())}:${two(then.getMinutes())}`;
-};
 const record = (...facts: Fact[]): Line[] => facts.map((fact, line) => ({ ...fact, line }) as Line);
+const session = (more: object = {}): Fact => ({ kind: 'session', at: at(0), format: 1, id: 's-1', project: '/code/shop', app: 'sccode', parent: null, from: null, ...more }) as Fact;
+const begins = (s: number, n = 1, after = n - 1): Fact => ({ kind: 'turn-start', at: at(s), n, after, by: 'person' });
+const ends = (s: number, n = 1, how: Partial<TurnEndFact> = {}): Fact => ({ kind: 'turn-end', at: at(s), n, reason: 'done', ...how });
+const says = (s: number, who: 'person' | 'agent' | 'lead' | 'app', words: string, more: object = {}): Fact => ({ kind: 'said', at: at(s), who, text: words, ...more });
+const asks = (s: number, more: Partial<ModelFact> = {}): Fact => ({ kind: 'model', at: at(s), finish: 'end', ...more });
+type Did = Partial<Omit<ResultFact, 'kind' | 'at' | 'call'>>;
+/** A step let through, or as `gate` says, and what came of it `ms` later; none: nothing did. */
+const did = (id: string, s: number, tool: string, args: unknown, result?: Did, gate: Partial<GateFact> = {}, more: object = {}): Fact[] => [
+  { kind: 'call', at: at(s), id, tool, args, ...more },
+  { kind: 'gate', at: at(s), call: id, allow: true, by: 'rule', ...gate },
+  ...(result === undefined ? [] : [{ kind: 'result', at: at(s + (result.ms ?? 100) / 1000), call: id, ok: true, ...result } as Fact]),
+];
+/** One turn with these in it. */
+const turn = (...facts: readonly (Fact | readonly Fact[])[]): Line[] => record(session(), begins(1), says(1, 'person', 'Go.'), ...facts.flat(), ends(9));
 
-describe('exporting a session', () => {
+/** The steps of an export, the line of each; and the rows of what did not get done. */
+const steps = (markdown: string): string[] => markdown.split('\n').filter((line) => /^- \d+\.\d+ /.test(line));
+const undone = (markdown: string): string[] => markdown.split('\n').filter((line) => line.startsWith('| ') && !/^\| (?:位置|Where|---) \|/.test(line));
+
+/** Made up, and put together here: a whole one in a file is taken for a real one by what looks through repositories. */
+const made = (...parts: string[]): string => parts.join('');
+const keyed = (n: number): string => made('sk-demo-', `7Qm2vT9xLr4Kd8Wb1Zp${two(n)}`);
+const LOGIN = 'https://login.shop.test/authorize?client_id=shop-cli&state=9f2c71ab&code_challenge=Yx81kQ';
+const ADA: ExportAbout = { person: { folder: '/Users/ada' } };
+
+// ─── The whole ───
+
+const SHOP = '/Users/ada/Projects/shop';
+/** Two turns that went well, one undone; one that did not; one that ended before its work was done; a command of the person's own. */
+const WHOLE = record(
+  session({ id: '20261222T080200Z-7c31', project: SHOP }),
+  begins(2),
+  says(2, 'person', '订单页加一个导出 CSV 的按钮，然后跑测试。'),
+  says(3, 'app', 'Working memory: about 52% in use.'),
+  asks(5, { asked: 'main (large-2026) thinking=high', in: 14200, cacheRead: 0, out: 180 }),
+  { kind: 'said', at: at(5), who: 'agent', parts: [{ type: 'think', text: 'Hmm, the separator.', opaque: 'sig' }] },
+  ...did('c1.1', 5, 'todo', { items: [{ text: '看现有的订单接口', state: 'doing' }, { text: '加导出按钮', state: 'todo' }, { text: '跑测试', state: 'todo' }] }, { text: 'Shown: 0 of 3 done.' }),
+  ...did('c1.2', 6, 'read', { path: `${SHOP}/src/orders.ts` }, { text: "export async function orders(page: number) {\n  return db.query('select * from orders limit 20 offset $1', [page * 20]);\n}" }),
+  asks(11, { asked: 'main (large-2026) thinking=high', in: 900, cacheRead: 14080, out: 420 }),
+  ...did('c1.3', 12, 'edit', { path: `${SHOP}/src/orders.ts` }, { text: 'Edited src/orders.ts: 14 lines added.' }),
+  asks(20, { asked: 'main (large-2026) thinking=high', in: 1300, cacheRead: 14848, out: 160 }),
+  ...did('c1.4', 21, 'shell', { command: 'pnpm test' }, { ok: false, ms: 11_400, text: ' ✓ orders › 分页 (3)\n ✗ orders › 导出 CSV\n   AssertionError: expected "id,total" to equal "id;total"\n\n 1 failed, 12 passed\n(exit code 1)' }),
+  asks(36, { asked: 'main (large-2026) thinking=high', in: 1100, cacheRead: 16128, out: 210 }),
+  ...did('c1.5', 37, 'ask', { question: '分隔符用哪种？', options: ['逗号', '分号'] }, { ms: 13_000, text: '分号' }),
+  ...did('c1.6', 51, 'edit', { path: `${SHOP}/src/orders.ts` }, { text: 'Edited src/orders.ts: 1 line changed.' }),
+  asks(56, { asked: 'main (large-2026) thinking=high', in: 700, cacheRead: 17152, out: 120 }),
+  ...did('c1.7', 57, 'shell', { command: 'pnpm test' }, { ms: 10_900, text: ' 13 passed' }),
+  ...did('c1.8', 69, 'todo', { items: [{ text: '看现有的订单接口', state: 'done' }, { text: '加导出按钮', state: 'done' }, { text: '跑测试', state: 'done' }] }, { text: 'Shown: 3 of 3 done.' }),
+  asks(72, { asked: 'main (large-2026) thinking=high', in: 600, cacheRead: 17920, out: 90 }),
+  says(72, 'agent', '导出按钮已加好，13 项测试全部通过。'),
+  ends(72),
+  begins(90, 2),
+  says(90, 'person', '全部改成 PDF。'),
+  asks(95, { asked: 'main (large-2026) thinking=high', in: 900, cacheRead: 18000, out: 60 }),
+  says(95, 'agent', '已改成 PDF。'),
+  ends(96, 2),
+  { kind: 'undo', at: at(100), to: 1, by: 'person' },
+  { kind: 'command', at: at(110), id: 'p1', command: 'npm run build', cwd: SHOP, by: 'person' },
+  { kind: 'command-end', at: at(112), id: 'p1', ok: true, text: 'built in 1.9 s', ms: 2000 },
+  begins(240, 3, 1),
+  says(240, 'person', '部署到测试环境，接口要能打开。'),
+  asks(243, { asked: 'mini (small-2026)', in: 800, cacheRead: 18432, out: 260 }),
+  ...did('c3.1', 244, 'shell', { command: 'ssh deploy@11.22.33.44 "node --version"' }, { ok: false, ms: 75_000, text: 'ssh: connect to host 11.22.33.44 port 22: Operation timed out\nidentity file /Users/ada/.ssh/id_ed25519 not used\n(exit code 255)' }),
+  asks(322, { asked: 'mini (small-2026)', in: 900, cacheRead: 19200, out: 240 }),
+  ...did('c3.2', 323, 'shell', { command: `curl -sS -H "Authorization: Bearer ${keyed(1)}" http://192.168.1.20:8080/deploy` }, { ok: false, ms: 1900, text: `{"error":"login required","open":"${LOGIN}"}\n(exit code 22)` }),
+  asks(331, { asked: 'mini (small-2026)', in: 1200, cacheRead: 20096, out: 300 }),
+  ...did('c3.3', 332, 'shell', { command: `cp -R ${SHOP}/dist /Volumes/release` }, { ok: false, text: 'Not run. The person said no: run a command: cp\nThey said: 先不要动发布盘' }, { allow: false, by: 'person', note: 'The person said no: run a command: cp\nThey said: 先不要动发布盘', words: '先不要动发布盘' }),
+  ends(640, 3, { reason: 'failed', failure: 'unreachable', error: 'connect ETIMEDOUT 11.22.33.44:443', since: at(340) }),
+  begins(700, 4),
+  says(700, 'person', '继续。'),
+  asks(706, { asked: 'mini (small-2026)', in: 1500, cacheRead: 21376, out: 70 }),
+  says(706, 'agent', '先确认测试环境的登录状态，再重新部署。'),
+  ends(706, 4, { left: 'named' }),
+);
+const ABOUT: ExportAbout = {
+  version: '1.0.6',
+  machine: { system: 'macOS 26.5', arch: 'arm64', model: 'Mac16,8', chip: 'Apple M4 Pro', memory: 24 },
+  model: 'mini (small-2026)',
+  host: 'model.test',
+  mode: 'ask',
+  running: false,
+  person: { folder: '/Users/ada' },
+};
+
+describe('a session, whole', () => {
+  it('in Chinese', () => {
+    expect(exportMarkdown(WHOLE, '', 'zh', ABOUT)).toBe(
+      text(
+        '# 订单页加一个导出 CSV 的按钮，然后跑测试。',
+        '',
+        '- 版本：sccode 1.0.6',
+        '- 系统：macOS 26.5（arm64），Mac16,8，Apple M4 Pro，24 GB 内存',
+        '- 模型：mini（small-2026）· model.test',
+        '- 权限：自动',
+        '- 项目：`~/Projects/shop`',
+        '- 时间：@day @0 – @706，共 11 分 46 秒',
+        '- 用量：3 轮，11 步，18.4 万 token，缓存命中 87%（不含已撤销的 1 轮）',
+        '- 会话编号：20261222T080200Z-7c31',
+        '- 已隐去：密钥 2 处，登录链接 2 处，IP 地址 6 处，用户名 7 处（按固定样式识别，可能有遗漏）',
+        '',
+        '## 没有完成的',
+        '',
+        '| 位置 | 时间 | 做什么 | 结果 | 原因 |',
+        '| --- | --- | --- | --- | --- |',
+        '| 第 1 轮第 4 步 | @21 | 运行命令 `pnpm test` | 失败 | 退出码 1：1 failed, 12 passed |',
+        '| 第 3 轮第 1 步 | @244 | 运行命令 `ssh deploy@••• "node --version"` | 失败 | 退出码 255：ssh: connect to host ••• port 22: Operation timed out |',
+        '| 第 3 轮第 2 步 | @323 | 运行命令 `curl -sS -H "Authorization: Bearer •••" http://192.168.1.20:8080/deploy` | 失败 | 退出码 22：{"error":"login required","open":"https://login.shop.test/authorize?•••"} |',
+        '| 第 3 轮第 3 步 | @332 | 运行命令 `cp -R ~/Projects/shop/dist /Volumes/release` | 未批准 | 用户拒绝（先不要动发布盘） |',
+        '| 第 3 轮 | @640 | 整轮 | 失败 | 无法连接模型服务（connect ETIMEDOUT •••:443） |',
+        '| 第 4 轮 | @706 | 整轮 | 未完成 | 最后一条回复只说了下一步，没有执行 |',
+        '',
+        '## 第 1 轮 · @2 · 1 分 10 秒',
+        '',
+        '**用户：** 订单页加一个导出 CSV 的按钮，然后跑测试。',
+        '',
+        '- 1.1 @5 更新待办',
+        '  - [ ] 看现有的订单接口（进行中）',
+        '  - [ ] 加导出按钮',
+        '  - [ ] 跑测试',
+        '- 1.2 @6 读取 `~/Projects/shop/src/orders.ts`',
+        '',
+        '  ```',
+        '  export async function orders(page: number) {',
+        "    return db.query('select * from orders limit 20 offset $1', [page * 20]);",
+        '  }',
+        '  ```',
+        '- 1.3 @12 修改 `~/Projects/shop/src/orders.ts` — Edited src/orders.ts: 14 lines added.',
+        '- 1.4 @21 运行命令 `pnpm test` — 失败',
+        '',
+        '  ```',
+        '   ✓ orders › 分页 (3)',
+        '   ✗ orders › 导出 CSV',
+        '     AssertionError: expected "id,total" to equal "id;total"',
+        '',
+        '   1 failed, 12 passed',
+        '  (exit code 1)',
+        '  ```',
+        '- 1.5 @37 向用户提问 `分隔符用哪种？` — 分号',
+        '- 1.6 @51 修改 `~/Projects/shop/src/orders.ts` — Edited src/orders.ts: 1 line changed.',
+        '- 1.7 @57 运行命令 `pnpm test` — 13 passed',
+        '- 1.8 @69 更新待办',
+        '  - [x] 看现有的订单接口',
+        '  - [x] 加导出按钮',
+        '  - [x] 跑测试',
+        '',
+        '**Agent：** 导出按钮已加好，13 项测试全部通过。',
+        '',
+        '*已完成。6 次请求，读取 9.9 万 token（81% 来自缓存），写出 1180*',
+        '',
+        '**用户运行的命令：** `npm run build` — built in 1.9 s',
+        '',
+        '## 第 3 轮 · @240 · 6 分 40 秒',
+        '',
+        '**用户：** 部署到测试环境，接口要能打开。',
+        '',
+        '*模型由 main（large-2026）改为 mini（small-2026）*',
+        '',
+        '- 3.1 @244 运行命令 `ssh deploy@••• "node --version"` — 失败',
+        '',
+        '  ```',
+        '  ssh: connect to host ••• port 22: Operation timed out',
+        '  identity file ~/.ssh/id_ed25519 not used',
+        '  (exit code 255)',
+        '  ```',
+        '- 3.2 @323 运行命令 `curl -sS -H "Authorization: Bearer •••" http://192.168.1.20:8080/deploy` — 失败',
+        '',
+        '  ```',
+        '  {"error":"login required","open":"https://login.shop.test/authorize?•••"}',
+        '  (exit code 22)',
+        '  ```',
+        '- 3.3 @332 运行命令 `cp -R ~/Projects/shop/dist /Volumes/release` — 未批准：用户拒绝（先不要动发布盘）',
+        '',
+        '*失败：无法连接模型服务（connect ETIMEDOUT •••:443）。3 次请求，读取 6.1 万 token（95% 来自缓存），写出 800*',
+        '',
+        '## 第 4 轮 · @700 · 6 秒',
+        '',
+        '**用户：** 继续。',
+        '',
+        '**Agent：** 先确认测试环境的登录状态，再重新部署。',
+        '',
+        '*未完成：最后一条回复只说了下一步，没有执行。1 次请求，读取 2.3 万 token（93% 来自缓存），写出 70*',
+        '',
+      ),
+    );
+  });
+
+  it('in English', () => {
+    expect(exportMarkdown(WHOLE, 'CSV export for the orders page', 'en', ABOUT)).toBe(
+      text(
+        '# CSV export for the orders page',
+        '',
+        '- Version: sccode 1.0.6',
+        '- System: macOS 26.5 (arm64), Mac16,8, Apple M4 Pro, 24 GB of memory',
+        '- Model: mini (small-2026) · model.test',
+        '- Permission: Auto',
+        '- Project: `~/Projects/shop`',
+        '- Time: @day @0 – @706, 11m 46s in all',
+        '- Usage: 3 turns, 11 steps, 184.5K tokens, cache hit 87% (1 undone turn not included)',
+        '- Session: 20261222T080200Z-7c31',
+        '- Hidden: keys ×2, sign-in links ×2, IP addresses ×6, user names ×7 (recognized by their form; some may be missed)',
+        '',
+        '## Not completed',
+        '',
+        '| Where | Time | What | Result | Reason |',
+        '| --- | --- | --- | --- | --- |',
+        '| Turn 1, step 4 | @21 | Run command `pnpm test` | Failed | Exit code 1: 1 failed, 12 passed |',
+        '| Turn 3, step 1 | @244 | Run command `ssh deploy@••• "node --version"` | Failed | Exit code 255: ssh: connect to host ••• port 22: Operation timed out |',
+        '| Turn 3, step 2 | @323 | Run command `curl -sS -H "Authorization: Bearer •••" http://192.168.1.20:8080/deploy` | Failed | Exit code 22: {"error":"login required","open":"https://login.shop.test/authorize?•••"} |',
+        '| Turn 3, step 3 | @332 | Run command `cp -R ~/Projects/shop/dist /Volumes/release` | Not approved | Refused by the user (先不要动发布盘) |',
+        '| Turn 3 | @640 | The whole turn | Failed | The model service could not be reached (connect ETIMEDOUT •••:443) |',
+        '| Turn 4 | @706 | The whole turn | Not finished | The last reply named a next step that was not carried out |',
+        '',
+        '## Turn 1 · @2 · 1m 10s',
+        '',
+        '**User:** 订单页加一个导出 CSV 的按钮，然后跑测试。',
+        '',
+        '- 1.1 @5 Update the to-do list',
+        '  - [ ] 看现有的订单接口 (in progress)',
+        '  - [ ] 加导出按钮',
+        '  - [ ] 跑测试',
+        '- 1.2 @6 Read `~/Projects/shop/src/orders.ts`',
+        '',
+        '  ```',
+        '  export async function orders(page: number) {',
+        "    return db.query('select * from orders limit 20 offset $1', [page * 20]);",
+        '  }',
+        '  ```',
+        '- 1.3 @12 Edit `~/Projects/shop/src/orders.ts` — Edited src/orders.ts: 14 lines added.',
+        '- 1.4 @21 Run command `pnpm test` — failed',
+        '',
+        '  ```',
+        '   ✓ orders › 分页 (3)',
+        '   ✗ orders › 导出 CSV',
+        '     AssertionError: expected "id,total" to equal "id;total"',
+        '',
+        '   1 failed, 12 passed',
+        '  (exit code 1)',
+        '  ```',
+        '- 1.5 @37 Ask the user `分隔符用哪种？` — 分号',
+        '- 1.6 @51 Edit `~/Projects/shop/src/orders.ts` — Edited src/orders.ts: 1 line changed.',
+        '- 1.7 @57 Run command `pnpm test` — 13 passed',
+        '- 1.8 @69 Update the to-do list',
+        '  - [x] 看现有的订单接口',
+        '  - [x] 加导出按钮',
+        '  - [x] 跑测试',
+        '',
+        '**Agent:** 导出按钮已加好，13 项测试全部通过。',
+        '',
+        '*Done. 6 requests, 98.9K tokens read (81% from the cache), 1180 written*',
+        '',
+        '**Command run by the user:** `npm run build` — built in 1.9 s',
+        '',
+        '## Turn 3 · @240 · 6m 40s',
+        '',
+        '**User:** 部署到测试环境，接口要能打开。',
+        '',
+        '*Model changed from main (large-2026) to mini (small-2026)*',
+        '',
+        '- 3.1 @244 Run command `ssh deploy@••• "node --version"` — failed',
+        '',
+        '  ```',
+        '  ssh: connect to host ••• port 22: Operation timed out',
+        '  identity file ~/.ssh/id_ed25519 not used',
+        '  (exit code 255)',
+        '  ```',
+        '- 3.2 @323 Run command `curl -sS -H "Authorization: Bearer •••" http://192.168.1.20:8080/deploy` — failed',
+        '',
+        '  ```',
+        '  {"error":"login required","open":"https://login.shop.test/authorize?•••"}',
+        '  (exit code 22)',
+        '  ```',
+        '- 3.3 @332 Run command `cp -R ~/Projects/shop/dist /Volumes/release` — not approved: Refused by the user (先不要动发布盘)',
+        '',
+        '*Failed: The model service could not be reached (connect ETIMEDOUT •••:443). 3 requests, 60.6K tokens read (95% from the cache), 800 written*',
+        '',
+        '## Turn 4 · @700 · 6s',
+        '',
+        '**User:** 继续。',
+        '',
+        '**Agent:** 先确认测试环境的登录状态，再重新部署。',
+        '',
+        '*Not finished: The last reply named a next step that was not carried out. 1 request, 22.9K tokens read (93% from the cache), 70 written*',
+        '',
+      ),
+    );
+  });
+
   it('the turns as they stand (an undone one left out), words and steps; no thinking, no program\'s words', () => {
     const lines = record(
-      { kind: 'session', at: at(0), format: 1, id: 's-1', project: '/code/shop', app: 'sccode', parent: null, from: null },
-      { kind: 'turn-start', at: at(1), n: 1, after: 0, by: 'person' },
-      { kind: 'said', at: at(1), who: 'person', text: 'Fix the price display.' },
-      { kind: 'said', at: at(2), who: 'app', text: 'Working memory: about 52% in use.' },
+      session(),
+      begins(1),
+      says(1, 'person', 'Fix the price display.'),
+      says(2, 'app', 'Working memory: about 52% in use.'),
       { kind: 'said', at: at(2), who: 'agent', parts: [{ type: 'think', text: 'Hmm, the rounding.', opaque: 'sig' }, { type: 'text', text: 'Looking at it.' }] },
-      { kind: 'call', at: at(3), id: 'c1.1', tool: 'shell', args: { command: 'grep -n price src/cart.ts' } },
-      { kind: 'gate', at: at(3), call: 'c1.1', allow: true, by: 'rule' },
-      { kind: 'result', at: at(4), call: 'c1.1', ok: true, text: '12: const price = total / 100;\n13: return price;' },
-      { kind: 'said', at: at(5), who: 'agent', text: 'Fixed: prices are rounded to cents now.' },
-      { kind: 'turn-end', at: at(5), n: 1, reason: 'done' },
-      { kind: 'turn-start', at: at(6), n: 2, after: 1, by: 'person' },
-      { kind: 'said', at: at(6), who: 'person', text: 'Now break everything.' },
-      { kind: 'turn-end', at: at(7), n: 2, reason: 'done' },
+      ...did('c1.1', 3, 'shell', { command: 'grep -n price src/cart.ts' }, { text: '12: const price = total / 100;\n13: return price;' }),
+      says(5, 'agent', 'Fixed: prices are rounded to cents now.'),
+      ends(5),
+      begins(6, 2),
+      says(6, 'person', 'Now break everything.'),
+      ends(7, 2),
       { kind: 'undo', at: at(8), to: 1, by: 'person' },
       { kind: 'command', at: at(9), id: 'p1', command: 'npm test', cwd: '/code/shop', by: 'person' },
       { kind: 'command-end', at: at(10), id: 'p1', ok: false, text: '1 failed\n(exit code 1)', ms: 900 },
     );
     expect(exportMarkdown(lines)).toBe(
-      [
+      text(
         '# Fix the price display.',
         '',
         '- Project: `/code/shop`',
-        `- Started: ${clock(0)}`,
+        '- Time: @day @0 – @10, 10s in all',
+        '- Usage: 1 turn, 1 step (1 undone turn not included)',
         '- Session: s-1',
+        '- Hidden: nothing (keys, sign-in links, public IP addresses and user names were looked for; they are recognized by their form, and some may be missed)',
         '',
-        '## Turn 1',
+        '## Turn 1 · @1 · 4s',
         '',
         '**User:** Fix the price display.',
         '',
         '**Agent:** Looking at it.',
         '',
-        '- Run command `grep -n price src/cart.ts`',
+        '- 1.1 @3 Run command `grep -n price src/cart.ts`',
         '',
         '  ```',
         '  12: const price = total / 100;',
@@ -57,6 +349,8 @@ describe('exporting a session', () => {
         '',
         '**Agent:** Fixed: prices are rounded to cents now.',
         '',
+        '*Done*',
+        '',
         '**Command run by the user:** `npm test` — failed',
         '',
         '```',
@@ -64,70 +358,549 @@ describe('exporting a session', () => {
         '(exit code 1)',
         '```',
         '',
-      ].join('\n'),
+      ),
     );
   });
+});
 
-  it('a question to the person by its words, with all that was answered on one line', () => {
+// ─── The head ───
+
+describe('what is said of the session', () => {
+  const head = (lines: readonly Line[], about?: ExportAbout, title?: string): string[] => exportMarkdown(lines, title, 'zh', about).split('\n\n')[1]!.split('\n');
+
+  it('only what is known: an item there is nothing for is left out, not said to be unknown', () => {
+    expect(head(turn())).toEqual([text('- 项目：`/code/shop`'), text('- 时间：@day @0 – @9，共 9 秒'), '- 用量：1 轮，0 步', '- 会话编号：s-1', '- 已隐去：0 处（已查找密钥、登录链接、公网 IP 地址、用户名；按固定样式识别，可能有遗漏）']);
+    expect(head(turn(), { machine: { arch: 'x64', memory: 16 } })[0]).toBe('- 系统：x64，16 GB 内存');
+    expect(head(turn(), { machine: { system: 'Windows 11 专业版 24H2（26100）' } })[0]).toBe('- 系统：Windows 11 专业版 24H2（26100）');
+    expect(head(turn(), { machine: {}, model: '', version: '1.0.6' }).slice(0, 2)).toEqual(['- 版本：sccode 1.0.6', '- 项目：`/code/shop`']);
+    expect(head(turn(), { model: 'main (large-2026) thinking=high' })[0]).toBe('- 模型：main（large-2026）');
+    expect(head(turn(), { model: 'large-2026 (large-2026)', host: 'model.test' })[0]).toBe('- 模型：large-2026 · model.test');
+  });
+
+  it('the permission by the name the window has for it', () => {
+    for (const [mode, names] of Object.entries(MODE_NAMES)) {
+      const about = { mode } as ExportAbout;
+      expect([exportMarkdown(turn(), '', 'zh', about), exportMarkdown(turn(), '', 'en', about)].map((markdown) => /^- (?:权限：|Permission: )(.*)$/m.exec(markdown)?.[1])).toEqual(names.split(' / '));
+    }
+  });
+
+  it('a session that goes on into another day: its end, its turns and what did not get done with their dates', () => {
+    const DAY = 24 * 3600;
+    const [first, later] = [new Date(at(0)), new Date(at(DAY))];
+    const date = (of: Date): string => `${two(of.getMonth() + 1)}-${two(of.getDate())}`;
+    const lines = record(session(), begins(1), says(1, 'person', 'Go.'), ends(9), begins(DAY, 2), says(DAY, 'person', 'On.'), ...did('c2.1', DAY + 1, 'shell', { command: 'false' }, { ok: false, text: '(exit code 1)' }), ends(DAY + 9, 2));
+    const said = exportMarkdown(lines, '', 'zh');
+    expect(said).toContain(`- 时间：${day(0)} ${clock(0)} – ${String(later.getFullYear())}-${date(later)} ${clock(DAY)}，共 24 小时\n`);
+    expect(said).toContain(`| 第 2 轮第 1 步 | ${date(later)} ${clock(DAY)} | 运行命令 \`false\` | 失败 | 退出码 1 |`);
+    expect(said).toContain(`## 第 1 轮 · ${clock(1)} · 8 秒`);
+    expect(said).toContain(`## 第 2 轮 · ${date(later)} ${clock(DAY)} · 9 秒`);
+    // Within a turn the date is its own.
+    expect(said).toContain(`- 2.1 ${clock(DAY)} 运行命令`);
+    expect(date(first)).not.toBe(date(later));
+  });
+
+  it('what it used: a question asked again counts, and what it cost; counted by length, it says about; the cache is not all of it before it is', () => {
+    const used = (...questions: Partial<ModelFact>[]): string[] => {
+      const said = exportMarkdown(turn(...questions.map((more, n) => asks(2 + n, more)), says(8, 'agent', 'Done.')), '', 'zh');
+      return [/^- 用量：(.*)$/m.exec(said)![1]!, /^\*已完成(.*)\*$/m.exec(said)![1]!];
+    };
+    expect(used()).toEqual(['1 轮，0 步', '']);
+    expect(used({ finish: 'end' })).toEqual(['1 轮，0 步', '。1 次请求']);
+    expect(used({ in: 100, out: 20 })).toEqual(['1 轮，0 步，120 token', '。1 次请求，读取 100 token，写出 20']);
+    expect(used({ in: 100, out: 20, before: { tries: 2, ms: 900, why: 'overloaded', in: 50 } }, { in: 200, out: 10 })).toEqual(['1 轮，0 步，380 token', '。4 次请求，读取 350 token，写出 30']);
+    expect(used({ in: 100, out: 20, estimated: true })).toEqual(['1 轮，0 步，约 120 token', '。1 次请求，读取约 100 token，写出约 20']);
+    expect(used({ in: 1, cacheRead: 999, out: 20 })).toEqual(['1 轮，0 步，1020 token，缓存命中 99%', '。1 次请求，读取 1000 token（99% 来自缓存），写出 20']);
+    expect(used({ in: 0, cacheRead: 1000 })).toEqual(['1 轮，0 步，1000 token，缓存命中 100%', '。1 次请求，读取 1000 token（100% 来自缓存）']);
+    expect(used({ in: 12_345, cacheRead: 0, out: 20 })).toEqual(['1 轮，0 步，1.2 万 token，缓存命中 0%', '。1 次请求，读取 1.2 万 token（0% 来自缓存），写出 20']);
+  });
+
+  it('no turn at all, only a command of the person\'s own, a record without its first line', () => {
+    expect(exportMarkdown(record(session()), '', 'zh')).toBe(text('# 未命名会话', '', '- 项目：`/code/shop`', '- 时间：@day @0', '- 会话编号：s-1', '- 已隐去：0 处（已查找密钥、登录链接、公网 IP 地址、用户名；按固定样式识别，可能有遗漏）', '', ''));
+    const own = record(session(), { kind: 'command', at: at(5), id: 'p1', command: 'npm test', cwd: '/code/shop', by: 'person' });
+    expect(exportMarkdown(own, '!npm test', 'zh')).toContain('\n\n**用户运行的命令：** `npm test` — 没有结果\n');
+    expect(exportMarkdown([], '', 'zh')).toMatch(/^# 未命名会话\n\n- 已隐去：0 处/);
+  });
+
+  it('another it was forked from, or the application it was imported from: what is there is not here', () => {
+    const forked = record(session({ from: { session: 's-0', turn: 3 } }), begins(1), says(1, 'person', 'Go.'), ends(2));
+    expect(exportMarkdown(forked, '', 'zh')).toContain('- 会话编号：s-1\n- 来源：从会话 s-0 第 3 轮后另开，此前的内容不在此文件中\n');
+    const imported = record(session({ from: { imported: 'Another Agent', title: `Deploy with ${keyed(1)}` } }));
+    const said = exportMarkdown(imported, '', 'en');
+    expect(said).toContain('- Origin: imported from Another Agent; the imported conversation is not in this file\n');
+    expect(said).toMatch(/^# Deploy with •••\n/);
+  });
+
+  it('a member\'s session: the words of the session that gave it the task', () => {
+    const lines = record(session({ parent: { session: 's-0', call: 'c1.1', name: 'tests' } }), { ...begins(1), by: 'lead' } as Fact, says(1, 'lead', 'Write the tests.'), says(2, 'agent', 'Written.'), ends(3));
+    expect(exportMarkdown(lines, 'tests', 'zh')).toMatch(/^# tests\n/);
+    expect(exportMarkdown(lines, '', 'zh')).toMatch(/^# Write the tests\.\n[\s\S]*\*\*主会话：\*\* Write the tests\.\n\n\*\*Agent：\*\* Written\.\n/);
+  });
+});
+
+// ─── How it ended ───
+
+describe('how each turn ended', () => {
+  const both = (how: Partial<TurnEndFact>): string[][] =>
+    (['zh', 'en'] as const).map((language) => {
+      const said = exportMarkdown(record(session(), begins(1), says(1, 'person', 'Go.'), ends(9, 1, how)), '', language);
+      return [/^\*(.*)\*$/m.exec(said)![1]!, ...undone(said).map((row) => row.replace(clock(9), 'then'))];
+    });
+
+  it('done: nothing is missing, and no table says so', () => {
+    expect(both({})).toEqual([['已完成'], ['Done']]);
+    expect(exportMarkdown(turn(), '', 'zh')).not.toContain('没有完成的');
+  });
+
+  const OTHERWISE: Readonly<Record<Exclude<TurnReason, 'done' | 'failed'> | 'app', readonly [how: Partial<TurnEndFact>, zh: string, en: string]>> = {
+    cut: [{ reason: 'cut' }, '未完成：回复达到模型的输出上限', 'Not finished: The reply reached the model’s output limit'],
+    stopped: [{ reason: 'stopped', by: 'person' }, '已停止：用户停止', 'Stopped: The user stopped it'],
+    app: [{ reason: 'stopped', by: 'app' }, '中断：sccode 关闭', 'Interrupted: sccode was closed'],
+    budget: [{ reason: 'budget' }, '已停止：用量上限已用完', 'Stopped: The usage limit is used up'],
+    lost: [{ reason: 'lost' }, '中断：运行时程序停止', 'Interrupted: sccode stopped while it ran'],
+  };
+  const LEFT: Readonly<Record<TurnLeft, readonly [zh: string, en: string]>> = {
+    named: ['未完成：最后一条回复只说了下一步，没有执行', 'Not finished: The last reply named a next step that was not carried out'],
+    written: ['未完成：工具调用写成了文字，没有执行', 'Not finished: A tool call was written as text and not run'],
+    empty: ['未完成：模型没有给出最后的回复', 'Not finished: The model gave no final reply'],
+    commentary: ['未完成：最后一条回复只是中途说明，没有给出最后的回复', 'Not finished: The last reply was a note on the way; no final reply came'],
+  };
+  it.each([
+    ...Object.entries(OTHERWISE).map(([name, [how, zh, en]]) => [name, how, zh, en] as const),
+    ...Object.entries(LEFT).map(([left, [zh, en]]) => [`left ${left}`, { left: left as TurnLeft }, zh, en] as const),
+  ])('%s', (_name, how, zh, en) => {
+    const [result, reason] = zh.split('：');
+    const [what, why] = en.split(': ');
+    expect(both(how)).toEqual([
+      [zh, `| 第 1 轮 | then | 整轮 | ${result!} | ${reason!} |`],
+      [en, `| Turn 1 | then | The whole turn | ${what!} | ${why!} |`],
+    ]);
+  });
+
+  it('failed: why the model did not answer, and what its service said; what was not its doing by that alone', () => {
+    const said = (how: Partial<TurnEndFact>): string[] => both({ reason: 'failed', ...how }).map(([end]) => end!);
+    expect(said({ failure: 'unreachable', error: 'connect ETIMEDOUT 10.0.0.8:443' })).toEqual(['失败：无法连接模型服务（connect ETIMEDOUT 10.0.0.8:443）', 'Failed: The model service could not be reached (connect ETIMEDOUT 10.0.0.8:443)']);
+    expect(said({ failure: 'key' })).toEqual(['失败：密钥无效', 'Failed: Invalid API key']);
+    expect(said({ failure: 'other', error: 'HTTP 418' })).toEqual(['失败：HTTP 418', 'Failed: HTTP 418']);
+    expect(said({ error: 'EMFILE: too many open files\n  at open' })).toEqual(['失败：EMFILE: too many open files at open', 'Failed: EMFILE: too many open files at open']);
+    expect(said({ error: 'the record could not be written (ENOSPC: no space left on device)' })).toEqual(['失败：会话记录无法写入（the record could not be written (ENOSPC: no space left on device)）', 'Failed: The session’s record could not be written (the record could not be written (ENOSPC: no space left on device))']);
+    expect(said({})).toEqual(['失败', 'Failed']);
+    // One for every kind there is.
+    for (const kind of Object.keys(WORDS.zh.failures) as Exclude<FailureKind, 'other'>[]) expect(said({ failure: kind, error: 'x' })).toEqual([`失败：${WORDS.zh.failures[kind]}（x）`, `Failed: ${WORDS.en.failures[kind]} (x)`]);
+  });
+
+  it('without an end: it goes on where the session is at work; else it was cut off, as one before the last always was', () => {
+    const open = record(session(), begins(1), says(1, 'person', 'Go.'), ...did('c1.1', 2, 'shell', { command: 'pnpm build' }));
+    const going = exportMarkdown(open, '', 'zh', { running: true });
+    expect(going).toMatch(/- 1\.1 \S+ 运行命令 `pnpm build` — 进行中\n\n\*进行中\*/);
+    expect(undone(going)).toEqual([]);
+    expect(exportMarkdown(open, '', 'zh')).toBe(going);
+    const over = exportMarkdown(open, '', 'zh', { running: false });
+    expect(over).toMatch(/- 1\.1 \S+ 运行命令 `pnpm build` — 中断：是否完成不明\n\n\*中断：运行时程序停止\*/);
+    expect(undone(over)).toEqual([`| 第 1 轮第 1 步 | ${clock(2)} | 运行命令 \`pnpm build\` | 中断 | 是否完成不明 |`, `| 第 1 轮 | ${clock(1)} | 整轮 | 中断 | 运行时程序停止 |`]);
+    const next = exportMarkdown(record(...open, begins(20, 2), says(20, 'person', 'On.')), '', 'en', { running: true });
+    expect([...next.matchAll(/^\*(.*)\*$/gm)].map((found) => found[1])).toEqual(['Interrupted: sccode stopped while it ran', 'In progress']);
+    expect(undone(next).map((row) => row.split(' | ')[0])).toEqual(['| Turn 1, step 1', '| Turn 1']);
+  });
+
+  it('a session with nothing but a failed turn says all of it', () => {
+    const lines = record(session(), begins(1), says(1, 'person', '你好'), asks(3, { finish: 'refused' }), ends(3, 1, { reason: 'failed', failure: 'key', error: 'HTTP 401 invalid key' }));
+    const said = exportMarkdown(lines, '', 'zh');
+    expect(undone(said)).toEqual([`| 第 1 轮 | ${clock(3)} | 整轮 | 失败 | 密钥无效（HTTP 401 invalid key） |`]);
+    expect(said).toContain('**用户：** 你好\n\n*失败：密钥无效（HTTP 401 invalid key）。1 次请求*\n');
+  });
+});
+
+// ─── Steps ───
+
+describe('how each step came out', () => {
+  /** The step's own line after its name, and the result and the reason of its row. */
+  const of = (facts: readonly Fact[], language: 'zh' | 'en' = 'zh'): (string | undefined)[] => {
+    const said = exportMarkdown(turn(facts), '', language);
+    return [steps(said)[0]!.split(' — ')[1], ...(undone(said)[0]?.split(' | ').slice(3).join(' | ').replace(/ \|$/, '').split(' | ') ?? [])];
+  };
+  const command = (output: string): Fact[] => did('c1.1', 2, 'shell', { command: 'make' }, { ok: false, text: output });
+
+  it.each([
+    ['a code, and the last line that tells what went wrong', 'src/a.ts\n  3:1  error  no-undef\n\n1 problem (1 error, 0 warnings)\nDone in 2 s.\n(exit code 2)', '退出码 2：1 problem (1 error, 0 warnings)'],
+    ['a code alone', '(exit code 1)', '退出码 1'],
+    ['none of its lines tells: its last', 'one\ntwo\n(exit code 1)', '退出码 1：two'],
+    ['what runs a script says of it after it', 'AssertionError: expected 1 to be 2\n at a.ts:3\nnpm error Lifecycle script `test` failed with error:\nnpm error code 1\nnpm error path /code/shop\n ELIFECYCLE  Test failed. See above for more details.\nerror Command failed with exit code 1.\nmake: *** [test] Error 1\n(exit code 1)', '退出码 1：AssertionError: expected 1 to be 2'],
+    ['but where it is all there is', 'make: *** No rule to make target.\n(exit code 2)', '退出码 2：make: \\*\\*\\* No rule to make target.'],
+    ['a signal', 'compiling\n(ended by SIGKILL)', '被 SIGKILL 信号结束：compiling'],
+    ['its time', 'still building\n(stopped after 600 s: it ran past its time)', '超过 600 秒时限：still building'],
+    ['never begun', '(could not run: spawn /bin/zsh ENOENT)', '无法运行（spawn /bin/zsh ENOENT）'],
+    ['what the lock kept it from', 'cp: /Volumes/release: Operation not permitted\n(exit code 1)\n(the lock lets nothing be written at /Volumes/release and /opt/a, outside the project; writable opens the folders it names)', '退出码 1：cp: /Volumes/release: Operation not permitted（沙箱不允许写入 /Volumes/release、/opt/a）'],
+  ])('a command that failed: %s', (_what, output, reason) => {
+    expect(of(command(output))).toEqual([output.includes('\n') ? '失败' : `失败：${reason}`, '失败', reason]);
+  });
+
+  it('every note the hands put after what a command or a script printed is said in the window\'s language, or not at all', () => {
+    const sources = ['shell', 'python'].map((name) => readFileSync(new URL(`../hands/${name}.ts`, import.meta.url), 'utf8')).join('\n');
+    /** As they come: Python's own end in the place of its name, else a sample. */
+    const sample = (form: string, gone: string): string => form.replace(/\$\{(?:session\.gone|lastEnd)\}/g, gone).replace(/\$\{[^{}]*\? '([^'{}]*)' : ''\}/g, '$1').replace(/\$\{[^{}]*\}/g, '7');
+    const notes = [...sources.matchAll(/'(\((?:[^'\\\n]|\\.)+\))'|`(\([^`\n]+\))`/g)]
+      .map((found) => (found[1] ?? found[2]!).replace(/\\'/g, "'"))
+      // Not of a command that goes on in the background, which is no failure.
+      .filter((form) => !form.startsWith('(${where}'))
+      .flatMap((form) => [...new Set(['Python ended (exit code 1)', 'Python ended (by SIGSEGV)', 'Python could not start: spawn ENOENT'].map((gone) => sample(form, gone)))]);
+    expect(notes.length).toBeGreaterThan(15);
+    expect(notes.filter((note) => of(command(`printed\n${note}`)).at(-1)!.includes(note.slice(1, 12)))).toEqual([]);
+  });
+
+  it('a script: what it raised; ended with all of Python', () => {
+    const script = (output: string): (string | undefined)[] => of(did('c1.1', 2, 'python', { code: 'load()' }, { ok: false, text: output }));
+    expect(script('Traceback (most recent call last):\n  File "<call>", line 1\nKeyError: \'total\'')).toEqual(['失败', '失败', "KeyError: 'total'"]);
+    expect(script('(Python ended (by SIGSEGV); its variables are gone, and the next call starts a new session)')).toEqual(['失败：被 SIGSEGV 信号结束', '失败', '被 SIGSEGV 信号结束']);
+    expect(script('(Python could not start: spawn python3 ENOENT)')).toEqual(['失败：无法运行（spawn python3 ENOENT）', '失败', '无法运行（spawn python3 ENOENT）']);
+  });
+
+  it('any other step by its first line; what a service said out of its frame', () => {
+    expect(of(did('c1.1', 2, 'read', { path: 'src/cart.ts' }, { ok: false, text: 'src/cart.ts is not there' }))).toEqual(['失败：src/cart.ts is not there', '失败', 'src/cart.ts is not there']);
+    expect(of(did('c1.1', 2, 'read', { path: 'src/cart.ts' }, { ok: false, text: 'src/cart.ts is not there' }), 'en')).toEqual(['failed: src/cart.ts is not there', 'Failed', 'src/cart.ts is not there']);
+    const service = did('c1.1', 2, 'mcp.tickets.create', { title: 'Broken' }, { ok: false, text: fenced('the outside service tickets', 'Error: no project "shop"\nTry: list_projects') });
+    expect(of(service)).toEqual(['失败', '失败', 'Error: no project "shop"']);
+    const said = exportMarkdown(turn(service), '', 'zh');
+    expect(said).toContain('- 1.1 ');
+    expect(said).toContain('`mcp.tickets.create` `{"title":"Broken"}` — 失败\n\n  ```\n  Error: no project "shop"\n  Try: list_projects\n  ```\n');
+    expect(said).not.toContain('Text from');
+  });
+
+  it.each([
+    ['the person said no', { by: 'person', note: 'The person said no: run a command: git push' }, '用户拒绝', 'Refused by the user'],
+    ['and why', { by: 'person', note: 'The person said no: run a command: git push\nThey said: 先跑\n测试', words: '先跑\n测试' }, '用户拒绝（先跑 测试）', 'Refused by the user (先跑 测试)'],
+    ['and why, in an older record', { by: 'person', note: 'The person said no: run a command: git push\nThey said: 先跑测试' }, '用户拒绝（先跑测试）', 'Refused by the user (先跑测试)'],
+    ['no one was there to say yes', { by: 'rule', rule: 'no-one-to-ask', note: "Needs the person's yes, and no one can be asked now: run" }, '需要批准，当时无人处理', 'Approval was needed, but no one was available'],
+    ['what the session may spend', { by: 'budget', note: 'The budget is spent.' }, '用量上限已用完', 'The usage limit is used up'],
+  ])('one that was refused: %s', (_what, gate, zh, en) => {
+    const facts = did('c1.1', 2, 'shell', { command: 'git push' }, { ok: false, text: `Not run. ${gate.note}` }, { allow: false, ...gate } as Partial<GateFact>);
+    expect(of(facts)).toEqual([`未批准：${zh}`, '未批准', zh]);
+    expect(of(facts, 'en')).toEqual([`not approved: ${en}`, 'Not approved', en]);
+  });
+
+  it('every reason the lock and the browser give for a refusal has its words', () => {
+    const sources = ['lock/lock', 'browser'].map((name) => readFileSync(new URL(`../hands/${name}.ts`, import.meta.url), 'utf8')).join('\n');
+    const gates = [...sources.matchAll(/allow: false, by: '(\w+)'(?:, rule: '([\w-]+)')?, note: (?:'((?:[^'\\\n]|\\.)+)'|`([^`]+)`)/g)].map(([, by, rule, plain, form]) => ({ allow: false, by, ...(rule === undefined ? {} : { rule }), note: (plain ?? form!).replace(/\\'/g, "'") }));
+    expect(gates.length).toBeGreaterThan(12);
+    const reasons = gates.map((gate) => of(did('c1.1', 2, 'write', { path: 'a.ts' }, { ok: false, text: `Not written. ${gate.note}` }, gate as Partial<GateFact>)).at(-1)!);
+    expect(reasons.filter((reason) => !/^\p{Script=Han}/u.test(reason))).toEqual([]);
+  });
+
+  it('what was refused of a command that calls the library is the call within; one that went on without it did its work', () => {
+    const within = (ok: boolean): (string | undefined)[] =>
+      of([...did('c1.1', 2, 'shell', { command: 'sccode service.add …' }), ...did('c1.2', 3, 'service.add', { name: 'tickets' }, { ok: false, text: 'Not connected.' }, { allow: false, by: 'person' }, { parent: 'c1.1' }), { kind: 'result', at: at(4), call: 'c1.1', ok, text: 'Not connected.' }]);
+    expect(within(false)).toEqual(['未批准：用户拒绝', '未批准', '用户拒绝']);
+    expect(within(true)).toEqual(['Not connected.']);
+  });
+
+  it.each([
+    ['stopped before it began', { ok: false, text: 'Not run: stopped.' }, { allow: false, by: 'rule', rule: 'stopped', note: 'Stopped before it began.' }, ['已停止：没有运行', '已停止', '没有运行']],
+    ['stopped while it ran', { ok: false, stopped: 'person', text: '40%\n(stopped)' }, {}, ['已停止', '已停止', '']],
+    ['sccode stopped while it ran', { ok: false, lost: true, text: 'No result: sccode stopped at 2026-12-22T08:02:04.000Z while this ran; it may have done part of its work.' }, {}, ['中断：是否完成不明', '中断', '是否完成不明']],
+    ['sccode stopped before it began', { ok: false, lost: true, text: 'Not run: sccode stopped at 2026-12-22T08:02:04.000Z, before this began.' }, {}, ['中断：没有运行', '中断', '没有运行']],
+  ] as const)('%s', (_what, result, gate, expected) => {
+    expect(of(did('c1.1', 2, 'shell', { command: 'pnpm build' }, result as Did, gate as Partial<GateFact>))).toEqual(expected);
+  });
+
+  it('steps are counted through the turn, words between them or not', () => {
+    const lines = turn(did('c1.1', 2, 'read', { path: 'a.ts' }, { text: 'a' }), did('c1.2', 3, 'read', { path: 'b.ts' }, { text: 'b' }), says(4, 'agent', 'And another.'), did('c1.3', 5, 'read', { path: 'c.ts' }, { text: 'c' }));
+    expect(steps(exportMarkdown(lines, '', 'zh'))).toEqual([`- 1.1 ${clock(2)} 读取 \`a.ts\` — a`, `- 1.2 ${clock(3)} 读取 \`b.ts\` — b`, `- 1.3 ${clock(5)} 读取 \`c.ts\` — c`]);
+  });
+
+  it('a question to the person by its words, with all that was answered on one line; passed over, or no one there', () => {
     const options = ['macOS', 'Windows', 'Linux'];
-    const lines = record(
-      { kind: 'session', at: at(0), format: 1, id: 's-1', project: '/code/shop', app: 'sccode', parent: null, from: null },
-      { kind: 'turn-start', at: at(1), n: 1, after: 0, by: 'person' },
-      { kind: 'call', at: at(3), id: 'c1.1', tool: 'ask', args: { question: 'Which systems?', options, multiple: true } },
-      { kind: 'call', at: at(3), id: 'c1.2', tool: 'ask', args: { question: 'Which name?' } },
-      { kind: 'result', at: at(4), call: 'c1.1', ok: true, text: 'Chosen:\n- macOS\n- Linux\nWritten: x64 first' },
-      { kind: 'result', at: at(4), call: 'c1.2', ok: true, text: 'shop' },
-      { kind: 'turn-end', at: at(5), n: 1, reason: 'done' },
+    const lines = turn(
+      did('c1.1', 3, 'ask', { question: 'Which systems?', options, multiple: true }, { text: 'Chosen:\n- macOS\n- Linux\nWritten: x64 first' }),
+      did('c1.2', 3, 'ask', { question: 'Which name?' }, { text: 'shop' }),
+      did('c1.3', 3, 'ask', { question: 'Which colour?' }, { text: ASK_SKIPPED }),
+      did('c1.4', 3, 'ask', { question: 'Which size?' }, { ok: false, text: ASK_NO_ONE }),
     );
-    expect(exportMarkdown(lines).split('\n').filter((line) => line.startsWith('- Ask '))).toEqual(['- Ask the user `Which systems?` — macOS; Linux; x64 first', '- Ask the user `Which name?` — shop']);
+    expect(steps(exportMarkdown(lines)).map((line) => line.replace(` ${clock(3)}`, ''))).toEqual(['- 1.1 Ask the user `Which systems?` — macOS; Linux; x64 first', '- 1.2 Ask the user `Which name?` — shop', '- 1.3 Ask the user `Which colour?` — skipped', '- 1.4 Ask the user `Which size?` — failed: no one was available to answer']);
+    expect(steps(exportMarkdown(lines, '', 'zh')).slice(2).map((line) => line.split(' — ')[1])).toEqual(['已跳过', '失败：无人回答']);
   });
 
-  it('in the language of the window: the headings, the steps, how they came out', () => {
-    const lines = record(
-      { kind: 'session', at: at(0), format: 1, id: 's-1', project: '/code/shop', app: 'sccode', parent: null, from: null },
-      { kind: 'turn-start', at: at(1), n: 1, after: 0, by: 'person' },
-      { kind: 'said', at: at(1), who: 'person', text: '> 引用\n\n什么意思？' },
-      { kind: 'call', at: at(3), id: 'c1.1', tool: 'read', args: { path: 'src/cart.ts' } },
-      { kind: 'gate', at: at(3), call: 'c1.1', allow: true, by: 'rule' },
-      { kind: 'result', at: at(4), call: 'c1.1', ok: false, text: 'src/cart.ts is not there' },
-      { kind: 'said', at: at(5), who: 'agent', text: '文件不存在。' },
-      { kind: 'turn-end', at: at(5), n: 1, reason: 'done' },
+  it('the to-do list as a list; given up, it says so; one that was no list as what was given', () => {
+    const lines = turn(
+      did('c1.1', 2, 'todo', { items: [{ text: 'Read\nthe orders', state: 'completed' }, { text: 'Add `export`', state: 'in_progress' }, { text: 'Test', state: 'pending' }] }, { text: 'Shown: 1 of 3 done.' }),
+      did('c1.2', 3, 'todo', { items: [] }, { text: 'Shown: 0 of 0 done.' }),
+      did('c1.3', 4, 'todo', { items: 'Test' }, { ok: false, text: 'Not shown: give up to 40 items.' }),
     );
-    const said = exportMarkdown(lines, '价格显示', 'zh');
-    expect(said).toContain(`# 价格显示\n\n- 项目：\`/code/shop\`\n- 开始时间：${clock(0)}\n- 会话编号：s-1\n\n## 第 1 轮\n`);
-    // A quotation keeps its own line, or it would not be one.
-    expect(said).toContain('**用户：**\n\n> 引用\n\n什么意思？');
-    expect(said).toContain('- 读取 `src/cart.ts` — 失败：src/cart.ts is not there');
-    expect(said).toContain('**Agent：** 文件不存在。');
-    expect(said).not.toMatch(/Turn|User|failed|Session/);
+    expect(exportMarkdown(lines, '', 'zh')).toContain(
+      text('- 1.1 @2 更新待办', '  - [x] Read the orders', '  - [ ] Add `export`（进行中）', '  - [ ] Test', '- 1.2 @3 更新待办 — 已清空', '- 1.3 @4 更新待办 `{"items":"Test"}` — 失败：Not shown: give up to 40 items.', ''),
+    );
+  });
+
+  it('the names of what each does, as the window has them', () => {
+    const lines = turn(did('c1.1', 2, 'seed', { text: 'Tests first.' }, { text: 'Noted.' }), did('c1.2', 3, 'member', { task: 'Write the tests.' }, { text: 'Done.' }), did('c1.3', 4, 'terminal.type', { terminal: 1, text: 'ls' }, { text: 'a.ts' }));
+    expect(steps(exportMarkdown(lines, '', 'zh')).map((line) => line.split(' ').slice(3).join(' '))).toEqual(['更新长期要求 `{"text":"Tests first."}` — Noted.', '派给成员 `Write the tests.` — Done.', '`terminal.type` `{"terminal":1,"text":"ls"}` — a.ts']);
+    expect(steps(exportMarkdown(lines))[0]).toContain('Update the standing requests');
+  });
+
+  it('a command of the person\'s own as it ended', () => {
+    const own = (end?: object): string => /^\*\*用户运行的命令：\*\* `npm test`(.*)$/m.exec(exportMarkdown(record(session(), { kind: 'command', at: at(1), id: 'p1', command: 'npm test', cwd: '/code/shop', by: 'person' }, ...(end === undefined ? [] : [{ kind: 'command-end', at: at(2), id: 'p1', ok: false, ...end } as Fact])), '', 'zh'))![1]!;
+    expect(own()).toBe(' — 没有结果');
+    expect(own({ ok: true, text: '(no output)' })).toBe(' — (no output)');
+    expect(own({ text: '(exit code 1)' })).toBe(' — 失败：退出码 1');
+    expect(own({ stopped: 'person', text: '(stopped)' })).toBe(' — 已停止');
+    expect(own({ lost: true, text: '(no result: sccode stopped at 2026-12-22T08:02:04.000Z while this ran)' })).toBe(' — 中断：是否完成不明');
+  });
+});
+
+// ─── Models ───
+
+describe('which model was asked', () => {
+  const notes = (lines: readonly Line[], about?: ExportAbout, language: 'zh' | 'en' = 'zh'): string[] => exportMarkdown(lines, '', language, about).split('\n').flatMap((line) => /^\*(模型由|Model|.*(?:备用模型|fallback)).*\*$/.exec(line)?.[0] ?? []);
+
+  it('another than before is said where the first question went to it, between two steps too; another depth of thought is not', () => {
+    const lines = record(
+      session(),
+      begins(1), says(1, 'person', 'Go.'), asks(1, { asked: 'main (large-2026) thinking=high' }), ...did('c1.1', 2, 'read', { path: 'a.ts' }, { text: 'a' }),
+      asks(3, { asked: 'main (large-2026) thinking=low' }), ...did('c1.2', 3, 'read', { path: 'b.ts' }, { text: 'b' }),
+      asks(4, { asked: 'mini (small-2026)' }), ...did('c1.3', 4, 'read', { path: 'c.ts' }, { text: 'c' }),
+      asks(5, { asked: 'mini (small-2026)' }), says(5, 'agent', 'Done.'), ends(5),
+    );
+    expect(exportMarkdown(lines, '', 'zh', { model: 'mini (small-2026)' })).toContain(text('- 1.2 @3 读取 `b.ts` — b', '', '*模型由 main（large-2026）改为 mini（small-2026）*', '', '- 1.3 @4 读取 `c.ts` — c', '', '**Agent：** Done.'));
+    expect(notes(lines)).toHaveLength(1);
+    // Changed since the last question: at the end of all.
+    expect(exportMarkdown(lines, '', 'en', { model: 'main (large-2026)' })).toMatch(/\*Done\. 4 requests\*\n\n\*Model changed from mini \(small-2026\) to main \(large-2026\)\*\n$/);
+  });
+
+  it('of the turns shown alone: one asked in a turn undone since is not said to have been left', () => {
+    const lines = record(
+      session(),
+      begins(1), says(1, 'person', 'Go.'), asks(1, { asked: 'main' }), ends(2),
+      begins(3, 2), says(3, 'person', 'Again.'), asks(3, { asked: 'mini' }), ends(4, 2),
+      { kind: 'undo', at: at(5), to: 1, by: 'person' },
+      begins(6, 3, 1), says(6, 'person', 'Once more.'), asks(6, { asked: 'main' }), ends(7, 3),
+    );
+    expect(notes(lines)).toEqual([]);
+  });
+
+  it('in an older record, by the model each answer names', () => {
+    const lines = record(session(), begins(1), says(1, 'person', 'Go.'), asks(1), says(2, 'agent', 'One.', { model: 'main (large-2026)' }), asks(3), says(3, 'agent', 'Two.', { model: 'main (large-2026)' }), ends(3), begins(4, 2), says(4, 'person', 'On.'), asks(5), says(5, 'agent', 'Three.', { model: 'mini (small-2026)' }), ends(5, 2));
+    expect(notes(lines)).toEqual(['*模型由 main（large-2026）改为 mini（small-2026）*']);
+  });
+
+  it('one that stood in for it, why, and whether that answered; the session\'s own is still its own', () => {
+    const standIn = { of: 'main (large-2026)', by: 'spare (small-2026)', why: 'overloaded' as const, error: `HTTP 529 for ${keyed(1)}` };
+    const lines = (finish: string): Line[] => record(session(), begins(1), says(1, 'person', 'Go.'), asks(1, { asked: 'main (large-2026)' }), asks(3, { finish, standIn }), asks(4, { standIn: { of: standIn.of, by: standIn.by } }), says(4, 'agent', 'Done.'), ends(5));
+    expect(notes(lines('end'))).toEqual(['*main（large-2026）无法使用（模型服务繁忙（HTTP 529 for •••）），本轮由备用模型 spare（small-2026）继续*']);
+    expect(notes(lines('unavailable'), {}, 'en')).toEqual(['*main (large-2026) was unavailable (Model service overloaded (HTTP 529 for •••)); the fallback model spare (small-2026) did not reply either*']);
+    expect(notes(lines('full'))).toEqual([]);
+  });
+});
+
+// ─── Texts among Markdown ───
+
+describe('nothing in the texts breaks what is around them', () => {
+  it('a table keeps its cells: lines, bars, bars after a backslash', () => {
+    const lines = turn(did('c1.1', 2, 'shell', { command: "cat a.txt | grep 'a\\|b'\nls" }, { ok: false, text: 'x | y failed\\|z\n(exit code 1)' }));
+    const [found] = undone(exportMarkdown(lines, '', 'zh'));
+    expect(found).toBe(`| 第 1 轮第 1 步 | ${clock(2)} | 运行命令 \`cat a.txt \\| grep 'a\\|b'\` | 失败 | 退出码 1：x \\| y failed\\\\\\|z |`);
+    // As GitHub tells them apart: at each bar with an even number of backslashes before it.
+    expect(found!.split(/(?<=(?<!\\)(?:\\\\)*)\|/)).toHaveLength(7);
+  });
+
+  it('what a program said is not read as Markdown or HTML', () => {
+    const lines = turn(did('c1.1', 2, 'read', { path: 'a' }, { ok: false, text: 'expected <div> *not* _this_ but src/a_b_c.ts C:\\new\\_x [a](b) &lt; ~~no~~ `code`' }));
+    const outcome = 'expected \\<div> \\*not\\* \\_this\\_ but src/a_b_c.ts C:\\new\\\\\\_x \\[a](b) \\&lt; \\~~no\\~~ \\`code\\`';
+    expect(steps(exportMarkdown(lines, '', 'zh'))[0]).toBe(`- 1.1 ${clock(2)} 读取 \`a\` — 失败：${outcome}`);
+    expect(undone(exportMarkdown(lines, '', 'zh'))[0]).toContain(`| ${outcome} |`);
+    // What closes the line after it is still what closes it.
+    expect(exportMarkdown(record(session(), begins(1), says(1, 'person', 'Go.'), ends(2, 1, { reason: 'failed', error: 'cannot open C:\\' })), '', 'zh')).toContain('\n*失败：cannot open C:\\\\*\n');
+  });
+
+  it('a text of nothing but marks of code, however long', () => {
+    const said = exportMarkdown(turn(did('c1.1', 2, 'python', { code: '```\n'.repeat(200_000) }, { text: 'ok' })));
+    expect(said).toContain('- 1.1 ');
+    expect(said).toContain('  ````\n  ```\n');
   });
 
   it('of a long result its two ends and how much is between; a block no line of it can end', () => {
-    const text = [...Array.from({ length: 100 }, (_, n) => `row ${String(n + 1)}`), '```', 'last'].join('\n');
-    const lines = record(
-      { kind: 'session', at: at(0), format: 1, id: 's-1', project: '/code/shop', app: 'sccode', parent: null, from: null },
-      { kind: 'turn-start', at: at(1), n: 1, after: 0, by: 'person' },
-      { kind: 'said', at: at(1), who: 'person', text: 'Go.' },
-      { kind: 'call', at: at(3), id: 'c1.1', tool: 'shell', args: { command: 'for x in 1 2; do\n  echo `date`\ndone' } },
-      { kind: 'gate', at: at(3), call: 'c1.1', allow: true, by: 'rule' },
-      { kind: 'result', at: at(4), call: 'c1.1', ok: true, text },
-      { kind: 'turn-end', at: at(5), n: 1, reason: 'done' },
-    );
+    const output = [...Array.from({ length: 100 }, (_, n) => `row ${String(n + 1)}`), '```', 'last'].join('\n');
+    const lines = turn(did('c1.1', 3, 'shell', { command: 'for x in 1 2; do\n  echo `date`\ndone' }, { text: output }));
     const said = exportMarkdown(lines);
-    expect(said).toContain('- Run command `for x in 1 2; do`\n\n  ```\n  for x in 1 2; do\n    echo `date`\n  done\n  ```\n\n  ````\n  row 1\n');
+    expect(said).toContain(text('- 1.1 @3 Run command `for x in 1 2; do`', '', '  ```', '  for x in 1 2; do', '    echo `date`', '  done', '  ```', '', '  ````', '  row 1', ''));
     expect(said).toContain('  row 12\n  … 84 lines omitted …\n  row 97\n');
     expect(said).toContain('  ```\n  last\n  ````');
     expect(said).not.toContain('row 50');
   });
 
-  it('a handoff whole, set apart from what was said', () => {
-    const lines = record(
-      { kind: 'session', at: at(0), format: 1, id: 's-1', project: '/code/shop', app: 'sccode', parent: null, from: null },
-      { kind: 'turn-start', at: at(1), n: 1, after: 0, by: 'person' },
-      { kind: 'said', at: at(1), who: 'person', text: 'Go.' },
-      { kind: 'forgot', at: at(2), keep_from: 4, by: 'agent', note: '## Handoff\n\nThe cart is done.' },
-      { kind: 'turn-end', at: at(5), n: 1, reason: 'done' },
-    );
-    expect(exportMarkdown(lines)).toContain('**Handoff summary of earlier content:**\n\n> ## Handoff\n>\n> The cart is done.\n');
+  it('a line cut short ends with a whole character', () => {
+    const said = exportMarkdown(turn(did('c1.1', 3, 'shell', { command: 'cat' }, { text: `${'a'.repeat(399)}😀 and more` })), '', 'zh');
+    expect(said).toContain(`  ${'a'.repeat(399)}…\n`);
+    expect(said).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
   });
+
+  it('a block of code someone did not close ends with their words; closed ones, also of longer marks, stay as they are', () => {
+    const words = (from: string): string => /\*\*Agent：\*\*\s([\s\S]*?)\n\n\*已完成/.exec(exportMarkdown(turn(says(3, 'agent', from)), '', 'zh'))![1]!;
+    expect(words('Cut off:\n```ts\nconst a = 1;')).toBe('Cut off:\n```ts\nconst a = 1;\n```');
+    expect(words('Look:\n````md\n```ts\na\n```')).toBe('Look:\n````md\n```ts\na\n```\n````');
+    for (const whole of ['Look:\n````md\n```ts\na\n```\n````', 'Use ```inline``` here', '```ts\na\n```\nand\n~~~\n```\n~~~']) expect(words(whole).trim()).toBe(whole);
+  });
+
+  it('a quotation, a list, a block of code begins on its own line, or it would not be one', () => {
+    for (const from of ['> 引用\n\n什么意思？', '- 一\n- 二', '1. 一', '```\na\n```', '| a |\n| --- |', '# 标题']) expect(exportMarkdown(record(session(), begins(1), says(1, 'person', from), ends(2)), '', 'zh')).toContain(`**用户：**\n\n${from}\n\n`);
+  });
+
+  it('a handoff whole, set apart from what was said; one still being written is not words of the agent\'s', () => {
+    const lines = turn({ kind: 'forgot', at: at(2), keep_from: 4, by: 'agent', note: '## Handoff\n\nThe cart is done.\n```\nopen' });
+    expect(exportMarkdown(lines)).toContain('**Handoff summary of earlier content:**\n\n> ## Handoff\n>\n> The cart is done.\n> ```\n> open\n> ```\n');
+    const writing = record(session(), begins(1), says(1, 'person', 'Go.'), says(2, 'agent', '## Handoff so far', { handoff: true }));
+    expect(exportMarkdown(writing)).not.toContain('Handoff so far');
+  });
+});
+
+// ─── What is theirs alone ───
+
+describe('what is the person\'s alone', () => {
+  /** A piece of a key, as long as that, that is still there. */
+  const left = (markdown: string, key: string, most = 7): string | undefined => {
+    for (let from = 0; from + most <= key.length; from += 1) if (markdown.includes(key.slice(from, from + most))) return key.slice(from, from + most);
+    return undefined;
+  };
+  const counted = (markdown: string): number => [...(/^- (?:已隐去：|Hidden: )(.*?)[（(]/m.exec(markdown)?.[1] ?? '').matchAll(/(?: |×)(\d+)/g)].reduce((sum, found) => sum + Number(found[1]), 0);
+  const marks = (markdown: string): number => (markdown.match(/•••|(?<![\w/])~(?=\/|`)/g) ?? []).length;
+
+  /** One of its own in every text a record can hold. */
+  const EVERYWHERE = record(
+    session({ project: '/Users/ada/shop' }),
+    { kind: 'command', at: at(0), id: 'p1', command: `deploy --token ${keyed(1)}`, cwd: '/Users/ada/shop', by: 'person' },
+    { kind: 'command-end', at: at(0), id: 'p1', ok: false, text: `denied for ${keyed(2)} from 11.22.33.44\n(exit code 1)` },
+    begins(1),
+    says(1, 'person', `用 ${keyed(3)} 部署，${LOGIN}`),
+    asks(2, { asked: `main (large-${keyed(4)})` }),
+    says(2, 'agent', `好的，${keyed(5)}`),
+    ...did('c1.1', 3, 'shell', { command: `curl -H "X-Api-Key: ${keyed(6)}" https://api.test` }, { ok: false, text: `bad key ${keyed(7)}\nsee ${LOGIN}\n(exit code 1)` }),
+    ...did('c1.2', 3, 'read', { path: `/Users/ada/keys/${keyed(8)}.txt` }, { text: keyed(9) }),
+    ...did('c1.3', 3, 'todo', { items: [{ text: `Use ${keyed(10)}`, state: 'todo' }] }, { text: 'Shown.' }),
+    ...did('c1.4', 3, 'member', { task: `Sign in with ${keyed(11)}` }, { text: `Signed in as ada from 2408:8207:1e2f:3a4b::17` }),
+    ...did('c1.5', 3, 'mcp.tickets.create', { body: { note: [`key ${keyed(12)}`] } }, { parts: [{ type: 'text', text: `made with ${keyed(13)}` }, { type: 'image', path: 'files/a.png' }] }),
+    ...did('c1.6', 3, 'shell', { command: 'git push' }, { ok: false, text: 'Not run.' }, { allow: false, by: 'person', note: 'The person said no: git push', words: `不要用 ${keyed(14)}` }),
+    ...did('c1.7', 3, 'ask', { question: `Is ${keyed(15)} the one?` }, { text: `no, ${keyed(16)}` }),
+    ...did('c1.8', 3, 'shell', undefined, { ok: false, text: 'No.' }, {}, { argsText: `{"command": "echo ${keyed(17)}` }),
+    { kind: 'forgot', at: at(4), keep_from: 4, by: 'agent', note: `The key is ${keyed(18)}.` },
+    asks(5, { standIn: { of: 'main', by: 'spare', why: 'key', error: `HTTP 401 ${keyed(19)}` } }),
+    ends(6, 1, { reason: 'failed', failure: 'key', error: `HTTP 401: ${keyed(20)} is not valid, sign in at ${LOGIN}` }),
+  );
+
+  it('is out of every text there is, and the head says how much of it there was', () => {
+    for (const language of ['zh', 'en'] as const) {
+      const said = exportMarkdown(EVERYWHERE, `Deploy with ${keyed(21)}`, language, { ...ADA, model: `spare (${keyed(22)})`, host: '11.22.33.44' });
+      for (let n = 1; n <= 22; n += 1) expect(left(said, keyed(n), 12), `${String(n)} in ${language}`).toBeUndefined();
+      for (const its of ['9f2c71ab', 'Yx81kQ', '11.22.33.44', '2408:8207', '/Users/ada', ' ada ']) expect(said).not.toContain(its);
+      expect(said).toMatch(/^# Deploy with •••\n/);
+      expect(marks(said)).toBeGreaterThan(30);
+      expect(counted(said)).toBe(marks(said));
+      // None of the marks it is counted by.
+      expect(said).not.toMatch(/[\uFDD0-\uFDEF]/);
+    }
+  });
+
+  it('and nothing else is: versions, times, sums, addresses of this computer, a local network and examples, a word', () => {
+    const harmless = ['1.0.6.2', '14:02:11', '3f786850e387550fdab836ed7e6dc881de23001b', '127.0.0.1:5173', '192.168.1.20', '10.0.0.8', '203.0.113.7', 'fe80::1', 'https://shop.test/orders?page=2&sort=desc', '每个请求 1200 token', 'the token is checked by the gateway', '/usr/local/bin/node'];
+    const said = exportMarkdown(record(session(), begins(1), says(1, 'person', harmless.join('\n')), ...did('c1.1', 2, 'shell', { command: 'cat list' }, { text: harmless.join('\n') }), ends(3)), '', 'zh', ADA);
+    for (const one of harmless) expect(said.split(one).length - 1, one).toBe(one === harmless[0] ? 3 : 2);
+    expect(said).toContain('- 已隐去：0 处（已查找');
+  });
+
+  it('is taken out before anything is cut short: half a key is still half a key', () => {
+    const key = keyed(1);
+    const rows = Array.from({ length: 400 }, (_, n) => `row ${String(n)}`).join('\n');
+    /** So much before it that the cut is in its middle. */
+    const before = (most: number, ahead = ''): string => `${ahead}${'x '.repeat(most).slice(0, most - ahead.length - 14)}`;
+    const cases: Readonly<Record<string, string>> = {
+      'a line of a block': exportMarkdown(turn(did('c1.1', 2, 'shell', { command: 'cat' }, { text: `a\n${before(400)}${key}\nb` }))),
+      'the line of a step': exportMarkdown(turn(did('c1.1', 2, 'shell', { command: `${before(160)}${key} ${before(400)}` }, { text: 'a' }))),
+      'the table, what it was on': exportMarkdown(turn(did('c1.1', 2, 'shell', { command: `${before(88)}${key} b` }, { ok: false, text: 'a' }))),
+      'the table, why': exportMarkdown(turn(did('c1.1', 2, 'read', { path: 'a' }, { ok: false, text: `${before(160)}${key} b` }))),
+      'an item to do': exportMarkdown(turn(did('c1.1', 2, 'todo', { items: [{ text: `${before(200)}${key} b`, state: 'todo' }] }, { text: 'a' }))),
+      'its first words': exportMarkdown(record(session(), begins(1), says(1, 'person', `${before(160)}${key} b`), ends(2))),
+      'why a turn failed': exportMarkdown(record(session(), begins(1), says(1, 'person', 'Go.'), ends(2, 1, { reason: 'failed', error: `${before(400)}${key} b` }))),
+      // Cut before it came here.
+      'the title it is listed as': exportMarkdown(turn(), `Deploy with ${key.slice(0, 15)}…`),
+      'the middle of a long output': exportMarkdown(turn(did('c1.1', 2, 'shell', { command: 'cat' }, { text: `a ${key.slice(0, 14)}\n\n[… 90210 characters in between; the whole output is in /Users/ada/.sccode/files/1.txt …]\n\n${key.slice(14)} b` }))),
+      'the middle of a longer one': exportMarkdown(turn(did('c1.1', 2, 'shell', { command: 'cat' }, { text: `a ${key.slice(0, 14)}\n\n[… 90210 characters in between; the whole is in /Users/ada/.sccode/files/1.txt …]\n\n${key.slice(14)} b\n${rows}` }))),
+    };
+    for (const [where, said] of Object.entries(cases)) expect(left(said, key.slice(8)), where).toBeUndefined();
+    expect(cases['the title it is listed as']).toMatch(/^# Deploy with …\n/);
+    expect(cases['the middle of a long output']).toContain('  a …\n\n  [… 90210 characters in between; the whole output is in ');
+    expect(exportMarkdown(turn(), '…')).toMatch(/^# Go\.\n/);
+  });
+
+  it('a key told by its name once is found where nothing says what it is, before that too', () => {
+    const lines = turn(did('c1.1', 2, 'shell', { command: 'node connect.js 192.168.1.8 root Abc12345' }, { text: 'connected as root with Abc12345' }), did('c1.2', 3, 'read', { path: '.env' }, { text: 'DB_PASSWORD=Abc12345' }));
+    const said = exportMarkdown(lines, '', 'zh', ADA);
+    expect(said).not.toContain('Abc12345');
+    expect(said).toContain('`node connect.js 192.168.1.8 root •••` — connected as root with •••');
+    expect(said).toContain('- 已隐去：密钥 3 处（');
+  });
+
+  it('nor a password that was asked for: in words, by a question, by a field of a page, in a terminal', () => {
+    const lines = record(
+      session(),
+      begins(1), says(1, 'person', 'Deploy it.'), says(2, 'agent', 'What is the password of the server?'), ends(2),
+      begins(3, 2), says(3, 'person', 'Wq7kPz-31'),
+      ...did('c2.1', 4, 'ask', { question: '数据库密码是什么？' }, { text: 'hunter2x' }),
+      ...did('c2.2', 5, 'browser.type', { ref: 'e5', text: 'letmein', enter: true }, { text: `Typed into e5.\nPage 1: https://shop.test/login\n\n${fenced('page 1', '[e4 textbox "Mail" value="ada@shop.test"] [e5 textbox "Kennwort" value=(hidden)]')}` }, { about: 'Kennwort' }),
+      ...did('c2.3', 6, 'browser.type', { ref: 'e4', text: 'orders' }, { text: `Typed into e4.\n${fenced('page 1', '[e4 textbox "Search" value="orders"] [e5 textbox "Kennwort" value=(hidden)]')}` }, { about: 'Search' }),
+      // The page went on, and shows the field no more.
+      ...did('c2.4', 7, 'browser.type', { ref: 'e5', text: 'opensesame', enter: true }, { text: 'Typed into e5.\nPage 1: https://shop.test/orders' }, { about: 'Password' }),
+      ...did('c2.5', 8, 'terminal.open', { command: 'sudo ls' }, { text: `Terminal 1, yours · running sudo\nSince then:\n${fenced('terminal 1', '[sudo] password for ada:')}` }),
+      ...did('c2.6', 9, 'terminal.type', { terminal: 1, text: 'swordfish', enter: true }, { text: `Terminal 1, yours · at the prompt\nSince then:\n${fenced('terminal 1', 'dist  src')}` }),
+      ...did('c2.7', 10, 'terminal.type', { terminal: 1, text: 'exit', enter: true }, { text: 'Terminal 1, yours · its shell ended' }),
+      ...did('c2.8', 11, 'python', { code: "sccode.browser.type(ref='e5', text='trustno1me')" }, { text: 'ok' }),
+      ...did('c2.9', 11, 'browser.type', { ref: 'e5', text: 'trustno1me' }, { text: 'Typed into e5.' }, { about: '密码' }, { parent: 'c2.8' }),
+      says(12, 'agent', 'Signed in with hunter2x and Wq7kPz-31.'),
+      ends(12, 2),
+    );
+    const said = exportMarkdown(lines, '', 'zh', ADA);
+    for (const secret of ['Wq7kPz-31', 'hunter2x', 'letmein', 'opensesame', 'swordfish', 'trustno1me']) expect(said, secret).not.toContain(secret);
+    expect(said).toContain('`browser.type` `{"ref":"e4","text":"orders"}`');
+    expect(said).toContain('`terminal.type` `{"terminal":1,"text":"exit","enter":true}`');
+    expect(said).toContain('`browser.type` `{"ref":"e5","text":"•••","enter":true}`');
+    expect(said).toContain('Signed in with ••• and •••.');
+  });
+
+  it('nor the keys their settings hold, whatever they look like', () => {
+    const lines = turn(says(3, 'agent', 'It answers to relay-2026-spring.'));
+    expect(exportMarkdown(lines, '', 'zh', { person: { folder: '/Users/ada', keys: ['relay-2026-spring'] } })).toContain('It answers to •••.');
+  });
+
+  it('on Windows: their folder with its slashes either way, in JSON, in letters of any size; the account the project is in', () => {
+    const lines = record(session({ project: 'C:\\Users\\Ada\\Projects\\shop' }), begins(1), says(1, 'person', 'Go.'), ...did('c1.1', 2, 'read', { path: 'C:\\Users\\Ada\\Projects\\shop\\a.ts' }, { text: 'c:/users/ada/projects/shop/a.ts\n"C:\\\\Users\\\\Ada\\\\.npmrc"\nOwner: DESKTOP\\ada' }), ends(3));
+    const about: ExportAbout = { person: { folder: 'C:\\Users\\Ada' } };
+    const said = exportMarkdown(lines, '', 'zh', about);
+    expect(said).not.toMatch(/ada/i);
+    expect(said).toContain('- 项目：`~\\Projects\\shop`');
+    expect(said).toContain('读取 `~\\Projects\\shop\\a.ts`');
+    // Brought from a computer where they went by another name.
+    expect(exportMarkdown(record(session({ project: '/home/mei-lin/shop' }), begins(1), says(1, 'person', 'mei-lin pushed it'), ends(2)), '', 'zh', ADA)).not.toContain('mei');
+  });
+
+  it('a word that is an account like others\' is only taken out of a path', () => {
+    const lines = record(session({ project: '/Users/test/shop' }), begins(1), says(1, 'person', 'The test page, in /Users/test/shop.'), ends(2));
+    const said = exportMarkdown(lines, '', 'zh', { person: { folder: '/Users/test' } });
+    expect(said).toContain('**用户：** The test page, in ~/shop.');
+  });
+});
+
+// ─── A long one ───
+
+it('takes as long as the session is: eight times the turns, not sixty-four times the time', () => {
+  const long = (turns: number): Line[] =>
+    record(
+      session({ project: '/Users/ada/shop' }),
+      ...Array.from({ length: turns }, (_, i): Fact[] => [
+        begins(i * 10 + 1, i + 1),
+        says(i * 10 + 1, 'person', `Step ${String(i)}: look at the orders again.`),
+        asks(i * 10 + 2, { asked: `main (large-${String(i % 3)})`, in: 900, cacheRead: 14_080, out: 200 }),
+        ...did(`c${String(i + 1)}.1`, i * 10 + 3, 'shell', { command: `DB_PASSWORD=Abc${String(i)}xyz pnpm test` }, { ok: i % 2 === 0, text: `/Users/ada/shop/src/orders.ts:${String(i)}\n${'one two three '.repeat(20)}\n(exit code 1)` }),
+        says(i * 10 + 5, 'agent', 'Looked.'),
+        ends(i * 10 + 6, i + 1),
+      ]).flat(),
+    );
+  const took = (lines: readonly Line[]): number => Math.min(...[1, 2, 3].map(() => ((from) => (exportMarkdown(lines, '', 'zh', ADA), performance.now() - from))(performance.now())));
+  const [short, more] = [long(25), long(200)];
+  took(short);
+  expect(took(more) / took(short)).toBeLessThan(30);
 });

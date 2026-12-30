@@ -30,10 +30,12 @@ export interface Person {
   readonly folder?: string;
   /** What else they go by on this computer. */
   readonly names?: readonly string[];
+  /** Keys of theirs that are known, as sccode's settings hold them: found whatever their form. */
+  readonly keys?: readonly string[];
 }
 
 /** What stands in the place of each until the text is whole, and is counted there. These are no characters: no text has them. */
-const MARK = { key: '\uFDD0', link: '\uFDD1', ip: '\uFDD2', name: '\uFDD3', folder: '\uFDD4' } as const;
+export const MARK = { key: '\uFDD0', link: '\uFDD1', ip: '\uFDD2', name: '\uFDD3', folder: '\uFDD4' } as const;
 const KINDS: Readonly<Record<string, keyof Hidden>> = { [MARK.key]: 'key', [MARK.link]: 'link', [MARK.ip]: 'ip', [MARK.name]: 'name', [MARK.folder]: 'name' };
 
 type Found = RegExpExecArray;
@@ -158,14 +160,16 @@ const FORMS = new RegExp(
 );
 /** Long runs of letters and digits, as they are or as an address and JSON write them; base64 has slashes as well. */
 const IN_RUN = String.raw`[A-Za-z0-9+_-]|%2[Bb]|\\u00(?:2[Bb]|3[Dd])`;
-const RUNS = new RegExp(String.raw`(?:${IN_RUN}|\\?/|%2[Ff]|\\u002[Ff]){32,}(?:=|%3[Dd]){0,2}`, 'g');
+/** Looked for where one begins: tried again at every letter, a word would take the square of its length. */
+const RUNS = new RegExp(String.raw`(?:(?<![A-Za-z0-9+_/-])|(?<=%3[Dd]))(?:${IN_RUN}|\\?/|%2[Ff]|\\u002[Ff]){32,}(?:=|%3[Dd]){0,2}`, 'g');
 const RUN = new RegExp(`(?:${IN_RUN}){32,}(?:=|%3[Dd]){0,2}`, 'g');
 /** Before a run: that it is the sum of a file, or the bytes of one. */
 const SUM = /(?:\bSHA-?\d{1,3}|\bMD5|\bh1)[:=-][ "']{0,2}$|base64,$/i;
 /** How a run begins that opens nothing: a sum, the id of a request or a call, a name a compiler made. */
 const ID = /^(?:(?:sha\d{1,3}|md5|req|request|msg|call|toolu|chatcmpl|resp|run|trace)[_-]|_+[RZ])/i;
 
-const PASSWORDS = 'pass(?:word|wd|phrase|code)|pwd|密码|密碼|口令|授权码|授權碼|pass';
+const PASSWORD = 'pass(?:word|wd|phrase|code)|pwd|密码|密碼|口令|授权码|授權碼';
+const PASSWORDS = `${PASSWORD}|pass`;
 const TOKENS = '(?:api|app|access|private|secret|auth|encryption|signing|master|client|license|account|storage|deploy|session|shared|service)[ _-]?key|(?<=[?&])key|(?<![A-Za-z])[as]k|secret|token|credential|(?<=[_-])auth|密钥|密鑰|秘钥|令牌';
 /** What stands between a name for a secret and the secret, also in Markdown: `:`, `=`, 是, "is:". */
 const SET = String.raw`${QUOTE}?\]?\*{0,3}(?:[ \t]|%20){0,20}(?::=|[=-]>|→|={1,3}|[:：]|(?:就|改|设|设置|更新)?[是为為成]了?|is(?=[ \t]{0,4}[:：])|%3[AaDd]|\\u003[dD])(?:[ \t]{0,4}[:：])?\*{0,3}(?:[ \t]|%20){0,20}`;
@@ -292,6 +296,21 @@ const besideName = (name: string, { text, quoted }: Value, quote: string | undef
 
 /** Is told again where nothing says what it is: no word, no place and no small number, which could stand there for themselves. */
 const tells = (key: string): boolean => /^[\x21-\x7e]{6,200}$/.test(key) && (/^\d{8,}$/.test(key) || (/\d/.test(key) && /[^\d.,:/-]/.test(key)));
+const ASKS_PASSWORD = new RegExp(`${PASSWORD}|验证码|驗證碼|verification code`, 'i');
+const ASKS_KEY = new RegExp(TOKENS, 'i');
+/** Whether a question, a prompt or a field has to do with a password. */
+export const asksPassword = (asked: string): boolean => ASKS_PASSWORD.test(asked);
+/**
+ * What was given to words that ask for a key or a password, where it has the look of one: nothing beside it says what
+ * it is. Not a number of tokens, not the file a password is in.
+ */
+export function keyGiven(asked: string, answer: string): string | undefined {
+  const key = answer.trim();
+  if (!/^[\x21-\x7e]{6,200}$/.test(key) || NO_SECRET.test(key) || PLACE.test(key) || /[\\/]|\.[a-z]{1,5}$/i.test(key)) return undefined;
+  if (asksPassword(asked)) return /[\d@#$%^&*]|!./.test(key) && !ALGORITHM.test(key) ? key : undefined;
+  return ASKS_KEY.test(asked) && mixed(key, 16) && opaque(key) ? key : undefined;
+}
+
 /** As it is, where it was read in JSON or in an address. */
 const plain = (key: string): string => decoded(key.replace(/\\+(["'`\\/])/g, '$1'));
 
@@ -331,7 +350,7 @@ function withoutKeys(whole: string, known: Set<string>): string {
         met(its);
         return { at, said: MARK.key, end: at + its.length };
       });
-    text = swap(text, ALONE_IN_ADDRESS, () => ({ said: MARK.key }));
+    if (text.includes('@')) text = swap(text, ALONE_IN_ADDRESS, () => ({ said: MARK.key }));
   }
   text = swap(text, HEADER, ({ index, 0: all, groups }) => {
     const { how, alone, its } = groups! as Record<string, string | undefined>;
@@ -464,7 +483,8 @@ const IPV4 = new RegExp(String.raw`(?:(?<![\d.])|(?<=%[\dA-Fa-f]{2}))${PART}(?:\
 /** The same in a name a network gave it. */
 const IN_HOST = new RegExp(`(?<=${START}(?:ec2|ip|host|static|dynamic|dsl|cpe|pool|customer|client|dhcp|node|vps|server)-)${PART}(?:-${PART}){3}(?=[.-][A-Za-z])`, 'gi');
 const COLON = '(?::|%3[Aa])';
-const IPV6 = new RegExp(`(?:(?<![\\w:.])|${CODE})[\\da-f]{1,4}(?:${COLON}[\\da-f]{0,4}){2,8}(?![\\w])`, 'gi');
+/** What follows is looked at before what stands before it: at most places there is nothing more to do. */
+const IPV6 = new RegExp(`(?=[\\da-f]{1,4}${COLON})(?:(?<![\\w:.])|${CODE})[\\da-f]{1,4}(?:${COLON}[\\da-f]{0,4}){2,8}(?![\\w])`, 'gi');
 
 /** Not of the internet: this computer, a local network, those kept for examples and for no one. */
 function isLocal([a, b, c]: readonly number[]): boolean {
@@ -564,7 +584,9 @@ const MOST_KNOWN = 200;
  * Hides what is the person's in a text: one character stands for each, told and counted by `readable`. `known`: keys
  * told by their names in one text; they are looked for from then on in the others, where nothing may say what they are.
  */
-export function hidingOf({ folder, names = [] }: Person = {}, known = new Set<string>()): (text: string) => string {
+export function hidingOf({ folder, names = [], keys: own = [] }: Person = {}, known = new Set<string>()): (text: string) => string {
+  // Where a service asks for none a word was given, as a computer's own does.
+  for (const key of own) if (key.length >= 12 && tells(key)) known.add(key);
   const theirs = folder === undefined ? undefined : folderForm(folder);
   const called = [...new Set([...(folder === undefined ? [] : [lastOf(folder) ?? '']), ...names].map((name) => name.trim()))]
     .filter((name) => [...name].length >= (/^[\x20-\x7e]*$/.test(name) ? 3 : 2) && !COMMON.has(name.toLowerCase()) && !/^\d+$/.test(name))

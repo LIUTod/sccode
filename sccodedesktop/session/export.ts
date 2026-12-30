@@ -1,124 +1,441 @@
 /**
- * A session as a person reads it: Markdown of the conversation as it stands — the turns along
- * the branch the record is on, an undone one left out — with the person's and the agent's words, and a line for each
- * step it took: what it called, on what, and what came of it. No thinking, and none of the program's words to the model.
- * The words around them are in the language the person's window is in.
+ * A session as a person reads it, and hands it on when something went wrong: Markdown of the conversation as it stands,
+ * the turns along the branch the record is on, an undone one left out. At its head what it was done with: the version,
+ * the computer, the model, the permission. Then what did not get done, each with where and why. Then the words said,
+ * a line for each step (what it called, on what, and what came of it), and how each turn ended. No thinking, and none
+ * of the program's words to the model. The words around them (`exportwords.ts`) are in the language the person's window
+ * is in.
+ *
+ * What is the person's alone is taken out of all of it (`private.ts`) before anything is cut short, and how much of it
+ * there was is said.
  */
 
-import type { Line } from '@sccode/home/format';
+import type { Mode } from '@sccode/hands';
+import { paidFor, type Line, type Part } from '@sccode/home/format';
 
+import { cameOf, endSaid, failureSaid, modelSaid, turnEnd, WORDS, type Came, type End, type Saying, type Words } from './exportwords.ts';
+import type { Machine } from './machine.ts';
 import { commandsOn, type OwnCommand } from './owncommands.ts';
-import { transcript, type CallView, type TurnView } from './transcript.ts';
-import { answersIn } from './words.ts';
+import { asksPassword, hidingOf, keyGiven, MARK, readable, type Hidden, type Person } from './private.ts';
+import { itemsOf } from './todo.ts';
+import { transcript, UNANSWERED, type CallView, type TurnView } from './transcript.ts';
+import { answersIn, ASK_NO_ONE, ASK_SKIPPED, longWords, type Language } from './words.ts';
 
-const firstLine = (text: string | undefined): string => (text ?? '').trim().split('\n')[0]?.slice(0, 160) ?? '';
+/** What is said of a session besides what its record holds. */
+export interface ExportAbout {
+  /** sccode's version, and the computer: both as they are now. */
+  readonly version?: string;
+  readonly machine?: Machine;
+  /** The model it has now, as the record names one, and the host its questions go to. */
+  readonly model?: string | undefined;
+  readonly host?: string | undefined;
+  readonly mode?: Mode | undefined;
+  /** Whether it is at work; where it is not, a turn without an end was cut off. */
+  readonly running?: boolean;
+  readonly person?: Person;
+}
 
-export type ExportLanguage = 'zh' | 'en';
-
-const WORDS = {
-  en: {
-    untitled: 'Untitled session', project: 'Project', begun: 'Started', id: 'Session', turn: (n: number) => `Turn ${String(n)}`, colon: ': ',
-    person: 'User', agent: 'Agent', lead: 'Main session', ran: 'Command run by the user', setAside: 'Handoff summary of earlier content',
-    none: 'no result', failed: 'failed', left: (n: number) => `… ${String(n)} lines omitted …`,
-    tools: { shell: 'Run command', python: 'Run Python', read: 'Read', write: 'Write', edit: 'Edit', ask: 'Ask the user', todo: 'Update the to-do list', remember: 'Add an Agent note', recall: 'Search earlier sessions', seed: 'Update the working style', member: 'Assign to a member' } as Readonly<Record<string, string>>,
-  },
-  zh: {
-    untitled: '未命名会话', project: '项目', begun: '开始时间', id: '会话编号', turn: (n: number) => `第 ${String(n)} 轮`, colon: '：',
-    person: '用户', agent: 'Agent', lead: '主会话', ran: '用户运行的命令', setAside: '较早内容的交接摘要',
-    none: '没有结果', failed: '失败', left: (n: number) => `… 省略 ${String(n)} 行 …`,
-    tools: { shell: '运行命令', python: '运行 Python', read: '读取', write: '写入', edit: '修改', ask: '向用户提问', todo: '更新待办', remember: '新增 Agent 笔记', recall: '查找以前的会话', seed: '更新工作方式', member: '派给成员' } as Readonly<Record<string, string>>,
-  },
-} as const;
-type Words = (typeof WORDS)[ExportLanguage];
+// ─── Texts ───
 
 /** Of what came of a step: this many lines of its beginning and of its end, each no longer than that. */
 const FIRST = 12;
 const LAST = 6;
 const WIDE = 400;
+/** In the table of what did not get done: of what a step was on, and of the reason. */
+const ON = 88;
+const WHY = 160;
 
+/** Cut short, and never in the middle of a character. */
+const cut = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most).replace(/[\uD800-\uDBFF]$/, '')}…`);
+const firstLine = (text: string): string => cut(text.trim().split('\n')[0]!, WHY);
+const lastLine = (text: string): string => text.trimEnd().split('\n').at(-1)!;
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+/** How many backticks stand together in it, at most. */
+const ticks = (text: string): number => (text.match(/`+/g) ?? []).reduce((most, run) => Math.max(most, run.length), 0);
 /** Text as it is, in a block no line of it can end; `within`: under a point of a list. */
 function block(text: string, words: Words, within: boolean): string {
-  const all = text.replace(/\s+$/, '').split('\n');
-  const kept = all.length <= FIRST + LAST + 1 ? all : [...all.slice(0, FIRST), words.left(all.length - FIRST - LAST), ...all.slice(-LAST)];
-  const fence = '`'.repeat(Math.max(3, ...(text.match(/`{3,}/g) ?? []).map((run) => run.length + 1)));
-  return [fence, ...kept.map((line) => (line.length > WIDE ? `${line.slice(0, WIDE)}…` : line)), fence].map((line) => (within && line !== '' ? `  ${line}` : line)).join('\n');
+  const all = text.split('\n');
+  const kept = all.length <= FIRST + LAST + 1 ? all : [...all.slice(0, FIRST), words.omitted(all.length - FIRST - LAST), ...all.slice(-LAST)];
+  const fence = '`'.repeat(Math.max(3, ticks(text) + 1));
+  return [fence, ...kept.map((line) => cut(line, WIDE)), fence].map((line) => (within && line !== '' ? `  ${line}` : line)).join('\n');
 }
 
 /** A few words between marks no backtick in them can end. */
 function inline(text: string): string {
-  const mark = '`'.repeat(Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length)) + 1);
+  const mark = '`'.repeat(ticks(text) + 1);
   return mark.length === 1 ? `\`${text}\`` : `${mark} ${text} ${mark}`;
 }
 
-/** What a call was on: a command, a file, code, a task; or its arguments. */
-function onWhat(call: CallView): string {
-  const args = (call.args ?? {}) as Record<string, unknown>;
-  for (const key of ['command', 'path', 'code', 'task', 'query', 'url', 'question']) if (typeof args[key] === 'string') return args[key].trim();
-  return call.argsText ?? JSON.stringify(call.args ?? {});
+/** What a program printed, among the words here: as it is, nothing in it taken for Markdown or HTML. */
+const plain = (text: string): string => text.replace(/\\(?=[!-/:-@[-`{-~]|$)|[*`]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|~(?=~)|<(?=[a-z/!?])|&(?=#?\w{1,12};)|\[(?=[^\]\n]{0,200}\]\()/giu, '\\$&');
+
+/** A row of a table: each cell on one line, and with no `|` that would end it. */
+const row = (cells: readonly string[]): string => `| ${cells.map((text) => oneLine(text).replace(/(\\*)\|/g, (_all, before: string) => `${before}${before.length % 2 === 0 ? '\\' : ''}|`)).join(' | ')} |`;
+
+/** Someone's words as they wrote them. A block of code they did not close would take in all that follows. */
+function closed(text: string): string {
+  let open: string | undefined;
+  for (const line of text.split('\n')) {
+    const [, fence, rest = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+    if (fence === undefined) continue;
+    if (open === undefined) open = fence.startsWith('`') && rest.includes('`') ? undefined : fence;
+    else if (fence.startsWith(open) && rest.trim() === '') open = undefined;
+  }
+  return open === undefined ? text : `${text}\n${open}`;
+}
+/** What begins as a heading, a quotation, a table, a block or a list does: on a line of its own, or it would be none. */
+const OWN_LINE = /^(?:#|>|\||```|~~~|[*+-] |\d+[.)] )/;
+
+const textOf = (parts: readonly Part[] = []): string => parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
+/** A value with something else in the place of each text in it. */
+function eachIn(value: unknown, of: (text: string) => string): unknown {
+  if (typeof value === 'string') return of(value);
+  if (Array.isArray(value)) return value.map((one) => eachIn(one, of));
+  return typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, eachIn(one, of)])) : value;
 }
 
-/** What came of it; of a question, what was chosen and what was written, as one text. */
-function cameOf({ tool, args, result }: CallView): CallView['result'] {
-  if (tool !== 'ask' || result?.ok !== true) return result;
-  const { chosen, words } = answersIn(result.text ?? '', (args as { readonly options?: unknown } | undefined)?.options);
-  return { ...result, text: [...chosen, words].filter((one) => one !== '').join('; ') };
+/** What a page, a terminal or a service said, out of the frame it is handed to the model in (`hands/fence.ts`). */
+const unframed = (text: string): string => text.replace(/^Text from [^\n]*, between \[(\w{8})\] and \[\/\1\]:\n\[\1\]\n([\s\S]*?)\n\[\/\1\]$/gm, '$2');
+
+/** What stands for the middle of an output that was too long to keep (`hands/output.ts`). */
+const MIDDLE = /\n\n\[… \d+ characters in between; [^\n]*…\]\n\n/g;
+/** Without the half words on both sides of it: a key cut in two has no form that tells it. */
+function withoutHalves(text: string): string {
+  const notes = text.match(MIDDLE) ?? [];
+  if (notes.length === 0) return text;
+  return text
+    .split(MIDDLE)
+    .map((piece, n) => {
+      const begin = n === 0 ? 0 : /^\S*/.exec(piece.slice(0, WIDE))![0].length;
+      const end = n === notes.length ? 0 : /\S*$/.exec(piece.slice(-WIDE))![0].length;
+      return `${n === 0 ? '' : '…'}${piece.slice(begin, Math.max(begin, piece.length - end))}${n === notes.length ? '' : `…${notes[n]!}`}`;
+    })
+    .join('');
 }
 
-/** One line for a step whose result is one line; what is longer, whole or its two ends, in blocks under it. */
-function told(what: string, on: string, result: { readonly ok: boolean; readonly text?: string } | undefined, words: Words, listed: boolean): string {
-  const long = on.includes('\n') || on.length > WIDE;
-  const text = result?.text?.trim() ?? '';
-  const short = !text.includes('\n') && text.length <= WIDE;
-  const outcome = result === undefined ? words.none : [...(result.ok ? [] : [words.failed]), ...(short && text !== '' ? [text] : [])].join(words.colon);
-  const head = `${what}${on === '' ? '' : ` ${inline(long ? firstLine(on) : on)}`}${outcome === '' ? '' : ` — ${outcome}`}`;
-  return [head, ...(long ? [block(on, words, listed)] : []), ...(short ? [] : [block(text, words, listed)])].join('\n\n');
-}
-
-const step = (call: CallView, words: Words): string => `- ${told(words.tools[call.tool] ?? inline(call.tool), onWhat(call), cameOf(call), words, true)}`;
-
-/** A command the person ran themselves, as the steps are. */
-const ran = ({ command, end }: OwnCommand, words: Words): string => told(`**${words.ran}${words.colon.trimEnd()}**`, command.trim(), end, words, false);
+// ─── Times and numbers ───
 
 const two = (n: number): string => String(n).padStart(2, '0');
 /** By the clock of this computer, which is the person's. */
-function byTheClock(at: string): string {
+function byTheClock(at: string): readonly [day: string, time: string] {
   const then = new Date(at);
-  return `${String(then.getFullYear())}-${two(then.getMonth() + 1)}-${two(then.getDate())} ${two(then.getHours())}:${two(then.getMinutes())}`;
+  return [`${String(then.getFullYear())}-${two(then.getMonth() + 1)}-${two(then.getDate())}`, `${two(then.getHours())}:${two(then.getMinutes())}`];
+}
+/** The time alone on the day of `near`; on another with its date. */
+function timeBeside(at: string, near: string): string {
+  const [day, time] = byTheClock(at);
+  return day === byTheClock(near)[0] ? time : `${day.slice(5)} ${time}`;
+}
+const took = (from: string, to: string, language: Language): string => longWords(Date.parse(to) - Date.parse(from), language);
+
+const COMPACT = { zh: new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 }), en: new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }) };
+/** Tokens as the window counts them. */
+const counted = (n: number, language: Language): string => (n < 10_000 ? String(n) : COMPACT[language].format(n).replace(/(\d)(?=[万亿])/, '$1 '));
+
+type ModelLine = Extract<Line, { kind: 'model' }>;
+interface Used {
+  /** How often a model was asked, a question asked again among them. */
+  readonly asked: number;
+  readonly came: number;
+  readonly out: number;
+  /** How much of what was read the cache gave, where a service says so. */
+  readonly hit: string | undefined;
+  /** Counted by length, a service having said nothing. */
+  readonly near: boolean;
+}
+function usedIn(questions: readonly ModelLine[]): Used {
+  let [asked, came, out, told, cached, tells] = [0, 0, 0, 0, 0, false];
+  for (const line of questions) {
+    const paid = paidFor(line);
+    const read = (paid.in ?? 0) + (paid.cacheRead ?? 0) + (paid.cacheWrite ?? 0);
+    asked += 1 + (line.before?.tries ?? 0);
+    came += read;
+    out += paid.out ?? 0;
+    if (line.estimated === true) continue;
+    tells ||= line.cacheRead !== undefined;
+    told += read;
+    cached += paid.cacheRead ?? 0;
+  }
+  // Never all of it before it is all of it.
+  const hit = tells && told > 0 ? `${String(cached >= told ? 100 : Math.min(99, Math.round((cached / told) * 100)))}%` : undefined;
+  return { asked, came, out, hit, near: questions.some((line) => line.estimated === true) };
 }
 
-/** The session's record as Markdown; `title`: its title, else the person's first words. */
-export function exportMarkdown(lines: readonly Line[], title?: string, language: ExportLanguage = 'en'): string {
-  const words = WORDS[language];
-  const view = transcript(lines);
-  const byNumber = new Map(view.turns.map((turn) => [turn.n, turn]));
-  const chain: TurnView[] = [];
-  for (let n = view.current; n !== 0; ) {
-    const turn = byNumber.get(n);
-    if (turn === undefined || chain.includes(turn)) break;
-    chain.unshift(turn);
-    n = turn.after;
-  }
-  const head = lines.find((line) => line.kind === 'session');
-  const first = chain.flatMap((turn) => turn.items).find((item) => item.kind === 'words' && item.who === 'person');
-  const named = title ?? (first?.kind === 'words' ? firstLine(first.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join(' ')) : '') ?? '';
-  const out: string[] = [`# ${named === '' ? words.untitled : named}`, ''];
-  if (head?.kind === 'session') out.push(`- ${words.project}${words.colon}${inline(head.project)}`, `- ${words.begun}${words.colon}${byTheClock(head.at)}`, `- ${words.id}${words.colon}${head.id}`, '');
-  const own = commandsOn(lines);
-  const ownOf = (n: number): string[] => own.filter((one) => one.turn === n).flatMap((one) => [ran(one, words), '']);
-  out.push(...ownOf(0));
-  for (const turn of chain) {
-    out.push(`## ${words.turn(turn.n)}`, '');
-    for (const item of turn.items) {
-      if (item.kind === 'words') {
-        if (item.who !== 'person' && item.who !== 'agent' && item.who !== 'lead') continue;
-        const text = item.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n').trim();
-        if (text === '') continue;
-        out.push(`**${words[item.who]}${words.colon.trimEnd()}**${/^(?:#|>|\||```|[*+-] |\d+[.)] )/.test(text) ? '\n\n' : ' '}${text}`, '');
-      } else if (item.kind === 'work') {
-        out.push(...item.calls.map((call) => step(call, words)), '');
-      } else if (item.kind === 'handoff') out.push(`**${words.setAside}${words.colon.trimEnd()}**`, '', ...item.note.trim().split('\n').map((line) => (line === '' ? '>' : `> ${line}`)), '');
+// ─── The record ───
+
+/** What a record says of its turns beside what the view of it shows. */
+interface Asked {
+  /** How many turns there were, those undone among them. */
+  readonly turns: number;
+  /** The questions asked in each. */
+  readonly questions: ReadonlyMap<number, readonly ModelLine[]>;
+  /** The model each was for, by its line. */
+  readonly models: ReadonlyMap<number, readonly { readonly line: number; readonly label: string }[]>;
+  /** The line of each step. */
+  readonly steps: ReadonlyMap<string, number>;
+}
+function askedIn(lines: readonly Line[]): Asked {
+  const questions = new Map<number, ModelLine[]>();
+  const models = new Map<number, { line: number; label: string }[]>();
+  const steps = new Map<string, number>();
+  let [turn, turns, named] = [0, 0, false];
+  const add = <T>(to: Map<number, T[]>, one: T): void => {
+    const its = to.get(turn);
+    if (its === undefined) to.set(turn, [one]);
+    else its.push(one);
+  };
+  for (const line of lines) {
+    if (line.kind === 'turn-start') [turn, turns] = [line.n, turns + 1];
+    else if (line.kind === 'call') steps.set(line.id, line.line);
+    else if (line.kind === 'model') {
+      add(questions, line);
+      // Whose place another stood in for is still the session's own.
+      const label = line.standIn?.of ?? line.asked ?? '';
+      named = label !== '';
+      if (named) add(models, { line: line.line, label });
+    } else if (line.kind === 'said' && line.who === 'agent' && line.model !== undefined && !named) {
+      // Older records say it with the answer.
+      add(models, { line: line.line, label: line.model });
     }
-    out.push(...ownOf(turn.n));
   }
-  return out.join('\n');
+  return { turns, questions, models, steps };
+}
+
+/** The account a folder is in: theirs, too, by a name it had before or in another system on this computer. */
+const accountIn = (folder: string): string[] => (/^(?:[a-z]:|[\\/]+(?:mnt|cygdrive)[\\/]+[a-z])?[\\/]+(?:users|home)[\\/]+([^\\/]+)/i.exec(folder)?.slice(1) ?? []);
+
+/**
+ * Keys that nothing beside them tells, given where one was asked for: in words, by a question, by a field of a page, by
+ * a prompt in a terminal. They are `known` from then on. What was typed where a password goes may be any word: that
+ * is given back by the call that typed it.
+ */
+function given(turns: readonly TurnView[], known: Set<string>): ReadonlyMap<string, string> {
+  const typed = new Map<string, string>();
+  const learn = (asked: string, answer: unknown): void => {
+    const key = typeof answer === 'string' ? keyGiven(asked, answer) : undefined;
+    if (key !== undefined) known.add(key);
+  };
+  /** How what came before ended. */
+  let last = '';
+  for (const item of turns.flatMap((turn) => turn.items)) {
+    if (item.kind === 'words' && item.who !== 'app') {
+      const text = textOf(item.parts);
+      if (item.who === 'person') learn(last, text);
+      last = lastLine(text);
+    }
+    for (const { id, tool, args, gate, result } of item.kind === 'work' ? item.calls.flatMap((call) => [...call.nested, call]) : []) {
+      const { question, options, ref, text } = (args ?? {}) as Record<string, unknown>;
+      const came = unframed(result?.text ?? '');
+      if (tool === 'ask' && typeof question === 'string') learn(question, answersIn(came, options).words);
+      if ((tool === 'browser.type' || tool === 'terminal.type') && typeof text === 'string' && text !== '') {
+        const asked = tool === 'terminal.type' ? last : (gate?.about ?? '');
+        // The page says it of a field, whatever it is called: `[e5 textbox "Name" value=(hidden)]`.
+        const field = tool === 'browser.type' && typeof ref === 'string' ? came.split(`[${ref} `)[1]?.split(' value=')[1] : undefined;
+        if (asksPassword(asked) || field?.startsWith('(hidden)') === true) typed.set(id, text);
+        learn(typed.has(id) ? 'password' : asked, text);
+      }
+      last = lastLine(came);
+    }
+  }
+  return typed;
+}
+
+// ─── Steps ───
+
+/** What all of an export is written with. Every text of the record goes through `hide` once, and before it is cut. */
+interface Writing extends Saying {
+  readonly person: Person;
+  readonly known: ReadonlySet<string>;
+  /** Passwords, by the call that typed each. */
+  readonly typed: ReadonlyMap<string, string>;
+}
+
+/** What a call was on: a command, a file, code, a task; or its arguments. */
+function onWhat({ id, args, argsText, nested }: CallView, { person, known, hide, typed }: Writing): string {
+  const its = (args ?? {}) as Record<string, unknown>;
+  if (typed.has(id)) return JSON.stringify({ ...its, text: MARK.key });
+  // Typed by the calls of a script: in its code as well.
+  const inside = nested.flatMap((call) => typed.get(call.id) ?? []);
+  const out = inside.length === 0 ? hide : hidingOf(person, new Set([...known, ...inside]));
+  for (const name of ['command', 'path', 'code', 'task', 'query', 'url', 'question']) if (typeof its[name] === 'string') return out(its[name]).trim();
+  return out(argsText ?? JSON.stringify(its));
+}
+
+/** What came of it, as its hand said it; how far in its first line begins is kept. */
+function saidOf({ tool, args, result }: CallView, { words, hide }: Writing): string {
+  let text = result?.text ?? textOf(result?.parts);
+  if (tool === 'ask' && result?.ok === true) {
+    const { chosen, words: written } = answersIn(text, (args as { readonly options?: unknown } | undefined)?.options);
+    text = [...chosen, written === ASK_SKIPPED ? words.skipped : written].filter((one) => one !== '').join('; ');
+  } else if (text === ASK_NO_ONE) text = words.noOne;
+  return hide(withoutHalves(unframed(text))).replace(/^(?:[ \t]*\n)+/, '').trimEnd();
+}
+
+/** A line for what was done and what came of it; what is longer than a line stands in blocks under it. */
+function told(what: string, on: string, { end, text }: Came, words: Words, within: boolean): string {
+  const long = on.includes('\n') || on.length > WIDE;
+  const short = !text.includes('\n') && text.length <= WIDE;
+  const outcome = short ? (end === undefined ? text.trim() : endSaid(end, words)) : (end?.what ?? '');
+  const line = `${what}${on === '' ? '' : ` ${inline(long ? firstLine(on) : on)}`}${outcome === '' ? '' : ` — ${plain(outcome)}`}`;
+  return [line, ...(long ? [block(on, words, within)] : []), ...(short ? [] : [block(text, words, within)])].join('\n\n');
+}
+
+/** The to-do list as it was given: done, in progress, still to do. */
+function listOf({ tool, args, result }: CallView, { words, hide }: Writing): string | undefined {
+  const items = tool === 'todo' && result?.ok !== false ? itemsOf(eachIn(args, hide)) : undefined;
+  if (items === undefined) return undefined;
+  return items.length === 0 ? ` — ${words.cleared}` : items.map(({ text, state }) => `\n  - [${state === 'done' ? 'x' : ' '}] ${oneLine(text)}${state === 'doing' ? words.aside(words.going) : ''}`).join('');
+}
+
+/** A command the person ran themselves, as the steps are. */
+function ran({ command, end }: OwnCommand, writing: Writing): string {
+  const { words, hide } = writing;
+  const text = hide(withoutHalves(end?.text ?? '')).trimEnd();
+  const came = end === undefined ? { end: { what: words.nothing, why: '' }, text } : cameOf({ tool: 'shell', nested: [], result: { ok: end.ok, lost: end.lost === true, stopped: end.stopped !== undefined } }, text, writing, false);
+  return told(`**${words.ran}${words.colon.trimEnd()}**`, hide(command).trim(), came, words, false);
+}
+
+// ─── The whole ───
+
+/** The session's record as Markdown, `# ` and its title on the first line; `title`: what it is listed as, else its first words. */
+export function exportMarkdown(lines: readonly Line[], title = '', language: Language = 'en', about: ExportAbout = {}): string {
+  const words = WORDS[language];
+  const head = lines.find((line) => line.kind === 'session');
+  const { turns } = transcript(lines);
+  const own = commandsOn(lines);
+  const asked = askedIn(lines);
+
+  const known = new Set<string>();
+  const person: Person = { ...about.person, names: [...(about.person?.names ?? []), ...(head === undefined ? [] : accountIn(head.project))] };
+  const hide = hidingOf(person, known);
+  const writing: Writing = { words, person, known, hide, typed: given(turns, known) };
+  const model = (label: string): string => hide(modelSaid(label, words));
+
+  /** The title, and what the session was done with, a line each. */
+  const top = (): string[] => {
+    const first = turns.flatMap((turn) => turn.items).find((item) => item.kind === 'words' && (item.who === 'person' || item.who === 'lead'));
+    const from = head?.from ?? undefined;
+    const called = [
+      // One that was cut short may end in the middle of a key.
+      title.endsWith('…') ? title.replace(/[!-~]*…$/, '…').replace(/^…$/, '') : title,
+      first?.kind === 'words' ? textOf(first.parts) : '',
+      from !== undefined && 'imported' in from ? (from.title ?? '') : '',
+    ];
+    const out = [`# ${called.map((one) => firstLine(hide(one))).find((one) => one !== '') ?? words.untitled}`, ''];
+    const say = (name: string, value = ''): void => {
+      if (value !== '') out.push(`- ${name}${words.colon}${value}`);
+    };
+
+    say(words.version, about.version === undefined ? undefined : `sccode ${about.version}`);
+    const { system, arch, model: made, chip, memory } = about.machine ?? {};
+    const runs = system === undefined ? arch : `${system}${arch === undefined ? '' : words.aside(arch)}`;
+    say(words.system, [runs, made, chip, memory === undefined ? undefined : words.memory(memory)].filter((one) => one !== undefined).join(words.comma));
+    if (about.model !== undefined && about.model !== '') say(words.model, about.host === undefined ? model(about.model) : words.on(model(about.model), hide(about.host)));
+    say(words.mode, about.mode === undefined ? undefined : words.modes[about.mode]);
+    if (head === undefined) return out;
+
+    say(words.project, inline(hide(head.project)));
+    const [day, time] = byTheClock(head.at);
+    const last = turns.at(-1);
+    const until = [...(last === undefined ? [] : [last.ended ?? lines.at(-1)!.at]), ...own.slice(-1).map((one) => one.end?.at ?? one.at)].sort().at(-1);
+    const [untilDay, untilTime] = byTheClock(until ?? head.at);
+    say(words.time, until === undefined ? `${day} ${time}` : words.span(`${day} ${time}`, untilDay === day ? untilTime : `${untilDay} ${untilTime}`, took(head.at, until, language)));
+    if (turns.length > 0) {
+      const used = usedIn(turns.flatMap(({ n }) => asked.questions.get(n) ?? []));
+      const undone = asked.turns - turns.length;
+      const all = [words.turns(turns.length), words.steps(turns.reduce((n, turn) => n + turn.steps, 0)), ...(used.came + used.out === 0 ? [] : [words.tokens(counted(used.came + used.out, language), used.near)]), ...(used.hit === undefined ? [] : [words.hit(used.hit)])];
+      say(words.used, `${all.join(words.comma)}${undone > 0 ? words.aside(words.undone(undone)) : ''}`);
+    }
+    say(words.id, head.id);
+    if (from !== undefined) say(words.from, 'imported' in from ? words.imported(hide(from.imported)) : words.forked(from.session, from.turn));
+    return out;
+  };
+
+  /** What did not get done, then the turns. */
+  const rest = (): string[] => {
+    const out: string[] = [];
+    const undone: string[] = [];
+    const from = head?.at ?? lines[0]?.at ?? '';
+    const notDone = (where: string, at: string, what: string, end: End): void => void undone.push(row([where, timeBeside(at, from), what, capital(end.what), plain(cut(end.why, WHY))]));
+
+    /** The model last asked, for as far as it is written. */
+    let had: string | undefined;
+    const switched = (label: string): string[] => {
+      const [was, now] = [had, model(label)];
+      had = now;
+      return was === undefined || was === now ? [] : [`*${words.switched(plain(was), plain(now))}*`, ''];
+    };
+    /** What there is to say of the models asked in a turn, up to a line of the record: that it is another than before, or stands in for the session's own. */
+    const modelsOf = (n: number): ((line: number) => string[]) => {
+      const notes = [
+        ...(asked.models.get(n) ?? []).map(({ line, label }) => ({ line, said: () => switched(label) })),
+        ...(asked.questions.get(n) ?? []).flatMap(({ line, standIn, finish }) => {
+          // One that found the conversation too long answered nothing: the question after it says so.
+          if (standIn?.error === undefined || finish === 'full') return [];
+          const { of, by, why, error } = standIn;
+          const said = words[UNANSWERED.has(finish) ? 'neither' : 'stoodIn'];
+          return [{ line, said: () => [`*${said(plain(model(of)), plain(failureSaid(why, firstLine(hide(error)), words)), plain(model(by)))}*`, ''] }];
+        }),
+      ].sort((a, b) => a.line - b.line);
+      return (line) => notes.splice(0, notes.filter((note) => note.line < line).length).flatMap((note) => note.said());
+    };
+    const ownOf = (n: number): void => {
+      for (const one of own) if (one.turn === n) out.push(ran(one, writing), '');
+    };
+
+    ownOf(0);
+    for (const turn of turns) {
+      const goesOn = about.running !== false && turn === turns.at(-1) && turn.state === 'running';
+      const modelsTo = modelsOf(turn.n);
+      out.push(`## ${[words.turn(turn.n), timeBeside(turn.started, from), ...(turn.ended === undefined ? [] : [took(turn.started, turn.ended, language)])].join(' · ')}`, '');
+      let k = 0;
+      for (const item of turn.items) {
+        if (item.kind === 'work') {
+          for (const [n, call] of item.calls.entries()) {
+            const said = modelsTo(asked.steps.get(call.id) ?? item.line);
+            if (said.length > 0) out.push(...(n === 0 ? [] : ['']), ...said);
+            k += 1;
+            const at = call.began ?? turn.started;
+            const name = words.tools[call.tool] ?? inline(hide(call.tool));
+            const [on, list, came] = [onWhat(call, writing), listOf(call, writing), cameOf(call, saidOf(call, writing), writing, goesOn)];
+            out.push(`- ${String(turn.n)}.${String(k)} ${timeBeside(at, turn.started)} ${list === undefined ? told(name, on, came, words, true) : `${name}${list}`}`);
+            if (came.end !== undefined && came.end.open !== true) notDone(words.at(turn.n, k), at, list !== undefined || on === '' ? name : `${name} ${inline(cut(oneLine(firstLine(on)), ON))}`, came.end);
+          }
+          out.push('');
+          continue;
+        }
+        out.push(...modelsTo(item.line));
+        if (item.kind === 'handoff') out.push(`**${words.handoff}${words.colon.trimEnd()}**`, '', ...closed(hide(item.note).trim()).split('\n').map((line) => (line === '' ? '>' : `> ${line}`)), '');
+        // A handoff still being written is no part of what was said.
+        else if (item.kind === 'words' && item.who !== 'app' && item.handoff !== true) {
+          const text = hide(textOf(item.parts)).trim();
+          if (text !== '') out.push(`**${words[item.who]}${words.colon.trimEnd()}**${OWN_LINE.test(text) ? '\n\n' : ' '}${closed(text)}`, '');
+        }
+      }
+      out.push(...modelsTo(Infinity));
+
+      const end = turnEnd(turn, cut(oneLine(hide(turn.error ?? '')), WIDE), words, goesOn);
+      if (end.open !== true && end.what !== words.done) notDone(words.turn(turn.n), turn.ended ?? turn.started, words.whole, end);
+      const used = usedIn(asked.questions.get(turn.n) ?? []);
+      const spent = [words.asked(used.asked), ...(used.came === 0 ? [] : [words.came(counted(used.came, language), used.near, used.hit)]), ...(used.out === 0 ? [] : [words.wrote(counted(used.out, language), used.near)])].join(words.comma);
+      out.push(`*${[capital(plain(endSaid(end, words))), ...(used.asked === 0 ? [] : [spent])].join(words.stop)}*`, '');
+      ownOf(turn.n);
+    }
+    // Changed since, and nothing asked of it yet.
+    if (had !== undefined && about.model !== undefined && about.model !== '') out.push(...switched(about.model));
+    return undone.length === 0 ? out : [`## ${words.notDone}`, '', row(words.heads), row(words.heads.map(() => '---')), ...undone, '', ...out];
+  };
+
+  const before = known.size;
+  let [above, below] = [top(), rest()];
+  // A key said by its name further on may stand alone before that: known by now, it is found there as well.
+  if (known.size > before) [above, below] = [top(), rest()];
+  const [its, others] = [readable(above.join('\n')), readable(below.join('\n'))];
+  const hidden = (Object.keys(words.kinds) as (keyof Hidden)[]).flatMap((kind) => {
+    const n = its.hidden[kind] + others.hidden[kind];
+    return n === 0 ? [] : [words.places(words.kinds[kind], n)];
+  });
+  return [its.text, `- ${words.hidden}${words.colon}${hidden.length === 0 ? words.noneHidden : `${hidden.join(words.comma)}${words.aside(words.byForm)}`}`, '', others.text].join('\n');
 }

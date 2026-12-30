@@ -2,6 +2,7 @@
 
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 
+import { VERSION } from '@sccode/home/identity';
 import { openHistory, openHome, openWriter, readRecord, sessionFolder } from '@sccode/home/store';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1558,14 +1559,64 @@ describe('tidying the notes, from a face and at night', () => {
 });
 
 describe('exporting a session, from a face', () => {
-  it('as Markdown, titled as the session is listed', async () => {
-    const { ask, project, notices } = setup([said('Hello there.')]);
-    await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
-    const opened = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
-    await ask({ kind: 'send', session: opened.session, text: 'Say hello, please.' });
-    await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
-    const exported = await ask<Extract<Response, { markdown: unknown }>>({ kind: 'export', session: opened.session });
-    expect(exported.markdown).toMatch(/^# Say hello, please\.\n\n- Project: .+\n- Started: .+\n- Session: .+\n\n## Turn 1\n\n\*\*User:\*\* Say hello, please\.\n\n\*\*Agent:\*\* Hello there\.\n$/);
-    expect(await ask({ kind: 'export', session: 'none' })).toMatchObject({ ok: false });
+  type Exported = Extract<Response, { markdown: unknown }>;
+  const MAIN = { default: 'main', models: { main: { protocol: 'openai', model: 'large-2026', baseUrl: 'https://model.test/v1' } } };
+  const over = (notices: readonly Notice[], n = 1): Promise<true> => until(() => notices.filter((notice) => notice.notice === 'turn' && !notice.running).length >= n);
+
+  it('as Markdown: what it was done with, by the session and this computer; open or not, the same', async () => {
+    const { root, ask, project, notices, host } = setup([said('Hello there.')]);
+    await ask({ kind: 'save-settings', models: MAIN });
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'mode', session, mode: 'careful' });
+    await ask({ kind: 'send', session, text: 'Say hello, please.' });
+    await over(notices);
+    const { markdown, title } = await ask<Exported>({ kind: 'export', session });
+    // What this computer is stands there as far as it says so (`machine.test.ts`).
+    expect(markdown.replace(/^- System: .+\n/m, '')).toMatch(
+      new RegExp(`^# Say hello, please\\.\\n\\n- Version: sccode ${VERSION.replaceAll('.', '\\.')}\\n- Model: main \\(large-2026\\) · model\\.test\\n- Permission: Default\\n- Project: .+\\n- Time: .+\\n- Usage: 1 turn, 0 steps, 11 tokens\\n- Session: ${session}\\n- Hidden: .+\\n\\n## Turn 1 · .+\\n\\n\\*\\*User:\\*\\* Say hello, please\\.\\n\\n\\*\\*Agent:\\*\\* Hello there\\.\\n\\n\\*Done\\. 1 request, 10 tokens read, 1 written\\*\\n$`),
+    );
+    expect(title).toBe('Say hello, please.');
+    await host.close();
+    const later = openHost({ home: join(root, '.sccode'), confinement: notShutIn, shell: posixShell, env: process.env }, () => undefined);
+    hosts.push(later);
+    expect(await later.handle({ id: 1, kind: 'export', session })).toEqual({ id: 1, ok: true, markdown, title });
+    expect(await later.handle({ id: 2, kind: 'export', session: 'none' })).toMatchObject({ ok: false });
+  });
+
+  it('one at work goes on, one the model never answered says why; no key of their settings in it, nor in what it is called', async () => {
+    const key = ['relay', '2026', 'spring'].join('-');
+    let end!: (answer: Answer) => void;
+    const { ask, project, notices } = setup([], (request) => (JSON.stringify(request.messages).includes('Again') ? new Promise<Answer>((done) => (end = done)) : { failure: 'unavailable', kind: 'key', message: `HTTP 401: ${key} is not valid`, cost: {} }));
+    await ask({ kind: 'save-settings', models: MAIN, keys: { main: key } });
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'send', session, text: `Try ${key}.` });
+    await over(notices);
+    await ask({ kind: 'send', session, text: 'Again.' });
+    await until(() => end !== undefined);
+    const { markdown, title } = await ask<Exported>({ kind: 'export', session, language: 'zh' });
+    expect(title).toBe('Try •••.');
+    expect(markdown).not.toContain(key);
+    expect(markdown).toMatch(/\n\| 第 1 轮 \| \d\d:\d\d \| 整轮 \| 失败 \| 密钥无效（HTTP 401: ••• is not valid） \|\n\n/);
+    expect(markdown).toMatch(/\*\*用户：\*\* Again\.\n\n\*进行中\*\n$/);
+    end(said('Hello.'));
+    await over(notices, 2);
+  });
+
+  it('a member\'s: its own model and words, and what its lead may do', async () => {
+    let hold: ((answer: Answer) => void) | undefined;
+    const { ask, project } = setup([], (request) => {
+      if (request.messages[0]?.role === 'user' && request.messages[0].who === 'lead') return new Promise<Answer>((done) => (hold = done));
+      return request.messages.length > 2 ? said('Ok.') : said('', [{ tool: 'member', args: { name: 'api', task: 'Look around.', wait: false } }]);
+    });
+    await ask({ kind: 'save-settings', models: MAIN });
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'mode', session, mode: 'trust' });
+    await ask({ kind: 'send', session, text: 'go' });
+    await until(() => hold !== undefined);
+    const { members } = await ask<Extract<Response, { members: unknown }>>({ kind: 'members', session });
+    const { markdown } = await ask<Exported>({ kind: 'export', session: members[0]!.session });
+    expect(markdown).toContain('\n- Model: main (large-2026) · model.test\n- Permission: Full access\n');
+    expect(markdown).toMatch(/\*\*Main session:\*\* Look around\.\n\n\*In progress\*\n$/);
+    hold!(said('Looked.'));
   });
 });
