@@ -377,7 +377,20 @@ export function openServers(setup: ServersSetup): Servers {
   const writeWay = (folder: string, { joined, its }: Parameters<typeof ways.add>[0]): void => void (its !== undefined && writeSettings(its.folder, folder, [...held.values()].filter((one) => joined(one.its))));
   const writeConfig = (folder: string): void => {
     writeSettings(folder, folder, [...held.values(), ...(coming === undefined ? [] : [coming])]);
-    for (const one of ways) writeWay(folder, one);
+    for (const one of ways) {
+      try {
+        writeWay(folder, one);
+      } catch {
+        // Those of one session are no matter of the others', nor of the connection: they are as they were until the next time.
+      }
+    }
+  };
+  const rewrite = (): void => {
+    try {
+      if (standing !== undefined) writeConfig(standing.folder);
+    } catch {
+      // The next connection writes them again, and says why it cannot.
+    }
   };
 
   const note = (one: Held, what: ServerNote): void => {
@@ -629,12 +642,12 @@ export function openServers(setup: ServersSetup): Servers {
     let at: Awaited<ReturnType<typeof openGround>>;
     try {
       at = await openGround();
+      if (closed || one.line !== line) return;
+      one.shared = `c${String((connections += 1))}`;
+      writeConfig(at.folder);
     } catch (error) {
       return heard(one, line, { kind: 'ended', why: 'other', said: error instanceof Error ? error.message : String(error) });
     }
-    if (closed || one.line !== line) return;
-    one.shared = `c${String((connections += 1))}`;
-    writeConfig(at.folder);
     const shared = sharedOf(at.folder, one);
     one.dial = dial({
       ssh: at.program,
@@ -682,7 +695,7 @@ export function openServers(setup: ServersSetup): Servers {
     }
     held.set(one.its.name, one);
     note(one, { at: now().toISOString(), kind: 'added' });
-    if (standing !== undefined) writeConfig(standing.folder);
+    rewrite();
     return true;
   };
 
@@ -905,7 +918,7 @@ export function openServers(setup: ServersSetup): Servers {
       held.delete(name);
       forget(one);
       dropLog(home, name);
-      if (standing !== undefined) writeConfig(standing.folder);
+      rewrite();
       changed();
     },
     beat(at) {
@@ -940,8 +953,9 @@ export function openServers(setup: ServersSetup): Servers {
           way() {
             if (one.its === undefined && held.size > 0 && standing !== undefined && ways.has(one)) {
               const folder = join(standing.folder, `s${String((folders += 1))}`);
-              one.its = { folder, way: wayTo(folder, configAt(folder), standing.programs) };
-              writeWay(standing.folder, one);
+              const its = { folder, way: wayTo(folder, configAt(folder), standing.programs) };
+              writeWay(standing.folder, { joined, its });
+              one.its = its;
             }
             return one.its?.way;
           },

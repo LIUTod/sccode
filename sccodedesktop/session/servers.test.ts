@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -358,6 +358,29 @@ describe('the servers', () => {
     const { bin: left } = other.way()!;
     servers.close();
     await until(() => !existsSync(left));
+  });
+
+  test('settings that cannot be written now are a connection that did not come about, tried again', async () => {
+    const { servers, state } = begin({ 'web-1.example': {}, 'db.example': {} });
+    servers.add('web-1.example');
+    await until(() => state('web-1') === 'ok');
+    const its = servers.forSessions.wayFor(() => true);
+    const { config } = servers.reach()!;
+    // As with a full disk, or a file another program holds.
+    mkdirSync(`${config}.partial`);
+    servers.retry('web-1');
+    await until(() => state('web-1') === 'away');
+    expect(servers.one('web-1')).toMatchObject({ why: 'other', said: expect.stringContaining('EISDIR') });
+    rmdirSync(`${config}.partial`);
+    servers.retry('web-1');
+    await until(() => state('web-1') === 'ok');
+    // One session's are no matter of the server's.
+    mkdirSync(join(its.way()!.bin, '..', 'config.partial'));
+    servers.retry('web-1');
+    await until(() => state('web-1') !== 'ok');
+    await until(() => state('web-1') === 'ok');
+    servers.remove('web-1');
+    expect(servers.one('web-1')).toBeUndefined();
   });
 
   test('what was given for one address is not given to another of that name', async () => {
