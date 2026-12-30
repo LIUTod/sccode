@@ -119,7 +119,7 @@ export async function exportSessions(which: readonly SessionSummary[], told: Pro
     const answer = await actions.ask({ kind: 'export', session: one.id, language: getPrefs().language });
     if ('markdown' in answer) {
       try {
-        await bridge.call('sessions.export-file', one.title === '' ? t('新会话') : one.title, answer.markdown);
+        await bridge.call('sessions.export-file', answer.title ?? (one.title === '' ? t('新会话') : one.title), answer.markdown);
         n += 1;
       } catch (error) {
         // The folder takes no more: neither would it take the next.

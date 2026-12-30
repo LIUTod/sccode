@@ -15,23 +15,22 @@ export async function keep(session: string, change: Keep): Promise<void> {
   else actions.fail(t('更改未生效'), failure(answer));
 }
 
-async function markdownOf(session: string): Promise<string | undefined> {
+async function exported(session: string): Promise<{ readonly markdown: string; readonly title?: string } | undefined> {
   const answer = await actions.ask({ kind: 'export', session, language: getPrefs().language });
-  if ('markdown' in answer) return answer.markdown;
+  if ('markdown' in answer) return answer;
   actions.fail(t('未能导出'), failure(answer), t('会话未改变。'));
   return undefined;
 }
 
-/** Saved as Markdown where the person chooses. */
+/** Saved as Markdown where the person chooses; its name is its title as the text has it, without what is the person's alone. */
 export async function exportOne(session: string, title: string): Promise<void> {
-  const markdown = await markdownOf(session);
-  if (markdown === undefined) return;
-  await saveText(`${title.slice(0, 60) || session}.md`, markdown);
+  const its = await exported(session);
+  if (its !== undefined) await saveText(`${(its.title ?? title).slice(0, 60) || session}.md`, its.markdown);
 }
 
 export async function copyOne(session: string): Promise<void> {
-  const markdown = await markdownOf(session);
-  if (markdown !== undefined) await copyAndSay(markdown, t('已复制为 Markdown'));
+  const its = await exported(session);
+  if (its !== undefined) await copyAndSay(its.markdown, t('已复制为 Markdown'));
 }
 
 /** A new session carrying this one on from where it stands. */
