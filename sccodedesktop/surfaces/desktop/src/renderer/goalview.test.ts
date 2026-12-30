@@ -44,6 +44,11 @@ describe('a goal in the window (prototype 3.2)', () => {
     expect(goalPill(goal(), undefined)).toBe('目标');
   });
 
+  it('with no limit, its pill says how many turns it has had', () => {
+    expect(goalPill(goal({ budget: {} }), { turns: 3, tokens: 42_000, minutes: 4 })).toBe('目标 · 3 轮');
+    expect(goalPill(goal({ budget: {} }), { turns: 0, tokens: 0, minutes: 0 })).toBe('目标');
+  });
+
   it('the program’s reasons in the window’s words; the model’s own words as they are', () => {
     expect(goalWhy(goal({ state: 'paused', why: 'the person stopped it' }))).toBe('已按停止键暂停');
     expect(goalWhy(goal({ state: 'paused', why: 'sccode was closed, and it was not taken up again' }))).toBe('sccode 退出后未自动继续');

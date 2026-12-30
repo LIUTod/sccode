@@ -516,6 +516,19 @@ describe('a goal for a session no tab has read', () => {
     expect(all.told('goal')).toMatchObject([{ session: 'a', set: { text: 'no warnings', auto: true } }]);
   }, LONG);
 
+  it('with a part at 0 it is set without that limit, with all of them at 0 without any', async () => {
+    const all = await drawn([summary('a')], { said: opens('ask') });
+    const goes = async (turns: string, tokens: string): Promise<void> => {
+      all.keepDraft('a', { text: 'no warnings', chip: { kind: 'goal' as const, name: '', goal: { turns, tokens, minutes: '0', auto: false } } });
+      await all.draw('a');
+      expect(line(all).match(/不限/g)).toHaveLength(turns === '0' ? 3 : 2);
+      await all.press('.round.go');
+    };
+    await goes('10', '0');
+    await goes('0', '0');
+    expect(all.told('goal').map((one) => (one as unknown as { set: { budget: object } }).set.budget)).toEqual([{ turns: 10 }, {}]);
+  }, LONG);
+
   it('what is changed elsewhere after it was looked at holds: its permission, its goal', async () => {
     const all = await drawn([summary('a')], { said: opens('careful', goal()) });
     all.keepDraft('a', draft(false));

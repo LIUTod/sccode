@@ -50,7 +50,7 @@ import { give, put } from './give.ts';
 import { noticeSeed } from './grow.ts';
 import { goalFileIn, goalSaidIn, keepGoalSaid } from './nextgoal.ts';
 import { judgeTrial, seedHand, seedNow } from './trial.ts';
-import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal } from './goal.ts';
+import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal, limitsOf } from './goal.ts';
 import { asTold, changedSections, computerName, foldersTo, gitOf, besideHolds, hereText, inFolder, layersFor, partsShown, partsSince, partsTold, sectionsOf, systemText, type Section, type ToldSection } from './prompt.ts';
 import { commandNews } from './owncommands.ts';
 import { openOwnRuns } from './ownrun.ts';
@@ -2613,7 +2613,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     setGoal(text, budget, auto) {
       const bad = badBudget(budget);
       if (bad !== undefined) throw new Error(bad);
-      const next: NextGoal = { text, budget, ...(auto === undefined ? {} : { auto }) };
+      const next: NextGoal = { text, budget: limitsOf(budget), ...(auto === undefined ? {} : { auto }) };
       if (running !== undefined) {
         nextGoal(next);
         return;

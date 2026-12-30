@@ -206,6 +206,17 @@ describe('said of a goal in a turn sccode stops in', () => {
     expect((await its.seen()).next).toBeUndefined();
   });
 
+  it('a part of its budget at 0, from the window or in the file of one that is to follow: no limit', async () => {
+    const its = await begun(true);
+    await its.ask({ ...goal('First.', { budget: { turns: 0, tokens: 0, minutes: 0 } }) });
+    await until(its.waits);
+    expect((await its.seen()).goal).toMatchObject({ text: 'First.', state: 'active', budget: {} });
+    await its.ask({ ...goal('Second.') });
+    writeFileSync(its.file(), JSON.stringify({ ...(JSON.parse(readFileSync(its.file(), 'utf8')) as object), budget: { turns: 0, tokens: 7, minutes: 0 } }));
+    expect(await its.crash()).toEqual([its.session]);
+    expect((await its.seen()).next).toEqual({ text: 'Second.', budget: { tokens: 7 }, auto: false });
+  });
+
   it('in any order, and sccode stopping at any moment: how it stands is what was said last', { timeout: 6 * LONG_MS }, async () => {
     // The same order each time this runs.
     let seed = 20;

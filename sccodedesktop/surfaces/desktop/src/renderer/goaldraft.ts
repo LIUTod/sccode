@@ -12,7 +12,7 @@ import type { Draft } from './inputs.ts';
 import { amountOf } from './taskrows.ts';
 
 export interface GoalDraft {
-  /** As typed; empty: no limit of its own. */
+  /** As typed; 0, or empty: no limit of its own. */
   readonly turns: string;
   readonly tokens: string;
   readonly minutes: string;
@@ -25,8 +25,10 @@ export interface GoalDraft {
 /** The turns the strip has a square for. */
 export const MOST_SQUARES = 20;
 
-export const NEW_GOAL: GoalDraft = { turns: '10', tokens: '', minutes: '', auto: false };
-export const draftFrom = ({ budget, before }: Goal): GoalDraft => ({ turns: String(budget.turns ?? ''), tokens: String(budget.tokens ?? ''), minutes: String(budget.minutes ?? ''), auto: before === 'careful' });
+export const NEW_GOAL: GoalDraft = { turns: '10', tokens: '0', minutes: '0', auto: false };
+export const draftFrom = ({ budget, before }: Goal): GoalDraft => ({ turns: String(budget.turns ?? 0), tokens: String(budget.tokens ?? 0), minutes: String(budget.minutes ?? 0), auto: before === 'careful' });
+/** Nothing, or 0: no limit. */
+export const isNone = (typed: string): boolean => /^0*$/.test(typed.trim());
 
 /** A goal being changed (`written`, its draft) over what stands in the input now, which is set aside whole: words, mark, quotes, pastes, names, the caret, and the files by their keys. */
 export const over = (now: Draft, files: readonly string[], written: Draft): Draft => ({ ...written, chip: { kind: 'goal', name: '', goal: { ...(written.chip?.goal ?? NEW_GOAL), stood: { draft: now, files, text: written.chip?.goal?.stood?.text ?? written.text } } } });
@@ -39,13 +41,12 @@ const PARTS = ['turns', 'tokens', 'minutes'] as const;
 /** A part of the budget as typed: turns and minutes take no `m` or `b`, units of tokens (`30m` there may be half an hour). */
 export const partOf = (part: (typeof PARTS)[number], typed: string): number | undefined => (part !== 'tokens' && /[mb]\s*$/i.test(typed) ? undefined : amountOf(typed));
 
-/** The budget as typed, each part read as a person writes a number (`taskrows.ts`); `why`: what keeps it from being one; `unread`: the parts that are no number above zero, which are not in it. */
-export function budgetOf(draft: GoalDraft): { readonly budget: GoalBudget; readonly why?: 'none' | 'number'; readonly unread?: readonly (typeof PARTS)[number][] } {
-  const given = PARTS.filter((part) => draft[part].trim() !== '').map((part) => [part, partOf(part, draft[part])] as const);
+/** The budget as typed, its limits alone, each read as a person writes a number (`taskrows.ts`); `why`: what keeps it from being one; `unread`: the parts that are no whole number, which are not in it. */
+export function budgetOf(draft: GoalDraft): { readonly budget: GoalBudget; readonly why?: 'number'; readonly unread?: readonly (typeof PARTS)[number][] } {
+  const given = PARTS.filter((part) => !isNone(draft[part])).map((part) => [part, partOf(part, draft[part])] as const);
   const budget: GoalBudget = Object.fromEntries(given.filter(([, amount]) => amount !== undefined));
   const unread = given.flatMap(([part, amount]) => (amount === undefined ? [part] : []));
-  if (unread.length > 0) return { budget, why: 'number', unread };
-  return given.length === 0 ? { budget, why: 'none' } : { budget };
+  return unread.length > 0 ? { budget, why: 'number', unread } : { budget };
 }
 
 /** The goal the model set in one of these turns, in its words: `text` is one of them. The person's own is in no step. */

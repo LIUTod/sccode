@@ -39,7 +39,7 @@ export const goalMarks = scanned(() => ({ n: 0 }), (seen, line) => {
 /** How it stands, in the window's words. */
 export const goalState = ({ state, next }: GoalNow): string => (next === true && state === 'active' ? t('本轮结束后开始') : t(GOAL_STATES[state]));
 
-/** The pill's words: the part of the budget that counts first, used of given; for one that has not begun, when it does. */
+/** The pill's words: the part of the budget that counts first, used of given; with no limit, the turns it has had; for one that has not begun, when it does. */
 export function goalPill(goal: GoalNow, use: GoalUse | undefined): string {
   if (goal.next === true) return `${t('目标')} · ${goalState(goal)}`;
   if (use === undefined) return t('目标');
@@ -47,7 +47,7 @@ export function goalPill(goal: GoalNow, use: GoalUse | undefined): string {
   if (budget.turns !== undefined) return t('目标 · {used}/{all} 轮', { used: use.turns, all: budget.turns });
   if (budget.tokens !== undefined) return t('目标 · {used}/{all}', { used: tokens(use.tokens), all: tokens(budget.tokens) });
   if (budget.minutes !== undefined) return t('目标 · {used}/{all} 分钟', { used: Math.round(use.minutes), all: budget.minutes });
-  return t('目标');
+  return use.turns === 0 ? t('目标') : t('目标 · {n} 轮', { n: use.turns });
 }
 
 export const GOAL_STATES: Readonly<Record<Goal['state'], string>> = {

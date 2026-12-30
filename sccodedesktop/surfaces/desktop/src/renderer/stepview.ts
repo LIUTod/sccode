@@ -266,14 +266,15 @@ export function approvedOnce(call: CallView): boolean {
   return gate?.by === 'person' && gate.allow && gate.kept === undefined && kindOfStep(call) !== 'schedule' && meant(call).at(-1)!.tool !== 'goal.set';
 }
 
-/** The budget a goal was set with, a word for each part. */
+/** The limits a goal was set with, a word for each; a part at 0, or left out, is none. */
 function budgetSaid(call: CallView): readonly string[] {
   const { turns, tokens: spend, minutes } = args(call);
-  return [
-    ...(typeof turns === 'number' ? [t('{n} 轮', { n: turns })] : []),
-    ...(typeof spend === 'number' ? [`${tokens(spend)} tokens`] : []),
-    ...(typeof minutes === 'number' ? [t('{n} 分钟', { n: minutes })] : []),
+  const limits = [
+    ...(typeof turns === 'number' && turns > 0 ? [t('{n} 轮', { n: turns })] : []),
+    ...(typeof spend === 'number' && spend > 0 ? [`${tokens(spend)} tokens`] : []),
+    ...(typeof minutes === 'number' && minutes > 0 ? [t('{n} 分钟', { n: minutes })] : []),
   ];
+  return limits.length === 0 ? [t('不限')] : limits;
 }
 
 /** How many of these steps failed, a script's own calls not counted: they are its business. */

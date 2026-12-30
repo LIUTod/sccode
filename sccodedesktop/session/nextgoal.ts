@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import type { Line } from '@sccode/home/format';
 import { removeHeld, renameOver } from '@sccode/home/store';
 
-import { badBudget, goalOf, type Goal, type NextGoal } from './goal.ts';
+import { badBudget, goalOf, limitsOf, type Goal, type NextGoal } from './goal.ts';
 
 export interface GoalSaid {
   /** The goal there is, as it is by what was said of it. */
@@ -36,7 +36,7 @@ export function goalSaidIn(file: string, record: readonly Line[]): GoalSaid | un
     const goal = goalOf(there);
     const follows = typeof next.text === 'string' && typeof next.budget === 'object' && next.budget !== null && badBudget(next.budget) === undefined;
     if (goal === undefined && !follows) return undefined;
-    return { ...(goal === undefined ? {} : { goal, by: by === 'app' ? 'app' : 'person' }), ...(follows ? { next: next as NextGoal } : {}) };
+    return { ...(goal === undefined ? {} : { goal, by: by === 'app' ? 'app' : 'person' }), ...(follows ? { next: { ...(next as NextGoal), budget: limitsOf(next.budget!) } } : {}) };
   } catch {
     return undefined;
   }

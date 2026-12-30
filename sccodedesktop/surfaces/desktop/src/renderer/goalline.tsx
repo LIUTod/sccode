@@ -8,7 +8,7 @@
 import { useState, type KeyboardEvent, type PointerEvent } from 'react';
 
 import { Switch } from './controls.tsx';
-import { budgetOf, MOST_SQUARES, partOf, type GoalDraft } from './goaldraft.ts';
+import { budgetOf, isNone, MOST_SQUARES, partOf, type GoalDraft } from './goaldraft.ts';
 import { goalIn } from './goalview.ts';
 import { sentences, t } from './i18n.ts';
 import { useInputRoom } from './inputroom.ts';
@@ -33,16 +33,16 @@ const STEPS = 2;
 function Limit({ part, name, bare, unit, value, wrong, onChange, onKeyDown }: { readonly part: 'turns' | 'tokens' | 'minutes'; readonly name: string; readonly bare?: boolean; readonly unit?: string; readonly value: string; readonly wrong: boolean; readonly onChange: (value: string) => void; readonly onKeyDown: (event: KeyboardEvent) => void }) {
   const step = (event: KeyboardEvent): void => {
     const by = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0;
-    const now = value.trim() === '' ? 0 : partOf(part, value);
-    if (by === 0 || now === undefined || now + by < 1 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.nativeEvent.isComposing) return onKeyDown(event);
+    const now = isNone(value) ? 0 : partOf(part, value);
+    if (by === 0 || now === undefined || now + by < 0 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.nativeEvent.isComposing) return onKeyDown(event);
     event.preventDefault();
     onChange(String(now + by));
   };
   return (
     <label className="goal-limit">
       {bare === true ? null : <span>{name}</span>}
-      <input type="text" aria-label={name} inputMode="numeric" autoComplete="off" spellCheck={false} placeholder={t('不限')} aria-invalid={wrong} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={step} />
-      {unit === undefined ? null : <span className={value.trim() === '' ? 'none' : undefined}>{unit}</span>}
+      <input type="text" aria-label={name} inputMode="numeric" autoComplete="off" spellCheck={false} placeholder="0" aria-invalid={wrong} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={step} />
+      {isNone(value) ? <span className="goal-free">{t('不限')}</span> : unit === undefined ? null : <span>{unit}</span>}
     </label>
   );
 }
@@ -62,6 +62,7 @@ function Squares({ count, onChange }: { readonly count: number; readonly onChang
       aria-valuemin={1}
       aria-valuemax={MOST_SQUARES}
       aria-valuenow={Math.min(MOST_SQUARES, count)}
+      aria-valuetext={count === 0 ? t('不限') : undefined}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -90,7 +91,7 @@ export function GoalLine({ session, draft, onChange, onEnter, onLeave }: { reado
   const careful = useKnown(session, asksEachTime);
   const [line, setLine] = useState<HTMLElement | null>(null);
   const { budget, why, unread = [] } = budgetOf(draft);
-  const state = why === 'none' ? t('至少设定一项预算') : why === 'number' ? t('预算为大于 0 的整数') : !careful ? undefined : draft.auto ? t('目标停止后恢复「默认」') : t('需要批准时暂停');
+  const state = why === 'number' ? t('上限为整数，0 为不限') : !careful ? undefined : draft.auto ? t('目标停止后恢复「默认」') : t('需要批准时暂停');
   useInputRoom(line, [draft.turns, draft.tokens, draft.minutes, state, careful].join('\n'), STEPS);
   const enter = (event: KeyboardEvent): void => {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
@@ -108,7 +109,7 @@ export function GoalLine({ session, draft, onChange, onEnter, onLeave }: { reado
     : t('当前权限为「默认」：修改文件、运行命令前需要批准，未批准时目标暂停在该处。');
   return (
     <div className="goal-line" ref={setLine} onKeyDown={leave}>
-      <div className="goal-limits" role="group" aria-label={t('预算')} title={t('至少设定一项预算，任意一项用完即停止；当前一轮结束后开始。')}>
+      <div className="goal-limits" role="group" aria-label={t('上限')} title={t('0 为不限。达到任意一项上限时停止；当前一轮结束后开始。token 含从缓存读取的部分。')}>
         <span className="goal-most">{t('最多')}</span>
         <Squares count={budget.turns ?? 0} onChange={(turns) => onChange({ turns: String(turns) })} />
         <Limit part="turns" name={t('轮数')} bare unit={t('轮|unit', { n: budget.turns ?? 0 })} value={draft.turns} wrong={unread.includes('turns')} onChange={(turns) => onChange({ turns })} onKeyDown={enter} />

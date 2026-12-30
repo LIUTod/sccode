@@ -1,6 +1,6 @@
 /** A goal: turn after turn while it is open and the budget lasts; the model says when it is done or needs the person. */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -12,7 +12,7 @@ import { openHome, sessionFolder } from '@sccode/home/store';
 import type { Answer, Failure, Model, Request } from '@sccode/kernel';
 
 import { atLeast } from '../limits.ts';
-import { goalNews as goalNewsOf, goalTurnOf, used, type Goal } from './goal.ts';
+import { goalNews as goalNewsOf, goalOf, goalTurnOf, used, type Goal } from './goal.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
 import { counting } from './tokens.ts';
 import { asCrashed, LONG_MS, posixShell, until as came } from './testing.ts';
@@ -47,7 +47,7 @@ function setup(steps: Step[], more: Partial<SessionSetup> = {}) {
   };
   const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', ...more });
   open.push(session);
-  return { session, requests, project };
+  return { session, requests, project, home };
 }
 
 const settled = async (done: () => boolean): Promise<void> => expect(await came(done)).toBe(true);
@@ -279,6 +279,65 @@ describe('a goal', () => {
     expect(asked).toEqual([`set up work that runs when no one is watching: a goal in ${session.lines()[0]!.kind === 'session' ? (session.lines()[0] as { project: string }).project : ''}, worked on until it is done or 1 turns are used: Tidy the code.`]);
     expect(turnsBy(session)).toEqual(['person', 'app']);
     expect(goals(session).map((goal) => (goal as { state: string }).state)).toEqual(['active', 'out']);
+  });
+});
+
+describe('a part of a goal\'s budget at 0', () => {
+  const NO_LIMIT = 'Make it green.\nTurn 1 of it. It has no limit. It ends when you say it is done (goal.done) or that it needs the person (goal.blocked).';
+
+  it('is no limit: with all three at 0 it begins, and goes on until the model says it is done', async () => {
+    const { session } = setup([...Array.from({ length: 12 }, () => [() => said('', [call('shell', { command: 'echo on' })]), () => said('Going on.')]).flat(), () => said('', [library('goal.done', { summary: 'Green.' })]), () => said('Done.')]);
+    session.setGoal('Make it green.', { turns: 0, tokens: 0, minutes: 0 });
+    expect(session.goal()).toMatchObject({ state: 'active' });
+    expect(session.goal()!.budget).toEqual({});
+    await settled(() => session.goal()?.state === 'done' && !session.running);
+    expect(goalNews(session)).toHaveLength(13);
+    expect(goalNews(session)[0]).toBe(`The goal the person set: ${NO_LIMIT}`);
+    expect(goalTurnOf(goalNews(session)[12]!)).toBe(13);
+  });
+
+  it('leaves the other parts as they are; what is no whole number, or below 0, is refused', async () => {
+    const { session } = setup([]);
+    session.setGoal('Keep going.', { turns: 2, tokens: 0 });
+    expect(session.goal()!.budget).toEqual({ turns: 2 });
+    await settled(() => session.goal()?.state === 'out');
+    expect(session.goal()).toMatchObject({ why: 'its 2 turns are used' });
+    for (const budget of [{ turns: -1 }, { tokens: 1.5 }, { turns: 3, minutes: Number.NaN }]) expect(() => session.setGoal('Keep going.', budget)).toThrow('is a whole number, or 0 for no limit');
+  });
+
+  it('is none from the conversation too, as a part not named is; the person is asked so', async () => {
+    for (const [given, says] of [[{ turns: 0 }, 'until it is done, with no limit: Tidy the code.'], [{}, 'until it is done, with no limit: Tidy the code.'], [{ turns: 1, tokens: 0 }, 'until it is done or 1 turns are used: Tidy the code.']] as const) {
+      const asked: string[] = [];
+      const { session, requests } = setup([() => said('', [library('goal.set', { goal: 'Tidy the code.', ...given })]), () => said('Set.'), () => said('', [library('goal.blocked', { need: 'Which part?' })]), () => said('Asked.')], { ask: async (question) => (asked.push(question.why), true) });
+      await session.send('Make tidying the code a goal.');
+      await settled(() => session.goal()?.state === 'blocked' && !session.running);
+      expect(asked).toEqual([expect.stringContaining(`, worked on ${says}`)]);
+      expect(session.goal()!.budget).toEqual('turns' in given && given.turns === 1 ? { turns: 1 } : {});
+      expect(JSON.stringify(requests[1]!.messages)).toContain(`Goal set (${'turns' in given && given.turns === 1 ? '1 turns' : 'no limit'}): it begins when this turn ends.`);
+    }
+  });
+
+  it('is none in a record that has it so: opened again, it is not over at once', async () => {
+    const first = setup([() => said('Yes.')]);
+    await first.session.send('Look around.');
+    const { id, folder } = first.session;
+    await first.session.close();
+    const line = { line: readFileSync(folder.records, 'utf8').trim().split('\n').length, at: new Date().toISOString(), kind: 'set', what: 'goal', to: { text: 'Make it green.', budget: { turns: 0, tokens: 0 }, state: 'paused', from: 1 }, by: 'person' };
+    appendFileSync(folder.records, `${JSON.stringify(line)}\n`);
+    const { session } = setup([() => said('', [library('goal.done', { summary: 'Green.' })]), () => said('Done.')], { home: first.home, project: first.project, id });
+    expect(session.goal()).toMatchObject({ text: 'Make it green.', state: 'paused' });
+    expect(session.goal()!.budget).toEqual({});
+    session.goalState('active');
+    await settled(() => session.goal()?.state === 'done');
+    expect(goalNews(session)).toEqual([`The goal the person set: ${NO_LIMIT}`]);
+  });
+
+  it('read twice, such a goal is one and the same: a face may ask again and again', () => {
+    const to = { text: 'x', budget: { turns: 0, tokens: 5 }, state: 'active', from: 1 };
+    expect(goalOf(to)).toEqual({ ...to, budget: { tokens: 5 } });
+    expect(goalOf(to)).toBe(goalOf(to));
+    const plain = { text: 'x', budget: { turns: 3 }, state: 'active', from: 1 };
+    expect(goalOf(plain)).toBe(plain);
   });
 });
 

@@ -85,6 +85,11 @@ describe('what is at work', () => {
     const entries = [away('a'), away('b'), away('c', { turns: [{ n: 3, by: 'person', state: 'running', started: '2026-12-22T19:00:00.000Z', changed: 0 }] })];
     expect(awayRows(entries as never, [], [summary('a', { running: true }), summary('b')]).map((row) => row.session)).toEqual(['b']);
   });
+  it('a goal with no limit says how many turns it has had, and has no share of anything', () => {
+    const [row] = atWork({ a: { turn: { n: 3, by: 'app', since: 'x' }, goal: { text: 'g', state: 'active', budget: {}, used: { turns: 3, minutes: 1, tokens: 9 }, worked: 60 } } }, [summary('a')]);
+    expect(row!.facts).toEqual(['目标 · 3 轮', '正在生成回复']);
+    expect(row).not.toHaveProperty('share');
+  });
   it('a goal waiting for the model service says until when', () => {
     const [row] = atWork({ a: { goal: { text: 'g', state: 'paused', budget: { turns: 10 }, used: { turns: 3, minutes: 1, tokens: 9 }, worked: 60, resumeAt: new Date(2026, 11, 23, 14, 35).toISOString() } } }, [summary('a')]);
     expect(row!.facts).toEqual(['目标 · 3/10 轮', '等待模型服务，14:35 重试']);

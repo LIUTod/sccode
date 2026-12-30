@@ -10,12 +10,15 @@ const goal: Goal = { text: 'pass the tests\non all three', budget: { turns: 10, 
 
 describe('the budget typed for a goal', () => {
   it('starts with ten turns and no other limit', () => {
+    expect(NEW_GOAL).toMatchObject({ turns: '10', tokens: '0', minutes: '0' });
     expect(budgetOf(NEW_GOAL)).toEqual({ budget: { turns: 10 } });
   });
-  it('needs one part at least, each a whole number above zero', () => {
-    expect(budgetOf({ ...NEW_GOAL, turns: ' ' }).why).toBe('none');
-    expect(budgetOf({ ...NEW_GOAL, turns: '', minutes: '30' })).toEqual({ budget: { minutes: 30 } });
-    for (const turns of ['0', '-2', '1.5', 'ten']) expect(budgetOf({ ...NEW_GOAL, turns }).why).toBe('number');
+  it('a part at 0, or left empty, is no limit, all three may be so; any other is a whole number', () => {
+    for (const none of ['0', ' 0 ', '00', '', ' ']) {
+      expect(budgetOf({ ...NEW_GOAL, turns: none, minutes: '30' })).toEqual({ budget: { minutes: 30 } });
+      expect(budgetOf({ ...NEW_GOAL, turns: none, tokens: none, minutes: none })).toEqual({ budget: {} });
+    }
+    for (const turns of ['-2', '1.5', 'ten']) expect(budgetOf({ ...NEW_GOAL, turns })).toMatchObject({ why: 'number', unread: ['turns'] });
   });
   it('reads each part as a person writes a number', () => {
     for (const part of ['turns', 'tokens', 'minutes'] as const) for (const typed of ['20万', '20 萬', '200k', '200,000']) expect(budgetOf({ ...NEW_GOAL, [part]: typed })).toEqual({ budget: { turns: 10, [part]: 200_000 } });
@@ -29,7 +32,8 @@ describe('the budget typed for a goal', () => {
     expect(budgetOf({ ...NEW_GOAL, turns: '1e3', minutes: '两小时' })).toMatchObject({ why: 'number', unread: ['turns', 'minutes'] });
   });
   it('is the budget it had, when a goal is changed', () => {
-    expect(draftFrom(goal)).toEqual({ turns: '10', tokens: '200000', minutes: '', auto: false });
+    expect(draftFrom(goal)).toEqual({ turns: '10', tokens: '200000', minutes: '0', auto: false });
+    expect(budgetOf(draftFrom({ ...goal, budget: {} }))).toEqual({ budget: {} });
     expect(draftFrom({ ...goal, before: 'careful' })).toMatchObject({ auto: true });
   });
 });

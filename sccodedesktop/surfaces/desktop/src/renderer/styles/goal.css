@@ -23,7 +23,7 @@
 .goal-limit > input:hover { background: var(--hover); }
 .goal-limit > input:focus { outline: none; background: var(--sunk); box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
 .goal-limit > input[aria-invalid="true"] { color: var(--bad); }
-.goal-limit > .none { visibility: hidden; }
+.goal-limit > .goal-free { color: var(--fg-2); }
 .goal-alone { flex: none; margin-left: auto; display: flex; align-items: baseline; gap: 8px; }
 .goal-alone > .wrong { color: var(--wait); }
 .goal-alone > .switch { align-self: center; }

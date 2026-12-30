@@ -243,6 +243,11 @@ describe('steps by their words', () => {
     expect(seenAs(script)).toBe(script);
   });
 
+  it('the limits a goal was set with: a part at 0, or left out, is none', () => {
+    const set = (limits: object): string | undefined => wordOf({ id: 'c1', tool: 'goal.set', args: { goal: 'Ship it.', ...limits }, nested: [], result: { ok: true, text: 'Goal set.' } }, 'done')?.text;
+    expect([set({ turns: 10, tokens: 0 }), set({ turns: 0, tokens: 0, minutes: 0 }), set({})]).toEqual(['10 轮 · 本轮结束后开始', '不限 · 本轮结束后开始', '不限 · 本轮结束后开始']);
+  });
+
   it('time taken', () => {
     expect([240, 1240, 9960, 42_300, 84_000, 3_723_000].map(tookOf)).toEqual(['0.2 秒', '1.2 秒', '10 秒', '42 秒', '1 分 24 秒', '1 小时 2 分']);
   });

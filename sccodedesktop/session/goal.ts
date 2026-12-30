@@ -1,7 +1,7 @@
 /**
- * A goal: a task the person hands over with a budget, worked on
- * turn after turn while it is open and the budget lasts. Whether it is done is the model's to say (`goal.done`,
- * `goal.blocked`); the program only keeps to the budget, and pauses when the person stops a turn or a turn fails.
+ * A goal: a task the person hands over, worked on
+ * turn after turn while it is open and its budget, where it has one, lasts. Whether it is done is the model's to say
+ * (`goal.done`, `goal.blocked`); the program only keeps to the budget, and pauses when the person stops a turn or a turn fails.
  */
 
 import { mends, tokensOf, upTo, type Line } from '@sccode/home/format';
@@ -10,12 +10,13 @@ import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
 import { standingTurns } from './undo.ts';
 
-/** At least one of them. Minutes count the time turns of the goal ran, not the time between them nor what a model service was out of reach. */
+/** Each part a limit of its own; one that is not there, or 0, is none. Minutes count the time turns of the goal ran, not the time between them nor what a model service was out of reach. */
 export interface GoalBudget {
   readonly tokens?: number;
   readonly turns?: number;
   readonly minutes?: number;
 }
+const PARTS = ['tokens', 'turns', 'minutes'] as const;
 
 export type GoalState = 'active' | 'paused' | 'done' | 'blocked' | 'out' | 'ended';
 
@@ -67,20 +68,27 @@ export const MOST_REST_MS = 30 * 60_000;
 /** How long a goal waits before trying a model service again: 5, 15, 30 minutes, then each hour. */
 export const waitBeforeRetry = (tries: number): number => ([5, 15, 30][tries - 1] ?? 60) * 60_000;
 
+/** The limits there are in a budget: its parts, but for those at 0. */
+export const limitsOf = (budget: GoalBudget): GoalBudget => Object.fromEntries(PARTS.flatMap((part) => (budget[part] === undefined || budget[part] === 0 ? [] : [[part, budget[part]]])));
+
+/** Those with a part at 0, as they are read: the same one each time. */
+const unlimited = new WeakMap<object, Goal>();
 /** The goal a `set goal` holds, or undefined when there is none or it cannot be read. */
 export function goalOf(value: unknown): Goal | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const goal = value as Partial<Goal>;
   if (typeof goal.text !== 'string' || typeof goal.state !== 'string' || typeof goal.from !== 'number' || typeof goal.budget !== 'object' || goal.budget === null) return undefined;
-  return goal as Goal;
+  const { budget } = goal;
+  if (!PARTS.some((part) => budget[part] === 0)) return goal as Goal;
+  const read = unlimited.get(value) ?? { ...(goal as Goal), budget: limitsOf(budget) };
+  unlimited.set(value, read);
+  return read;
 }
 
-/** Why a budget cannot be used, or undefined when it can: at least one whole number above zero. */
+/** Why a budget cannot be used, or undefined when it can: whole numbers, 0 for no limit, as a part left out is. */
 export function badBudget(budget: GoalBudget): string | undefined {
-  const given = (['tokens', 'turns', 'minutes'] as const).filter((part) => budget[part] !== undefined);
-  if (given.length === 0) return 'give a budget: tokens, turns or minutes, at least one';
-  const bad = given.find((part) => !Number.isInteger(budget[part]) || budget[part]! <= 0);
-  return bad === undefined ? undefined : `${bad} is a whole number above zero`;
+  const bad = PARTS.find((part) => budget[part] !== undefined && (!Number.isInteger(budget[part]) || budget[part]! < 0));
+  return bad === undefined ? undefined : `${bad} is a whole number, or 0 for no limit`;
 }
 
 /** What a goal has used of its budget. */
@@ -154,13 +162,14 @@ export function runOut(goal: Goal, use: GoalUse): string | undefined {
   return undefined;
 }
 
-/** What the model is told as a turn of the goal begins: the goal, which turn, what is left. Facts only. */
+/** What the model is told as a turn of the goal begins: the goal, which turn, what is left of its budget. Facts only. */
 export function goalNews(goal: Goal, use: GoalUse): string {
   const left: string[] = [];
   if (goal.budget.tokens !== undefined) left.push(`${Math.max(0, goal.budget.tokens - use.tokens).toLocaleString('en-US')} tokens`);
   if (goal.budget.turns !== undefined) left.push(`${String(Math.max(0, goal.budget.turns - use.turns - 1))} turns after this one`);
   if (goal.budget.minutes !== undefined) left.push(`${String(Math.max(0, Math.floor(goal.budget.minutes - use.minutes)))} minutes`);
-  return `${GOAL_WORDS}${goal.text}\nTurn ${String(use.turns + 1)} of it. Left: ${left.join(', ')}. It ends when you say it is done (goal.done) or that it needs the person (goal.blocked), or when the budget runs out.`;
+  const limited = left.length > 0;
+  return `${GOAL_WORDS}${goal.text}\nTurn ${String(use.turns + 1)} of it. ${limited ? `Left: ${left.join(', ')}` : 'It has no limit'}. It ends when you say it is done (goal.done) or that it needs the person (goal.blocked)${limited ? ', or when the budget runs out' : ''}.`;
 }
 
 /** Which turn of the goal the program's words began, read back from `goalNews`; undefined for other words. */
@@ -183,8 +192,11 @@ export interface GoalSetup {
 const recordGate = async (ctx: HandContext, decision: Decision): Promise<void> =>
   ctx.gate({ allow: decision.allow, by: decision.by, ...(decision.rule === undefined ? {} : { rule: decision.rule }), ...(decision.note === undefined ? {} : { note: decision.note }) });
 
-const describe = (budget: GoalBudget): string =>
-  [budget.tokens === undefined ? '' : `${budget.tokens.toLocaleString('en-US')} tokens`, budget.turns === undefined ? '' : `${String(budget.turns)} turns`, budget.minutes === undefined ? '' : `${String(budget.minutes)} minutes`].filter((part) => part !== '').join(', ');
+/** The limits in words; undefined where there is none. */
+function describe(budget: GoalBudget): string | undefined {
+  const limits = [budget.tokens === undefined ? '' : `${budget.tokens.toLocaleString('en-US')} tokens`, budget.turns === undefined ? '' : `${String(budget.turns)} turns`, budget.minutes === undefined ? '' : `${String(budget.minutes)} minutes`].filter((part) => part !== '');
+  return limits.length === 0 ? undefined : limits.join(', ');
+}
 
 /** The library's entries for a goal: setting one (with the person's yes: it runs when no one is watching), and saying how it stands. */
 export function goalHands(setup: GoalSetup): Hand[] {
@@ -207,19 +219,21 @@ export function goalHands(setup: GoalSetup): Hand[] {
     async run(raw, ctx): Promise<HandResult> {
       const args = raw as { goal?: unknown; tokens?: unknown; turns?: unknown; minutes?: unknown };
       if (typeof args.goal !== 'string' || args.goal.trim() === '') return { ok: false, text: 'No goal set: say what it is.' };
-      const budget: GoalBudget = {
+      const given: GoalBudget = {
         ...(typeof args.tokens === 'number' ? { tokens: args.tokens } : {}),
         ...(typeof args.turns === 'number' ? { turns: args.turns } : {}),
         ...(typeof args.minutes === 'number' ? { minutes: args.minutes } : {}),
       };
-      const bad = badBudget(budget);
+      const bad = badBudget(given);
       if (bad !== undefined) return { ok: false, text: `No goal set: ${bad}.` };
-      const decision = await setup.lock.check({ kind: 'unattended', what: `a goal in ${setup.project}, worked on until it is done or ${describe(budget)} are used: ${args.goal.trim()}` }, ctx.signal);
+      const budget = limitsOf(given);
+      const limits = describe(budget);
+      const decision = await setup.lock.check({ kind: 'unattended', what: `a goal in ${setup.project}, worked on until it is done${limits === undefined ? ', with no limit' : ` or ${limits} are used`}: ${args.goal.trim()}` }, ctx.signal);
       if (ctx.signal.aborted) return { ok: false, text: 'No goal set: stopped.' };
       await recordGate(ctx, decision);
       if (!decision.allow) return { ok: false, text: `No goal set. ${decision.note ?? 'The lock said no.'}` };
       setup.set(args.goal.trim(), budget);
-      return { ok: true, text: `Goal set (${describe(budget)}): it begins when this turn ends.` };
+      return { ok: true, text: `Goal set (${limits ?? 'no limit'}): it begins when this turn ends.` };
     },
   };
   const word = (state: 'done' | 'blocked', name: string, field: string, description: string): Hand => ({

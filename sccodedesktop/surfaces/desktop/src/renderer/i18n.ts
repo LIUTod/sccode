@@ -171,7 +171,6 @@ export const EN: Readonly<Record<string, string>> = {
   '要完成的任务': 'Task to complete',
   轮数: 'Turns',
   分钟: 'Minutes',
-  '至少设定一项预算，任意一项用完即停止；当前一轮结束后开始。': 'Set at least one budget; the goal stops when any is used up. It starts when the current turn ends.',
   开始: 'Start',
   结束: 'End',
   暂停: 'Pause',

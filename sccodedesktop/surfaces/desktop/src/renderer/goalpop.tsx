@@ -138,7 +138,7 @@ export function GoalPop({ id, onEdit }: { readonly id: string; readonly onEdit: 
               )}
               <b>
                 {use === undefined ? '—' : shown(part, used)}
-                {all === undefined ? null : <span> / {shown(part, all)}</span>}
+                <span> / {all === undefined ? t('不限') : shown(part, all)}</span>
               </b>
             </div>
           );
