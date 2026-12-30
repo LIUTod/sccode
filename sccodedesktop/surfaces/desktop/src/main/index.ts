@@ -242,7 +242,7 @@ async function askOfStuck(window: BrowserWindow, gone: AbortSignal): Promise<boo
   const { response } = await dialog.showMessageBox(window, {
     type: 'question',
     message: en ? 'The window is not responding' : '窗口没有响应',
-    detail: en ? 'Tasks run in the background service. Reloading the window does not interrupt them.' : '任务在后台服务中运行，重新加载窗口不会中断任务。',
+    detail: en ? 'Tasks run in sccode’s background process. Reloading the window does not interrupt them.' : '任务在 sccode 后台运行，重新加载窗口不会中断任务。',
     buttons: en ? ['Reload', 'Keep Waiting'] : ['重新加载', '继续等待'],
     defaultId: 0,
     cancelId: 1,
