@@ -29,6 +29,7 @@
     "./requests/browser": "./requests/browser.ts",
     "./requests/changes": "./requests/changes.ts",
     "./requests/copies": "./requests/copies.ts",
+    "./requests/far": "./requests/far.ts",
     "./requests/folders": "./requests/folders.ts",
     "./requests/servers": "./requests/servers.ts",
     "./requests/work": "./requests/work.ts",

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { SessionSummary } from '@sccode/session/protocol';
 
 import { EXAMPLES, kindOf, lastOf } from './newpage.ts';
+import { entriesIn } from './projecttree.ts';
 
 const PROJECT = '/work/shop';
 const summary = (id: string, more: Partial<SessionSummary> = {}): SessionSummary => ({ id, project: PROJECT, title: `会话 ${id}`, updated: '2026-12-22T10:00:00.000Z', running: false, turn: 1, last: { n: 1, by: 'person', state: 'done', at: '2026-12-22T10:00:00.000Z' }, ...more });
@@ -12,7 +13,7 @@ const from = (summaries: readonly SessionSummary[]): unknown[] => (({ last, all 
 const ended = (state: 'failed' | 'lost' | 'stopped'): Partial<SessionSummary> => ({ last: { n: 1, by: 'person', state, at: '2026-12-22T10:00:00.000Z' } });
 
 describe('what a folder holds', () => {
-  const kind = (...names: string[]): string => kindOf(names.join('\0'));
+  const kind = (...names: string[]): string => kindOf(entriesIn(names.join('\0')));
   it('nothing, also where a system left a file of its own', () => {
     expect([kind(), kind('.DS_Store'), kind('desktop.ini', 'Thumbs.db')]).toEqual(['empty', 'empty', 'empty']);
   });
@@ -20,7 +21,7 @@ describe('what a folder holds', () => {
     expect([kind('package.json'), kind('notes.md', 'src/'), kind('Makefile'), kind('.git/'), kind('main.py'), kind('App.csproj'), kind('index.html')]).toEqual(Array(7).fill('code'));
   });
   it('files under version control are worked on as a program is; nothing there yet is still nothing', () => {
-    expect([kindOf('README.md', true), kindOf('', true)]).toEqual(['code', 'empty']);
+    expect([kindOf(entriesIn('README.md'), true), kindOf([], true)]).toEqual(['code', 'empty']);
   });
   it('other files are not taken for a program', () => {
     expect([kind('报告.docx', '照片/'), kind('data.csv'), kind('README.md'), kind('main.py/')]).toEqual(Array(4).fill('files'));

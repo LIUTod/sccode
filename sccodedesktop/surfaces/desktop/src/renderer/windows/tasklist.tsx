@@ -18,7 +18,7 @@ import { isOver, runWords, type GoalRow, type Stand } from '../taskrows.ts';
 import type { Lasts } from '../taskruns.ts';
 import { openTasks } from '../taskview.ts';
 import { amid, dayName, soon } from '../when.ts';
-import { folderName } from '../workbench.tsx';
+import { projectName } from '../foldername.ts';
 import { byArrows } from './byarrows.ts';
 import { Cap, Row } from './extendparts.tsx';
 import { again, nameOf, useHeld } from './taskparts.tsx';
@@ -81,7 +81,7 @@ export function TaskList({ on, parts, goals, lasts }: { readonly on: string; rea
     const goes = next ?? (over ? t('不再运行') : undefined);
     const how = runs ? t('运行中') : stand === 'needs' && said !== undefined ? t('上次{how}|task', { how: said.label }) : stand === 'off' && !over && schedule.paused !== undefined ? offSince(schedule.paused, now) : undefined;
     // When it runs next is read whole where there is room for it: the project goes first.
-    const [says, project] = [[how, stand === 'off' && !over ? undefined : goes].filter((part) => part !== undefined).join(' · '), folderName(schedule.project)];
+    const [says, project] = [[how, stand === 'off' && !over ? undefined : goes].filter((part) => part !== undefined).join(' · '), projectName(schedule.project)];
     return (
       <li key={schedule.id}>
         <Row

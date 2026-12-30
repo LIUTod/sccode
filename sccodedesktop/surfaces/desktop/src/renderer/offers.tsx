@@ -19,7 +19,7 @@ import { useStore } from './store.ts';
 import { openTasks } from './taskview.ts';
 import { Told } from './told.tsx';
 import { dayName } from './when.ts';
-import { folderName } from './workbench.tsx';
+import { projectName } from './foldername.ts';
 
 /** How long a skill taken out of use is told of here, when nothing is done about it. */
 const LATELY = 7 * 24 * 60 * 60_000;
@@ -35,7 +35,7 @@ function Offer({ offer, onAnswer }: { readonly offer: OfferView; readonly onAnsw
         <Told text={offer.task} />
       </p>
       <p className="why">
-        {folderName(offer.project)}
+        {projectName(offer.project)}
         {' · '}
         {t('多次提出相同的任务：')}
         {seen.map((one, at) => (

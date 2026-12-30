@@ -5,6 +5,7 @@ import { t } from './i18n.ts';
 import { live } from './live.ts';
 import { favourite, type FileAt, type Opener } from './openchoice.ts';
 import { getPrefs, setPrefs } from './prefs.ts';
+import { copyOf, isFar } from './reading.ts';
 import { saidSaved, showPlace } from './saved.ts';
 import { actions } from './store.ts';
 
@@ -33,16 +34,16 @@ export function openWith({ id, kind }: Opener, { project, path, line }: FileAt):
   if (kind === 'editor' && getPrefs().openWith !== id) setPrefs({ openWith: id });
   void bridge.call('sessions.open-with', project, path, id, line).then((launch) => launch !== undefined && openers.set({ launch: launch as readonly string[] }), path === '' ? folderFailed : failed);
 }
-/** In the application the system has for it; one that would run instead is shown in its folder. */
+/** In the application the system has for it; one that would run instead is shown in its folder. One on a server is copied here, where the person chooses. */
 export const openInSystem = ({ project, path }: FileAt): void =>
-  void bridge.call('changes.open', project, path).then((did) => did === 'shown' && actions.say(t('该文件打开后会作为程序运行，已改为在文件夹中显示')), failed);
+  void (isFar(project) ? saveCopy({ project, path }) : bridge.call('changes.open', project, path).then((did) => did === 'shown' && actions.say(t('该文件打开后会作为程序运行，已改为在文件夹中显示')), failed));
 /** The project's folder itself, in the system's file manager. */
 export const showProject = (project: string): void => void showPlace(project);
 export const showInFolder = ({ project, path }: FileAt): void => void bridge.call('changes.reveal', project, path).catch(failed);
 
 /** A copy where the person chooses. */
 export const saveCopy = ({ project, path }: FileAt): void =>
-  void bridge.call('changes.copy', project, path).then(
+  void copyOf(project, path).then(
     (to) => typeof to === 'string' && saidSaved(to),
     (error: unknown) => actions.fail(t('未能保存副本'), error instanceof Error ? error.message : String(error)),
   );

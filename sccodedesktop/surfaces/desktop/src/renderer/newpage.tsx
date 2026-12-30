@@ -14,6 +14,7 @@ import { bridge } from './bridge.ts';
 import { hasNew } from './bringchoice.ts';
 import { apps } from './bringing.ts';
 import { CopyChoice, workIn } from './copies.tsx';
+import { chooseThere } from './farchoose.ts';
 import { Floating } from './floating.tsx';
 import { shownPath } from './foldername.ts';
 import { FoldersLine } from './folders.tsx';
@@ -28,6 +29,7 @@ import { Named } from './named.tsx';
 import { EXAMPLES, kindOf, lastOf, type Example, type FolderKind } from './newpage.ts';
 import { Noted } from './noted.tsx';
 import { setPrefs, usePrefs } from './prefs.ts';
+import { gitOf, isFar, listOf } from './reading.ts';
 import { setView } from './review.ts';
 import { openSessions } from './sessionsview.ts';
 import { Sentence } from './sentence.tsx';
@@ -54,8 +56,8 @@ const listed = (): Promise<void> =>
 
 /** What the folder holds; one that cannot be read in time is taken for a program's. */
 const looked = async (project: string): Promise<FolderKind> => {
-  const [git, names] = await Promise.all([inTime(bridge.gitState(project)), inTime(bridge.call('changes.list', project, ''))]);
-  return typeof names === 'string' ? kindOf(names, git !== undefined) : 'code';
+  const [git, names] = await Promise.all([inTime(gitOf(project)), inTime(listOf(project, ''))]);
+  return names == null ? 'code' : kindOf(names, git !== undefined);
 };
 function useKind(project: string): FolderKind | undefined {
   const [found, setFound] = useState<{ readonly project: string; readonly kind: FolderKind } | undefined>();
@@ -164,6 +166,10 @@ function Projects({ id, project, close }: { readonly id: string; readonly projec
       <button type="button" className="n-more" data-act="project-open" onClick={() => void actions.addProject().then(go)}>
         <Icon name="folder" />
         <span>{t('打开其他文件夹')}</span>
+      </button>
+      <button type="button" className="n-more" data-act="project-there" onClick={(event) => void chooseThere(event.currentTarget).then(go)}>
+        <Icon name="server" />
+        <span>{t('服务器上的文件夹')}</span>
       </button>
     </div>
   );
@@ -281,7 +287,7 @@ function Ways({ id, project, git }: { readonly id: string; readonly project: str
     <div className="n-ways">
       {!ready ? null : (
         <>
-          <CopyChoice id={id} repository={git != null} />
+          <CopyChoice id={id} repository={git != null && !isFar(project)} />
           <Before id={id} project={project} />
           {git == null || git.changed === 0 ? null : way('diff', 'look-through', t('检查未提交的改动'), t('检查未提交的改动，列出其中的错误和风险，暂不修改'), () => void fill(t('检查未提交的改动，列出其中的错误和风险，暂不修改')))}
           {way('target', 'goal', t('设定目标'), t('自动逐轮执行，完成、需要处理或达到上限时停止'), () => (keepDraft(id, { chip: { kind: 'goal', name: '', goal: NEW_GOAL } }), focusInput()))}

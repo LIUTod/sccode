@@ -16,7 +16,7 @@ import { projectFiles, type Found, type Ground, type ProjectFiles } from './proj
 /** `project`: its folder there. */
 export interface FarProjectFiles extends Omit<ProjectFiles, 'place' | 'document'> {
   state(project: string): Promise<GitState | undefined>;
-  /** A file of the project, whole; its size when that is more than `most`. */
+  /** A file of the project, or a document anywhere else by its absolute path, whole; its size when that is more than `most`. */
   whole(project: string, path: string, most: number): Promise<{ readonly bytes: Buffer } | { readonly size: number }>;
   sizes(project: string, paths: readonly string[]): Promise<(number | null)[]>;
 }
@@ -132,6 +132,7 @@ export function farProjectFiles(machine: FarMachine): FarProjectFiles {
   const files = projectFiles(ground);
   /** Whose folder is whose is known before anything is read. */
   const ready = async (): Promise<void> => void ({ home } = await machine.account());
+  const placeOf = (project: string, path: string): Promise<string> => (posix.isAbsolute(path) ? files.document(path) : files.place(project, path));
   const after = <A extends readonly unknown[], T>(does: (...args: A) => Promise<T>) => async (...args: A): Promise<T> => {
     await ready();
     return does(...args);
@@ -151,12 +152,25 @@ export function farProjectFiles(machine: FarMachine): FarProjectFiles {
       return code === 0 ? gitStateOf(out.toString('utf8')) : undefined;
     }),
     whole: after(async (project, path, most) => {
-      const read = await ground.read(await files.place(project, path), most);
+      const read = await ground.read(await placeOf(project, path), most);
       if (read === undefined) throw new Error(`${path} is not a file`);
       return read;
     }),
     sizes: after((project, paths) =>
-      Promise.all(paths.map((path) => files.place(project, path).then((place) => ground.look(place)).then((found) => (found?.kind === 'file' ? found.size : null), () => null))),
+      Promise.all(
+        paths.map((path) =>
+          placeOf(project, path)
+            .then((place) => ground.look(place))
+            .then(
+              (found) => (found?.kind === 'file' ? found.size : null),
+              (error: unknown) => {
+                // Not to be reached is not gone.
+                if (error instanceof FarError && error.why === 'gone') throw error;
+                return null;
+              },
+            ),
+        ),
+      ),
     ),
   };
 }

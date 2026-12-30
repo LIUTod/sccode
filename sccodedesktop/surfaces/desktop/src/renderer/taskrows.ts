@@ -5,7 +5,7 @@ import type { Goal } from '@sccode/session/goal';
 
 import { goalWaits, hoursLate, missedWhy, type Doings } from './benchrows.ts';
 import { endedWell, endWord } from './endwords.ts';
-import { folderName } from './foldername.ts';
+import { projectName } from './foldername.ts';
 import { GOAL_STATES, goalWhy } from './goalview.ts';
 import { t } from './i18n.ts';
 import { tokens } from './meters.ts';
@@ -101,7 +101,7 @@ export function goalRows(summaries: readonly SessionSummary[], doing: Doings): G
           text: goal.text,
           name: first.length > GOAL_NAME ? `${first.slice(0, GOAL_NAME - 1)}…` : first,
           state: t(GOAL_STATES[state] ?? ''),
-          project: folderName(summary.project),
+          project: projectName(summary.project),
           ...(state === 'active' || why === undefined ? {} : { why }),
           ...(its === undefined ? {} : { turns: { used: its.used.turns, ...(its.budget.turns === undefined ? {} : { of: its.budget.turns }) }, used: t('{n} token', { n: tokens(its.used.tokens) }) }),
           ...(needs ? { needs: true as const } : {}),

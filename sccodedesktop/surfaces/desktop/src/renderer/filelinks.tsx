@@ -6,7 +6,6 @@
 
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
 
-import { bridge } from './bridge.ts';
 import { within } from './changed.ts';
 import { placeOf, type FilePlace } from './fileplace.ts';
 import { t } from './i18n.ts';
@@ -14,6 +13,7 @@ import { Icon } from './icons.tsx';
 import { live } from './live.ts';
 import { OpenIn, useOpenMenu } from './openin.tsx';
 import { openFile } from './projectfiles.ts';
+import { isFar, whichAre } from './reading.ts';
 import { getState } from './store.ts';
 
 /** The session whose words these are; without one, names stay words. */
@@ -39,7 +39,7 @@ function askAll(): void {
     const paths = [...names];
     for (let from = 0; from < paths.length; from += 500) {
       const some = paths.slice(from, from + 500);
-      void bridge.call('changes.exist', project, some).then(
+      void whichAre(project, some).then(
         (found) => Array.isArray(found) && known.set((now) => ({ all: { ...now.all, ...Object.fromEntries(some.map((path, at) => [`${project}\n${path}`, found[at] === true])) } })),
         () => undefined,
       );
@@ -91,10 +91,10 @@ export function FileLink({ words, said, children }: { readonly words: string | u
 const fileOf = ({ project, place }: Named): { readonly project: string; readonly path: string; readonly line?: number | undefined } => ({ project, path: place.path, line: place.line });
 
 function Link({ found, children }: { readonly found: Named; readonly children: ReactNode }) {
-  const { hint, pressed, onContextMenu, menu } = useOpenMenu(() => fileOf(found), { id: 'open-here', icon: 'files', name: t('在「文件」中打开'), run: () => openPlace(found) });
+  const { hint, pressed, onContextMenu, menu } = useOpenMenu(() => fileOf(found), { id: 'open-here', icon: 'files', name: t('在「文件」中打开'), run: () => openPlace(found) }, isFar(found.project));
   return (
     <>
-      <button type="button" className="flink" title={`${placeTitle(found.place)}\n${hint}`} onClick={(event) => pressed(event) || openPlace(found)} onContextMenu={onContextMenu}>
+      <button type="button" className="flink" title={`${placeTitle(found.place)}\n${hint}`.trimEnd()} onClick={(event) => pressed(event) || openPlace(found)} onContextMenu={onContextMenu}>
         <Icon name="doc" />
         {children}
       </button>
@@ -109,10 +109,10 @@ export function StepName({ path, line, children }: { readonly path: unknown; rea
   return found === undefined ? <span className="object" title={children}>{children}</span> : <StepLink found={found}>{children}</StepLink>;
 }
 function StepLink({ found, children }: { readonly found: Named; readonly children: string }) {
-  const { hint, pressed, onContextMenu, menu } = useOpenMenu(() => fileOf(found), { id: 'open-here', icon: 'files', name: t('在「文件」中打开'), run: () => openPlace(found) });
+  const { hint, pressed, onContextMenu, menu } = useOpenMenu(() => fileOf(found), { id: 'open-here', icon: 'files', name: t('在「文件」中打开'), run: () => openPlace(found) }, isFar(found.project));
   return (
     <>
-      <span className="object" title={`${children}\n${hint}`} onClick={pressed} onContextMenu={onContextMenu}>
+      <span className="object" title={`${children}\n${hint}`.trimEnd()} onClick={pressed} onContextMenu={onContextMenu}>
         {children}
       </span>
       {menu}

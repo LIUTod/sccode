@@ -3,6 +3,11 @@
  * for ssh and connects to nothing (`session/madeupservers.ts`). `servers: {…}` said in a session makes them stand otherwise.
  */
 
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
 import type { HostSetup } from '@sccode/session';
 import { madeUpSsh, type MadeUpServer } from '@sccode/session/madeupservers';
 
@@ -29,10 +34,33 @@ const WORLD: Readonly<Record<string, MadeUpServer>> = {
   'nas.shop.test': { ...PLAIN, at: '192.168.1.20', own: '192.168.1.20', cpu: 0.05, memory: 0.22, disk: 0.71 },
   ...Object.fromEntries(Array.from({ length: 6 }, (_, n) => [`job-${String(n + 1)}.shop.test`, { ...PLAIN, at: `203.0.113.${String(31 + n)}`, own: `10.0.4.${String(31 + n)}`, cpu: 0.1 + n * 0.12, memory: 0.3 + n * 0.07, disk: 0.2 + n * 0.05 }])),
 };
+/** The account's own folder on the server that projects lie on (`selftest/there.ts`): a repository in it, a plain folder, and a site. */
+const FILES: Readonly<Record<string, string>> = {
+  'shop/package.json': '{\n  "name": "shop",\n  "type": "module",\n  "scripts": { "test": "node --test" }\n}\n',
+  'shop/README.md': '# shop\n\nOrders of the shop.\n',
+  'shop/src/orders.js': 'export const PAGE = 50;\n\nexport function page(orders, n) {\n  return orders.slice(n * PAGE, n * PAGE + PAGE);\n}\n',
+  'shop/src/total.js': 'export const total = (lines) => lines.reduce((sum, { price, count }) => sum + price * count, 0);\n',
+  'shop/test/total.test.js': "import { total } from '../src/total.js';\n",
+  'blog/index.html': '<h1>Blog</h1>\n',
+  'backup/2026-12-30.sql': '',
+};
+let account: string | undefined;
+function accountThere(): string {
+  const root = (account = realpathSync.native(mkdtempSync(join(tmpdir(), 'web-3-'))));
+  for (const [path, content] of Object.entries(FILES)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), content);
+  }
+  const git = (...args: string[]): void => void execFileSync('git', ['-c', 'user.name=deploy', '-c', 'user.email=deploy@shop.test', '-c', 'commit.gpgsign=false', ...args], { cwd: join(root, 'shop'), stdio: 'ignore' });
+  git('init', '-q', '-b', 'main');
+  git('add', '-A');
+  git('commit', '-qm', 'Start');
+  return root;
+}
 let made: ReturnType<typeof madeUpSsh> | undefined;
 /** What the host is given in place of the system's ssh and of the person's own settings for it. */
 export function madeUpServers(): NonNullable<HostSetup['servers']> {
-  made ??= madeUpSsh(WORLD, 'Host staging\n  HostName staging.shop.test\n  User deploy\n\nHost nas\n  HostName nas.shop.test\n  User ops\n  Port 2222\n');
+  made ??= madeUpSsh({ ...WORLD, ...(process.platform === 'win32' ? {} : { 'web-3.shop.test': { ...PLAIN, at: '203.0.113.33', own: '10.0.4.33', cpu: 0.12, memory: 0.35, disk: 0.44, real: accountThere() } }) }, 'Host staging\n  HostName staging.shop.test\n  User deploy\n\nHost nas\n  HostName nas.shop.test\n  User ops\n  Port 2222\n');
   return { ssh: made.ssh, person: made.home, paces: { near: 700, far: 2000, again: [1500], lasts: { cpu: 1500, memory: 1500, disk: 0 } } };
 }
 
@@ -54,7 +82,9 @@ const ASKED: readonly { readonly starts: string; readonly steps: readonly { read
 export const script: Script = (request, kit) => {
   const said = /^servers: (\{[\s\S]*\})$/.exec(kit.last)?.[1];
   if (said !== undefined) {
-    made?.set(JSON.parse(said) as Readonly<Record<string, MadeUpServer>>);
+    const now = JSON.parse(said) as Readonly<Record<string, MadeUpServer>>;
+    // Its files stay where they are.
+    made?.set({ ...now, ...(now['web-3.shop.test'] === undefined || account === undefined ? {} : { 'web-3.shop.test': { ...now['web-3.shop.test'], real: account } }) });
     return kit.say('好。');
   }
   const asked = ASKED.find(({ starts }) => kit.last.startsWith(starts));

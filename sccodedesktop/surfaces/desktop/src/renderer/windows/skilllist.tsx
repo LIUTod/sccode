@@ -14,7 +14,7 @@ import { rowOf } from '../mendingwords.ts';
 import { FindField } from '../sections.tsx';
 import { acted, firstOf } from '../skillorder.ts';
 import { stamp } from '../when.ts';
-import { folderName } from '../workbench.tsx';
+import { projectName } from '../foldername.ts';
 import { byArrows } from './byarrows.ts';
 import { Cap, Head, Row, Sheet, Tile } from './extendparts.tsx';
 import { SkillPage } from './skill.tsx';
@@ -62,7 +62,7 @@ export function SkillList() {
         {list.skills.length === 0 ? <p className="ext-none">{t('暂无技能')}</p> : null}
         {group('acted', t('自动停用或恢复'), t('脚本连续出错，或使用后撤销、停止、纠正增多'), found.filter(acted))}
         {group('home', t('个人'), t('用于所有项目'), at('home'), kept === undefined ? null : <p className="ext-note">{kept}</p>)}
-        {group('project', project === undefined ? t('项目') : t('项目 · {name}', { name: folderName(project) }), t('随项目保存，仅用于此项目'), at('project'))}
+        {group('project', project === undefined ? t('项目') : t('项目 · {name}', { name: projectName(project) }), t('随项目保存，仅用于此项目'), at('project'))}
         {group('shared', t('共用'), t('位于 ~/.agents 和 ~/.claude，其他 Agent 也可使用'), at('shared'))}
         {wanted !== '' || list.gone.length === 0 ? null : (
           <div className="ext-gone-row">

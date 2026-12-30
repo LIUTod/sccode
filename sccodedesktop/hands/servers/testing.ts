@@ -86,7 +86,10 @@ if (!reads) {
   }
   if (first.real !== undefined && (command === 'sftp' || command.startsWith('exec /bin/sh '))) {
     const [program, ...args] = command === 'sftp' ? [FILE_SERVICE] : ['/bin/sh', '-c', command];
-    const { code } = await new Promise((done) => spawn(program, args, { stdio: 'inherit', env: { HOME: first.real, SHELL: '/bin/sh', PATH: process.env.PATH, SSH_CONNECTION: '192.0.2.1 50000 192.0.2.9 22' } }).once('close', (code) => done({ code })));
+    const its = spawn(program, args, { stdio: 'inherit', env: { HOME: first.real, SHELL: '/bin/sh', PATH: process.env.PATH, SSH_CONNECTION: '192.0.2.1 50000 192.0.2.9 22' } });
+    // When it goes away, what goes over its connection ends with it.
+    setInterval(() => { const { down } = of(); if (down !== undefined) { say(down); its.kill('SIGKILL'); process.exit(255); } }, 300);
+    const { code } = await new Promise((done) => its.once('close', (code) => done({ code })));
     process.exit(code ?? 255);
   }
   const out = first.runs?.[command] ?? '';

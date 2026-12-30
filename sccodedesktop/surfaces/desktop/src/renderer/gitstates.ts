@@ -2,13 +2,13 @@
 
 import { useEffect } from 'react';
 
-import { bridge } from './bridge.ts';
 import { reads } from './gitreads.ts';
 import { live } from './live.ts';
+import { gitOf } from './reading.ts';
 import { movesOf, useMoves } from './repository.ts';
 import { useStore } from './store.ts';
 
-type Git = NonNullable<Awaited<ReturnType<typeof bridge.gitState>>>;
+type Git = NonNullable<Awaited<ReturnType<typeof gitOf>>>;
 
 /** null: not a repository, or it does not say in time. */
 const states = live<{ readonly of: Readonly<Record<string, Git | null>> }>({ of: {} });
@@ -16,8 +16,8 @@ const states = live<{ readonly of: Readonly<Record<string, Git | null>> }>({ of:
 const same = (a: Git | null | undefined, b: Git | null): boolean => a === b || (a != null && b !== null && a.branch === b.branch && a.changed === b.changed && a.ahead === b.ahead);
 
 // `movesOf` is looked up when it is asked for: the modules here know each other.
-const { one, each } = reads(async (path) => {
-  const git = (await bridge.gitState(path).catch(() => undefined)) ?? null;
+const { one, each } = reads(async (path, passing) => {
+  const git = (await gitOf(path, passing).catch(() => undefined)) ?? null;
   if (!same(states.get().of[path], git)) states.set(({ of }) => ({ of: { ...of, [path]: git } }));
 }, (path) => movesOf(path));
 

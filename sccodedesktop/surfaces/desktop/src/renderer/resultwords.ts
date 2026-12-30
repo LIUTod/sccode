@@ -52,6 +52,13 @@ const WHY: readonly Known[] = [
   [/^its key was not accepted by the person(?:; |$)/, () => t('指纹未确认')],
   [/^it did not let the person in(?:; |$)/, () => t('登录被拒绝')],
   [/^the connection was lost(?:; |$)/, () => t('连接中断')],
+  // ssh's own words, where it was not known before that the server is away.
+  [/^ssh: Could not resolve hostname /i, () => t('找不到此地址')],
+  [/^ssh: .*(?:No route to host|Network is unreachable|Host is down)$/i, () => t('网络不可达')],
+  [/^ssh: .*timed out$/i, () => t('连接超时')],
+  [/^ssh: .*Connection refused$/i, () => t('连接被拒绝')],
+  [/^[^\s:]+: Permission denied \([^)]*\)\.?$/, () => t('登录被拒绝')],
+  [/^(?:client_loop: |Connection to \S+ closed|Connection (?:reset|closed) by )/, () => t('连接中断')],
   [/^it asks for something to sign in, /, () => t('等待登录，在 SSH 页面输入')],
   [/^it is not (?:among the servers of sccode any more|there any more)$/, () => t('服务器列表中没有该服务器')],
   [/^it runs Windows, /, () => t('服务器运行 Windows，暂不支持在其上的项目')],

@@ -7,12 +7,12 @@ import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 
 import type { FileSide } from '@sccode/session/fileside';
 
-import { bridge } from './bridge.ts';
 import { giveBack } from './inputs.ts';
 import { keep, keptAt } from './kept.ts';
 import { live } from './live.ts';
 import { knownOf, named, type Known } from './mention.ts';
-import { above, entriesIn, sameEntries, type Entry } from './projecttree.ts';
+import { above, sameEntries, type Entry } from './projecttree.ts';
+import { fileOf, indexOf, listOf } from './reading.ts';
 import { openTool, useAsking } from './review.ts';
 import type { SessionState } from './store.ts';
 
@@ -24,6 +24,15 @@ export interface FileView extends FileSide {
 
 type Of = Pick<SessionState, 'project' | 'lines'>;
 const folders = new Map<string, readonly Entry[] | null>();
+/** Why the project's own folder cannot be read. */
+const unread = live<Readonly<Record<string, string | undefined>>>({});
+const whole = (project: string, why: string | undefined): void => {
+  if (unread.get()[project] !== why) unread.set({ [project]: why });
+};
+export const useUnreadWhy = (project: string): string | undefined => unread.use((now) => now[project]);
+/** How often the person asked for it again. */
+const again = live<Readonly<Record<string, number | undefined>>>({});
+export const readAgain = (project: string): void => again.set((now) => ({ [project]: (now[project] ?? 0) + 1 }));
 
 /** The folders of a project as they are now: read when opened, and again when something changed. */
 export function useFolders({ project, lines }: Of, open: ReadonlySet<string>): (folder: string) => readonly Entry[] | null | undefined {
@@ -35,7 +44,10 @@ export function useFolders({ project, lines }: Of, open: ReadonlySet<string>): (
       let changed = false;
       await Promise.all(
         some.map(async (folder) => {
-          const found = await bridge.call('changes.list', project, folder).then((names) => (typeof names === 'string' ? entriesIn(names) : null), () => null);
+          const found = await listOf(project, folder).then(
+            (names) => (folder === '' && whole(project, undefined), names),
+            (error: unknown) => (folder === '' && whole(project, error instanceof Error ? error.message : String(error)), null),
+          );
           const key = `${project}\n${folder}`;
           if (sameEntries(folders.get(key), found)) return;
           folders.set(key, found);
@@ -46,7 +58,8 @@ export function useFolders({ project, lines }: Of, open: ReadonlySet<string>): (
     },
     [project],
   );
-  useAsking(project !== '', () => void read(['', ...now.current]), lines, project);
+  const times = again.use((its) => its[project] ?? 0);
+  useAsking(project !== '', () => void read(['', ...now.current]), lines, `${project} ${String(times)}`);
   useEffect(() => {
     const missing = [...open].filter((folder) => !folders.has(`${project}\n${folder}`));
     if (project !== '' && missing.length > 0) void read(missing);
@@ -56,13 +69,12 @@ export function useFolders({ project, lines }: Of, open: ReadonlySet<string>): (
 
 // ---------- every name in it, for finding one
 
-type Index = Parameters<typeof knownOf>[0];
 const names = new Map<string, { readonly paths: string; readonly known: Known }>();
 /** Every file of a project as last read: there at once, while it is asked for again. */
 export const namesIn = (project: string): Known | undefined => names.get(project)?.known;
 /** Every file of a project as it is now; none where that cannot be said. The same as before, it is the same object: nothing of it is made ready again. */
 export async function askNames(project: string): Promise<Known | undefined> {
-  const index = (await bridge.call('changes.index', project).catch(() => undefined)) as Index | undefined;
+  const index = await indexOf(project).catch(() => undefined);
   if (index === undefined) return undefined;
   const had = names.get(project);
   // The times are told in the order they were read in, which is another every time.
@@ -99,8 +111,8 @@ const order: string[] = [];
 export const wantFile = async (project: string, path: string): Promise<void> => {
   const key = keyOf(project, path);
   const wrote = writes.get(key);
-  const one = await bridge.call('changes.read', project, path).then(
-    (view): Found => ({ view: view as FileView }),
+  const one = await fileOf<FileView>(project, path).then(
+    (view): Found => ({ view }),
     (error: unknown): Found => ({ problem: error instanceof Error ? error.message : String(error) }),
   );
   if (writes.get(key) === wrote) found(key, one);

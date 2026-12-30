@@ -9,7 +9,7 @@ import { step } from '@sccode/session/words';
 import { askedWords, cardsOf, type Card } from './answering.ts';
 import { projectOf } from './belongs.ts';
 import { endedWell, endWord } from './endwords.ts';
-import { folderName } from './foldername.ts';
+import { projectName } from './foldername.ts';
 import { GOAL_STATES, goalPill, goalWhy } from './goalview.ts';
 import { phrase, t } from './i18n.ts';
 import { askedLine, keyOf } from './keyed.ts';
@@ -167,7 +167,7 @@ export function atWork(doing: Doings, summaries: readonly SessionSummary[], ques
         its.todo === undefined ? undefined : t('待办 {done}/{all}', { done: its.todo.done, all: its.todo.all }),
         ...nowOf(its, summary?.project ?? ''),
       ].filter((fact) => fact !== undefined);
-      const where = summary === undefined || summary.project === '' ? {} : { where: folderName(summary.project) };
+      const where = summary === undefined || summary.project === '' ? {} : { where: projectName(summary.project) };
       const turns = its.goal?.budget.turns;
       const share = its.todo !== undefined ? its.todo.done / its.todo.all : turns !== undefined ? its.goal!.used.turns / turns : undefined;
       return { key: session, session, title: called(summary), ...(its.turn === undefined ? {} : { since: its.turn.since }), facts, ...where, ...(waits ? { waits: true as const } : {}), ...(share === undefined ? {} : { share }) };
@@ -219,7 +219,7 @@ export const hoursLate = (due: string | undefined, noted: string | undefined): n
 export function missedWhy(why: string, late?: number): string {
   if (why === 'sccode was not running then') return late === undefined ? t('sccode 未运行') : t('sccode 未运行，已超过 {n} 小时', { n: late });
   const folder = /^the project (.*) is not there$/.exec(why)?.[1];
-  if (folder !== undefined) return t('项目文件夹 {name} 不存在', { name: folderName(folder) });
+  if (folder !== undefined) return t('项目文件夹 {name} 不存在', { name: projectName(folder) });
   const cap = /^the daily limit for scheduled tasks \((\d+) tokens\) is spent$/.exec(why)?.[1];
   if (cap !== undefined) return t('已达到每日上限 {n} token', { n: tokens(Number(cap)) });
   if (why === 'no model is chosen') return t('未选择默认模型');

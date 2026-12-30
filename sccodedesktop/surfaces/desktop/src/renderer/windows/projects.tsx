@@ -7,9 +7,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
+import { standIn } from '@sccode/session/standinpath';
+
 import { projectOf } from '../belongs.ts';
 import { bridge } from '../bridge.ts';
 import { beginInCopy, CopyList } from '../copies.tsx';
+import { chooseThere, openThere } from '../farchoose.ts';
 import { Menu, type At, type MenuItem } from '../floating.tsx';
 import { shownPath } from '../foldername.ts';
 import { FolderList } from '../folders.tsx';
@@ -18,6 +21,7 @@ import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { openWith } from '../openers.ts';
 import { useFolderWays } from '../openin.tsx';
+import { isFar, signOf } from '../reading.ts';
 import { Part, Sectioned } from '../sections.tsx';
 import { Path } from '../settings/parts.tsx';
 import { actions, BENCH, useStore, type ProjectView } from '../store.ts';
@@ -30,6 +34,7 @@ const MANY = 9;
 
 /** The person's own folder as `~`, where it can be told from where the data is. */
 export function tilde(path: string, home = bridge.about.home): string {
+  if (isFar(path)) return shownPath(path);
   const own = /^(.+)[\\/]\.sccode$/.exec(home ?? '')?.[1];
   return own !== undefined && (path === own || path.startsWith(`${own}/`) || path.startsWith(`${own}\\`)) ? `~${path.slice(own.length)}` : path;
 }
@@ -40,8 +45,8 @@ const FIRST = 8;
 const ROW = 56;
 
 /** One chosen now, and a session begun in it. */
-async function openFolder(): Promise<string | undefined> {
-  const path = await actions.addProject();
+async function openFolder(choose: () => Promise<string | undefined> = () => actions.addProject()): Promise<string | undefined> {
+  const path = await choose();
   if (path === undefined) return undefined;
   actions.closePanel();
   return (await actions.newSession(path)) === undefined ? undefined : path;
@@ -51,7 +56,8 @@ async function openFolder(): Promise<string | undefined> {
  * again (`session/moved.ts`). The old path leaves the list; its sessions stay in the history.
  */
 async function foundAgain(project: ProjectView): Promise<void> {
-  const path = await openFolder();
+  // One on a server is looked for there.
+  const path = await openFolder(isFar(project.path) ? () => chooseThere(undefined, standIn(project.path)?.server) : undefined);
   if (path === undefined || path === project.path) return;
   if (project.pinned !== undefined) await actions.keepProject(path, { pinned: true });
   await actions.keepProject(project.path, { removed: true });
@@ -79,7 +85,7 @@ export function Projects() {
     ...(project.there
       ? ([
           { id: 'new', icon: 'plus', name: t('新建会话'), run: () => begin(project) },
-          { id: 'copy', icon: 'branch', name: t('在独立副本中新建会话'), run: () => (actions.closePanel(), void beginInCopy(project.path)) },
+          ...(isFar(project.path) ? [] : [{ id: 'copy', icon: 'branch' as const, name: t('在独立副本中新建会话'), run: () => (actions.closePanel(), void beginInCopy(project.path)) }]),
           null,
           ...waysOf(project.path),
           null,
@@ -105,7 +111,7 @@ export function Projects() {
         }}
       >
         <span className="slot">
-          <Icon name={pinned === undefined ? 'folder' : 'pin'} />
+          <Icon name={pinned === undefined ? signOf(path) : 'pin'} />
         </span>
         <button type="button" className="proj-name" disabled={!there} title={[path, ...(folders ?? [])].map(shownPath).join('\n')} aria-label={t('在 {name} 新建会话', { name })} {...(path === current ? { 'aria-current': 'true' as const } : {})} onClick={() => begin(project)}>
           <b>{folders === undefined ? name : `${name} +${String(folders.length)}`}</b>
@@ -126,7 +132,7 @@ export function Projects() {
                 <button type="button" className="btn quiet small" {...(path === current ? {} : { tabIndex: -1, 'aria-hidden': true })} onClick={() => begin(project)}>
                   {t('新建会话')}
                 </button>
-                {best === undefined ? null : (
+                {best === undefined || isFar(path) ? null : (
                   <button type="button" className="icon" data-act="open-folder-in" aria-label={t('在 {app} 中打开 {name}', { app: best.name, name })} title={t('在 {app} 中打开', { app: best.name })} onClick={() => openWith(best, { project: path, path: '' })}>
                     <Icon name="external" />
                   </button>
@@ -151,9 +157,14 @@ export function Projects() {
     );
   };
   const open = (
-    <button type="button" className="btn primary" data-act="open-folder" onClick={() => void openFolder()}>
-      {t('打开文件夹')}
-    </button>
+    <span className="pj-open">
+      <button type="button" className="btn quiet" data-act="open-there" onClick={(event) => ((at) => void openFolder(() => chooseThere(at)))(event.currentTarget)}>
+        {t('服务器上的文件夹')}
+      </button>
+      <button type="button" className="btn primary" data-act="open-folder" onClick={() => void openFolder()}>
+        {t('打开文件夹')}
+      </button>
+    </span>
   );
   const none = projects.length === 0 && front === undefined;
   return (
@@ -174,7 +185,7 @@ export function Projects() {
           <div className="page-none">
             <p>{t('暂无项目。')}</p>
             {open}
-            <small>{t('项目是本机上的一个文件夹，读写和命令在其中执行。')}</small>
+            <small>{t('项目是本机或服务器上的一个文件夹，读写和命令在其中执行。')}</small>
           </div>
         ) : null}
         {front === undefined ? null : (

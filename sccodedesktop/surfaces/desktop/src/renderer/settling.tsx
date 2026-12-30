@@ -10,8 +10,8 @@ import { toEdit } from '@sccode/session/textfile';
 
 import { settled, type Conflict, type Way } from './diff.ts';
 import { phrase, t } from './i18n.ts';
-import { bridge } from './bridge.ts';
 import { wantFile, wroteFile, type FileView } from './projectfiles.ts';
+import { fileOf } from './reading.ts';
 import { actions, type SessionState } from './store.ts';
 
 const WAYS: readonly { readonly way: Way; readonly label: string; readonly done: string }[] = [
@@ -25,7 +25,7 @@ type Of = Pick<SessionState, 'id' | 'project'>;
 async function write({ id, project }: Of, path: string, next: (lines: readonly string[]) => readonly string[] | undefined): Promise<{ readonly was: string; readonly hash: string } | undefined> {
   const failed = (why: string): undefined => void actions.fail(t('未能修改文件'), why);
   try {
-    const view = (await bridge.call('changes.read', project, path)) as FileView;
+    const view = await fileOf<FileView>(project, path);
     if (view.text === undefined || view.hash === undefined) return failed(t('文件不是文本，或编码未知'));
     const was = toEdit(view.text);
     const lines = next(was.split('\n'));
@@ -49,7 +49,7 @@ async function settle(session: Of, path: string, conflict: Conflict, way: Way, d
   if (wrote === undefined) return;
   // Back again only while the file is as this left it.
   const back = async (): Promise<void> => {
-    const now = (await bridge.call('changes.read', session.project, path).catch(() => undefined)) as FileView | undefined;
+    const now = await fileOf<FileView>(session.project, path).catch(() => undefined);
     if (now?.hash !== wrote.hash) return actions.fail(t('未能修改文件'), t('之后又有修改'));
     if ((await write(session, path, () => wrote.was.split('\n'))) !== undefined) actions.done(t('已恢复冲突内容'), { path });
   };

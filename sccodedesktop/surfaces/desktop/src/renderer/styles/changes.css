@@ -522,6 +522,10 @@
 .fs.wide { grid-template-columns: 288px minmax(0, 1fr); }
 /* 行離窗口的邊 4，行裡 8：第一層的箭頭和窗口的名字在一條線上 */
 .fs-tree { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; padding: 12px 4px 4px; }
+.fs-unread { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 16px; text-align: center; font-size: 13px; }
+.fs-unread p { margin: 0; }
+.fs-unread small { font-size: 12px; line-height: 16px; color: var(--fg-3); overflow-wrap: anywhere; }
+.fs-unread .btn { margin-top: 8px; }
 .fs.wide .fs-tree { box-shadow: 1px 0 0 var(--edge); }
 .fs-find { margin: 0 8px; }
 .tree-row { --d: 0; display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 8px 0 calc(8px + var(--d) * 16px); border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; min-width: 0; }

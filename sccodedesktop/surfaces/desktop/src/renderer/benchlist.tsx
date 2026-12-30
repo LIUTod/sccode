@@ -9,7 +9,7 @@ import { useState, type ReactNode } from 'react';
 import { AskRow } from './askrow.tsx';
 import type { WaitingRow, WorkRow } from './benchrows.ts';
 import { projectOf } from './belongs.ts';
-import { folderName } from './foldername.ts';
+import { projectName } from './foldername.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { goneOn } from './stepview.ts';
@@ -57,7 +57,7 @@ export function Waiting({ held, leave }: { readonly held: Held<WaitingRow> } & L
       <ul className="b-sheet">
         {held.rows.map((row) => {
           const its = summaries.find((one) => one.id === row.session);
-          return <AskRow key={row.key} leave={leave} row={row} gone={held.gone(row)} project={its?.project ?? ''} where={its === undefined ? undefined : folderName(projectOf(its))} />;
+          return <AskRow key={row.key} leave={leave} row={row} gone={held.gone(row)} project={its?.project ?? ''} where={its === undefined ? undefined : projectName(projectOf(its))} />;
         })}
       </ul>
     </section>

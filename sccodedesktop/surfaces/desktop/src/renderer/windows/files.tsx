@@ -16,7 +16,8 @@ import { keptIn, shortName, type KeptFile } from '../keptfiles.ts';
 import { LongList, type RowProps } from '../longlist.tsx';
 import { filesFor, type Known } from '../mention.ts';
 import { useSource, Viewer } from '../pictures.tsx';
-import { askNames, fileKey, namesIn, openKey, partKey, useFolders } from '../projectfiles.ts';
+import { causeOf } from '../problems.ts';
+import { askNames, fileKey, namesIn, openKey, partKey, readAgain, useFolders, useUnreadWhy } from '../projectfiles.ts';
 import { above, marksOf, rowsOf, type Mark, type Row } from '../projecttree.ts';
 import { nameIn, useWhole, useWidth } from '../review.ts';
 import { FindField } from '../sections.tsx';
@@ -149,6 +150,7 @@ function ProjectFiles({ session }: { readonly session: SessionState }) {
     );
   };
   const root = known('');
+  const why = useUnreadWhy(project);
   const tree = (
     <div className="fs-tree" ref={list}>
       <FindField
@@ -173,7 +175,13 @@ function ProjectFiles({ session }: { readonly session: SessionState }) {
       ) : rows.length === 0 ? (
         finding && index === undefined ? <Waiting /> : <Empty>{finding ? t('没有匹配的文件。') : t('项目文件夹中没有可显示的文件。')}</Empty>
       ) : root === null && !finding ? (
-        <Empty>{t('无法读取项目文件夹。')}</Empty>
+        <div className="fs-unread" role="alert">
+          <p>{t('无法读取项目文件夹。')}</p>
+          {why === undefined || why === '' ? null : <small>{causeOf(why)}</small>}
+          <button type="button" className="btn quiet small" data-act="again" onClick={() => readAgain(project)}>
+            {t('重试')}
+          </button>
+        </div>
       ) : (
         <LongList
           items={rows}

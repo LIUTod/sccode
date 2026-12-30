@@ -67,6 +67,15 @@ describe.skipIf(!canBeFar)('the same as here', () => {
     expect(await there.whole(folder, 'data.bin', 3)).toMatchObject({ size: 4 });
   });
 
+  it('a finished document anywhere else, by its whole path, and nothing but a document', async () => {
+    const { there, folder, user } = its;
+    writeFileSync(join(user, 'report.pdf'), '%PDF');
+    writeFileSync(join(user, 'run.sh'), 'exit\n');
+    expect(await there.sizes(folder, [join(user, 'report.pdf'), join(user, 'run.sh'), join(user, 'none.pdf')])).toEqual([4, null, null]);
+    expect(await there.whole(folder, join(user, 'report.pdf'), 100)).toMatchObject({ bytes: Buffer.from('%PDF') });
+    await expect(there.whole(folder, join(user, 'run.sh'), 100)).rejects.toThrow('is not a document');
+  });
+
   it('nothing outside of the project, and why not', async () => {
     const { there, folder } = its;
     await expect(there.read(folder, '../../etc/passwd')).rejects.toThrow('is not');
@@ -132,6 +141,8 @@ describe.skipIf(!canBeFar)('a server', () => {
     down('Connection refused');
     await expect(there.list(folder, '', false)).rejects.toThrow('Connection refused');
     await expect(there.read(folder, 'a.txt')).rejects.toThrow('Connection refused');
+    // Not that they are gone.
+    await expect(there.sizes(folder, ['a.txt'])).rejects.toThrow('Connection refused');
   });
 
   it('with an older git: what the project ignores is told, and what is not committed', async () => {

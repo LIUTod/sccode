@@ -19,7 +19,7 @@ import { within } from './changed.ts';
 import { dotOf, standsOf } from './crewview.ts';
 import { endedWell, endWord } from './endwords.ts';
 import { failureWords } from './failures.ts';
-import { folderName, shownPath } from './foldername.ts';
+import { projectName, shownPath } from './foldername.ts';
 import { goalPill } from './goalview.ts';
 import { useGitState } from './gitstates.ts';
 import { t } from './i18n.ts';
@@ -354,7 +354,7 @@ export function Stage({ session, rows, saying }: { readonly session: string; rea
               {called(summary)}
             </button>
             <small className="ell">
-              {[folderName(summary?.belongs ?? project), branch].filter((one) => one !== undefined && one !== '').join(' · ')}
+              {[projectName(summary?.belongs ?? project), branch].filter((one) => one !== undefined && one !== '').join(' · ')}
               {stage.since === undefined ? null : (
                 <>
                   {' · '}

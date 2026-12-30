@@ -15,7 +15,7 @@ import { actions, getState, useStore } from './store.ts';
 import { isSwitch } from './tabkeys.ts';
 import { useStands } from './tabcard.tsx';
 import { useTabName } from './tabnames.ts';
-import { folderName } from './workbench.tsx';
+import { projectName } from './foldername.ts';
 
 /** Held this long, the list shows. */
 const HELD_MS = 140;
@@ -39,7 +39,7 @@ function Row({ id, on }: { readonly id: string; readonly on: boolean }) {
       <span className="slot">{stands === undefined ? null : <i className={`dot ${stands.dot}`} title={stands.label} />}</span>
       <span className="title">{title}</span>
       {beside === undefined ? null : <span className="beside">{place === undefined ? beside : <Named {...place} />}</span>}
-      {project === '' || beside === folderName(project) ? null : <span className="proj">{folderName(project)}</span>}
+      {project === '' || beside === projectName(project) ? null : <span className="proj">{projectName(project)}</span>}
     </div>
   );
 }

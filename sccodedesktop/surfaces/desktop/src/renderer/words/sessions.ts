@@ -201,7 +201,7 @@ export const words: Readonly<Record<string, string>> = {
   重新选择: 'Choose again',
   '选择新的位置': 'Choose the new location',
   '文件夹不存在：{path}': 'Folder not found: {path}',
-  '项目是本机上的一个文件夹，读写和命令在其中执行。': 'A project is a folder on this computer; files are read and written, and commands run, inside it.',
+  '项目是本机或服务器上的一个文件夹，读写和命令在其中执行。': 'A project is a folder on this computer or on a server; files are read and written, and commands run, inside it.',
   '从列表中移除时，文件和会话保留。': 'Removing it from the list keeps its files and sessions.',
   搜索项目: 'Search projects',
   '没有匹配的项目。': 'No matching projects.',

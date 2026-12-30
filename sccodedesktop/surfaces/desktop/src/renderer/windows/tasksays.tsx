@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from 'react';
 
 import { amountOf, budgetWords, grouped } from '../amounts.ts';
 import { everyOf, everyWords } from '../every.ts';
+import { chooseThere } from '../farchoose.ts';
 import { folderNames } from '../historyrows.ts';
 import { sentences, t } from '../i18n.ts';
 import { MODES } from '../modes.ts';
@@ -15,6 +16,7 @@ import { localZone, zoneName } from '../zones.ts';
 
 const RUN_MODES: readonly RunMode[] = ['ask', 'read-only'];
 const OTHER = '\u0000other';
+const THERE = '\u0000there';
 
 /** What a run may do while nobody is there: what would be asked about is not done. */
 const alone = (mode: RunMode, shutIn: boolean): string =>
@@ -62,7 +64,7 @@ export function useProjects(project: string): { readonly called: (path: string) 
 export function useWords(draft: Draft, { opens, put, wrong = {} }: { readonly opens: (close: () => void) => ReactNode; readonly put: (to: Partial<Draft>) => void; readonly wrong?: { readonly when?: string | undefined; readonly project?: string | undefined } }): Readonly<Record<string, Word>> {
   const { called, gone, paths } = useProjects(draft.project);
   const pick = async (value: string): Promise<void> => {
-    const project = value === OTHER ? await actions.addProject() : value;
+    const project = value === OTHER ? await actions.addProject() : value === THERE ? await chooseThere() : value;
     if (project !== undefined && project !== draft.project) put({ project });
   };
   const budget = amountOf(draft.budget);
@@ -73,7 +75,7 @@ export function useWords(draft: Draft, { opens, put, wrong = {} }: { readonly op
       value: draft.project,
       wrong: gone.has(draft.project) ? t('文件夹不存在，需选择其他项目') : wrong.project,
       ...(draft.project === '' ? { shown: t('选择项目') } : {}),
-      options: [...paths.map((path) => ({ value: path, name: called(path), ...(gone.has(path) ? { note: t('文件夹不存在') } : {}) })), { value: OTHER, name: t('选择其他文件夹…') }],
+      options: [...paths.map((path) => ({ value: path, name: called(path), ...(gone.has(path) ? { note: t('文件夹不存在') } : {}) })), { value: OTHER, name: t('选择其他文件夹…') }, { value: THERE, name: t('选择服务器上的文件夹…') }],
       onChange: (value) => void pick(value),
     },
     mode: { label: t('权限'), value: draft.mode, options: RUN_MODES.map((value) => ({ value, name: modeWords(value) })), onChange: (mode) => put({ mode: mode as RunMode }) },

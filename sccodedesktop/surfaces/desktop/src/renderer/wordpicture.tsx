@@ -7,7 +7,6 @@
 
 import { createContext, useContext, useEffect, useState } from 'react';
 
-import { bridge } from './bridge.ts';
 import { namesIn } from './changed.ts';
 import { pictureOf, sizeOf } from './filechange.tsx';
 import { WordsOf } from './filelinks.tsx';
@@ -15,9 +14,10 @@ import { pictureAt } from './fileplace.ts';
 import { drawing } from './find.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { openInSystem } from './openers.ts';
 import { Over } from './pictures.tsx';
 import type { FileView } from './projectfiles.ts';
-import { actions } from './store.ts';
+import { fileOf } from './reading.ts';
 
 /** The words stand in a link: the link is what a press is for. */
 export const InLink = createContext(false);
@@ -43,7 +43,7 @@ async function measured(source: string): Promise<Shown> {
 }
 
 const read = async (project: string, path: string): Promise<Shown & { readonly changed?: number }> => {
-  const view = (await bridge.call('changes.read', project, path)) as FileView;
+  const view = await fileOf<FileView>(project, path);
   if (view.big === true) return { kind: 'big', bytes: view.bytes };
   // A drawing in words (SVG) runs nothing and reaches nothing as a picture.
   const source = view.base64 !== undefined ? pictureOf(view, path) : view.text !== undefined && /\.svg$/i.test(path) ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(view.text)}` : undefined;
@@ -137,8 +137,7 @@ export function WordPicture({ address, alt }: { readonly address: string; readon
   const linked = useContext(InLink);
   if (shown?.kind === 'picture') return <Opens shown={shown} alt={alt} title={path} />;
   const name = path === undefined ? '' : namesIn(path).name;
-  const launch = (): void =>
-    void bridge.call('changes.open', project, path).catch((error: unknown) => actions.fail(t('未能打开文件'), error instanceof Error ? error.message : String(error)));
+  const launch = (): void => void (path !== undefined && openInSystem({ project, path }));
   return (
     <span ref={drawing(() => alt)} className="md-img-link of-file" title={path ?? (/^data:/i.test(address) ? undefined : address)}>
       <Icon name="image" />

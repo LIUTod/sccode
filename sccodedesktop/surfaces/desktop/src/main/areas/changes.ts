@@ -2,7 +2,7 @@
 
 import { copyFile, mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, extname, isAbsolute, join } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, posix } from 'node:path';
 
 import { app, dialog, shell } from 'electron';
 
@@ -46,6 +46,8 @@ export function changes(kit: MainKit): void {
     if (to !== undefined && to !== place) await copyFile(place, to);
     return to;
   });
+  // Where a file of a server's goes: the service has the way there, and puts it in this place.
+  kit.answer('changes.copy-to', (path) => chosenFor(posix.basename(text(path))));
   // The same for a picture the page shows, wherever it is from: one pasted into a message is in no file of the person's.
   kit.answer('changes.save-picture', async (name, address) => {
     const picture = pictureIn(text(address));

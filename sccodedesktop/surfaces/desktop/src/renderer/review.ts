@@ -9,13 +9,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Changed, FileChange, FileSide, TakeBack, TakenBack, TurnChanged, UndoPlan } from '@sccode/session/requests/changes';
 
-import { bridge } from './bridge.ts';
 import { turnsThatChanged, within } from './changed.ts';
 import type { HeadFile } from './chosen.ts';
 import type { Comment } from './comments.ts';
 import { latest } from './latest.ts';
 import { live } from './live.ts';
 import { toggleSmallWindow } from './panels.tsx';
+import { headOf, sidesOf } from './reading.ts';
 import { actions, getState, type Line, type SessionState, type Tool } from './store.ts';
 
 /** Which session, and in which project: what the changes of a file are asked with. */
@@ -149,7 +149,7 @@ const wantWhole = (session: string, acted?: boolean): void =>
 export const wantHead = (project: string, acted?: boolean): void =>
   followed(`head:${project}`, () =>
     latest(
-      () => bridge.call('changes.head', project) as Promise<Head | undefined>,
+      () => headOf<Head>(project),
       (head) => {
         area.set((now) => ({ heads: { ...now.heads, [project]: head ?? null } }));
         problem(`head:${project}`, undefined);
@@ -222,7 +222,7 @@ const kept = new Map<string, Promise<Sides>>();
 const SIDES_KEPT = 40;
 
 const askSides = async (session: Of, file: FileChange, scope: Scope): Promise<Sides> => {
-  if (scope === 'head') return (await bridge.call('changes.head-sides', session.project, file.path, file.from)) as Sides;
+  if (scope === 'head') return sidesOf<Sides>(session.project, file.path, file.from);
   const answer = await actions.ask({ kind: 'sides', session: session.id, path: file.path, ...(file.before === undefined ? {} : { before: file.before }), ...(file.after === undefined ? {} : { after: file.after }) });
   if (!answer.ok) throw new Error(answer.error);
   return answer as Sides;

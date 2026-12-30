@@ -10,11 +10,13 @@ import { createPortal } from 'react-dom';
 import { bridge } from './bridge.ts';
 import { copyAndSay } from './copied.ts';
 import { Menu, type At, type MenuItem } from './floating.tsx';
+import { pathThere } from './foldername.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { favourite, forFolders, type FileAt, type Opener } from './openchoice.ts';
-import { openers, openInSystem, openNow, openWith, showInFolder, showProject, wantOpeners } from './openers.ts';
+import { openers, openInSystem, openNow, openWith, saveCopy, showInFolder, showProject, wantOpeners } from './openers.ts';
 import { setPrefs, usePrefs } from './prefs.ts';
+import { isFar } from './reading.ts';
 import { showWords } from './saved.ts';
 
 const inWords = (best: Opener | undefined): string => (best === undefined ? t('用默认应用打开') : t('在 {app} 中打开', { app: best.name }));
@@ -38,9 +40,11 @@ function Ways({ at, file, first = [], closed = false, onClose }: { readonly at: 
     ...(terminals.length === 0 ? [] : [...terminals, null]),
     { id: 'open-folder', icon: 'folder', name: showWords(), run: () => showInFolder(file) },
   ];
+  // No program of this computer reaches a file of a server's: it is copied here first.
+  const far: MenuItem = { id: 'save-copy', icon: 'download', name: t('保存副本…'), run: () => saveCopy(file) };
   const items: (MenuItem | null)[] = [
     ...(first.length === 0 ? [] : [...first, null]),
-    ...(closed ? [] : opens),
+    ...(closed ? [] : isFar(file.project) ? [far] : opens),
     { id: 'open-copy', icon: 'copy', name: t('复制路径'), run: () => copyPath(file.path) },
   ];
   return <Menu at={at} label={t('打开方式')} items={items} onClose={onClose} />;
@@ -59,10 +63,8 @@ export function useFolderWays(): { readonly best: Opener | undefined; readonly w
   return {
     best: favourite(able, chosen === 'system' ? '' : chosen),
     waysOf: (project) => [
-      ...way(project, 'editor'),
-      ...way(project, 'terminal'),
-      { id: 'folder', icon: 'folder', name: showWords(), run: () => showProject(project) },
-      { id: 'open-copy', icon: 'copy', name: t('复制路径'), run: () => copyPath(project) },
+      ...(isFar(project) ? [] : [...way(project, 'editor'), ...way(project, 'terminal'), { id: 'folder', icon: 'folder' as const, name: showWords(), run: () => showProject(project) }]),
+      { id: 'open-copy', icon: 'copy', name: t('复制路径'), run: () => copyPath(pathThere(project)) },
     ],
   };
 }
@@ -77,6 +79,12 @@ export function OpenIn({ project, path, line, compact = false }: { readonly proj
   const words = inWords(best);
   // One of another folder is not this project's to open.
   if (OUTSIDE.test(path)) return null;
+  if (isFar(project))
+    return (
+      <button type="button" className={compact ? 'icon' : 'btn quiet small'} data-act="save-copy" {...(compact ? { 'aria-label': t('保存副本…'), title: t('保存副本…') } : {})} onClick={() => saveCopy({ project, path })}>
+        {compact ? <Icon name="download" /> : t('保存副本…')}
+      </button>
+    );
   return (
     <span className={`open-in${compact ? ' compact' : ''}`} role="group" aria-label={t('打开方式')}>
       <button type="button" className={compact ? 'icon' : 'btn quiet small'} data-act="open-in" {...(compact ? { 'aria-label': words, title: words } : {})} onClick={() => openNow(file())}>
@@ -111,17 +119,18 @@ const stop = (event: MouseEvent): void => event.stopPropagation();
 
 /**
  * For a name of a file in the words, or a list of them (`of`: which one was pressed): with the command key it opens in
- * the person's editor, with the other button there is a menu of the ways. `hint`: for its title. The menu stands
+ * the person's editor, with the other button there is a menu of the ways. `hint`: for its title, none of a file on a
+ * server (`far`), which opens in no editor here. The menu stands
  * wherever it is put.
  */
-export function useOpenMenu(of: (event: MouseEvent) => FileAt | undefined, first?: MenuItem): { readonly hint: string; readonly pressed: (event: MouseEvent) => boolean; readonly onContextMenu: (event: MouseEvent) => void; readonly menu: ReactNode } {
+export function useOpenMenu(of: (event: MouseEvent) => FileAt | undefined, first?: MenuItem, far = false): { readonly hint: string; readonly pressed: (event: MouseEvent) => boolean; readonly onContextMenu: (event: MouseEvent) => void; readonly menu: ReactNode } {
   const best = useBest();
   const [open, setOpen] = useState<{ readonly at: At; readonly file: FileAt } | undefined>();
   return {
-    hint: `${bridge.platform === 'darwin' ? '⌘' : 'Ctrl'} + ${t('点击：{what}', { what: inWords(best) })}`,
+    hint: far ? '' : `${bridge.platform === 'darwin' ? '⌘' : 'Ctrl'} + ${t('点击：{what}', { what: inWords(best) })}`,
     pressed: (event) => {
       const file = command(event) ? of(event) : undefined;
-      if (file === undefined || OUTSIDE.test(file.path)) return false;
+      if (file === undefined || OUTSIDE.test(file.path) || isFar(file.project)) return false;
       event.preventDefault();
       event.stopPropagation();
       openNow(file);

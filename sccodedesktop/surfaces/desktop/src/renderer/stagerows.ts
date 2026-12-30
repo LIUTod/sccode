@@ -14,7 +14,7 @@ import { nowOf, WAITING_DOTS, WAITING_TAGS, type Doings, type WaitingRow } from 
 import { namesIn } from './changed.ts';
 import { dotOf, isGoing, standsOf, wordOf, type BranchState } from './crewview.ts';
 import { endedWell, endWord } from './endwords.ts';
-import { folderName } from './foldername.ts';
+import { projectName } from './foldername.ts';
 import { goalPill } from './goalview.ts';
 import { phrase, t } from './i18n.ts';
 import { AND } from './justended.ts';
@@ -403,7 +403,7 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
   return {
     key: session,
     title: called(summary),
-    ...(summary === undefined || summary.project === '' ? {} : { where: folderName(summary.belongs ?? summary.project) }),
+    ...(summary === undefined || summary.project === '' ? {} : { where: projectName(summary.belongs ?? summary.project) }),
     state: stage.state,
     dot: stage.dot,
     word: stage.word,

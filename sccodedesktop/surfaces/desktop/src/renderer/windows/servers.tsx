@@ -6,11 +6,14 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 
+import { standIn } from '@sccode/session/standinpath';
+
 import { bench } from '../bench.ts';
 import { BrandMark } from '../brand.tsx';
 import { bridge } from '../bridge.ts';
 import { Segmented, Switch } from '../controls.tsx';
 import { extending } from '../extending.ts';
+import { openThere } from '../farchoose.ts';
 import { Menu, type MenuItem } from '../floating.tsx';
 import { shownPath } from '../foldername.ts';
 import { folderNames } from '../historyrows.ts';
@@ -18,6 +21,7 @@ import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { useDoneThere, type DoneThere } from '../machines.tsx';
 import { handOverTo, useMending } from '../mending.ts';
+import { isFar, signOf } from '../reading.ts';
 import { HeadAdd } from '../sections.tsx';
 import { DOT, loadKnown, lookOf, needing, overIn, overLine, projectFor, serverActions, servers, TONE, useServersNear, type ReadingView, type ServerComing, type ServerView } from '../servers.ts';
 import { Level } from '../servermark.tsx';
@@ -250,8 +254,9 @@ function Projects({ one: { name, projects } }: { readonly one: ServerView }) {
     const folder = await bridge.pickFolder();
     if (folder !== undefined) add(folder);
   };
-  const others = all.filter((path) => !projects.includes(path));
-  const items: (MenuItem | null)[] = [...others.map((path): MenuItem => ({ id: path, icon: 'folder', name: named.get(path)!, hint: shownPath(path), run: () => add(path) })), ...(others.length === 0 ? [] : [null]), { id: 'pick', icon: 'plus', name: t('选择文件夹…'), run: () => void pick() }];
+  // One that lies on another server works there.
+  const others = all.filter((path) => !projects.includes(path) && (!isFar(path) || standIn(path)?.server === name));
+  const items: (MenuItem | null)[] = [...others.map((path): MenuItem => ({ id: path, icon: signOf(path), name: named.get(path)!, hint: shownPath(path), run: () => add(path) })), ...(others.length === 0 ? [] : [null]), { id: 'pick', icon: 'plus', name: t('选择文件夹…'), run: () => void pick() }, { id: 'there', icon: 'server', name: t('打开此服务器上的文件夹'), run: () => void openThere(at, name) }];
   return (
     <section className="whole">
       <div className="sv-head">
@@ -267,7 +272,7 @@ function Projects({ one: { name, projects } }: { readonly one: ServerView }) {
         <ul className="sv-projects">
           {projects.map((path) => (
             <li key={path} data-project={path}>
-              <Icon name="folder" />
+              <Icon name={signOf(path)} />
               <span>
                 <b>{named.get(path)}</b>
                 <small title={shownPath(path)}>{shownPath(path)}</small>

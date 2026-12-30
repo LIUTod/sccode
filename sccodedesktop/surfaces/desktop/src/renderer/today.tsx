@@ -8,7 +8,7 @@ import { useMemo, type CSSProperties } from 'react';
 import { bench } from './bench.ts';
 import { grownBy } from './benchrows.ts';
 import { Segmented } from './controls.tsx';
-import { folderName } from './foldername.ts';
+import { projectName } from './foldername.ts';
 import { folderNames } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';
@@ -44,7 +44,7 @@ export function Today() {
   const models = folded(day.models, 3, false);
   const inks = [...models.shown.map((one) => ({ key: one.model, name: titled(one.model), tokens: one.tokens })), ...(models.rest === undefined ? [] : [{ key: 'rest', name: t('其余 {n} 项', { n: models.rest.count }), tokens: models.rest.tokens }])];
   const rows: Readonly<Record<By, () => readonly { readonly key: string; readonly name: string; readonly title: string; readonly tokens: number; readonly open?: () => void }[]>> = {
-    project: () => day.projects.map((one) => ({ key: one.project, name: names.get(one.project) ?? folderName(one.project), title: one.project, tokens: one.tokens, ...(one.project === '' ? {} : { open: () => openSessions({ project: one.project }) }) })),
+    project: () => day.projects.map((one) => ({ key: one.project, name: names.get(one.project) ?? projectName(one.project), title: one.project, tokens: one.tokens, ...(one.project === '' ? {} : { open: () => openSessions({ project: one.project }) }) })),
     session: () =>
       day.sessions.map((one) => {
         const name = called(summaries.find((its) => its.id === one.id) ?? { title: one.title });

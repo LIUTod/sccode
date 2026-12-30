@@ -5,7 +5,7 @@ import type { SessionSummary } from '@sccode/session/protocol';
 import { projectOf } from './belongs.ts';
 import { hasFailed } from './historyrows.ts';
 import { phrase } from './i18n.ts';
-import { entriesIn } from './projecttree.ts';
+import type { Entry } from './projecttree.ts';
 
 /** What a folder holds, as far as its first level tells: nothing yet, a program's source, or other files. */
 export type FolderKind = 'empty' | 'code' | 'files';
@@ -16,9 +16,9 @@ const SOURCE = /\.(m?[jt]sx?|cjs|py|rs|go|java|kt|swift|c|cc|cpp|h|hpp|cs|rb|php
 /** What the systems leave in a folder by themselves. */
 const LEFT = /^(\.ds_store|thumbs\.db|desktop\.ini|\.localized)$/i;
 
-/** From the names in it, as the window's own list of a project's folder gives them; `git`: it is under version control. */
-export function kindOf(names: string, git = false): FolderKind {
-  const its = entriesIn(names).filter((entry) => !LEFT.test(entry.name));
+/** From what is in it, as the window's own list of a project's folder gives it; `git`: it is under version control. */
+export function kindOf(names: readonly Entry[], git = false): FolderKind {
+  const its = names.filter((entry) => !LEFT.test(entry.name));
   if (its.length === 0) return 'empty';
   return git || its.some((entry) => MARKS.test(entry.name) || (!entry.folder && SOURCE.test(entry.name))) ? 'code' : 'files';
 }

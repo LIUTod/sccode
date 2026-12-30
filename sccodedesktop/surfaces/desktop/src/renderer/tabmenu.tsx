@@ -5,6 +5,8 @@
  */
 
 import { bridge } from './bridge.ts';
+import { openThere } from './farchoose.ts';
+import { signOf } from './reading.ts';
 import { Menu, type At, type MenuItem } from './floating.tsx';
 import { folderNames } from './historyrows.ts';
 import { t } from './i18n.ts';
@@ -49,8 +51,9 @@ export function TabMenu({ id, at, onClose }: { readonly id: string | undefined; 
       ? [
           { id: 'new', icon: 'plus', name: t('新建会话'), ...(names[0] === undefined ? {} : { note: names[0] }), run: () => void actions.newSession(projects[0]) },
           null,
-          ...projects.slice(1).map((path, at): MenuItem => ({ id: `new:${path}`, icon: 'folder', name: t('在 {name} 新建会话', { name: names[at + 1]! }), hint: path, run: () => void actions.newSession(path) })),
+          ...projects.slice(1).map((path, at): MenuItem => ({ id: `new:${path}`, icon: signOf(path), name: t('在 {name} 新建会话', { name: names[at + 1]! }), hint: path, run: () => void actions.newSession(path) })),
           { id: 'open-folder', icon: 'folder', name: t('打开文件夹'), run: () => void actions.addProject().then((path) => path !== undefined && void actions.newSession(path)) },
+          { id: 'open-there', icon: 'server', name: t('打开服务器上的文件夹'), run: () => void openThere(at) },
           null,
           { id: 'import', icon: 'download', name: t('从其他应用导入'), run: () => openSessions({ page: {} }) },
           ...reopen,

@@ -37,7 +37,7 @@ import { causeOf } from '../problems.ts';
 import { Merging } from '../pulling.tsx';
 import { change, mark, resolve, useRepository } from '../repository.ts';
 import { closeAll, useRequest } from '../requests.ts';
-import { commentsOf, nameIn, setComments, setLooks, setView, useComments, useHead, useLooks, useSides, useTurnChanged, useView, useWhole, useWidth, type Scope, type Sides, type View } from '../review.ts';
+import { commentsOf, nameIn, setComments, setLooks, setView, useComments, useHead, useLooks, useSides, useTurnChanged, useView, useWhole, useWidth, wantHead, type Scope, type Sides, type View } from '../review.ts';
 import { transcriptOf } from '../steady.ts';
 import { useStore, type SessionState } from '../store.ts';
 import { Settling } from '../settling.tsx';
@@ -175,6 +175,11 @@ export function Changes({ session }: { readonly session: SessionState }) {
     problem !== undefined ? (
       <p className="undo-note" role="alert">
         {t('无法读取改动：{error}', { error: causeOf(problem) })}
+        {view.scope !== 'head' ? null : (
+          <button type="button" className="link" data-act="again" onClick={() => wantHead(session.project)}>
+            {t('重试')}
+          </button>
+        )}
       </p>
     ) : view.scope === 'head' && changed === null ? (
       <Empty>{t('此项目不是 git 仓库。')}</Empty>

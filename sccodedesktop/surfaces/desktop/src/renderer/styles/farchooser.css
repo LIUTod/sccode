@@ -1,0 +1,47 @@
+/* The window that chooses a folder on a server (`farchooser.tsx`): as wide and as high from the first moment, whatever is in it. */
+.far-choose { width: min(600px, calc(100vw - 16px)); height: min(440px, calc(100vh - 16px)); overflow: hidden; }
+.far-choose:has(> .fc-none) { width: min(360px, calc(100vw - 16px)); height: auto; }
+.fc { height: 100%; display: grid; grid-template-columns: 176px minmax(0, 1fr); font-size: 13px; }
+.fc-side { min-height: 0; overflow: auto; padding: 8px; box-shadow: 1px 0 0 var(--edge); }
+.fc-side h5 { margin: 0; padding: 0 8px; font-size: 12px; font-weight: 400; line-height: 28px; color: var(--fg-3); }
+.fc-side ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.fc-side button { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; }
+.fc-side button > :is(svg, .dot) { flex: none; margin: 0; }
+.fc-side button > svg { width: 14px; height: 14px; color: var(--fg-3); }
+.fc-side button > .dot { margin-inline: 4px; }
+.fc-side button:hover { background: var(--hover); color: var(--fg); }
+.fc-side button[aria-current="true"] { background: var(--hover-strong); color: var(--fg); font-weight: 500; }
+.fc-side button.add { color: var(--fg-3); }
+.fc-side button:active, .fc-row:active { transform: none; }
+.fc-side button:focus-visible, .fc-row:focus-visible { outline-offset: -2px; }
+.fc-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.fc-path, .fc-new { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px; }
+.fc-path input, .fc-new input { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: var(--sunk); color: var(--fg); transition: box-shadow var(--t-press) linear; }
+.fc-path input:focus, .fc-new input:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
+.fc-path input { font-family: var(--mono); font-size: 12px; }
+.fc-path .icon[aria-pressed="true"] { background: var(--hover-strong); color: var(--fg); }
+.fc-new { padding: 0 8px 8px 16px; gap: 8px; }
+.fc-new svg { flex: none; width: 14px; height: 14px; color: var(--fg-3); }
+.fc-not { flex: none; margin: 0; padding: 0 16px 8px; font-size: 12px; line-height: 16px; color: var(--bad); overflow-wrap: anywhere; }
+.fc-list { flex: 1; min-height: 0; overflow: auto; padding: 0 8px; }
+.fc-list.late { opacity: 0.6; }
+.fc-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--fg); font-size: 13px; text-align: left; }
+.fc-row > svg { flex: none; width: 14px; height: 14px; color: var(--fg-3); }
+.fc-row > .ell { flex: 1; min-width: 0; }
+.fc-row > small { flex: none; display: grid; }
+.fc-row > small svg { width: 12px; height: 12px; color: var(--fg-3); }
+.fc-row > .chev { width: 12px; height: 12px; opacity: 0; }
+.fc-row:hover, .fc-row:focus-visible { background: var(--hover); }
+.fc-row:is(:hover, :focus-visible) > .chev { opacity: 1; }
+.fc-away { flex: 1; min-height: 0; margin: 0; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; overflow-wrap: anywhere; }
+.fc-away p { margin: 0; line-height: 20px; }
+.fc-cut { flex: none; margin: 0; padding: 4px 16px 8px; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.fc-foot { flex: none; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 12px; box-shadow: 0 -1px 0 var(--edge); }
+.fc-taken { flex: 1; min-width: 0; display: grid; }
+.fc-at { font-family: var(--mono); font-size: 12px; font-weight: 500; line-height: 16px; }
+.fc-taken small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.fc-none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; text-align: center; font-size: 13px; }
+.fc-none p { margin: 0; font-weight: 500; }
+.fc-none small { font-size: 12px; color: var(--fg-3); }
+.fc-none .btn { margin-top: 12px; }
+@media (max-width: 519px) { .fc { grid-template-columns: 128px minmax(0, 1fr); } }

@@ -9,3 +9,8 @@ export function shownPath(path: string): string {
   const its = standIn(path);
   return its === undefined ? path : `${its.server.includes(':') ? `[${its.server}]` : its.server}:${its.there}`;
 }
+/** What a project is called where it stands alone: its folder, and one on a server with the server's name (`folderNames` for several). */
+export function projectName(path: string): string {
+  const its = standIn(path);
+  return its === undefined ? folderName(path) : `${folderName(path)} — ${its.server}`;
+}

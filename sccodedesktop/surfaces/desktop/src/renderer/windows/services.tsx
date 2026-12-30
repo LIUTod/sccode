@@ -23,7 +23,7 @@ import { callsNow, chainOf, handOver, headLine, iconOf, isUp, lookOf, shortLine,
 import { ruleNameOf, wholeAt } from '../servicerules.ts';
 import { useStore } from '../store.ts';
 import { stamp } from '../when.ts';
-import { folderName } from '../workbench.tsx';
+import { projectName } from '../foldername.ts';
 import { byArrows } from './byarrows.ts';
 import { Broken, Chain, Printed } from './chain.tsx';
 import { Cap, Facts, Head, Row, Tile } from './extendparts.tsx';
@@ -119,7 +119,7 @@ export function ServiceList() {
         {rows(own)}
         {theirs.length === 0 ? null : (
           <li className="ext-parted">
-            <Cap name={project === undefined ? t('项目') : t('项目 · {name}', { name: folderName(project) })} note={t('来自项目的 .mcp.json')} />
+            <Cap name={project === undefined ? t('项目') : t('项目 · {name}', { name: projectName(project) })} note={t('来自项目的 .mcp.json')} />
           </li>
         )}
         {rows(theirs)}

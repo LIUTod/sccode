@@ -23,7 +23,8 @@ import { projectOf } from './belongs.ts';
 import { Switch } from './controls.tsx';
 import { endedWell, endWord } from './endwords.ts';
 import { everyWords } from './every.ts';
-import { folderName, shownPath } from './foldername.ts';
+import { openThere } from './farchoose.ts';
+import { folderName, projectName, shownPath } from './foldername.ts';
 import { useGitStates } from './gitstates.ts';
 import { askingOf, folderNames, folderPieces, projectsStand } from './historyrows.ts';
 import { Gauges } from './gauges.tsx';
@@ -103,6 +104,9 @@ function Projects({ held }: { readonly held: Held<ProjectRow> }) {
               {t('全部')}
             </button>
           ) : null}
+          <button type="button" className="link" data-act="open-there" onClick={(event) => void openThere(event.currentTarget)}>
+            {t('服务器上的文件夹')}
+          </button>
           <button type="button" className="link" data-act="open-folder" onClick={() => void openFolder()}>
             {t('打开文件夹')}
           </button>
@@ -176,7 +180,7 @@ function Ended({ rows, told }: { readonly rows: readonly AwayRow[]; /** Some of 
   /** The project of one, where there are others. */
   const of = (session: string | undefined): string | undefined => {
     const its = several && session !== undefined ? summaries.find((one) => one.id === session) : undefined;
-    return its === undefined ? undefined : folderName(projectOf(its));
+    return its === undefined ? undefined : projectName(projectOf(its));
   };
   return (
     <section className="sec" data-sec="ended">
@@ -262,7 +266,7 @@ function Next() {
                 gone={!on}
                 title={taskName(one)}
                 why={on ? `${at} · ${left}` : t('已停用')}
-                about={`${everyWords(one.every)} · ${folderName(one.project)}`}
+                about={`${everyWords(one.every)} · ${projectName(one.project)}`}
                 act={all ? undefined : <Switch label={t('按时运行 {name}', { name: taskName(one) })} on={on} disabled={busy === one.id} onChange={(to) => void set(one, to)} />}
                 open={() => openTasks({ page: 'one', id: one.id })}
               />

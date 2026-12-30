@@ -46,7 +46,8 @@ export type FarAsked =
   | { readonly what: 'index' }
   | { readonly what: 'head' }
   | { readonly what: 'sides'; readonly path: string; readonly from?: string }
-  | { readonly what: 'state' };
+  /** `passing`: one of several looked over, no server is signed in to for that. */
+  | { readonly what: 'state'; readonly passing?: true };
 export type FarRead = Awaited<ReturnType<ProjectFiles['list']>> | FileView | readonly boolean[] | readonly (number | null)[] | Index | Head | Awaited<ReturnType<ProjectFiles['headSides']>> | GitState;
 
 export type Requests =
@@ -121,17 +122,17 @@ export const far = (parts: HostParts): HostArea<Requests, Answers> => {
     return its;
   };
   const known = new WeakMap<FarMachine, FarProjectFiles>();
-  const filesOf = (project: string): { readonly files: FarProjectFiles; readonly folder: string } => {
+  const filesOf = (project: string): { readonly files: FarProjectFiles; readonly folder: string; readonly which: FarServer } => {
     const place = farAt(parts.home, project);
     const folder = place === undefined ? undefined : thereOf(place, project);
     if (place === undefined || folder === undefined) throw new Error(`${project} is not a project on a server`);
     const machine = machineFor(place);
     const files = known.get(machine) ?? farProjectFiles(machine);
     known.set(machine, files);
-    return { files, folder };
+    return { files, folder, which: place };
   };
   const read = (project: string, ask: FarAsked): Promise<FarRead | undefined> => {
-    const { files, folder } = filesOf(project);
+    const { files, folder, which } = filesOf(project);
     switch (ask.what) {
       case 'list':
         return files.list(folder, ask.folder, false);
@@ -148,7 +149,7 @@ export const far = (parts: HostParts): HostArea<Requests, Answers> => {
       case 'sides':
         return files.headSides(folder, ask.path, ask.from);
       case 'state':
-        return files.state(folder);
+        return ask.passing === true && !servers.isUp(which) ? Promise.resolve(undefined) : files.state(folder);
     }
   };
   return {

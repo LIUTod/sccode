@@ -4,15 +4,16 @@ import { useEffect, useState } from 'react';
 
 import type { DocumentKind } from '@sccode/session/documents';
 
-import { bridge } from './bridge.ts';
 import { besideName, namesIn, type Finished } from './changed.ts';
 import { copyAndSay } from './copied.ts';
 import { sizeOf } from './filechange.tsx';
 import { Menu, type At, type MenuItem } from './floating.tsx';
+import { pathThere } from './foldername.ts';
 import { useFolders } from './folders.tsx';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { openInSystem, saveCopy, showInFolder } from './openers.ts';
+import { isFar, sizesOf } from './reading.ts';
 import { shortPath, showWords } from './saved.ts';
 
 const ICONS: Readonly<Record<DocumentKind, IconName>> = { document: 'doc', note: 'doc', sheet: 'sheet', slides: 'monitor', page: 'browser', picture: 'image', sound: 'play', film: 'play', archive: 'archive' };
@@ -29,9 +30,9 @@ export function useSizes(project: string, docs: readonly Finished[]): (path: str
     if (paths.length === 0) return;
     let shown = true;
     const look = (): void =>
-      void bridge.call('changes.sizes', project, paths).then(
+      void sizesOf(project, paths).then(
         (sizes) => {
-          for (const [at, path] of paths.entries()) read.set(keyOf(project, path), (sizes as (number | null)[])[at] ?? null);
+          for (const [at, path] of paths.entries()) read.set(keyOf(project, path), sizes?.[at] ?? null);
           if (shown) redraw((n) => n + 1);
         },
         () => undefined,
@@ -53,11 +54,15 @@ export function FinishedRow({ project, doc, size, onChange, onPage }: { readonly
   const file = { project, path: doc.path };
   const gone = size === null;
   const items: (MenuItem | null)[] = [
-    { id: 'open-system', icon: 'external', name: t('用默认应用打开'), run: () => openInSystem(file) },
-    null,
-    { id: 'open-folder', icon: 'folder', name: showWords(), run: () => showInFolder(file) },
+    ...(isFar(project)
+      ? []
+      : [
+          { id: 'open-system', icon: 'external' as const, name: t('用默认应用打开'), run: () => openInSystem(file) },
+          null,
+          { id: 'open-folder', icon: 'folder' as const, name: showWords(), run: () => showInFolder(file) },
+        ]),
     { id: 'save-copy', icon: 'download', name: t('保存副本…'), run: () => saveCopy(file) },
-    { id: 'open-copy', icon: 'copy', name: t('复制路径'), run: () => void copyAndSay(doc.path, t('已复制路径')) },
+    { id: 'open-copy', icon: 'copy', name: t('复制路径'), run: () => void copyAndSay(pathThere(doc.path), t('已复制路径')) },
     ...(onChange === undefined ? [] : [null, { id: 'see-change', icon: 'diff' as const, name: t('查看改动'), run: onChange }]),
   ];
   return (

@@ -165,6 +165,8 @@ export interface Servers {
   coming(): ServerComing | undefined;
   /** It as a project's place keeps it (`home/store/far.ts`). */
   far(name: string): FarServer | undefined;
+  /** Whether there is a connection to it now. */
+  isUp(which: FarServer): boolean;
   /** Someone looks: read often for a while from now on. */
   near(): void;
   /** The hosts of the person's own ssh settings that are not here yet. */
@@ -1074,6 +1076,10 @@ export function openServers(setup: ServersSetup): Servers {
     far(name) {
       const its = held.get(name)?.its;
       return its === undefined ? undefined : { server: its.name, added: its.added, to: its.to, ...(its.port === undefined ? {} : { port: its.port }) };
+    },
+    isUp(which) {
+      const one = heldAs(which);
+      return one?.dial !== undefined && one.step === 'read';
     },
     terminal(which, command) {
       const one = typeof which === 'string' ? held.get(which) : heldAs(which);

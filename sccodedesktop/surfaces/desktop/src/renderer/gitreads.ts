@@ -8,16 +8,16 @@
 const SLOW_MS = 400;
 const RESTS = 8;
 
-/** `ask` reads one and tells what it says; `moves` is another value after each act of the window on it. */
-export function reads(ask: (path: string) => Promise<void>, moves: (path: string) => unknown): { one(path: string): Promise<void>; each(paths: readonly string[], wanted: () => boolean): Promise<void> } {
+/** `ask` reads one and tells what it says (`passing`: it is one of a list); `moves` is another value after each act of the window on it. */
+export function reads(ask: (path: string, passing: boolean) => Promise<void>, moves: (path: string) => unknown): { one(path: string): Promise<void>; each(paths: readonly string[], wanted: () => boolean): Promise<void> } {
   const began = new Map<string, number>();
   const rests = new Map<string, { readonly until: number; readonly moves: unknown }>();
   /** Asked for while they rest, and by whom. */
   const owed = new Map<string, Set<() => boolean>>();
-  const one = async (path: string): Promise<void> => {
+  const one = async (path: string, passing = false): Promise<void> => {
     const [from, stood] = [performance.now(), moves(path)];
     began.set(path, from);
-    await ask(path);
+    await ask(path, passing);
     const took = performance.now() - from;
     if (took > SLOW_MS) rests.set(path, { until: performance.now() + took * RESTS, moves: stood });
     else rests.delete(path);
@@ -46,7 +46,7 @@ export function reads(ask: (path: string) => Promise<void>, moves: (path: string
         if ((began.get(path) ?? -1) >= asked) continue;
         const rest = restsFor(path);
         if (rest > 0) later(path, wanted, rest);
-        else await one(path);
+        else await one(path, true);
       }
     };
     // One that went wrong does not keep the next from being read.

@@ -252,6 +252,7 @@
 @media (prefers-reduced-motion: reduce) { .alongside { animation: none; } }
 
 /* ---------- 5.2 The projects ---------- */
+.pj-open { flex: none; display: flex; align-items: center; gap: 8px; }
 .projects { list-style: none; margin: 0 -8px; padding: 0; min-width: 0; }
 .project-row { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; height: 56px; padding: 0 8px; border-radius: var(--r-row); }
 .project-row:is(:hover, .hot):not(.missing), .project-row.missing.hot { background: var(--hover); }

@@ -40,6 +40,7 @@ import { sessionsKey } from './sessionsview.ts';
 import { reducedMotion } from './motion.ts';
 import { RAIL_UPDATE, RailUpdate, UpdateCard, useNewVersion } from './newversion.tsx';
 import { Notices } from './notices.tsx';
+import { FarChooser } from './farchooser.tsx';
 import type { At } from './floating.tsx';
 import { asides } from './asides.ts';
 import { isFind } from './commands.ts';
@@ -64,7 +65,8 @@ import { TabSwitch } from './tabswitch.tsx';
 import { useTerminals } from './terminals.ts';
 import { leadOf, refreshJobs, stopOwn, work } from './work.ts';
 import { Where } from './where.tsx';
-import { folderName, Workbench } from './workbench.tsx';
+import { projectName } from './foldername.ts';
+import { Workbench } from './workbench.tsx';
 
 /** One empty record, the same each time, for a session not yet read. */
 const NONE: readonly Line[] = [];
@@ -108,7 +110,7 @@ function SessionTab({ id, project, on, stop }: { readonly id: string; readonly p
       tabIndex={stop ? 0 : -1}
       aria-selected={on}
       // What the card under it shows to the eye (`tabcard.tsx`).
-      aria-description={[project === '' ? undefined : folderName(project), stands?.label].filter((part) => part !== undefined).join(' · ')}
+      aria-description={[project === '' ? undefined : projectName(project), stands?.label].filter((part) => part !== undefined).join(' · ')}
       data-session={id}
       className={`tab${on ? ' on' : ''}${apart === undefined || summary !== undefined ? '' : ' twin'}`}
       // As the button goes down, wherever it is let go; a finger may be about to turn the row, and is waited for.
@@ -847,6 +849,7 @@ export function App() {
       <Programs />
       <TabSwitch />
       <Removing />
+      <FarChooser />
     </div>
   );
 }

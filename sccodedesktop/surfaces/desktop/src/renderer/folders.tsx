@@ -13,6 +13,7 @@ import { shownPath } from './foldername.ts';
 import { folderNames } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { isFar } from './reading.ts';
 import { Path } from './settings/parts.tsx';
 import { actions, getState, useStore } from './store.ts';
 
@@ -56,7 +57,8 @@ const namesOf = (folders: readonly FolderNow[]): ReadonlyMap<string, string> => 
 
 /** For the menu of the project's button. */
 export function folderItems(session: string, folders: readonly FolderNow[]): MenuItem[] {
-  if (getState().sessions[session] === undefined || getState().sessions[session]?.member !== undefined) return [];
+  const its = getState().sessions[session];
+  if (its === undefined || its.member !== undefined || isFar(its.project)) return [];
   const names = namesOf(folders);
   return [
     { id: 'folder-add', icon: 'plus', name: t('添加文件夹'), run: () => void addFolder(session) },
@@ -80,8 +82,10 @@ export function FoldersLine() {
 export function FolderList() {
   const id = useStore((state) => (state.sessions[state.active]?.member === undefined ? state.sessions[state.active]?.id : undefined));
   const copied = useStore((state) => state.sessions[state.active]?.copy !== undefined);
+  // A project on a server has none beside it: what is written there is written on that server alone.
+  const far = useStore((state) => isFar(state.sessions[state.active]?.project ?? ''));
   const folders = useFolders();
-  if (id === undefined) return null;
+  if (id === undefined || far) return null;
   const names = namesOf(folders);
   return (
     <div className="folders-beside">
