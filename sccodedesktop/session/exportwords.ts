@@ -35,7 +35,11 @@ const zh = {
   notDone: '没有完成的', heads: ['位置', '时间', '做什么', '结果', '原因'],
   turn: (n: number) => `第 ${String(n)} 轮`, at: (n: number, k: number) => `第 ${String(n)} 轮第 ${String(k)} 步`, whole: '整轮',
 
-  person: '用户', agent: 'Agent', lead: '主会话', ran: '用户运行的命令', handoff: '较早内容的交接摘要',
+  begins: {
+    again: (n: number) => `重试第 ${String(n)} 轮`, goesOn: (n: number) => `继续第 ${String(n)} 轮`, atTime: (n: number) => `按设定时间继续第 ${String(n)} 轮`, restarted: (n: number) => `程序重启后继续第 ${String(n)} 轮`,
+    goal: (n: number) => `目标的第 ${String(n)} 轮`, schedule: '定时任务', job: '后台命令结束后自动开始', member: (name: string) => `成员 ${name} 结束后自动开始`, itself: '自动开始',
+  },
+  person: '用户', agent: 'Agent', lead: '主会话', ran: '用户运行的命令', handoff: '较早内容的交接摘要', goal: '目标', task: '任务',
   omitted: (n: number) => `… 省略 ${String(n)} 行 …`,
   attached: '附件', and: '、', picture: '图片', pasted: (lines: number) => `粘贴的文字 · ${String(lines)} 行`,
   handed: { 'failed checks': '未通过的检查', 'review comments': '评论' } as Readonly<Record<string, string>>,
@@ -79,7 +83,11 @@ const en: Words = {
   notDone: 'Not completed', heads: ['Where', 'Time', 'What', 'Result', 'Reason'],
   turn: (n) => `Turn ${String(n)}`, at: (n, k) => `Turn ${String(n)}, step ${String(k)}`, whole: 'The whole turn',
 
-  person: 'User', agent: 'Agent', lead: 'Main session', ran: 'Command run by the user', handoff: 'Handoff summary of earlier content',
+  begins: {
+    again: (n) => `retry of turn ${String(n)}`, goesOn: (n) => `continues turn ${String(n)}`, atTime: (n) => `continues turn ${String(n)} at the time set`, restarted: (n) => `continues turn ${String(n)} after a restart`,
+    goal: (n) => `turn ${String(n)} of the goal`, schedule: 'scheduled task', job: 'started when a background command ended', member: (name) => `started when member ${name} ended`, itself: 'started automatically',
+  },
+  person: 'User', agent: 'Agent', lead: 'Main session', ran: 'Command run by the user', handoff: 'Handoff summary of earlier content', goal: 'Goal', task: 'Task',
   omitted: (n) => `… ${some(n, 'line')} omitted …`,
   attached: 'Attachments', and: ', ', picture: 'picture', pasted: (lines) => `pasted text · ${some(lines, 'line')}`,
   handed: { 'failed checks': 'failed checks', 'review comments': 'comments' },

@@ -6,9 +6,12 @@ import { fenced } from '@sccode/hands';
 import type { Fact, FailureKind, GateFact, Line, ModelFact, Part, ResultFact, TurnEndFact, TurnLeft, TurnReason } from '@sccode/home/format';
 import { describe, expect, it } from 'vitest';
 
+import { goOnNews } from './cutoff.ts';
 import { exportInSlices, exportMarkdown, type ExportAbout } from './export.ts';
 import { WORDS } from './exportwords.ts';
+import { goalNews, type Goal } from './goal.ts';
 import { MODE_NAMES } from './prompt.ts';
+import { transcript } from './transcript.ts';
 import { ASK_NO_ONE, ASK_SKIPPED } from './words.ts';
 
 /** Two minutes past an hour, or a half or a quarter: what follows within ten minutes is of the same hour and day wherever this runs. */
@@ -882,6 +885,69 @@ describe('what is the person\'s alone', () => {
     const lines = record(session({ project: '/Users/test/shop' }), begins(1), says(1, 'person', 'The test page, in /Users/test/shop.'), ends(2));
     const said = exportMarkdown(lines, '', 'zh', { person: { folder: '/Users/test' } });
     expect(said).toContain('**用户：** The test page, in ~/shop.');
+  });
+});
+
+// ─── How a turn began ───
+
+describe('a turn that no words of a person began says in its head how it did', () => {
+  const FIRST = [session(), begins(1), says(1, 'person', 'Go.'), ends(2, 1, { reason: 'failed', failure: 'rate', error: '429' })];
+  /** What the head of a second turn says after its times, and all between it and the turn's end. */
+  const second = (language: 'zh' | 'en', how: object, ...facts: readonly Fact[]): readonly [head: string | undefined, rest: string] => {
+    const lines = record(...FIRST, { kind: 'turn-start', at: at(3), n: 2, after: 1, ...how } as Fact, ...facts, ends(5, 2));
+    const [, head, rest] = /^## (?:第 2 轮|Turn 2) · [^·\n]+ · [^·\n]+(?: · ([^\n]*))?\n\n([\s\S]*?)\*(?:已完成|Done)/m.exec(exportMarkdown(lines, '', language, ADA))!;
+    return [head, rest!.trim()];
+  };
+  const heads = (how: object, ...facts: readonly Fact[]): (string | undefined)[] => (['zh', 'en'] as const).map((language) => second(language, how, ...facts)[0]);
+  const app = { by: 'app' };
+
+  it('a retry, and of which turn', () => {
+    expect(heads({ by: 'person', again: 1 }, says(3, 'app', 'Your answer broke off here: the model service failed.'))).toEqual(['重试第 1 轮', 'retry of turn 1']);
+  });
+
+  it('one cut off that is gone on with: by the person’s choice, at the time set for it, after a restart', () => {
+    const cut = transcript(record(...FIRST)).turns[0]!;
+    const now = new Date(at(3));
+    expect(heads({ ...app, continues: 1 }, says(3, 'app', goOnNews(cut, now)))).toEqual(['继续第 1 轮', 'continues turn 1']);
+    expect(heads({ ...app, continues: 1 }, says(3, 'app', goOnNews(cut, now, at(3))))).toEqual(['按设定时间继续第 1 轮', 'continues turn 1 at the time set']);
+    expect(heads({ ...app, continues: 1 }, says(3, 'app', `sccode stopped at ${at(2)} and started again at ${at(3)}; turn 1 did not finish. No one is watching this run.`))).toEqual(['程序重启后继续第 1 轮', 'continues turn 1 after a restart']);
+    // Told by the program in words not known here.
+    expect(heads({ ...app, continues: 1 }, says(3, 'app', 'It goes on.'))).toEqual(['继续第 1 轮', 'continues turn 1']);
+  });
+
+  it('a command in the background or a member that ended, the member by its name', () => {
+    expect(heads(app, says(3, 'app', 'Background job c1.1 ended with exit code 0 after 42 s: npm run build\nIt printed nothing.'))).toEqual(['后台命令结束后自动开始', 'started when a background command ended']);
+    expect(heads(app, says(3, 'app', 'Member docs_v2: failed (rate limited), 1 step.'))).toEqual(['成员 docs_v2 结束后自动开始', 'started when member docs_v2 ended']);
+    expect(heads(app, says(3, 'app', 'Member for ada: done, 0 steps.\n\nWritten.'))).toEqual(['成员 for ••• 结束后自动开始', 'started when member for ••• ended']);
+  });
+
+  it('a goal, which turn of it, and once what it is; again when that was changed', () => {
+    const goal = (text: string, turns: number): Fact => says(3, 'app', goalNews({ text, budget: { turns: 9 }, state: 'active', from: 0 } as Goal, { turns, minutes: 0, tokens: 0 }));
+    expect(second('zh', app, goal('Make the tests pass.\n- all of them', 0))).toEqual(['目标的第 1 轮', '**目标：** Make the tests pass.\n- all of them']);
+    expect(second('en', app, goal('- Make the tests pass.', 1))).toEqual(['turn 2 of the goal', '**Goal:**\n\n- Make the tests pass.']);
+    const turns = (['Ship it.', 'Ship it.', `Ship it with ${keyed(1)}.`] as const).flatMap((text, n) => [{ kind: 'turn-start', at: at(n + 1), n: n + 1, after: n, by: 'app' } as Fact, goal(text, n), ends(n + 2, n + 1)]);
+    expect(exportMarkdown(record(session(), ...turns), '', 'zh', ADA).split('\n').filter((line) => /^(?:## 第|\*\*)/.test(line)).map((line) => line.replace(/ · .* · /, ' · '))).toEqual(['## 第 1 轮 · 目标的第 1 轮', '**目标：** Ship it.', '## 第 2 轮 · 目标的第 2 轮', '## 第 3 轮 · 目标的第 3 轮', '**目标：** Ship it with •••.']);
+  });
+
+  it('a scheduled task, and what it is; also as older records have it', () => {
+    const words = (when: string): Fact => says(3, 'app', `A scheduled task${when}. No one is watching this run. Check the dependencies.`);
+    expect(second('zh', { by: 'schedule' }, words(' (every day at 09:00, set up 2026-12-20)'))).toEqual(['定时任务', '**任务：** Check the dependencies.']);
+    expect(second('en', { by: 'schedule' }, words(''))).toEqual(['scheduled task', '**Task:** Check the dependencies.']);
+    expect(second('en', { by: 'schedule' })).toEqual(['scheduled task', '']);
+  });
+
+  it('by the program, where its words are none of these; what it said beside them or later is not why it began', () => {
+    const news = says(4, 'app', 'Background job c2.1 ended with exit code 0 after 1 s: ls\nIt printed nothing.');
+    for (const more of [[], [news], [asks(4), says(4, 'agent', 'Fine.'), news]]) expect(heads(app, says(3, 'app', 'Something else.'), ...more)).toEqual(['自动开始', 'started automatically']);
+    expect(heads(app)).toEqual(['自动开始', 'started automatically']);
+    // A conversation brought in stands before the words that begin the session's first turn.
+    expect(heads(app, says(3, 'app', 'A conversation brought in from another app ("Shop"): material to carry on from.', { imported: 'another app' }), news)).toEqual(['后台命令结束后自动开始', 'started when a background command ended']);
+  });
+
+  it('nothing where someone’s words began it, whatever the program said beside them', () => {
+    const news = says(3, 'app', 'Background job c1.1 ended with exit code 0 after 42 s: npm run build\nIt printed nothing.');
+    for (const by of ['person', 'lead'] as const) expect(heads({ by }, says(3, by, 'Go on.'), news)).toEqual([undefined, undefined]);
+    expect(heads({ by: 'person' }, news, says(3, 'person', 'Go on.'))).toEqual([undefined, undefined]);
   });
 });
 

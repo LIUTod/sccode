@@ -2,9 +2,9 @@
  * A session as a person reads it, and hands it on when something went wrong: Markdown of the conversation as it stands,
  * the turns along the branch the record is on, an undone one left out. At its head what it was done with: the version,
  * the computer, the model, the permission. Then what did not get done, each with where and why. Then the words said,
- * and the names of what went with them, a line for each step (what it called, on what, and what came of it), and how
- * each turn ended. No thinking, and none of the program's words to the model. The words around them (`exportwords.ts`)
- * are in the language the person's window is in.
+ * and the names of what went with them, a line for each step (what it called, on what, and what came of it), how a turn
+ * began that no one's words began, and how each ended. No thinking, and none of the program's words to the model. The
+ * words around them (`exportwords.ts`) are in the language the person's window is in.
  *
  * What is the person's alone is taken out of all of it (`private.ts`) before anything is cut short, and how much of it
  * there was is said.
@@ -13,7 +13,9 @@
 import type { Mode } from '@sccode/hands';
 import { paidFor, type Line, type Part } from '@sccode/home/format';
 
+import { goneOnWith } from './cutoff.ts';
 import { cameOf, endSaid, failureSaid, modelSaid, turnEnd, WORDS, type Came, type End, type Saying, type Words } from './exportwords.ts';
+import { goalTurnOf } from './goal.ts';
 import type { Machine } from './machine.ts';
 import { commandsOn, type OwnCommand } from './owncommands.ts';
 import { asksPassword, hidingOf, keyGiven, MARK, readable, type Hidden, type Person } from './private.ts';
@@ -87,6 +89,8 @@ function closed(text: string): string {
 }
 /** What begins as a heading, a quotation, a table, a block or a list does: on a line of its own, or it would be none. */
 const OWN_LINE = /^(?:#|>|\||```|~~~|[*+-] |\d+[.)] )/;
+/** Words, after whose they are or what. */
+const under = (name: string, [first, ...more]: readonly string[], words: Words): string => [`**${name}${words.colon.trimEnd()}**${OWN_LINE.test(first!) ? '\n\n' : ' '}${first!}`, ...more].join('\n\n');
 
 const textOf = (parts: readonly Part[] = []): string => parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
 /** Only what was typed: a text that was brought along has a name. */
@@ -243,6 +247,37 @@ function* given(turns: readonly TurnView[], known: Set<string>): Generator<void,
     }
   }
   return typed;
+}
+
+// ─── How a turn began ───
+
+/** Why, in a few words; `aim`: what it was to do, where that stands only in what the program told the model, by what it is called here. */
+interface Began {
+  readonly why: string;
+  readonly aim?: readonly [name: string, text: string];
+}
+
+/**
+ * How a turn began that no words of a person or of the lead began: by what the record notes of it, and by the words of
+ * the program that it began with (`session.ts`, `host.ts`, `goal.ts`, `crew.ts`, `hands/jobs.ts`).
+ */
+function beganBy({ by, again, continues, items }: TurnView, { words, hide }: Saying): Began | undefined {
+  const { begins } = words;
+  if (again !== undefined) return { why: begins.again(again) };
+  if (by !== 'app' && by !== 'schedule') return undefined;
+  // A conversation brought in from another app is handed over before them.
+  const first = items.find((item) => item.kind !== 'words' || !textOf(item.parts).startsWith('A conversation brought in from '));
+  const text = first?.kind === 'words' && first.who === 'app' ? textOf(first.parts) : '';
+  const goal = /^The goal the person set: ([\s\S]*?)\nTurn \d+ of it\./.exec(text)?.[1];
+  if (goal !== undefined) return { why: begins.goal(goalTurnOf(text)!), aim: [words.goal, hide(goal).trim()] };
+  const task = /^A scheduled task(?: \([^)]*\))?\. No one is watching this run\. ([\s\S]*)$/.exec(text)?.[1];
+  if (task !== undefined) return { why: begins.schedule, aim: [words.task, hide(task).trim()] };
+  const gone = goneOnWith(text);
+  if (gone !== undefined) return { why: begins[gone.set ? 'atTime' : 'goesOn'](gone.turn) };
+  if (continues !== undefined) return { why: begins[/^sccode stopped at \S+ and started again at /.test(text) ? 'restarted' : 'goesOn'](continues) };
+  if (text.startsWith('Background job ')) return { why: begins.job };
+  const member = /^Member (.+?): \w/.exec(text)?.[1];
+  return { why: member !== undefined ? begins.member(hide(member)) : by === 'schedule' ? begins.schedule : begins.itself };
 }
 
 // ─── What went with the words ───
@@ -425,11 +460,16 @@ function* written(lines: readonly Line[], title: string, language: Language, abo
       }
     }
 
+    /** The goal as last told: it is the same from turn to turn. */
+    let aimed: string | undefined;
     yield* ownOf(0);
     for (const turn of turns) {
       const goesOn = about.running !== false && turn === turns.at(-1) && turn.state === 'running';
       const modelsTo = modelsOf(turn.n);
-      out.push(`## ${[words.turn(turn.n), timeBeside(turn.started, from), ...(turn.ended === undefined ? [] : [took(turn.started, turn.ended, language)])].join(' · ')}`, '');
+      const { why, aim: [name, text] = [] } = beganBy(turn, writing) ?? {};
+      out.push(`## ${[words.turn(turn.n), timeBeside(turn.started, from), ...(turn.ended === undefined ? [] : [took(turn.started, turn.ended, language)]), ...(why === undefined ? [] : [plain(why)])].join(' · ')}`, '');
+      if (name !== undefined && text !== '' && text !== aimed) out.push(under(name, [closed(text!)], words), '');
+      aimed = text ?? aimed;
       let k = 0;
       for (const item of turn.items) {
         if (item.kind === 'work') {
@@ -452,9 +492,8 @@ function* written(lines: readonly Line[], title: string, language: Language, abo
         // A handoff still being written is no part of what was said.
         else if (item.kind === 'words' && item.who !== 'app' && item.handoff !== true) {
           const { typed, names, texts } = saidWith(item.parts, writing);
-          const attached = names.length === 0 ? [] : [`*${words.attached}${words.colon}${names.join(words.and)}*`];
-          const [first, ...more] = [...(typed === '' ? [] : [closed(typed)]), ...attached, ...texts.map((text) => block(text, words, false))];
-          if (first !== undefined) out.push([`**${words[item.who]}${words.colon.trimEnd()}**${typed !== '' && OWN_LINE.test(typed) ? '\n\n' : ' '}${first}`, ...more].join('\n\n'), '');
+          const all = [...(typed === '' ? [] : [closed(typed)]), ...(names.length === 0 ? [] : [`*${words.attached}${words.colon}${names.join(words.and)}*`]), ...texts.map((text) => block(text, words, false))];
+          if (all.length > 0) out.push(under(words[item.who], all, words), '');
         }
       }
       out.push(...modelsTo(Infinity));
