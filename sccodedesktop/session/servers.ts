@@ -502,6 +502,13 @@ export function openServers(setup: ServersSetup): Servers {
         later(one);
         break;
       }
+      case 'late':
+        delete one.last;
+        delete one.before;
+        one.away = { ...(one.away ?? { since: time(), from: time(), told: false }), why: 'silent', said: '' };
+        later(one, paces.far);
+        awayFor(one);
+        break;
       case 'ended': {
         clearTimeout(one.next);
         delete one.dial;
@@ -600,12 +607,13 @@ export function openServers(setup: ServersSetup): Servers {
   }
 
   const newOne = (its: KeptServer, alias: boolean, log: ServerLog): Held => ({ its, alias, line: 0, tries: 0, step: 'net', over: {}, failed: new Map(), quiet: false, log, wrote: 0 });
-  const stop = (one: Held): void => {
+  /** `atOnce`: what sessions have under way there ends as well. */
+  const stop = (one: Held, atOnce = false): void => {
     one.line += 1;
     clearTimeout(one.again);
     clearTimeout(one.next);
     one.asks?.settle(undefined);
-    one.dial?.close();
+    one.dial?.close(atOnce);
     delete one.dial;
     delete one.last;
     delete one.before;
@@ -813,7 +821,7 @@ export function openServers(setup: ServersSetup): Servers {
     remove(name) {
       const one = must(name);
       removeServer(home, name);
-      stop(one);
+      stop(one, true);
       held.delete(name);
       forget(one);
       dropLog(home, name);
@@ -852,7 +860,7 @@ export function openServers(setup: ServersSetup): Servers {
       clearTimeout(telling);
       for (const one of [...held.values(), ...(coming === undefined ? [] : [coming])]) {
         if (one !== coming) writeLog(home, one.its.name, one.log);
-        stop(one);
+        stop(one, true);
       }
       void ground?.then((at) => {
         at.askpass.close();

@@ -3,7 +3,7 @@
  * command by way of the connection that is open. Only on the build farm: nowhere else is a server begun or reached.
  */
 
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir, userInfo } from 'node:os';
@@ -57,6 +57,17 @@ describe.runIf(process.env['CI'] !== undefined && process.platform === 'linux')(
     expect(one.coming()?.asks, said).toMatchObject({ again: true });
     one.answer(undefined, word);
     await until(() => one.one('farm')?.state === 'ok' || one.coming()?.why !== undefined);
+    // What goes through the connection goes on when it is not watched any more.
+    const under = execFile(join(one.forSessions.way()!.bin, 'ssh'), ['farm', 'echo begun; sleep 2; echo done'], { encoding: 'utf8' });
+    const over = new Promise((done) => under.once('close', done));
+    let heard = '';
+    under.stdout!.on('data', (text: string) => (heard += text));
+    await until(() => heard.includes('begun'));
+    one.change('farm', { paused: new Date().toISOString() });
+    await over;
+    expect(heard).toBe('begun\ndone\n');
+    one.change('farm', { paused: null });
+    await until(() => one.one('farm')?.state === 'ok');
     const its = one.one('farm');
     expect(its, `${JSON.stringify(one.coming())}\n${said}`).toMatchObject({ state: 'ok', by: 'publickey' });
     expect(its!.cores).toBeGreaterThan(0);

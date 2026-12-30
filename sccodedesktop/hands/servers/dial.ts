@@ -34,12 +34,15 @@ export type DialEvent =
   | ({ readonly kind: 'ready' } & Greeting)
   /** One look; `ms`: how long the way there and back took. */
   | { readonly kind: 'look'; readonly look: Look; readonly ms: number }
+  /** It is there, but did not say in time how it stands, or not all of it. The connection stays, and may yet tell. */
+  | { readonly kind: 'late' }
   | { readonly kind: 'ended'; readonly why: DialWhy; readonly said: string };
 
 export interface Dial {
   /** How it stands now; one asked for while another is under way is that one, with what it wants beside. */
   look(wanted?: readonly Wanted[]): void;
-  close(): void;
+  /** What goes through it goes on to its end; `atOnce`: that ends too. */
+  close(atOnce?: boolean): void;
 }
 
 export interface DialSetup {
@@ -85,6 +88,8 @@ export function whyEnded(stderr: string, { isIn, online = inNetwork }: { readonl
 }
 
 const LOOK_MS = 20_000;
+/** With no answer for so long after that, the shell there is taken to be stuck, and another connection is made. */
+const STUCK_MS = 10 * 60_000;
 /** What is kept of what ssh says, and the longest one look may be. */
 const [SAID, MOST] = [16_384, 1_048_576];
 
@@ -124,7 +129,13 @@ export function dial(setup: DialSetup): Dial {
   };
   const wait = (): void => {
     clearTimeout(timer);
-    timer = setTimeout(() => leave(greeted ? 'lost' : 'silent'), patienceMs);
+    timer = setTimeout(() => {
+      if (!greeted) return leave('silent');
+      // Ended for a slow answer, it would end the commands of sessions that go through it, which may be what makes it slow. One that is gone ssh finds by itself.
+      timer = setTimeout(() => leave('lost'), STUCK_MS);
+      timer.unref();
+      heard({ kind: 'late' });
+    }, patienceMs);
     timer.unref();
   };
 
@@ -176,13 +187,12 @@ export function dial(setup: DialSetup): Dial {
         began = undefined;
         clearTimeout(timer);
         const look = readLook(lines);
-        // A part of it is missing: no program can be begun there now, say.
-        if (look === undefined) return leave('silent');
         if (next !== undefined) {
           send(next);
           next = undefined;
         }
-        heard({ kind: 'look', look, ms: Math.round(ms) });
+        // A part of it is missing: no program can be begun there now, say.
+        heard(look === undefined ? { kind: 'late' } : { kind: 'look', look, ms: Math.round(ms) });
       }
     }
   };
@@ -254,11 +264,13 @@ export function dial(setup: DialSetup): Dial {
       if (!greeted || began !== undefined) next = new Set([...(next ?? []), ...wanted]);
       else send(wanted);
     },
-    close() {
+    close(atOnce = false) {
       if (over) return;
       over = true;
       asked.done();
-      leave('lost');
+      if (atOnce || !greeted || shared === undefined) return leave('lost');
+      clearTimeout(timer);
+      child?.stdin?.destroy();
     },
   };
 }

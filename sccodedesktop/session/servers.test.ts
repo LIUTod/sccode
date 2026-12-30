@@ -447,9 +447,11 @@ describe('the servers', () => {
     await until(() => state('web-1') === 'ok');
     made.set({ 'web-1.example': { choked: true } });
     await until(() => state('web-1') === 'away');
-    expect(servers.one('web-1')).toMatchObject({ why: 'silent' });
+    expect(servers.one('web-1')).toMatchObject({ why: 'silent', step: 'read' });
     made.set({ 'web-1.example': {} });
     await until(() => state('web-1') === 'ok');
+    // By the same connection all the while: a command of a session may be under way through it.
+    expect(readFileSync(made.log, 'utf8').trim().split('\n')).toHaveLength(1);
   });
 
   test('a server the file does not hold any more is not watched; one written into it is', async () => {

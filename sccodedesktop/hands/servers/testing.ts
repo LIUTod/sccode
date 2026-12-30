@@ -18,6 +18,8 @@ export interface MadeUpServer {
   readonly system?: string;
   /** It cannot begin a program: what is read there with one is not said. */
   readonly choked?: true;
+  /** So many milliseconds until it answers. */
+  readonly slow?: number;
   /** Asked for when it signs in; without one, a key lets in. */
   readonly password?: string;
   /** Another host it is reached through asks for a password of its own first. */
@@ -118,7 +120,7 @@ if (command !== 'sh') {
     }
     const lines = had.split('\\n');
     had = lines.pop();
-    for (const line of lines) look(line);
+    for (const line of lines) setTimeout(() => look(line), of().slow ?? 0);
   });
   process.stdin.on('end', () => process.exit(0));
   if (shared !== undefined) { try { writeFileSync(shared, ''); } catch {} process.on('exit', () => rmSync(shared, { force: true })); }

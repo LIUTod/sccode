@@ -137,6 +137,20 @@ describe('a connection', () => {
     expect(denied.ended()).toMatchObject({ why: 'denied', said: 'deploy@web-1.example: Permission denied (publickey,password).' });
   });
 
+  test('a slow answer is told as late, and the connection stays: commands may go through it', async () => {
+    const { open, kinds, made } = await dialled({ slow: 600 }, [], 250);
+    open.look();
+    await until(() => kinds().includes('look'));
+    expect(kinds()).toEqual(['reached', 'in', 'ready', 'late', 'look']);
+    made.set({ 'web-1.example': { choked: true } });
+    open.look();
+    await until(() => kinds().length === 6);
+    made.set({ 'web-1.example': {} });
+    open.look();
+    await until(() => kinds().length === 7);
+    expect(kinds().slice(5)).toEqual(['late', 'look']);
+  });
+
   test('one that is closed says nothing more, and one whose server says nothing is given up', async () => {
     const { open, kinds } = await dialled({});
     await until(() => kinds().includes('ready'));
