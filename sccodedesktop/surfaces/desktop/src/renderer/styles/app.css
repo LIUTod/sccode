@@ -969,7 +969,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 }
 .pop.model, .pop.mode { width: 340px; max-width: 100%; padding: 8px; gap: 0; }
 /* As wide as its longest line takes, for each to stand on one; the notes under them go by that width. */
-.pop.mode { width: max-content; min-width: min(100%, 380px); max-width: min(100%, 460px); }
+.pop.mode { width: max-content; min-width: min(100%, 380px); max-width: min(100%, 488px); }
 .pop.mode > :not(.menu-list) { contain: inline-size; }
 .pop.model > .pop-head, .pop.mode > .pop-head { padding: 4px 8px 8px; }
 /* 一行：圖標、名字和一句說明、勾 */
