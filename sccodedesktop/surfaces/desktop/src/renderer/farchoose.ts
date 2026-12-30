@@ -52,6 +52,14 @@ export async function lookThere(server: string, path?: string, make?: string): P
   if ('folder' in answer || 'not' in answer) return answer;
   return { not: { why: 'other', said: 'error' in answer ? answer.error : '' } };
 }
+/** The folder the window opens with: where the last was left; the account's own where that is no longer to be opened. */
+export async function beginThere(server: string): ReturnType<typeof lookThere> {
+  const was = leftAt(server);
+  const its = await lookThere(server, was);
+  if (was === undefined || !('not' in its) || its.not.why === 'other') return its;
+  left.delete(server);
+  return lookThere(server);
+}
 /** The folder is a project from now on, among the others; or why not. */
 export async function takeThere(server: string, folder: FarFolder): Promise<{ readonly project: string } | { readonly not: FarNot }> {
   const answer = await actions.ask({ kind: 'far-project', server, folder: folder.path });

@@ -39,6 +39,24 @@ it('the folder that is taken is a project, and the next is looked for beside it'
   expect(leftAt('web-2')).toBeUndefined();
 });
 
+it('where the last was left is gone by now: it begins at the account\'s own folder', async () => {
+  const found: object[] = [{ not: { why: 'missing', said: '/srv' } }, { folder: { ...FOLDER, path: '/home/deploy' } }];
+  const { takeThere, beginThere, leftAt, asked, serve } = await opened({
+    'far-project': { project: SHOP },
+    get 'far-folder'() {
+      return found.shift()!;
+    },
+  });
+  const taken = takeThere('web-1', FOLDER);
+  await serve();
+  await taken;
+  const begins = beginThere('web-1');
+  await serve();
+  expect(await begins).toMatchObject({ folder: { path: '/home/deploy' } });
+  expect(asked.filter(({ kind }) => kind === 'far-folder').map((one) => 'path' in one ? one.path : undefined)).toEqual(['/srv', undefined]);
+  expect(leftAt('web-1')).toBeUndefined();
+});
+
 it('why not, in the words of the window', async () => {
   const { notWords, startName, projectName } = await opened();
   expect(notWords({ why: 'missing', said: '/srv/shoop' })).toBe('文件夹不存在：/srv/shoop');

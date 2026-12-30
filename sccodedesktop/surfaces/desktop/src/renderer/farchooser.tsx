@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
-import { begun, choosing, goesTo, leftAt, lookThere, notWords, startName, takeThere, type FarFolder, type FarNot } from './farchoose.ts';
+import { beginThere, begun, choosing, goesTo, lookThere, notWords, startName, takeThere, type FarFolder, type FarNot } from './farchoose.ts';
 import { Floating } from './floating.tsx';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -69,11 +69,12 @@ function There({ server, done, toServers, pick }: { readonly server: string; rea
   const last = useRef(0);
   const box = useRef<HTMLDivElement>(null);
 
+  /** Without a path: where it begins. */
   const go = async (path?: string, make?: string, from?: string): Promise<void> => {
     const mine = (last.current += 1);
     setBusy('open');
     const timer = setTimeout(() => last.current === mine && setBusy('late'), SOON_MS);
-    const its = await lookThere(server, path, make);
+    const its = await (path === undefined ? beginThere(server) : lookThere(server, path, make));
     clearTimeout(timer);
     if (last.current !== mine) return;
     setBusy(undefined);
@@ -87,8 +88,7 @@ function There({ server, done, toServers, pick }: { readonly server: string; rea
     setAt(Math.max(0, came));
   };
   useEffect(() => {
-    const was = leftAt(server);
-    void go(was).then(() => undefined);
+    void go();
     return () => void (last.current += 1);
   }, []);
   const take = async (): Promise<void> => {
@@ -195,7 +195,7 @@ function There({ server, done, toServers, pick }: { readonly server: string; rea
         {away ? (
           <div className="fc-away" role="alert">
             <p>{asks ? t('{name} 需要登录信息。', { name: server }) : notWords(not!)}</p>
-            <button type="button" className="btn quiet small" data-act={asks ? 'sign-in' : 'again'} onClick={() => (asks ? toServers(server) : void go(typed ?? leftAt(server)))}>
+            <button type="button" className="btn quiet small" data-act={asks ? 'sign-in' : 'again'} onClick={() => (asks ? toServers(server) : void go(typed))}>
               {asks ? t('前往登录') : t('重试')}
             </button>
           </div>
