@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { lineTo, stageLines } from './stagelines.ts';
+import { clear, lineTo, stageLines, type Shape } from './stagelines.ts';
 
+/** Lines the page draws itself, and only the light on them here: as in a conversation (`crewtree.tsx`). */
+const TREE: Shape = { lead: '.crew-head', node: 'branch', row: '.branch-row', ink: '.crew-ink', glow: '.limb-glow', inset: 15, bend: 6, way: 'down', bare: true };
 const lead = { x: 400, y: 0, w: 264, h: 52 };
 const gaps = (points: readonly (readonly [number, number])[]): number => Math.max(...points.slice(1).map(([x, y], n) => Math.hypot(x - points[n]![0], y - points[n]![1])));
 
@@ -18,6 +20,11 @@ describe('a line from the agent to a card', () => {
   it('under each other: down from the agent and in at the middle of the card', () => {
     const points = lineTo('down', { ...lead, x: 16 }, { x: 68, y: 200, w: 400, h: 104 });
     expect([points[0], points.at(-1)]).toEqual([[42, 52], [68, 252]]);
+    expect(gaps(points)).toBeLessThan(3);
+  });
+  it('closer together where the rows are lower: from where they say, with a smaller bend', () => {
+    const points = lineTo('down', { x: 0, y: 0, w: 600, h: 36 }, { x: 24, y: 36, w: 570, h: 28 }, TREE);
+    expect([points[0], points.at(-1)]).toEqual([[15, 36], [24, 50]]);
     expect(gaps(points)).toBeLessThan(3);
   });
 });
@@ -38,44 +45,46 @@ class Element_ {
   /** Its first row, where it opens under that. */
   row: Element_ | null = null;
   querySelector(which: string): unknown {
-    return which === '.st-row' ? this.row : this.glow;
+    return which.endsWith('-row') ? this.row : this.glow;
   }
 }
 let asked = 0;
 let inks = 0;
 let frames: ((now: number) => void)[] = [];
 let now = 0;
-const heard = { sizes: () => undefined as void, page: [] as { of: unknown; tell: () => void }[] };
-/** The end of what is drawn of each line in the last frame. */
+const heard = { sizes: () => undefined as void, sight: (_seen: boolean) => undefined as void, page: [] as { of: unknown; tell: () => void }[] };
+/** The end of what is drawn of each line in the last frame, and the colours the halo of a light goes through. */
 let ends: (readonly [number, number])[] = [];
+let halo: string[] = [];
 const pen = new Proxy({} as Record<string, unknown>, {
-  get: (_, name) => (name === 'clearRect' ? () => void (ends = []) : name === 'stroke' ? (path?: { last: readonly (readonly [number, number])[] }) => void (path !== undefined && ends.push(...path.last)) : () => ({ addColorStop: () => undefined })),
+  get: (_, name) => (name === 'clearRect' ? () => void ([ends, halo] = [[], []]) : name === 'stroke' ? (path?: { last: readonly (readonly [number, number])[] }) => void (path !== undefined && ends.push(...path.last)) : () => ({ addColorStop: (_at: number, color: string) => void halo.push(color) })),
   set: () => true,
 });
-function staged(count: number) {
+function staged(count: number, shape?: Shape) {
   const root = { hasAttribute: () => false };
   const lead = new Element_(16, 16, 344, 52);
-  const cards = Array.from({ length: count }, (_, n) => Object.assign(new Element_(68, 100 + n * 60, 800, 52), { dataset: { node: `s${String(n)}`, state: 'busy' } as Record<string, string> }));
-  const canvas = Object.assign(new EventTarget(), { width: 0, height: 0, style: {}, getContext: () => pen });
+  const cards = Array.from({ length: count }, (_, n) => Object.assign(new Element_(68, 100 + n * 60, 800, 52), { dataset: { [shape?.node ?? 'node']: `s${String(n)}`, state: 'busy' } as Record<string, string> }));
+  const canvas = Object.assign(new EventTarget(), { width: 0, height: 0, style: {}, getContext: () => pen, getBoundingClientRect: () => stage.getBoundingClientRect() });
   const stage = Object.assign(new Element_(0, 0, 900, 1000), {
     dataset: { way: 'down' },
     isConnected: true,
     ownerDocument: { defaultView: { devicePixelRatio: 1 } },
-    querySelector: (which: string) => (which === 'canvas' ? canvas : which === '.st-lead' ? lead : (cards.find((one) => which === `[data-node="${one.dataset['node']!}"]`) ?? null)),
-    querySelectorAll: (which: string) => (which.includes('.st-lead') ? [...cards, lead] : cards),
+    querySelector: (which: string) => (which === (shape?.ink ?? 'canvas') ? canvas : which === (shape?.lead ?? '.st-lead') ? lead : null),
+    querySelectorAll: (which: string) => (which === `[data-${shape?.node ?? 'node'}]` ? cards : [...cards, lead]),
   });
   vi.stubGlobal('document', { documentElement: root, visibilityState: 'visible' });
   vi.stubGlobal('performance', { now: () => now });
   vi.stubGlobal('CSS', { escape: (text: string) => text });
   vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
-  vi.stubGlobal('getComputedStyle', () => ((inks += 1), { color: 'a', textDecorationColor: 'b', outlineColor: 'c' }));
+  vi.stubGlobal('getComputedStyle', () => ((inks += 1), { color: 'a', textDecorationColor: 'rgb(1, 2, 3)', outlineColor: 'c' }));
   vi.stubGlobal('requestAnimationFrame', (act: (now: number) => void) => frames.push(act));
   vi.stubGlobal('cancelAnimationFrame', () => void (frames = []));
   vi.stubGlobal('Path2D', class { last: (readonly [number, number])[] = []; moveTo(x: number, y: number) { this.last.push([x, y]); } lineTo(x: number, y: number) { this.last[this.last.length - 1] = [x, y]; } });
   vi.stubGlobal('ResizeObserver', class { constructor(tell: () => void) { heard.sizes = tell; } observe() {} disconnect() {} });
+  vi.stubGlobal('IntersectionObserver', class { constructor(tell: (all: readonly { isIntersecting: boolean }[]) => void) { heard.sight = (seen) => tell([{ isIntersecting: seen }]); } observe() {} disconnect() {} });
   vi.stubGlobal('MutationObserver', class { readonly tell: () => void; constructor(tell: () => void) { this.tell = tell; } observe(of: unknown) { heard.page.push({ of, tell: this.tell }); } disconnect() {} });
   [asked, inks, now, frames, heard.page, ends] = [0, 0, 0, [], [], []];
-  const lines = stageLines(stage as unknown as HTMLElement);
+  const lines = stageLines(stage as unknown as HTMLElement, shape);
   /** So many frames of the screen, those that were asked for drawn. */
   const pass = (many: number): number => {
     let drawn = 0;
@@ -99,6 +108,67 @@ const running = (its: ReturnType<typeof staged>, many: number): number => {
   }
   return drawn;
 };
+
+describe('a light', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('fades out in its own colour: by way of black it would end in a grey ring on a light ground', () => {
+    const its = staged(1);
+    its.pass(1);
+    its.lines.light('s0');
+    its.pass(10);
+    expect(halo).toEqual(['rgb(1, 2, 3)', 'rgba(1, 2, 3, 0)']);
+  });
+  it('is not drawn where it is not seen; one on its way ends there, and is not run again as the lines are seen anew', () => {
+    const its = staged(2);
+    its.pass(1);
+    its.lines.light('s0');
+    its.pass(10);
+    heard.sight(false);
+    expect(its.pass(20)).toBe(0);
+    its.lines.light('s1');
+    its.lines.draw();
+    expect(its.pass(20)).toBe(0);
+    heard.sight(true);
+    expect([its.pass(20), ends, halo]).toEqual([1, [[68, 126], [68, 186]], []]);
+  });
+  it('one that sets out later than now', () => {
+    const its = staged(1);
+    its.pass(1);
+    its.lines.light('s0', false, 160);
+    its.pass(9);
+    expect(halo).toEqual([]);
+    its.pass(4);
+    expect(halo).toHaveLength(2);
+  });
+  it('on lines the page draws itself: the light alone, a frame only while it is there, and none for a tree that is not seen', () => {
+    const its = staged(2, TREE);
+    // Until it is known whether it is seen.
+    its.lines.light('s1');
+    expect(its.pass(5)).toBe(0);
+    heard.sight(true);
+    expect([its.pass(20), ends, halo.length]).toEqual([20, [], 2]);
+    // As long as it is on its way, and once more to take it away.
+    expect(its.pass(100)).toBeLessThanOrEqual(34);
+    expect(halo).toEqual([]);
+    its.lines.draw();
+    heard.sizes();
+    its.changed(its.root);
+    its.changed(its.stage);
+    expect(its.pass(20)).toBe(0);
+    // Out of view on its way it is no longer there when the tree is seen again.
+    its.lines.light('s0');
+    its.pass(10);
+    heard.sight(false);
+    its.lines.light('s1');
+    expect(its.pass(20)).toBe(0);
+    heard.sight(true);
+    expect([its.pass(20), halo]).toEqual([1, []]);
+  });
+  it('a colour with nothing left of it, however it is written', () => {
+    expect(['rgb(1, 2, 3)', 'rgba(1, 2, 3, 0.62)', 'color(srgb 0.1 0.2 0.3)', 'color(srgb 0.1 0.2 0.3 / 0.62)', 'oklch(0.7 0.1 250 / 0.5)'].map(clear)).toEqual(['rgba(1, 2, 3, 0)', 'rgba(1, 2, 3, 0)', 'color(srgb 0.1 0.2 0.3 / 0)', 'color(srgb 0.1 0.2 0.3 / 0)', 'oklch(0.7 0.1 250 / 0)']);
+  });
+});
 
 describe('where the cards stand is asked only when that changed', () => {
   afterEach(() => vi.unstubAllGlobals());

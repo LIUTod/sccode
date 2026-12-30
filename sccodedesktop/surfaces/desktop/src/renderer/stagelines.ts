@@ -1,8 +1,10 @@
 /**
  * The lines of the workbench's stage and the light on them, drawn on one canvas under the cards (`stage.tsx`): from the
  * agent to each card, the one the head speaks of in the accent. A light runs along a line when a step really begins there, and back when a member has done; the
- * card it comes to is lit for a moment. A frame is drawn only while something moves: a page at rest costs nothing, and
- * one that is not seen, or where less movement is asked for, has its lines and no light.
+ * card it comes to is lit for a moment. The members of a session are drawn in the same way, under its line there
+ * (`stageopen.tsx`) and in its conversation (`crewtree.tsx`): `Shape` says what stands where. A frame is drawn only while
+ * something moves: a page at rest costs nothing, one that is not seen has nothing drawn, and where less movement is asked
+ * for there are the lines and no light.
  */
 
 import { drawnAgain } from './drawnagain.ts';
@@ -23,13 +25,32 @@ const ON_WAY_MS = 620;
 const TAIL = 46;
 /** Points of a line are so far apart. */
 const APART = 2;
-const BEND = 10;
-/** Down from the agent before the line parts, and in from the left where the cards stand under each other. */
+/** Down from the agent before the line parts. */
 const DROP = 22;
-const INSET = 26;
+
+/** What the lines go from and to, and how. */
+export interface Shape {
+  /** What they come from; what they go to, by its name in `dataset`; and, where that opens, the row they come to. */
+  readonly lead: string;
+  readonly node: 'node' | 'mate' | 'branch';
+  readonly row: string;
+  /** What they are drawn on, the first of that name there: no larger than what moves on it, as all of it is drawn anew in each frame. */
+  readonly ink: string;
+  /** What is lit for a moment where a light comes to. */
+  readonly glow: string;
+  /** In from the left where the cards stand under each other, and how round the bend is. */
+  readonly inset: number;
+  readonly bend: number;
+  /** How the cards stand, where the page does not say. */
+  readonly way?: Way;
+  /** The page draws the lines itself: only the light is drawn here. */
+  readonly bare?: true;
+}
+/** The workbench's stage. */
+const STAGE: Shape = { lead: '.st-lead', node: 'node', row: '.st-row', ink: 'canvas', glow: '.st-glow', inset: 26, bend: 10 };
 
 /** The points of the line from the agent to a card. */
-export function lineTo(way: Way, lead: Box, card: Box): Point[] {
+export function lineTo(way: Way, lead: Box, card: Box, { inset: INSET, bend: BEND }: Pick<Shape, 'inset' | 'bend'> = STAGE): Point[] {
   const out: Point[] = [];
   const straight = (x1: number, y1: number, x2: number, y2: number): void => {
     const n = Math.max(1, Math.round(Math.hypot(x2 - x1, y2 - y1) / APART));
@@ -69,8 +90,8 @@ export function lineTo(way: Way, lead: Box, card: Box): Point[] {
 export interface Lines {
   /** Something about the cards changed: the lines are drawn as they stand now. */
   readonly draw: () => void;
-  /** A light runs to a card; `back`: from it to the agent. */
-  readonly light: (node: string, back?: boolean) => void;
+  /** A light runs to a card; `back`: from it to the agent; `after`: so many milliseconds from now. */
+  readonly light: (node: string, back?: boolean, after?: number) => void;
   readonly close: () => void;
 }
 
@@ -103,15 +124,24 @@ interface Inks {
 /** By how they are drawn: one that is over, at work, said at the head, pointed at, waiting. */
 const kindOf = ({ dataset: { state, at, named, slim } }: HTMLElement): number => (state === 'waiting' ? 4 : at !== undefined ? 3 : named !== undefined ? 2 : slim === undefined ? 1 : 0);
 
-/** `stage` holds the canvas, the agent (`.st-lead`) and the cards (`[data-node]`); `data-way` says how they stand. */
-export function stageLines(stage: HTMLElement): Lines {
-  const canvas = stage.querySelector('canvas')!;
+/** A computed colour with nothing of it left. To `transparent` a canvas goes by way of black: on a light ground that is a grey ring. */
+export const clear = (color: string): string =>
+  color.startsWith('rgb(') ? color.replace(/^rgb\((.+)\)$/, 'rgba($1, 0)') : color.startsWith('rgba(') ? color.replace(/,[^,]+\)$/, ', 0)') : color.replace(/(?:\s*\/[^)]*)?\)$/, ' / 0)');
+
+/** `stage` holds the canvas, the agent and the cards, as `shape` names them; `data-way` says how they stand. */
+export function stageLines(stage: HTMLElement, shape: Shape = STAGE): Lines {
+  const nodes = `[data-${shape.node}]`;
+  const canvas = stage.querySelector<HTMLCanvasElement>(shape.ink)!;
   const pen = canvas.getContext('2d')!;
   /** How much of each line is there: one that is new grows out of the agent. */
   const grown = new Map<string, number>();
   let lights: Light[] = [];
   let frame = 0;
   let first = true;
+  /** Whether any of it is on screen. Lines are drawn from the first; a light alone waits until that is known. */
+  let seen: boolean | undefined = shape.bare === true ? undefined : true;
+  /** A light is still on the canvas. */
+  let lit = false;
   /** Asked of the page as the drawing begins, and again only when something there has moved or another look was chosen: to ask lays the page out in the middle of a frame. */
   let places: Places | undefined;
   let inks: Inks | undefined;
@@ -125,23 +155,23 @@ export function stageLines(stage: HTMLElement): Lines {
     return { x: left - own.left, y: top - own.top, w: width, h: height };
   };
   const shine = (element: HTMLElement | null, way: Way, under: boolean): void => {
-    const glow = element?.querySelector<HTMLElement>('.st-glow');
+    const glow = element?.querySelector<HTMLElement>(shape.glow);
     if (glow == null) return;
-    glow.style.setProperty('--gx', way === 'down' ? (under ? `${String(INSET)}px` : '0') : '50%');
+    glow.style.setProperty('--gx', way === 'down' ? (under ? `${String(shape.inset)}px` : '0') : '50%');
     glow.style.setProperty('--gy', under ? '100%' : way === 'down' ? '50%' : '0');
     glow.animate([{ opacity: 0 }, { opacity: 1, offset: 0.18 }, { opacity: 0 }], { duration: 1100, easing: 'ease-out' });
   };
 
   const placesNow = (): Places | undefined => {
-    const lead = stage.querySelector<HTMLElement>('.st-lead');
+    const lead = stage.querySelector<HTMLElement>(shape.lead);
     if (!stage.isConnected || lead === null) return undefined;
-    const way: Way = stage.dataset['way'] === 'down' ? 'down' : 'across';
-    const own = stage.getBoundingClientRect();
+    const way: Way = shape.way ?? (stage.dataset['way'] === 'down' ? 'down' : 'across');
+    const own = canvas.getBoundingClientRect();
     const from = boxOf(lead, own);
-    const lines = [...stage.querySelectorAll<HTMLElement>('[data-node]')].map((card): Line => {
+    const lines = [...stage.querySelectorAll<HTMLElement>(nodes)].map((card): Line => {
       // Of one that opens, to its first row.
-      const its = boxOf(card.querySelector('.st-row') ?? card, own);
-      return { node: card.dataset['node']!, card, points: its.w < 24 || its.h < 12 ? undefined : lineTo(way, from, its) };
+      const its = boxOf(card.querySelector(shape.row) ?? card, own);
+      return { node: card.dataset[shape.node]!, card, points: its.w < 24 || its.h < 12 ? undefined : lineTo(way, from, its, shape) };
     });
     for (const node of grown.keys()) if (!lines.some((one) => one.node === node)) grown.delete(node);
     return { lead, way, width: own.width, height: own.height, lines };
@@ -182,23 +212,25 @@ export function stageLines(stage: HTMLElement): Lines {
     pen.lineCap = 'round';
     pen.lineJoin = 'round';
     let moves = false;
-    for (const { node } of places.lines) {
-      const had = grown.get(node);
-      let part = had ?? (first || still ? 1 : 0);
-      if (part < 1 && grows) part = still || part > 0.99 ? 1 : part + (1 - part) * 0.16;
-      moves ||= part < 1;
-      if (part !== had) strokes = undefined;
-      grown.set(node, part);
+    if (shape.bare !== true) {
+      for (const { node } of places.lines) {
+        const had = grown.get(node);
+        let part = had ?? (first || still ? 1 : 0);
+        if (part < 1 && grows) part = still || part > 0.99 ? 1 : part + (1 - part) * 0.16;
+        moves ||= part < 1;
+        if (part !== had) strokes = undefined;
+        grown.set(node, part);
+      }
+      first = false;
+      strokes = strokesNow(places);
+      strokes.paths.forEach((path, kind) => {
+        if (path === undefined) return;
+        pen.strokeStyle = [line, line, accent, line, wait][kind]!;
+        pen.globalAlpha = [0.16, 0.26, 0.55, 0.6, 1][kind]!;
+        pen.lineWidth = kind > 1 ? 1.5 : 1;
+        pen.stroke(path);
+      });
     }
-    first = false;
-    strokes = strokesNow(places);
-    strokes.paths.forEach((path, kind) => {
-      if (path === undefined) return;
-      pen.strokeStyle = [line, line, accent, line, wait][kind]!;
-      pen.globalAlpha = [0.16, 0.26, 0.55, 0.6, 1][kind]!;
-      pen.lineWidth = kind > 1 ? 1.5 : 1;
-      pen.stroke(path);
-    });
     const ways = new Map(places.lines.map((one) => [one.node, one]));
     lights = lights.filter((light) => {
       const its = ways.get(light.node)?.points;
@@ -222,7 +254,7 @@ export function stageLines(stage: HTMLElement): Lines {
       const [x, y] = points[Math.round(head)]!;
       const halo = pen.createRadialGradient(x, y, 0, x, y, 12);
       halo.addColorStop(0, accent);
-      halo.addColorStop(1, 'transparent');
+      halo.addColorStop(1, clear(accent));
       pen.globalAlpha = fades * 0.32;
       pen.fillStyle = halo;
       pen.beginPath();
@@ -235,7 +267,8 @@ export function stageLines(stage: HTMLElement): Lines {
       return true;
     });
     pen.globalAlpha = 1;
-    return moves || lights.length > 0;
+    lit = lights.length > 0;
+    return moves || lit;
   };
   const paint = (now: number): void => {
     frame = 0;
@@ -245,7 +278,9 @@ export function stageLines(stage: HTMLElement): Lines {
     places = inks = undefined;
   };
   const draw = (): void => {
-    if (frame === 0) frame = requestAnimationFrame(paint);
+    // Where the page draws the lines there is only a light to draw, or to take away.
+    if (frame !== 0 || seen !== true || (shape.bare === true && lights.length === 0 && !lit)) return;
+    frame = requestAnimationFrame(paint);
   };
 
   // A card that changes its size does so over a few frames, each of them seen here; so is a window that is made wider. It
@@ -258,7 +293,7 @@ export function stageLines(stage: HTMLElement): Lines {
   const sizes = new ResizeObserver(moved);
   let watched: readonly Element[] = [];
   const watch = (): void => {
-    const all = [...stage.querySelectorAll('[data-node], .st-lead')];
+    const all = [...stage.querySelectorAll(`${nodes}, ${shape.lead}`)];
     if (all.length === watched.length && all.every((one, at) => one === watched[at])) return;
     watched = all;
     places = undefined;
@@ -283,18 +318,28 @@ export function stageLines(stage: HTMLElement): Lines {
   looks.observe(document.documentElement, { attributes: true });
   const dressed = onDark(look);
   const lasts = drawnAgain(canvas, draw);
+  // Out of view nothing is drawn, and a light that was on its way is over; the lines are drawn as they are seen again.
+  const sight = new IntersectionObserver((told) => {
+    const was = seen;
+    seen = told.at(-1)!.isIntersecting;
+    if (seen) return was === true ? undefined : draw();
+    cancelAnimationFrame(frame);
+    [frame, lights, places] = [0, [], undefined];
+  });
+  sight.observe(stage);
   draw();
   return {
     draw,
-    light(node, back = false) {
-      if (document.visibilityState !== 'visible' || reducedMotion()) return;
+    light(node, back = false, after = 0) {
+      if (seen === false || document.visibilityState !== 'visible' || reducedMotion()) return;
       // One already on its way there says it as well.
       if (lights.some((one) => one.node === node && one.back === back && performance.now() - one.from < ON_WAY_MS / 2)) return;
-      lights.push({ node, back, from: performance.now(), told: false });
+      lights.push({ node, back, from: performance.now() + after, told: false });
       draw();
     },
     close() {
       cancelAnimationFrame(frame);
+      sight.disconnect();
       sizes.disconnect();
       cards.disconnect();
       turned.disconnect();
