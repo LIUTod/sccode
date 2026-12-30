@@ -217,6 +217,8 @@ async function crossed(step: Walk['step'], plus: () => void): Promise<void> {
     await mouse('mouseDown', ...cross());
     await mouse('mouseUp', ...cross());
   };
+  // Only in a page that is in front does the browser say what came to lie under a pointer that rests.
+  await bridge.call('work.focused', true);
   // The row has slid to where the new one stands: a card closes as it goes.
   await pause(600);
   const [x, y] = cross();
@@ -236,6 +238,7 @@ async function crossed(step: Walk['step'], plus: () => void): Promise<void> {
   const two = await until(() => getState().tabs.length === before.length, 3000);
   await mouse('mouseMove', innerWidth / 2, innerHeight / 2);
   const free = await until(moves, 1000);
+  await bridge.call('work.focused', false);
   await step('tabs-crossed', [['tabs-cross-closes', () => one && two], ['tabs-cross-held', () => held && free], ['tabs-card-quiet', () => quiet], ['tabs-card-again', () => again]]);
 }
 

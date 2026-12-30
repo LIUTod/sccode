@@ -40,6 +40,8 @@ export function TabCard({ list }: { readonly list: RefObject<HTMLDivElement | nu
     let opens: number | undefined;
     let closes: number | undefined;
     let open = false;
+    /** Over another tab, though the pointer may lie still: when one is closed the others move under it. A card opens once the pointer itself goes on. */
+    let came = false;
     const still = (): void => (window.clearTimeout(opens), window.clearTimeout(closes));
     const show = (tab: HTMLElement | undefined): void => {
       still();
@@ -52,15 +54,23 @@ export function TabCard({ list }: { readonly list: RefObject<HTMLDivElement | nu
       // A finger does not rest over anything; a button held is a drag.
       if (event.pointerType !== 'mouse' || event.buttons !== 0) return;
       still();
+      came = tab !== null && !open;
       if (tab === null) closes = window.setTimeout(close, CLOSES);
       else if (open) show(tab);
-      else opens = window.setTimeout(() => tab.isConnected && show(tab), OPENS);
+    };
+    const move = (event: PointerEvent): void => {
+      const tab = (event.target as Element).closest<HTMLElement>('.tab');
+      if (!came || tab === null || event.buttons !== 0) return;
+      came = false;
+      opens = window.setTimeout(() => tab.isConnected && show(tab), OPENS);
     };
     const leave = (): void => {
       still();
+      came = false;
       if (open) closes = window.setTimeout(close, CLOSES);
     };
     row.addEventListener('pointerover', enter);
+    row.addEventListener('pointermove', move);
     row.addEventListener('pointerleave', leave);
     row.addEventListener('pointerdown', close);
     row.addEventListener('scroll', close, { passive: true });
@@ -70,6 +80,7 @@ export function TabCard({ list }: { readonly list: RefObject<HTMLDivElement | nu
     return () => {
       still();
       row.removeEventListener('pointerover', enter);
+      row.removeEventListener('pointermove', move);
       row.removeEventListener('pointerleave', leave);
       row.removeEventListener('pointerdown', close);
       row.removeEventListener('scroll', close);

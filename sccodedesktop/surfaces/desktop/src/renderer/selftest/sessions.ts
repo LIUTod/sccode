@@ -536,7 +536,7 @@ async function many(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void>
     ['tabs-told-apart', () => ((said) => new Set(said).size === said.length && tabs().some((one) => one.querySelector('.beside') !== null))(tabs().map((one) => `${one.querySelector('.name')?.textContent ?? ''} · ${one.querySelector('.beside')?.textContent ?? ''}`))],
   ]);
   const seen = tabs().filter((one) => one.getBoundingClientRect().left > strip.getBoundingClientRect().left + 30).slice(0, 2);
-  const over = (tab: HTMLElement | undefined): void => void tab?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+  const over = (tab: HTMLElement | undefined): void => ['pointerover', 'pointermove'].forEach((kind) => tab?.dispatchEvent(new PointerEvent(kind, { bubbles: true, pointerType: 'mouse' })));
   const card = (): string => (present('.tab-card') ? words('.tab-card') : '');
   const saysOf = (tab: HTMLElement | undefined): boolean => {
     const id = tab?.dataset['session'] ?? '';
