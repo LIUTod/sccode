@@ -145,7 +145,7 @@ function Quit({ stays, onClose }: { readonly stays: boolean; readonly onClose: (
               {t('退出')}
             </button>
           </div>
-          {stays ? null : <p className="hint">{t('已开启「{name}」：退出只关闭窗口，任务在后台继续运行，定时任务按时执行。', { name: t('关闭窗口后继续运行') })}</p>}
+          {stays ? null : <p className="hint">{t('开启「{name}」后，退出只关闭窗口：任务在后台继续运行，定时任务按时执行。', { name: t('关闭窗口后继续运行') })}</p>}
         </div>
       </div>
     </div>

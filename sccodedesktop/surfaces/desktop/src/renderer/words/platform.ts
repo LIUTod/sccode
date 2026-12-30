@@ -18,7 +18,7 @@ export const words: Readonly<Record<string, string>> = {
   '退出 10 秒后仍未处理：需要批准的操作不执行，问题记为无人回答': 'If still open 10 seconds after quitting: actions that need approval are not run, and questions are recorded as unanswered',
   '下次打开 sccode 前不执行；错过超过 12 小时的不再补做': 'Not run until sccode is opened again; runs missed by more than 12 hours are skipped',
   '在后台按时执行': 'Run on time in the background',
-  '已开启「{name}」：退出只关闭窗口，任务在后台继续运行，定时任务按时执行。': '“{name}” is on: quitting only closes the window. Tasks keep running in the background, and scheduled tasks run on time.',
+  '开启「{name}」后，退出只关闭窗口：任务在后台继续运行，定时任务按时执行。': 'With “{name}” on, quitting only closes the window: tasks keep running in the background, and scheduled tasks run on time.',
   // settings/service.tsx: the computer kept awake while there is work
   '睡眠 休眠 电源 电池 后台': 'sleep hibernate power battery awake background',
   '关闭|awake': 'Off',
