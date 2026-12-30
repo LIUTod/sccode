@@ -1,11 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { openHome, readServers, addServer, type Home } from '@sccode/home/store';
+import type { FarMachine } from '@sccode/hands';
+import { addServer, changeServer, openHome, readServers, type FarServer, type Home, type ServerPatch } from '@sccode/home/store';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
+import { canBeFar } from '../hands/far/testing.ts';
 import { madeUpSsh, type MadeUpServer } from '../hands/servers/testing.ts';
 import { until } from '../limits.ts';
 import { dayOf, MOST_NOTES, NO_LOG, PART_MS, PARTS, readLog, withReading } from './serverlog.ts';
@@ -653,5 +655,74 @@ describe('the servers', () => {
     writeFileSync(join(home.root, 'servers.json'), '{ "db": ');
     servers.beat(now());
     expect(servers.list().map(({ name }) => name)).toEqual(['db']);
+  });
+});
+
+describe.runIf(canBeFar)('the one a project lies on', () => {
+  let open: Servers | undefined;
+  afterEach(() => {
+    open?.close();
+    open = undefined;
+  });
+  const place = (to = 'deploy@web-1.example'): FarServer => ({ server: 'web-1', added: '2026-12-30T10:00:00.000Z', to });
+  function begin(its: MadeUpServer = {}, change: ServerPatch = {}) {
+    const home = openHome(mkdtempSync(join(tmpdir(), 'sccode-servers-')), 'Own words.');
+    const user = realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-account-')));
+    mkdirSync(join(user, 'shop'));
+    writeFileSync(join(user, 'shop', 'a.txt'), 'there\n');
+    const made = madeUpSsh({ 'web-1.example': { ...its, real: user } });
+    addServer(home, { name: 'web-1', to: 'deploy@web-1.example', added: place().added });
+    if (Object.keys(change).length > 0) changeServer(home, 'web-1', change);
+    const servers = (open = openServers({ home, now: () => new Date(), environment: async () => process.env, person: made.home, ssh: made.ssh, changed: () => undefined, news: () => undefined, paces: { near: 40, far: 40, again: [60_000] } }));
+    return { servers, made, home, folder: join(user, 'shop'), machine: servers.forSessions.machine(place()) };
+  }
+  const read = (machine: FarMachine, folder: string): Promise<string> => machine.files(async (files) => ((its) => ('bytes' in its ? its.bytes.toString() : ''))(await files.read(join(folder, 'a.txt'), 100)), true);
+  const runs = async (machine: FarMachine, folder: string): Promise<string> => (await machine.ask('cat a.txt; pwd', folder)).out.toString();
+
+  test('its files and commands go by the connection there is, also where that is on its way only', async () => {
+    const { servers, machine, folder } = begin();
+    expect(await Promise.all([read(machine, folder), runs(machine, folder)])).toEqual(['there\n', `there\n${folder}\n`]);
+    expect(servers.forSessions.machine(place())).toBe(machine);
+  });
+
+  test('one that asks for a password is waited for until the person gave it, and given it again where a connection is not shared', async () => {
+    const { servers, machine, folder } = begin({ password: 'open' });
+    const comes = read(machine, folder);
+    await until(() => servers.one('web-1')?.asks !== undefined);
+    servers.answer('web-1', 'open');
+    expect(await comes).toBe('there\n');
+    // Not watched from now on: each command signs in for itself.
+    servers.change('web-1', { paused: '2026-12-30T10:00:00.000Z' });
+    expect(await runs(machine, folder)).toBe(`there\n${folder}\n`);
+  });
+
+  test('what cannot be reached says why, and is tried again by the next that is to be done there', async () => {
+    const { servers, made, machine, folder } = begin({ down: 'ssh: connect to host web-1.example port 22: Connection refused' });
+    await until(() => servers.one('web-1')?.state === 'away');
+    await expect(runs(machine, folder)).rejects.toThrow('Connection refused');
+    made.set({ 'web-1.example': { real: join(folder, '..') } });
+    expect(await runs(machine, folder)).toBe(`there\n${folder}\n`);
+  });
+
+  test('one the person has not watched is worked on all the same', async () => {
+    const { servers, machine, folder } = begin({}, { paused: '2026-12-30T10:00:00.000Z' });
+    expect(servers.one('web-1')?.state).toBe('off');
+    expect(await runs(machine, folder)).toBe(`there\n${folder}\n`);
+  });
+
+  test('taken away, nothing goes there any more; another of its name is another', async () => {
+    const { servers, machine, home, folder } = begin();
+    expect(await read(machine, folder)).toBe('there\n');
+    servers.remove('web-1');
+    await expect(read(machine, folder)).rejects.toThrow('not among the servers');
+    addServer(home, { name: 'web-1', to: 'deploy@other.example', added: '2026-12-31T10:00:00.000Z' });
+    servers.beat(new Date());
+    await expect(read(machine, folder)).rejects.toThrow('not among the servers');
+  });
+
+  test('one that runs Windows is said to be none to work on', async () => {
+    const { servers, machine, folder } = begin({ windows: true });
+    await until(() => servers.one('web-1')?.system !== undefined);
+    await expect(runs(machine, folder)).rejects.toThrow('runs Windows');
   });
 });

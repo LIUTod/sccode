@@ -137,7 +137,7 @@ describe('a connection', () => {
     // Both were asked for before it was there: one look, with what either wanted.
     expect(events[4]).toMatchObject({ look: { cores: 2, memory: { used: 8_192_000_000 }, services: { others: 1 } } });
     expect(asked).toEqual([]);
-    if (shared !== undefined) expect(existsSync(shared)).toBe(true);
+    if (shared !== undefined) await until(() => existsSync(shared));
 
     made.set({ 'web-1.example': { down: 'client_loop: send disconnect: Broken pipe' } });
     open.look();

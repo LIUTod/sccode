@@ -11,10 +11,9 @@ import { join } from 'node:path';
 
 import { placeFar, type FarPlace, type Home } from '@sccode/home/store';
 
+import { FILE_SERVICE } from '../servers/testing.ts';
 import { farMachine, type FarMachine } from './machine.ts';
 
-/** The ssh service's program for files, where this computer has one. */
-export const FILE_SERVICE = ['/usr/libexec/sftp-server', '/usr/lib/openssh/sftp-server', '/usr/lib/ssh/sftp-server', '/usr/libexec/openssh/sftp-server'].find((path) => existsSync(path));
 /** Whether such a server can be made up here. */
 export const canBeFar = process.platform !== 'win32' && FILE_SERVICE !== undefined;
 

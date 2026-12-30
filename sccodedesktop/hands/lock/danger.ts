@@ -80,7 +80,7 @@ export interface Lookup {
   /** The path the lock's table has for it. */
   known(path: string): string;
 }
-const HERE: Lookup = {
+export const HERE: Lookup = {
   path: own,
   inside,
   real,

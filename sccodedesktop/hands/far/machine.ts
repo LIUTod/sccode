@@ -29,6 +29,8 @@ export interface FarMachine {
   start(command: string, folder: string, env?: Readonly<Record<string, string>>): Promise<FarProcess>;
   /** A command of sccode's own: short, and its output whole. */
   ask(command: string, folder: string, more?: { readonly env?: Readonly<Record<string, string>>; readonly ms?: number; readonly input?: string | Buffer }): Promise<Came>;
+  /** Another machine may answer from now on (its address was changed, it was taken away): what was read of this one is forgotten, its channel shut. */
+  anew(): void;
   close(): void;
 }
 
@@ -136,6 +138,10 @@ export function farMachine(name: string, reach: Reach, idle = IDLE_MS): FarMachi
           done({ code: broke === undefined ? (code ?? undefined) : undefined, out: Buffer.concat(out), err });
         });
       });
+    },
+    anew() {
+      account = undefined;
+      drop();
     },
     close() {
       closed = true;

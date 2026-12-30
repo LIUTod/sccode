@@ -1,12 +1,16 @@
 /** The hands: this computer, and the lock at the edge of the world. */
 
 export { Allowed } from './allowed.ts';
-export { fileHands, LINE_CHARACTERS, PICTURE_BYTES, READ_BYTES, READ_LINES, READ_TEXT, type FilesSetup } from './files.ts';
+export { fileHands, LINE_CHARACTERS, PICTURE_BYTES, READ_BYTES, READ_LINES, READ_TEXT, ownDisk, type Disk, type FilesSetup } from './files.ts';
 export { hashOf, keep, Keeping, type Kept } from './keep.ts';
 export { addressIn, knownHosts, nameFor, shownAs, sshConfig, type Address, type KnownHost, type Reached } from './servers/config.ts';
 export { openAskpass, type Askpass, type Prompt } from './servers/askpass.ts';
 export { wayTo, type Program, type Way } from './servers/way.ts';
-export { dial, type Dial, type DialEvent, type DialWhy, type HostKey } from './servers/dial.ts';
+export { dial, FOR_OURS, type Dial, type DialEvent, type DialWhy, type HostKey } from './servers/dial.ts';
+export { farMachine, farWhy, type FarMachine } from './far/machine.ts';
+export { farDisk, farLookup } from './far/disk.ts';
+export { quoted } from './far/run.ts';
+export { FarError, type FarStat, type Sftp } from './far/sftp.ts';
 export { busyBetween, mostOf, type Look as ServerLook, type Service as ServiceNow, type Wanted } from './servers/look.ts';
 export { openLibrary, ownChannel, type Library, type LibraryHandler } from './library.ts';
 export { CALL_MS, callable, connectServer, START_MS, WAIT_MS, withoutKeys, type Auth, type McpSetup, type Offer, type Server, type ServerSettings, type ServerState, type ServiceResult, type TroubleKind, type Why } from './mcp.ts';
@@ -15,10 +19,10 @@ export { signIn, SignInTrouble, signOut, withGrant, type Grant, type SignInKind,
 export { PAGE_BYTES, PAGE_CHARACTERS, readableText, webFetchHand, type WebSetup } from './web.ts';
 export { webSearchHand, type SearchHand, type SearchSetup } from './search.ts';
 export { bwrapArguments, findConfinement, seatbeltProfile, type Confinement } from './lock/confine.ts';
-export { describeDanger, lockOf, OUTWARD, type Action, type Answered, type Ask, type Asking, type Decision, type Lock, type LockSetup, type Mode, type Proposed } from './lock/lock.ts';
+export { describeDanger, lockOf, OUTWARD, type Action, type Answered, type Ask, type Asking, type Decision, type Lock, type LockSetup, type Mode, type OnServer, type Proposed } from './lock/lock.ts';
 export { toGate } from './gate.ts';
 export { describeRule, offersFor, ruling } from './lock/rules.ts';
-export { type Danger, type DangerKind, type Lost, type LostIn } from './lock/danger.ts';
+export { HERE, type Danger, type DangerKind, type Lookup, type Lost, type LostIn } from './lock/danger.ts';
 export { holdsKeys, keysUnder } from './lock/secrets.ts';
 export { commandsIn, type Command } from './lock/reading.ts';
 export { printedText, rewritten, textIn } from './encoding.ts';

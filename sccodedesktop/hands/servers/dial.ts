@@ -111,6 +111,17 @@ const STUCK_MS = 10 * 60_000;
 /** What is kept of what ssh says, and the longest one look may be. */
 const [SAID, MOST] = [16_384, 1_048_576];
 
+/** How each connection of sccode's own is made. */
+export const FOR_OURS: readonly string[] = [
+  'ConnectTimeout=10',
+  'ServerAliveInterval=15',
+  'ServerAliveCountMax=3',
+  // What the person's settings have beside a sign-in is for their own: a tunnel can be opened once, a command runs in place of ours.
+  'ClearAllForwardings=yes',
+  'RemoteCommand=none',
+  'PermitLocalCommand=no',
+];
+
 export function dial(setup: DialSetup): Dial {
   const { name, config, shared, heard, windows = false, sure = false, patienceMs = LOOK_MS } = setup;
   const mark = `sccode${randomBytes(6).toString('hex')}`;
@@ -262,13 +273,7 @@ export function dial(setup: DialSetup): Dial {
 
   if (shared !== undefined) rmSync(shared, { force: true });
   const options = [
-    'ConnectTimeout=10',
-    'ServerAliveInterval=15',
-    'ServerAliveCountMax=3',
-    // What the person's settings have beside a sign-in is for their own: a tunnel can be opened once, a command runs in place of ours.
-    'ClearAllForwardings=yes',
-    'RemoteCommand=none',
-    'PermitLocalCommand=no',
+    ...FOR_OURS,
     ...(shared === undefined ? [] : ['ControlMaster=yes', 'ControlPersist=no', `ControlPath=${shared.replaceAll('%', '%%')}`]),
   ];
   const argv = [...(setup.first ?? []), '-F', config, '-v', '-T', '-x', ...options.flatMap((one) => ['-o', one]), '--', name, windows ? WINDOWS_READER : 'sh'];

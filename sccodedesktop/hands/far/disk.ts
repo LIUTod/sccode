@@ -54,14 +54,14 @@ export function farLookup(machine: FarMachine, place: Pick<FarPlace, 'root' | 'f
   };
 }
 
-/** `own`: this computer's disk; `isHere`: a path of this computer's that the model was told of. */
-export function farDisk(machine: FarMachine, place: Pick<FarPlace, 'root' | 'folder'>, own: Disk, isHere: (path: string) => boolean): Disk {
+/** `own`: this computer's disk; `isHere`: a path of this computer's that the model was told of; `folder`: what relative paths are relative to there. */
+export function farDisk(machine: FarMachine, place: Pick<FarPlace, 'root' | 'folder'>, own: Disk, isHere: (path: string) => boolean, folder = place.folder): Disk {
   const there = (path: string): string | undefined => thereOf(place, path);
   return {
     async at(path) {
       const given = there(resolve(path)) ?? path;
       if (given === path && isHere(path)) return own.at(path);
-      const its = await pathThere(machine, place.folder, given);
+      const its = await pathThere(machine, folder, given);
       return standsFor(place, await machine.files((files) => files.real(its), true));
     },
     named: (path) => there(path) ?? own.named(path),

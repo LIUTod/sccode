@@ -13,8 +13,8 @@ import { isIP } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { addressIn, busyBetween, dial, knownHosts, mostOf, nameFor, onPath, openAskpass, ownChannel, shownAs, sshConfig, wayTo, type Address, type Askpass, type Dial, type DialEvent, type DialWhy, type Environment, type HostKey, type KnownHost, type Program, type Prompt, type Reached, type ServerLook as Look, type ServiceNow, type Wanted, type Way } from '@sccode/hands';
-import { addServer, changeServer, isServerName, LINES, readServers, removeServer, renameOver, type Home, type KeptServer, type ServerPatch, type ServerReading } from '@sccode/home/store';
+import { addressIn, busyBetween, dial, FarError, farMachine, FOR_OURS, knownHosts, mostOf, nameFor, onPath, openAskpass, ownChannel, shownAs, sshConfig, wayTo, type Address, type Askpass, type Dial, type DialEvent, type DialWhy, type Environment, type FarMachine, type HostKey, type KnownHost, type Program, type Prompt, type Reached, type ServerLook as Look, type ServiceNow, type Wanted, type Way } from '@sccode/hands';
+import { addServer, changeServer, isServerName, LINES, readServers, removeServer, renameOver, sameServer, type FarServer, type Home, type KeptServer, type ServerPatch, type ServerReading } from '@sccode/home/store';
 
 import { checksOn, dayHere, dayOf, dropLog, NO_LOG, PART_MS, readLog, withNote, withReading, writeLog, type ServerLog, type ServerNote } from './serverlog.ts';
 
@@ -148,6 +148,8 @@ export interface ServersForSessions {
   all(): readonly SessionServer[];
   /** The way there of one session: to those it is joined to, and to no others. */
   wayFor(joined: (server: Pick<SessionServer, 'name' | 'added'>) => boolean): SessionWay;
+  /** The one a project lies on (`home/store/far.ts`), for its files and commands: all sessions share it. */
+  machine(which: FarServer): FarMachine;
 }
 export interface SessionWay {
   /** Undefined while there is no server. What is started with it goes by it for as long as it runs. */
@@ -206,6 +208,8 @@ export const CHECKS_A_DAY = 3;
 /** What was not looked through at its time is within so long after it. */
 const PATROL_LATE_MS = 12 * 3_600_000;
 const SERVICES_MS = 60_000;
+/** What is to be done there waits so long for one that is on its way in. */
+const COMES_MS = 20_000;
 /** What no new try will mend: it waits for the person. */
 const STAYS: ReadonlySet<DialWhy> = new Set(['ssh', 'changed', 'declined', 'denied']);
 
@@ -265,7 +269,10 @@ export function openServers(setup: ServersSetup): Servers {
   const time = (): number => now().getTime();
   let telling: ReturnType<typeof setTimeout> | undefined;
   const others = new Set<string>();
+  /** Told each time one of them stands otherwise. */
+  const waits = new Set<() => void>();
   const changed = (one?: Held): void => {
+    for (const go of [...waits]) go();
     if (closed) return;
     if (one !== undefined) others.add(one.its.name);
     telling ??= setTimeout(() => {
@@ -298,6 +305,8 @@ export function openServers(setup: ServersSetup): Servers {
     dial?: Dial;
     alias: boolean;
     tries: number;
+    /** How often a connection to it has ended, or did not come. */
+    ends: number;
     again?: ReturnType<typeof setTimeout>;
     next?: ReturnType<typeof setTimeout>;
     step: ServerStep;
@@ -340,6 +349,7 @@ export function openServers(setup: ServersSetup): Servers {
   /** What the person gave to get in, by where and what was asked, while sccode runs. */
   const given = new Map<string, string>();
   const askedAt = ({ its }: Held): string => `${shownAs(its)}\n`;
+  const asked = (one: Held, prompt: Prompt): string => `${askedAt(one)}${prompt.kind}\n${prompt.text}`;
   const forget = (one: Held): void => {
     for (const key of [...given.keys()]) if (key.startsWith(askedAt(one))) given.delete(key);
   };
@@ -596,6 +606,7 @@ export function openServers(setup: ServersSetup): Servers {
         delete one.there;
         delete one.last;
         delete one.before;
+        one.ends += 1;
         one.step = 'net';
         if (event.why === 'denied') forget(one);
         const { away } = one;
@@ -634,7 +645,7 @@ export function openServers(setup: ServersSetup): Servers {
     return (prompt: Prompt, key: HostKey | undefined): Promise<string | undefined> => {
       if (closed || one.line !== line) return Promise.resolve(undefined);
       // Its text names the host: one that is reached through another may ask for both.
-      const about = `${askedAt(one)}${prompt.kind}\n${prompt.text}`;
+      const about = asked(one, prompt);
       const had = given.get(about);
       if (had !== undefined && !tried.has(about)) {
         tried.add(about);
@@ -696,7 +707,71 @@ export function openServers(setup: ServersSetup): Servers {
     changed(one);
   }
 
-  const newOne = (its: KeptServer, alias: boolean, log: ServerLog): Held => ({ its, alias, line: 0, tries: 0, step: 'net', over: {}, failed: new Map(), quiet: false, log, wrote: 0 });
+  /** Until one that is to be worked on is reached. One the person has not watched is reached by each command for itself. */
+  const reached = async (one: Held): Promise<void> => {
+    if (one.its.paused !== undefined) return;
+    const said = (): string => (one.away === undefined || one.away.said === '' ? `it cannot be reached (${one.away?.why ?? 'other'})` : one.away.said);
+    if (one.away !== undefined && STAYS.has(one.away.why)) throw new FarError('gone', said());
+    const { ends } = one;
+    const until = Date.now() + COMES_MS;
+    // It waits for its next try: that is now.
+    if (one.dial === undefined) void connect(one);
+    while (one.dial === undefined || one.step !== 'read') {
+      if (closed || held.get(one.its.name) !== one) throw new FarError('gone', 'it is not there any more');
+      if (one.ends !== ends) throw new FarError('gone', said());
+      const left = until - Date.now();
+      if (left <= 0) {
+        if (one.asks === undefined) return;
+        throw new FarError('gone', 'it asks for something to sign in, which the person has not given yet; the SSH page of the window has the question');
+      }
+      await new Promise<void>((done) => {
+        const over = (): void => {
+          clearTimeout(timer);
+          waits.delete(over);
+          done();
+        };
+        const timer = setTimeout(over, left);
+        waits.add(over);
+      });
+    }
+  };
+  /** Until others can go through its connection: ssh opens that way a moment after it says that it is in. */
+  const open = async (one: Held, folder: string): Promise<void> => {
+    const path = one.dial === undefined ? undefined : sharedOf(folder, one);
+    for (let n = 0; path !== undefined && n < 100 && one.dial !== undefined && !existsSync(path); n += 1) await new Promise((done) => setTimeout(done, 20));
+  };
+  /** What stands for each of them where projects lie on it. */
+  const machines = new Map<string, FarMachine>();
+  const machineOf = ({ server, added, to, port }: FarServer): FarMachine => {
+    const key = JSON.stringify([server, added, to, port ?? 22]);
+    const had = machines.get(key);
+    if (had !== undefined) return had;
+    const made = farMachine(server, async (before, after) => {
+      const one = [...held.values()].find(({ its }) => sameServer({ server, added, to, ...(port === undefined ? {} : { port }) }, { ...its, server: its.name }));
+      if (one === undefined) throw new FarError('gone', 'it is not among the servers of sccode any more');
+      await reached(one);
+      if (one.windows !== undefined) throw new FarError('unsupported', 'it runs Windows, where sccode does not work in a project yet');
+      const at = await openGround();
+      await open(one, at.folder);
+      // Where the connection cannot be shared each signs in for itself, with what the person gave before.
+      const tried = new Set<string>();
+      const answers = at.askpass.for((prompt) => {
+        const about = asked(one, prompt);
+        const again = tried.has(about);
+        tried.add(about);
+        return Promise.resolve(again ? undefined : given.get(about));
+      });
+      return { argv: [at.program, ...(setup.ssh?.first ?? []), '-F', configAt(at.folder), '-T', '-x', ...FOR_OURS.flatMap((option) => ['-o', option]), ...before, '--', one.its.name, ...after], env: { ...at.env, ...answers.env }, done: answers.done };
+    });
+    machines.set(key, made);
+    return made;
+  };
+  /** Those of this one, where it is another machine from now on, or none. */
+  const anew = ({ its }: Held): void => {
+    for (const [key, machine] of machines) if ((JSON.parse(key) as [string])[0] === its.name) machine.anew();
+  };
+
+  const newOne = (its: KeptServer, alias: boolean, log: ServerLog): Held => ({ its, alias, line: 0, tries: 0, ends: 0, step: 'net', over: {}, failed: new Map(), quiet: false, log, wrote: 0 });
   /** `atOnce`: what sessions have under way there ends as well. */
   const stop = (one: Held, atOnce = false): void => {
     one.line += 1;
@@ -740,6 +815,7 @@ export function openServers(setup: ServersSetup): Servers {
     for (const [name, one] of held) {
       if (names.has(name)) continue;
       stop(one);
+      anew(one);
       held.delete(name);
     }
     const aliases = all.some(({ to, name }) => to === name) ? new Set(knownHosts(person).map(({ name }) => name)) : new Set<string>();
@@ -760,6 +836,7 @@ export function openServers(setup: ServersSetup): Servers {
           // Another machine, for all that is known: what was read and given there was of the one before. What happened to it stays.
           forget(had);
           stop(had);
+          anew(had);
           for (const key of ['at', 'own', 'system', 'windows', 'shell', 'unread', 'key', 'stood', 'services'] as const) delete had[key];
           const { parts: _parts, last: _last, ailing: _ailing, ...log } = had.log;
           had.log = { ...NO_LOG, ...log };
@@ -955,6 +1032,7 @@ export function openServers(setup: ServersSetup): Servers {
       const one = must(name);
       removeServer(home, name);
       stop(one, true);
+      anew(one);
       held.delete(name);
       forget(one);
       dropLog(home, name);
@@ -986,6 +1064,7 @@ export function openServers(setup: ServersSetup): Servers {
           return { name: its.name, address: shownAs(its), added: its.added, hosts, ...(port === undefined ? {} : { port }), ...(its.projects === undefined ? {} : { projects: its.projects }), ...(one.system === undefined ? {} : { system: one.system }), ...(apartNow(one) ? { apart: true } : {}) };
         });
       },
+      machine: machineOf,
       wayFor(joined) {
         const one: Parameters<typeof ways.add>[0] = { joined };
         ways.add(one);
@@ -1026,6 +1105,8 @@ export function openServers(setup: ServersSetup): Servers {
     close() {
       closed = true;
       clearTimeout(telling);
+      for (const go of [...waits]) go();
+      for (const machine of machines.values()) machine.close();
       for (const one of [...held.values(), ...(coming === undefined ? [] : [coming])]) {
         if (one !== coming) writeLog(home, one.its.name, one.log);
         stop(one, true);

@@ -4,7 +4,7 @@
  * one fill up, end or come back.
  */
 
-import { mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -42,13 +42,19 @@ export interface MadeUpServer {
   readonly containers?: string;
   /** Which programs there are: name and memory in bytes. */
   readonly programs?: Readonly<Record<string, number>>;
+  /** A folder of this computer that is the account's own there: files and commands of a project are this computer's own then. */
+  readonly real?: string;
   /** What a command run there prints; any other prints nothing. `exit N` as the first line: how it ends. */
   readonly runs?: Readonly<Record<string, string>>;
 }
 
+/** The ssh service's program for files, where this computer has one. */
+export const FILE_SERVICE = ['/usr/libexec/sftp-server', '/usr/lib/openssh/sftp-server', '/usr/lib/ssh/sftp-server', '/usr/libexec/openssh/sftp-server'].find((path) => existsSync(path));
+
 const PROGRAM = `
+const FILE_SERVICE = ${JSON.stringify(FILE_SERVICE ?? '')};
 import { appendFileSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 const [, , world, ...argv] = process.argv;
 const its = () => JSON.parse(readFileSync(world, 'utf8'));
 const say = (text) => process.stderr.write(text + '\\n');
@@ -74,7 +80,15 @@ const print = 'SHA256:p2QmXc7Rk1vT9dLw4ZbNf8sYh3GjUe6AqKo5xMiVtBE';
 if (!reads) {
   // Through the connection that is there, nothing is asked again.
   const through = /ControlPath "?(.*?)"?\\n/.exec(known)?.[1];
-  if (first.password !== undefined && !(through !== undefined && existsSync(through))) { say('deploy@' + host + ': Permission denied (publickey,password).'); process.exit(255); }
+  if (first.password !== undefined && !(through !== undefined && existsSync(through))) {
+    const { status, stdout } = process.env.SSH_ASKPASS === undefined ? { status: 1, stdout: '' } : ask('deploy@' + host + "'s password: ");
+    if (status !== 0 || stdout.replace(/\\n$/, '') !== first.password) { say('deploy@' + host + ': Permission denied (publickey,password).'); process.exit(255); }
+  }
+  if (first.real !== undefined && (command === 'sftp' || command.startsWith('exec /bin/sh '))) {
+    const [program, ...args] = command === 'sftp' ? [FILE_SERVICE] : ['/bin/sh', '-c', command];
+    const { code } = await new Promise((done) => spawn(program, args, { stdio: 'inherit', env: { HOME: first.real, SHELL: '/bin/sh', PATH: process.env.PATH, SSH_CONNECTION: '192.0.2.1 50000 192.0.2.9 22' } }).once('close', (code) => done({ code })));
+    process.exit(code ?? 255);
+  }
   const out = first.runs?.[command] ?? '';
   const code = /^exit (\\d+)\\n/.exec(out);
   process.stdout.write(code === null ? out : out.slice(code[0].length));
@@ -136,7 +150,8 @@ if (!reads) {
     for (const line of lines) setTimeout(() => look(line), of().slow ?? 0);
   });
   process.stdin.on('end', () => process.exit(0));
-  if (shared !== undefined) { try { writeFileSync(shared, ''); } catch {} process.on('exit', () => rmSync(shared, { force: true })); }
+  // As ssh does, a moment after it has said that it is in.
+  if (shared !== undefined) { setTimeout(() => { try { writeFileSync(shared, ''); } catch {} }, 5); process.on('exit', () => rmSync(shared, { force: true })); }
 }
 `;
 
