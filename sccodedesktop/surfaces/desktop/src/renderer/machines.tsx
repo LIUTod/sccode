@@ -51,7 +51,7 @@ export function openServer(id: string): void {
 
 const READINGS = ['cpu', 'memory', 'disk'] as const;
 const saidOf = (one: ServerView, doing: DoneThere | undefined): string | undefined =>
-  one.asks !== undefined ? askLine(one.asks.kind) : doing?.looks === true ? (doing.is === 'wait' ? t('待批准') : t('正在检查')) : one.state === 'away' ? t('已断开 {time}', { time: lasted(one.since) }) : one.state === 'off' ? t('已暂停') : one.state === 'comes' ? t('正在连接') : one.trouble?.what === 'service' ? t('{name} 异常', { name: one.trouble.name }) : undefined;
+  one.asks !== undefined ? askLine(one.asks.kind) : doing?.looks === true ? (doing.is === 'wait' ? t('待批准') : t('正在检查')) : one.state === 'away' ? t('已断开 {time}', { time: lasted(one.since) }) : one.state === 'off' ? t('已暂停') : one.state === 'comes' ? t('正在连接') : one.trouble?.what === 'service' ? t('{name} 异常', { name: one.trouble.name }) : one.unread !== undefined ? t('无读数') : undefined;
 const machineOf = (one: ServerView, doing: DoneThere | undefined): Machine => ({
   id: one.name,
   name: one.name,

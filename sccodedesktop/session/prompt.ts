@@ -76,6 +76,9 @@ interface Server {
   readonly name: string;
   readonly address: string;
   readonly system?: string;
+  /** It runs Windows, and what reads a command sent there, once that is known. */
+  readonly windows?: true;
+  readonly shell?: string;
   readonly apart?: true;
 }
 /** `shell`, `user`: the account's own there, once that was read; `away`: why nothing of it could be read. */
@@ -148,7 +151,7 @@ function project(s: Surroundings): string {
     lines.push(`- That folder is a copy of ${of} made for this session: a git worktree with a branch of its own, written like any project though it lies in sccode's home. The person and other sessions work in ${of} itself; what is done here stays here until the person brings it over.${lacks.length === 0 ? '' : ` The copy began without ${lacks.join(' and without ')}.`}`);
   }
   for (const { path, git } of s.folders ?? []) lines.push(`${BESIDE}${at(path, git)} This session works in it as in the project.${s.copy === undefined ? '' : ' It is the folder itself, not a copy.'}`);
-  const named = (servers: readonly Server[]): string => servers.map(({ name, address, system, apart }) => `${name} (${[address, ...(system === undefined || system === '' ? [] : [system]), ...(apart === undefined ? [] : ['not reachable from here: it takes a password, which no command can give'])].join(', ')})`).join('; ');
+  const named = (servers: readonly Server[]): string => servers.map(({ name, address, system, windows, shell, apart }) => `${name} (${[address, ...(system === undefined || system === '' ? [] : [system]), ...(windows === undefined || shell === undefined ? [] : [`commands read by ${shell}`]), ...(apart === undefined ? [] : ['not reachable from here: it takes a password, which no command can give'])].join(', ')})`).join('; ');
   if (s.servers !== undefined) lines.push(`${SERVERS}${named(s.servers)}. \`ssh <name> '<command>'\` runs a command there, ${process.platform === 'win32' ? FROM_CODE_ON_WINDOWS : 'also from code'}; scp, sftp and rsync take the same names. What only looks there is not asked about; an undo does not bring back what was changed there.`);
   if (s.serversNear !== undefined) lines.push(`${SERVERS_NEAR}${named(s.serversNear)}. The first command there asks them, in every mode; a yes joins this session.`);
   // Of one beginning in every mode, so that a change of mode is told as one line in place of another (`linesSince`).

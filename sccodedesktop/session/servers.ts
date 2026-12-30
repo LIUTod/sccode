@@ -1156,7 +1156,7 @@ export function openServers(setup: ServersSetup): Servers {
           const itself = bare(own?.to ?? its.to);
           const port = own?.port ?? its.port;
           const hosts = [...new Set([itself, ...theirs.filter(({ to, port }) => bare(to) === itself && (alias || (port ?? 22) === (its.port ?? 22))).map(({ name }) => name)])].filter((host) => host !== its.name);
-          return { name: its.name, address: shownAs(its), added: its.added, hosts, ...(port === undefined ? {} : { port }), ...(its.projects === undefined ? {} : { projects: its.projects }), ...(one.system === undefined ? {} : { system: one.system }), ...(apartNow(one) ? { apart: true } : {}) };
+          return { name: its.name, address: shownAs(its), added: its.added, hosts, ...(port === undefined ? {} : { port }), ...(its.projects === undefined ? {} : { projects: its.projects }), ...(one.system === undefined ? {} : { system: one.system }), ...(one.windows === undefined ? {} : { windows: true, ...(one.shell === undefined ? {} : { shell: one.shell }) }), ...(apartNow(one) ? { apart: true } : {}) };
         });
       },
       machine: machineOf,

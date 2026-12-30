@@ -82,6 +82,8 @@ export const walk: AreaWalk = {
     'servers-join': '沒有接入的服務器：完全放行也先問', 'join-asked': '標題是接入 db 並運行命令，寫明批准後可以繼續使用', 'servers-joined': '批准之後接入了兩台', 'joined-two': '輸入框下面是兩台',
     'servers-line': '拖動閾值', 'line-kept': '內存的閾值改了，另外兩項沒變',
     'servers-away': '連接中斷：讀數變淡，寫明上次何時讀到', 'away-said': '寫著原因和每 30 秒重試',
+    'servers-windows': 'Windows 服務器：讀數、服務和 Linux 的一樣', 'windows-reads': '寫著系統，三項讀數都有',
+    'servers-unread': '讀不到狀態的系統：寫明能用什麼', 'unread-said': '寫著系統的名字，會話和終端可用', 'servers-bench-unread': '工作台：讀不到狀態的寫著無讀數', 'bench-unread': '不是空的',
     'servers-many': '十台：每台一行小字，三根柱', 'many-short': '本機在前，十台都在', 'servers-many-narrow': '十台，620 寬',
     'servers-light': '淺色、英文', 'servers-wall': '壁紙', 'servers-day': '淺色的壁紙', 'servers-narrow': '480 寬：只有列表', 'servers-narrow-one': '480 寬：點開的一台佔滿',
     'servers-bench-thin': '工作台，本機和一台，365 寬、英文', 'thin-fits': '沒有橫向溢出',
@@ -319,6 +321,25 @@ export const walk: AreaWalk = {
     const noted = one(web)!.notes.some((its) => its.kind === 'check' && 'session' in its && its.session === begun);
     all('.ext-page .segmented button').find((its) => its.textContent === '仅通知')?.click();
     await until(() => !one(web)!.looks, 5000);
+
+    // ---------- other systems
+    for (const name of ['win', 'bsd']) {
+      await serverActions.add(`ops@${name}.shop.test`);
+      await until(() => one(name) !== undefined, 15_000);
+    }
+    await open('win');
+    await until(() => all('.sv-row').length === 4, 15_000);
+    await pause(900);
+    await step('servers-windows', [['windows-reads', () => text('.ext-page').includes('Windows Server 2022') && all('.sv-row b').every((its) => /^\d+%$/.test(its.textContent ?? ''))], ['page-fits', fits]]);
+    await open('bsd');
+    await step('servers-unread', [['unread-said', () => /FreeBSD 14\.2.*会话和终端可正常使用/.test(text('.ext-page [data-is="unread"]'))], ['page-fits', fits]]);
+    closeSmallWindow();
+    actions.activate(BENCH);
+    await until(() => machines().some((its) => its.includes('bsd')), 10_000);
+    await pause(600);
+    await step('servers-bench-unread', [['bench-unread', () => machines().some((its) => its.includes('bsd') && its.includes('无读数'))], ['bench-in-line', () => aligned('.gg-box')]]);
+    for (const name of ['win', 'bsd']) serverActions.act(name, 'remove');
+    await until(() => one('win') === undefined && one('bsd') === undefined, 8000);
 
     // ---------- many
     for (let n = 1; n <= 6; n += 1) {

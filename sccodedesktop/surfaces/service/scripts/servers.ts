@@ -31,6 +31,8 @@ const WORLD: Readonly<Record<string, MadeUpServer>> = {
   'db.shop.test': { ...PLAIN, at: '203.0.113.20', own: '10.0.4.20', cpu: 0.18, memory: 0.74, disk: 0.41, password: 'open sesame', runs: { 'df -h': 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/vda1       200G   82G  118G  41% /\n' } },
   'web-2.shop.test': { ...PLAIN, down: TIMED_OUT },
   'staging.shop.test': { ...PLAIN, at: '198.51.100.8', own: '198.51.100.8', cpu: 0.06, memory: 0.31, disk: 0.22, unknown: true },
+  'win.shop.test': { system: 'Windows Server 2022', windows: true, at: '203.0.113.50', own: '10.0.4.50', cpu: 0.24, memory: 0.56, disk: 0.63, services: ['W3SVC', 'MSSQLSERVER'].map((name) => unit(name, 'running')).join('\n\n') },
+  'bsd.shop.test': { system: 'FreeBSD 14.2', unread: '', at: '203.0.113.51', own: '10.0.4.51' },
   'nas.shop.test': { ...PLAIN, at: '192.168.1.20', own: '192.168.1.20', cpu: 0.05, memory: 0.22, disk: 0.71 },
   ...Object.fromEntries(Array.from({ length: 6 }, (_, n) => [`job-${String(n + 1)}.shop.test`, { ...PLAIN, at: `203.0.113.${String(31 + n)}`, own: `10.0.4.${String(31 + n)}`, cpu: 0.1 + n * 0.12, memory: 0.3 + n * 0.07, disk: 0.2 + n * 0.05 }])),
 };

@@ -181,7 +181,6 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
           </section>
         )}
         <Projects one={one} />
-        <Opened one={one} />
         {(services.length === 0 && one.system === undefined) || one.unread !== undefined ? null : (
           <section>
             <h4>{t('服务和容器')}</h4>
@@ -217,6 +216,7 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
             })}
           </ul>
         </section>
+        <Opened one={one} />
         {one.unread !== undefined ? null : <section className="whole">
           <h4>{t('巡检和通知')}</h4>
           <div className="sv-set">

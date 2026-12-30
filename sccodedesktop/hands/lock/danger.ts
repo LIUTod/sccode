@@ -18,6 +18,7 @@ import { asWindows } from '../gitbash.ts';
 import { hostAt, reachesOut, runThere } from './outward.ts';
 import { inside, real, writeVerdict, type Places } from './places.ts';
 import { commandsIn, type Command, type Dialect, type Word } from './reading.ts';
+import { takenAwayInWindows } from './windows.ts';
 
 export type DangerKind =
   /** Files deleted that an undo does not bring back. */
@@ -903,7 +904,11 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
           else if (!['git', 'cd', 'pushd', 'popd', 'xargs', 'sqlite3', 'duckdb'].includes(does)) await run({ ...one, within: [...command.within, -1] }, undefined, deep + 1, text, { start, end });
         }
       };
-      return there(runThere(words.slice(1)), depth);
+      const line = runThere(words.slice(1));
+      // One of Windows is read as its shells do: `del` and the like are nothing on another system.
+      const gone = line === undefined ? undefined : takenAwayInWindows(line);
+      if (gone !== undefined) return void dangers.push({ kind: 'remote', start, end, what: gone.slice(0, NAMED) });
+      return there(line, depth);
     }
     if (SHELLS.has(program) || program === 'eval') {
       const given = program === 'eval' ? (args.includes(undefined) ? undefined : known(args).join(' ')) : args[args.findIndex((arg) => arg !== undefined && /^-[a-z]*c$/.test(arg)) + 1];

@@ -8,6 +8,7 @@ import { programOf, startedIn } from './danger.ts';
 import { looksOnly } from './looks.ts';
 import { looksThere } from './outward.ts';
 import { commandsIn, type Command, type Dialect, type Word } from './reading.ts';
+import { looksAtWindows } from './windows.ts';
 
 export interface LockServer {
   readonly name: string;
@@ -16,6 +17,8 @@ export interface LockServer {
   /** Where it listens there, when that is not 22. */
   readonly port?: number;
   readonly joined: boolean;
+  /** It runs Windows: what is run there is read as its shells do. */
+  readonly windows?: true;
 }
 export interface Far {
   /** Those it goes to, each once. */
@@ -140,6 +143,9 @@ export function farIn(line: string, servers: readonly LockServer[], shell?: { re
     if (its.length > 0) marks.push({ start: (startedIn(command.words)[0] ?? command).start, end: command.end });
   }
   if (found.size === 0) return undefined;
-  const far = (words: readonly Word[]): boolean => goes('ssh', words, 0).length > 0 && looksThere(words);
+  const far = (words: readonly Word[]): boolean => {
+    const its = goes('ssh', words, 0);
+    return its.length > 0 && looksThere(words, its.some(({ windows }) => windows === true) ? looksAtWindows : undefined);
+  };
   return { servers: [...found], looks: looksOnly(line, { cwd: '/', dialect: shell?.dialect, far })?.unnamed.length === 0, marks };
 }
