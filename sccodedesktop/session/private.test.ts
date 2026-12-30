@@ -22,6 +22,8 @@ const RUN = 'q7Lm2XvB9tKd4RzP1wYc8NsG5hJf3EuA6oTi0VeW';
 const BODY = ['MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7Zk3v', 'uXq9Lw2TnB4eRz8KpHs1VdYc6JmFa0GiQtEoWbNxSr5UlDyPkCgMhZf7', 'Tz+4/Q=='];
 const BEGIN = made('-----BEGIN ', 'PRIVATE KEY-----');
 const PEM = [BEGIN, ...BODY, '-----END PRIVATE KEY-----'].join('\n');
+const HEX = made('4f9a0c7d21b84e6a', 'b1c20d9e8f7a6b5c');
+const UUID = made('4f9a0c7d', '-21b8-4e6a', '-b1c2-0d9e8f7a6b5c');
 const LOGIN = 'https://login.shop.test/authorize?client_id=shop-cli&state=9f2c71ab&code_challenge=Yx81kQ';
 
 describe('keys', () => {
@@ -61,12 +63,28 @@ describe('keys', () => {
     ['set in Windows', 'setx SHOP_API_KEY "4f9a0c7d21b84e6a" & set SHOP_TOKEN=4f9a0c7d21b84e6a&& node a.js', 'setx SHOP_API_KEY "•••" & set SHOP_TOKEN=•••&& node a.js'],
     ['of two parts', `use ${made('4f9a0c7d21b84e6a', '4f9a0c7d21b84e6a', '.x9Kd2LmQ7vRt4Yb8')} for it`, 'use ••• for it'],
     ['with spaces in it', 'MAIL_PASS=abcd efgh ijkl mnop\nMAIL_PORT=465', 'MAIL_PASS=•••\nMAIL_PORT=465'],
+    ['by the word key alone', `我的 key：${UUID}\nkey 是 ${HEX}，the key is ${HEX}.\nkey = "${HEX}"\n{"key":"${UUID}","name":"shop"}`, '我的 key：•••\nkey 是 •••，the key is •••.\nkey = "•••"\n{"key":"•••","name":"shop"}'],
+    ['a user and a password as one, in a settings file', `{"auths":{"registry.shop.test":{"auth":"${btoa('shop:hunter2')}"}}}`, '{"auths":{"registry.shop.test":{"auth":"•••"}}}'],
+    ['typed for a program that asks', `expect -c 'spawn ssh root@box; expect "password:"; send "Abc12345\\r"; interact'`, `expect -c 'spawn ssh root@box; expect "password:"; send "•••\\r"; interact'`],
+    ['the same on lines of its own, and in Python', `expect "*assword:"\nsend -- "Abc12345\\r"\nchild.expect('Password:')\nchild.sendline('Abc12345')`, `expect "*assword:"\nsend -- "•••\\r"\nchild.expect('Password:')\nchild.sendline('•••')`],
+    ['typed into a page', `await page.getByLabel("密码：").fill("Abc12345"); await page.fill('input[name="password"]', 'Abc12345');`, `await page.getByLabel("密码：").fill("•••"); await page.fill('input[name="password"]', '•••');`],
     ['a part of a path', `https://docs.shop.test/document/d/${RUN}/edit`, 'https://docs.shop.test/document/d/•••/edit'],
     ['whole, on its lines', `before\n${PEM}\nafter`, 'before\n•••\nafter'],
     ['with no end, cut off there', `${PEM.slice(0, 90)}\n\n[… 1200 characters in between …]`, '•••\n\n[… 1200 characters in between …]'],
     ['with no beginning, cut off there', `[… 1200 characters in between …]\n\n${PEM.slice(60)}\nDone.`, '[… 1200 characters in between …]\n\n•••\nDone.'],
   ])('%s', (_how, text, said) => {
     expect(told(text)).toBe(said);
+  });
+
+  it('a name for a password at the end of what stands between quotes says nothing of what comes after them', () => {
+    for (const text of [
+      'await expect(page.getByText("密码：")).toBeVisible();',
+      '{"text":"Enter password:","other":"value 12"}',
+      JSON.stringify('print("Password:", end="")'),
+      '“密码：”和“账号：”两项',
+      `echo "password:" && ls 'a b'`,
+    ])
+      expect(told(text)).toBe(text);
   });
 
   it('the text around a key that is only spoken of stays', () => {

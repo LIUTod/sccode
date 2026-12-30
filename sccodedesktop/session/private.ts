@@ -171,13 +171,16 @@ const ID = /^(?:(?:sha\d{1,3}|md5|req|request|msg|call|toolu|chatcmpl|resp|run|t
 const PASSWORD = 'pass(?:word|wd|phrase|code)|pwd|密码|密碼|口令|授权码|授權碼';
 const PASSWORDS = `${PASSWORD}|pass`;
 const TOKENS = '(?:api|app|access|private|secret|auth|encryption|signing|master|client|license|account|storage|deploy|session|shared|service)[ _-]?key|(?<=[?&])key|(?<![A-Za-z])[as]k|secret|token|credential|(?<=[_-])auth|密钥|密鑰|秘钥|令牌';
+/** Names many things more, so what it is given is looked at as well: a key by its look, a user and a password as one. */
+const ALSO = String.raw`(?<![\w$.-])(?:key|auth)`;
 /** What stands between a name for a secret and the secret, also in Markdown: `:`, `=`, 是, "is:". */
 const SET = String.raw`${QUOTE}?\]?\*{0,3}(?:[ \t]|%20){0,20}(?::=|[=-]>|→|={1,3}|[:：]|(?:就|改|设|设置|更新)?[是为為成]了?|is(?=[ \t]{0,4}[:：])|%3[AaDd]|\\u003[dD])(?:[ \t]{0,4}[:：])?\*{0,3}(?:[ \t]|%20){0,20}`;
+const SET_QUOTED = new RegExp(`^${QUOTE}`);
 /** Only a space, the line of a table, a bracket, or nothing after Chinese: what follows is looked at more closely. */
 const BESIDE = String.raw`${QUOTE}?\*{0,3}[ \t]{0,20}\|[ \t]{0,20}|[ \t]{1,20}|\((?=\\{0,7}["'])|(?<=[码碼令钥鑰])(?=[A-Za-z0-9“「])`;
 /** Whose it is. */
 const FOR = '(?:[ \\t]{1,4}(?:for|of)[ \\t]{1,4}["\'`]?[\\w@.-]{1,40}["\'`]?)?';
-const NAMED = new RegExp(`(?<name>${PASSWORDS}|${TOKENS})(?:[_-]?(?:base|value|confirm(?:ation)?|\\d))?${FOR}(?:(?<set>${SET})|(?<says>[ \\t]{1,4}is[ \\t]{1,4})|(?<beside>${BESIDE})|(?<tag>>(?=[^<>\\s]{1,200}</)))(?<quote>${QUOTE})?`, 'gi');
+const NAMED = new RegExp(`(?<name>${PASSWORDS}|${TOKENS}|${ALSO})(?:[_-]?(?:base|value|confirm(?:ation)?|\\d))?${FOR}(?:(?<set>${SET})|(?<says>[ \\t]{1,4}is[ \\t]{1,4})|(?<beside>${BESIDE})|(?<tag>>(?=[^<>\\s]{1,200}</)))(?<quote>${QUOTE})?`, 'gi');
 /** A user and a password after the names of both: "账号密码：root/…", "user/password: …". */
 const BOTH = /(?:账[号户]|用户名?|user(?:name)?|login|account)[ \t]{0,4}(?:[/／、和及与&+,-][ \t]{0,4})?(?:密码|password|passwd|pwd|pass)\*{0,3}[ \t]{0,4}(?:(?:分别)?[:：=是为]{1,2})?\*{0,3}[ \t]{0,4}["'`]?[\w.@+-]{1,64}["'`]?(?:[ \t]{0,4}[/／:：|、][ \t]{0,4}|[ \t]{1,4})/gi;
 /** `--password …`; and how else programs are given one: by an option of one letter, in a sentence of their own, by what comes before them. */
@@ -189,6 +192,9 @@ const GIVEN = [
   /\bredis-cli\b[^\n|;&]{0,200}?\s-a[ \t]{1,4}/g,
   /\b(?:CREATE|ALTER|GRANT)\b[^\n;]{0,300}?\bIDENTIFIED[ \t]{1,4}(?:WITH[ \t]{1,4}\S{1,60}[ \t]{1,4})?BY[ \t]{1,4}(?=['"])/gi,
   /\bConvertTo-SecureString[ \t]{1,4}(?:-String[ \t]{1,4})?(?=["'])/gi,
+  // Typed for a program or into a page that asks for it: `expect "password:"; send "…"`, `getByLabel("密码").fill("…")`, `fill('#password', '…')`.
+  /(?:assword|asswd|assphrase|asscode|pwd|密码|密碼|口令)[^\n"'`]{0,20}["'`][^"'`]{0,60}?\b(?:send(?:line|_?keys)?|fill|type|write|press_?sequentially|set_?value|insert_?text)\b[ \t(]{0,4}(?:--[ \t]{1,4})?(?=\\{0,7}["'`])/gi,
+  /\b(?:fill|type)\([^\n()]{0,100}?(?:password|passwd|pwd|密码|密碼)[^\n()]{0,20}?["'`][ \t]{0,4},[ \t]{0,4}(?=\\{0,7}["'`])/gi,
   // Handed to a program that asks for it.
   /\b(?:echo|printf)[ \t]{1,4}(?:-n[ \t]{1,4})?(?=[^\n|]{1,200}\|[^\n|;&]{0,200}?(?:\bsudo\b[^\n|;&]{0,60}?[ \t](?:-S|--stdin)\b|--password-stdin\b))/g,
 ];
@@ -282,6 +288,20 @@ function secret(name: string, { text, end, quoted }: Value, whole: string, sure:
   return sure && /[A-Za-z]/.test(text) && text.length >= 6;
 }
 
+/** A user and a password as one, as requests and settings files hold them. */
+const isBoth = (text: string): boolean => text.length >= 6 && /^[\x20-\x7e]+:[\x20-\x7e]+$/.test(Buffer.from(decoded(text), 'base64').toString('latin1'));
+/** Of what is no more than a `key`: long, letters and digits, and no word in it, as the name of a thing kept somewhere has. */
+const isKey = (text: string): boolean => /^[\w-]{20,200}={0,2}$/.test(text) && mixed(text, 20) && opaque(text) && !text.split(/[-_]/).some((part) => /^(?![a-f]+$)[a-z]{3,}$/i.test(part));
+/** Whether the quote at `at`, right after a name and its colon, closes what the name stands in ("password:"): it was opened before the name, and no value begins there. */
+function closes(text: string, name: number, quote: string, at: number): boolean {
+  if (/[”」]/.test(quote)) return true;
+  if (!/^(?:[\s;,.:|)\]}]|\\+[nrt]|$)/.test(text.slice(at, at + 8))) return false;
+  const line = text.slice(Math.max(0, name - 400), name);
+  let open = false;
+  for (let from = line.indexOf(quote, line.lastIndexOf('\n') + 1); from >= 0; from = line.indexOf(quote, from + quote.length)) if (line[from - 1] !== '\\') open = !open;
+  return open;
+}
+
 /** What a password has and a word has not. */
 const SPECIAL = /[\d@#$%^&*!]/;
 /** `pass` is a word for many things: a password's name as a part of one (`db_pass`, `dbPass`), or with a value no count, file or version is; not in `bypass`. */
@@ -297,7 +317,7 @@ const besideName = (name: string, { text, quoted }: Value, quote: string | undef
 /** Is told again where nothing says what it is: no word, no place and no small number, which could stand there for themselves. */
 const tells = (key: string): boolean => /^[\x21-\x7e]{6,200}$/.test(key) && (/^\d{8,}$/.test(key) || (/\d/.test(key) && /[^\d.,:/-]/.test(key)));
 const ASKS_PASSWORD = new RegExp(`${PASSWORD}|验证码|驗證碼|verification code`, 'i');
-const ASKS_KEY = new RegExp(TOKENS, 'i');
+const ASKS_KEY = new RegExp(String.raw`${TOKENS}|\bkey\b`, 'i');
 /** Whether a question, a prompt or a field has to do with a password. */
 export const asksPassword = (asked: string): boolean => ASKS_PASSWORD.test(asked);
 /**
@@ -356,7 +376,7 @@ function withoutKeys(whole: string, known: Set<string>): string {
     const { how, alone, its } = groups! as Record<string, string | undefined>;
     if (PLACE.test(its!) || NO_SECRET.test(its!)) return undefined;
     // A user and a password as one; else no word: after the header's own name, a shorter one will do.
-    const both = /^basic$/i.test(how ?? alone ?? '') && its!.length >= 6 && /^[\x20-\x7e]+:[\x20-\x7e]+$/.test(Buffer.from(decoded(its!), 'base64').toString('latin1'));
+    const both = /^basic$/i.test(how ?? alone ?? '') && isBoth(its!);
     if (!both && !mixed(its!, alone === undefined ? 6 : 16)) return undefined;
     met(its!);
     return { at: index + all.indexOf(its!, all.toLowerCase().lastIndexOf((how ?? alone ?? '').toLowerCase()) + (how ?? alone ?? '').length), said: MARK.key };
@@ -382,8 +402,10 @@ function withoutKeys(whole: string, known: Set<string>): string {
       const value = valueAt(its, begin, quote);
       // Another option, or where its input comes from.
       if (/^(?:-|[<>|&])/.test(value.text) || !secret(name, value, its, true)) return undefined;
-      met(value.text);
-      return { at: begin, said: MARK.key, end: value.end };
+      // The key that ends a line is no part of it.
+      const key = value.quoted ? value.text.replace(/(?:\\+[rn])+$/, '') : value.text;
+      met(key);
+      return { at: begin, said: MARK.key, end: value.end - (value.text.length - key.length) };
     });
   text = swap(text, BOTH, ({ index, 0: all }, its) => {
     const at = index + all.length;
@@ -396,8 +418,10 @@ function withoutKeys(whole: string, known: Set<string>): string {
     const { name, set, says, beside, tag, quote } = groups! as Record<string, string | undefined>;
     const before = its.slice(Math.max(0, index - 40), index);
     const from = index + all.length;
-    if (/^auth$/i.test(name!) && !/=/.test(set ?? '')) return undefined;
+    if (quote !== undefined && set !== undefined && !SET_QUOTED.test(set) && closes(its, index, quote, from)) return undefined;
     const value = valueAt(its, from, quote);
+    if (/^auth$/i.test(name!) && !(set !== undefined && isBoth(value.text)) && !(/=/.test(set ?? '') && /[_-]$/.test(before))) return undefined;
+    if (/^key$/i.test(name!) && !/[?&]$/.test(before) && !((set ?? says) !== undefined && isKey(value.text))) return undefined;
     if (/^pass$/i.test(name!) && (beside !== undefined || !isPass(before, name!, value))) return undefined;
     // The rest of it is out already.
     if (its[value.end] === MARK.key) return undefined;
