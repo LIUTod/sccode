@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -153,12 +153,13 @@ test('where programs take connections, as each system says it', () => {
   expect(said('[::]:50000', '0.0.0.0:50001 java', '0000000000000000FFFF00000100007F:0BB8', '00000000000000000000000001000000:0BB9', 'words', '*:0 x')).toEqual([{ port: 50_001, by: 'java' }, { port: 3000 }, { port: 3001 }]);
 });
 
+/** `timeout` as on Linux: a program is ended after its time, and that is told by 124. */
+const ENDED = `limit=$1; shift; "$@" & its=$!; ( sleep 3; kill $its 2>/dev/null ) >/dev/null & wait $its; code=$?; [ $code = 143 ] && code=124; exit $code`;
 test.each(shells)('%s: a service manager that gives no answer holds up nothing else', async (shell) => {
   const server = madeUpServer();
   const program = (name: string, text: string): void => writeFileSync(join(server.root, 'bin', name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
   program('docker', 'exec sleep 60');
-  // As on Linux: a program is ended after its time, and that is told by 124.
-  program('timeout', `limit=$1; shift; "$@" & its=$!; ( sleep 3; kill $its 2>/dev/null ) >/dev/null & wait $its; code=$?; [ $code = 143 ] && code=124; exit $code`);
+  program('timeout', ENDED);
   const its = atWork(shell, server);
   await its.until('@m1 ready\n');
   its.send('s');
@@ -291,6 +292,48 @@ test.each(shells)('%s reads a Mac by its own programs', async (shell) => {
   expect(first.services!.list.some(({ kind }) => kind === 'container')).toBe(true);
   expect(busyBetween(first, second)).toBeCloseTo(0.25);
   await its.end();
+});
+
+test.each(shells)('%s: the service manager of a Mac that gives no answer holds up nothing else', async (shell) => {
+  const server = { ...madeUpServer(), proc: '/nowhere' };
+  for (const [name, text] of Object.entries({ ...MAC, launchctl: 'exec sleep 60', timeout: ENDED })) writeFileSync(join(server.root, 'bin', name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+  const its = atWork(shell, server);
+  await its.until('@m1 ready\n');
+  its.send('s.');
+  await its.until('@m1 begin\n');
+  const look = readLook(await its.until('@m1 end\n'));
+  expect(look).toMatchObject({ cores: 4 });
+  expect(look!.services).toBeUndefined();
+  await its.end();
+});
+
+// By the programs it really has, as a server of that system is read.
+test.runIf(process.platform === 'linux' || process.platform === 'darwin')('this computer is read by its own programs', async () => {
+  const child = spawn('sh', [], { env: { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', HOME: process.env['HOME'], SSH_CONNECTION: '192.0.2.1 50000 192.0.2.9 22' }, stdio: ['pipe', 'pipe', 'pipe'] });
+  let said = '';
+  child.stdout.setEncoding('utf8').on('data', (text: string) => (said += text));
+  child.stdin.write(lookScript('m1'));
+  const looks: ReturnType<typeof readLook>[] = [];
+  for (const wanted of ['', 's', 'p', 'o']) {
+    child.stdin.write(`${wanted}.\n`);
+    const from = Date.now();
+    while (!said.includes('@m1 end\n')) {
+      if (Date.now() - from > 20_000) {
+        const works = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,etime=,command='], { encoding: 'utf8' }).stdout;
+        throw new Error(`no answer to "${wanted}" in ${String(Date.now() - from)} ms:\n${said}\n${works.split('\n').filter((line) => /launchctl|iostat|vm_stat|netstat|sysctl|\bdf\b|mount|lsof|docker|systemctl|perl|awk/.test(line)).join('\n').slice(0, 4_000)}`);
+      }
+      await new Promise((wait) => setTimeout(wait, 20));
+    }
+    const [before, after] = [said.slice(0, said.indexOf('@m1 end\n')), said.slice(said.indexOf('@m1 end\n') + 8)];
+    looks.push(readLook(before.slice(before.indexOf('@m1 begin\n') + 10).split('\n')));
+    expect(looks.at(-1), `"${wanted}": ${before}`).toBeDefined();
+    said = after;
+  }
+  child.stdin.end();
+  // Where a sandbox keeps a list of what runs from it there is none.
+  if (process.platform === 'linux' || spawnSync('ps', ['-A']).status === 0) expect(looks[2]!.programs!.size).toBeGreaterThan(3);
+  expect(looks[3]!.listens).toBeDefined();
+  expect(looks[0]!.memory.used).toBeGreaterThan(0);
 });
 
 test('what a server that runs Windows says is read as that', () => {

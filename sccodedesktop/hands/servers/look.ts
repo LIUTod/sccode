@@ -98,9 +98,10 @@ esac
 # Those that are not the system's own. One that ended with a fault has failed when it is one that is to run always.
 sccode_mac_services() {
 for domain in system "user/$(id -u)" "gui/$(id -u)"; do
-launchctl print "$domain" 2>/dev/null | awk '/^\\tservices = [{]/ { on = 1; next } on && /^\\t[}]/ { on = 0 } on && NF >= 3 && $3 !~ /^(com[.]apple[.]|application[.]|0x)/ { print $1, $2, $3 }' | while read -r pid is label; do
+those=$(sccode_within launchctl print "$domain" 2>/dev/null) || [ $? -lt 124 ] || return 124
+printf '%s\\n' "$those" | awk '/^\\tservices = [{]/ { on = 1; next } on && /^\\t[}]/ { on = 0 } on && NF >= 3 && $3 !~ /^(com[.]apple[.]|application[.]|0x)/ { print $1, $2, $3 }' | while read -r pid is label; do
 if [ "$pid" != 0 ]; then echo "svc ok - 1 $label"
-else case $is in 0|*[!0-9-]*|-) ;; *) launchctl print "$domain/$label" 2>/dev/null | grep -q 'properties = .*keepalive' && echo "svc bad - 1 $label";; esac
+else case $is in 0|*[!0-9-]*|-) ;; *) sccode_within launchctl print "$domain/$label" 2>/dev/null | grep -q 'properties = .*keepalive' && echo "svc bad - 1 $label";; esac
 fi
 done
 done
