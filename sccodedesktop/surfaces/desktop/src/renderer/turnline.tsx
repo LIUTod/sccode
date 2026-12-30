@@ -27,6 +27,8 @@ import { keep, useKept } from './kept.ts';
 import { answeredIn, askedAt, lastCallsIn, meanwhileOf, SLOW_MS, TIMED_MS, type Meanwhile } from './meanwhile.ts';
 import { getPrefs } from './prefs.ts';
 import { Rolled, Rolls, shapeOf, useTurned } from './rolled.tsx';
+import { ServerMark } from './servermark.tsx';
+import { onServer } from './servers.ts';
 import { ofTurn, transcriptOf, turnsNow } from './steady.ts';
 import { Refused } from './stepanswer.tsx';
 import { Acts, Fold, standsAt, StepsNow, useShared } from './steps.tsx';
@@ -168,9 +170,12 @@ const Said = ({ told: { as, verb, object = '', more }, lit = false, children }: 
       <Rolled text={verb} counts lit={lit} />
     </span>
     {object === '' ? null : (
-      <span className={as === 'thinking' ? 'object said' : 'object'}>
-        <Rolled text={object} lit={lit} />
-      </span>
+      <>
+        {onServer(object) === undefined ? null : <ServerMark name={onServer(object)!.server} />}
+        <span className={as === 'thinking' ? 'object said' : 'object'}>
+          <Rolled text={onServer(object)?.command ?? object} lit={lit} />
+        </span>
+      </>
     )}
     {more === undefined ? null : (
       <span className="step-word">

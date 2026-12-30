@@ -14,6 +14,9 @@ import { askedFor, KEY_WHAT } from './approving.ts';
 import { WAITING_DOTS, WAITING_TAGS, type WaitingRow } from './benchrows.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';
+import { ServerMark } from './servermark.tsx';
+import { askedThere } from './servers.ts';
+import { thereWords } from './serverwords.ts';
 import { actions } from './store.ts';
 
 /** What was answered here, by the row's name: its row says so while it still stands. */
@@ -65,7 +68,12 @@ export function AskBody({ row, project, gone = false, stage = false, apart = fal
     event.currentTarget.closest('.b-ask, .st-card')?.querySelector<HTMLElement>('.b-title, .st-name')?.focus({ preventScroll: true });
     answered.set((had) => ({ said: { ...had.said, [row.key]: words } }));
   };
-  const asked = key === undefined ? <p className="b-why">{card?.kind === 'answer' && card.questions.length === 1 ? question!.text : row.why}</p> : <KeySaid question={key} project={project} />;
+  const asked = key === undefined ? <p className="b-why">{card?.kind === 'answer' && card.questions.length === 1 ? question!.text : row.why}</p> : (
+    <>
+      <There text={key.text} />
+      <KeySaid question={key} project={project} />
+    </>
+  );
   return (
     <>
       {stage ? <div className="st-asked">{asked}</div> : asked}
@@ -131,5 +139,16 @@ export function AskRow({ row, gone, project, where, leave }: { /** Said before t
       </div>
       <AskBody row={row} project={project} gone={gone} leave={leave} />
     </li>
+  );
+}
+
+/** Where a command would run, when not on this computer. */
+function There({ text }: { readonly text: string }) {
+  const far = askedThere(text);
+  return far === undefined ? null : (
+    <p className="sv-on">
+      <ServerMark name={far.server} />
+      {thereWords(far.joins)}
+    </p>
   );
 }

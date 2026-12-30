@@ -18,6 +18,7 @@ import { words as edit } from './edit.ts';
 import { words as copies } from './copies.ts';
 import { words as folders } from './folders.ts';
 import { words as frame } from './frame.ts';
+import { words as servers } from './servers.ts';
 import { words as sessions } from './sessions.ts';
 import { words as side } from './side.ts';
 import { words as spine } from './spine.ts';
@@ -32,4 +33,4 @@ import { words as usage } from './usage.ts';
 import { words as welcome } from './welcome.ts';
 import { words as tools } from './tools.ts';
 
-export const AREA_WORDS: Readonly<Record<string, string>> = { ...benchbar, ...calls, ...memory, ...gauges, ...growth, ...extend, ...terminal, ...browser, ...settings, ...sentence, ...models, ...tasks, ...looks, ...changes, ...edit, ...copies, ...folders, ...sessions, ...side, ...spine, ...goal, ...talk, ...work, ...notices, ...plan, ...platform, ...usage, ...welcome, ...importing, ...tools, ...frame };
+export const AREA_WORDS: Readonly<Record<string, string>> = { ...benchbar, ...calls, ...memory, ...gauges, ...growth, ...extend, ...terminal, ...browser, ...settings, ...sentence, ...models, ...tasks, ...looks, ...changes, ...edit, ...copies, ...folders, ...servers, ...sessions, ...side, ...spine, ...goal, ...talk, ...work, ...notices, ...plan, ...platform, ...usage, ...welcome, ...importing, ...tools, ...frame };

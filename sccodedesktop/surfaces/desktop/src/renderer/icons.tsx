@@ -25,6 +25,7 @@ const PATHS = {
   branch: '<circle cx="6" cy="4.5" r="2"/><circle cx="6" cy="15.5" r="2"/><circle cx="14" cy="7.5" r="2"/><path d="M6 6.5v7M14 9.5c0 3-3.5 3.5-7.6 4.6"/>',
   sliders: '<path d="M3 6h14M3 14h14"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/>',
   tray: '<path d="M10 3v9M6.5 8.5L10 12l3.5-3.5"/><path d="M3 13v2.5a1 1 0 001 1h12a1 1 0 001-1V13"/>',
+  server: '<rect x="3" y="3.5" width="14" height="5.5" rx="1.8"/><rect x="3" y="11" width="14" height="5.5" rx="1.8"/><path d="M6.2 6.25h.1M6.2 13.75h.1M10.5 6.25h3.5M10.5 13.75h3.5"/>',
   monitor: '<rect x="2.5" y="3.5" width="15" height="10.5" rx="2"/><path d="M7 17h6M10 14v3"/>',
   // Settings' own (`settings/`).
   look: '<path d="M10 3a7 7 0 100 14c1.2 0 1.7-.8 1.4-1.8-.4-1.2.3-2.2 1.6-2.2h1.6A2.4 2.4 0 0017 10.6C17 6.4 13.9 3 10 3z"/><circle cx="6.6" cy="10.4" r=".6" fill="currentColor"/><circle cx="8.4" cy="6.9" r=".6" fill="currentColor"/><circle cx="12.3" cy="6.9" r=".6" fill="currentColor"/>',

@@ -1,18 +1,14 @@
-/* The instruments over the workbench (`gauges.tsx`): one box in three parts, whose edges are those of the boxes under the
-   stage (`.b-below` in `bench.css`: the same shares, the same widths of the window). Each instrument is its name and three
-   lines: the numbers stand on the first, the levels, dots and bars at the foot of the last.
+/* The instruments over the workbench (`gauges.tsx`): one box, those of the models in two parts, and under them this
+   computer and the servers (`servers.css`). Each instrument of the models is its name and three lines: the numbers stand on the first, the levels, dots and bars at the foot of the last.
    What there is of something now is a level; what has happened stands in dots and bars. */
 .gg-box { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 16px; padding: 12px 0; border-radius: var(--r-float); background: var(--mat-plate); box-shadow: inset 0 0 0 1px var(--edge); }
 .gg-part { min-width: 0; padding: 0 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
 .gg-cell { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 20px repeat(3, 20px); }
 .gg-cell:only-child { grid-column: 1 / -1; }
-.gg-rest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; padding: 8px 16px; }
-.gg-box.gg-rest p { align-items: baseline; }
 .gg-box h4 { margin: 0; font-size: 12px; font-weight: 400; line-height: 16px; color: var(--fg-3); }
 .gg-box p { min-width: 0; margin: 0; display: flex; align-items: center; gap: 12px; font-size: 13px; line-height: 20px; color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gg-box p > b { font-weight: 500; color: var(--fg); }
-.gg-box small, .gg-box .gg-sub { font-size: 12px; color: var(--fg-3); }
-.gg-box .gg-sub { grid-row: 4; display: block; overflow: hidden; text-overflow: ellipsis; }
+.gg-box small { font-size: 12px; color: var(--fg-3); }
 /* The names, the levels or bars, and the numbers of one instrument stand in three columns. */
 .gg-rows { grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 12px; }
 .gg-rows > * { grid-column: 1 / -1; }
@@ -30,7 +26,17 @@
 .gg-cell > :is(.gg-level, .gg-dots, .gg-bars) { grid-row: 3 / 5; align-self: end; margin-bottom: 6px; }
 .gg-level { position: relative; min-width: 24px; height: 8px; border-radius: var(--r-pill); background: var(--hover-strong); overflow: hidden; }
 .gg-cell > .gg-level { height: 12px; }
-.gg-level > i { position: absolute; inset: 0; background: var(--fg-3); translate: calc(var(--of) * 100% - 100%); transition: translate var(--t-slide) var(--ease-out); }
+.gg-level > i { position: absolute; inset: 0; background: var(--fg-3); translate: calc(var(--of) * 100% - 100%); transition: translate calc(var(--t-slide) * 2) var(--ease-out), background-color var(--t-slide) linear; animation: gg-fills calc(var(--t-slide) * 3) var(--ease-out); }
+/* As a reading comes, a light goes once along what there is. */
+.gg-level > em { position: absolute; top: 0; bottom: 0; left: 0; width: calc(var(--of) * 100%); overflow: hidden; }
+.gg-level > em::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fg) 70%, transparent), transparent) no-repeat 0 0 / 48px 100%; opacity: 0; animation: gg-light calc(var(--t-slide) * 4) var(--ease-out); }
+@keyframes gg-fills { from { translate: -100%; } }
+@keyframes gg-light { from { transform: translateX(-48px); opacity: 1; } 70% { opacity: 1; } to { transform: translateX(calc(100% - 24px)); opacity: 0; } }
+/* What came last comes up from the foot. */
+.gg-bars > i.new { transform-origin: bottom; animation: gg-grows var(--t-slide) var(--ease-out); }
+.gg-dots > i.now { animation: gg-comes var(--t-slide) var(--ease-out); }
+@keyframes gg-grows { from { transform: scaleY(0); } }
+@keyframes gg-comes { from { transform: translateY(100%); } }
 .gg-level.over > i { background: var(--wait-mark); }
 .gg-level > s { position: absolute; top: 0; bottom: 0; left: calc(var(--line) * 100%); width: 2px; background: var(--fg); }
 
@@ -52,11 +58,9 @@
   /* The dots are as wide as they are, and end where their part does, or begin there. */
   .gg-part:first-child { grid-template-columns: minmax(0, 1fr) 160px; }
   .gg-part:nth-child(2) { grid-template-columns: 160px minmax(0, 1fr); }
-  .gg-part:nth-child(3) { grid-column: 1 / -1; column-gap: 48px; }
 }
 @container app (min-width: 1180px) {
-  .gg-single, .gg-many { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, 1fr); }
-  .gg-part:nth-child(3) { grid-column: auto; grid-template-columns: minmax(0, 1fr) max-content; column-gap: 24px; }
+  .gg-single, .gg-many { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
 }
-@media (prefers-reduced-motion: reduce) { .gg-level > i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gg-level > i { transition: none; } .gg-level > i, .gg-bars > i.new, .gg-dots > i.now { animation: none; } .gg-level > em { display: none; } }
 @media (forced-colors: active) { :is(.gg-level, .gg-bars, .gg-dots) { forced-color-adjust: none; } }

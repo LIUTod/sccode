@@ -6,7 +6,7 @@
 
 import { tellingLine } from '@sccode/session/words';
 
-export type KeyWhat = 'run' | 'unread' | 'read' | 'write' | 'write-outside' | 'write-folder' | 'seed' | 'note' | 'type' | 'outward' | 'unconfined' | 'unconfined-terminal' | 'page' | 'network' | 'unattended' | 'service-adds' | 'service-changes' | 'service-removes' | 'service' | 'services' | 'services-changed' | 'read-keys' | 'write-keys' | 'print-keys' | 'home' | 'other';
+export type KeyWhat = 'join' | 'run' | 'unread' | 'read' | 'write' | 'write-outside' | 'write-folder' | 'seed' | 'note' | 'type' | 'outward' | 'unconfined' | 'unconfined-terminal' | 'page' | 'network' | 'unattended' | 'service-adds' | 'service-changes' | 'service-removes' | 'service' | 'services' | 'services-changed' | 'read-keys' | 'write-keys' | 'print-keys' | 'home' | 'other';
 
 const REASONS: readonly (readonly [string, KeyWhat])[] = [
   ['write outside the project: ', 'write-outside'],
@@ -39,13 +39,15 @@ const REASONS: readonly (readonly [string, KeyWhat])[] = [
   ['use an outside service: ', 'service'],
 ];
 
-/** What is to be done, and to what. */
-export function keyOf(why: string): { readonly what: KeyWhat; readonly subject: string } {
+/** What is to be done, and to what; `servers`: those of the person's a yes joins the session to. */
+export function keyOf(why: string): { readonly what: KeyWhat; readonly subject: string; readonly servers?: readonly string[] } {
+  const joins = /^use a server this session is not joined to \(([^()]+)\): ([\s\S]*)$/.exec(why);
+  if (joins !== null) return { what: 'join', subject: joins[2]!, servers: joins[1]!.split(', ') };
   const found = REASONS.find(([start]) => why.startsWith(start));
   return found === undefined ? { what: 'other', subject: why } : { what: found[1], subject: why.slice(found[0].length) };
 }
 
-const COMMANDS: ReadonlySet<KeyWhat> = new Set(['run', 'unread', 'outward', 'unconfined', 'print-keys', 'home']);
+const COMMANDS: ReadonlySet<KeyWhat> = new Set(['join', 'run', 'unread', 'outward', 'unconfined', 'print-keys', 'home']);
 /** What is asked for, where there is a line for it: of a command of several lines the one that does something. One of one line stays whole: the folder it goes to is asked for too. */
 export function askedLine({ what, subject }: ReturnType<typeof keyOf>): string {
   const said = subject.trim();

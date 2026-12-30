@@ -30,6 +30,7 @@ import { Memory, MemoryHead } from './windows/memory.tsx';
 import { Projects } from './windows/projects.tsx';
 import { SessionsHead } from './windows/sessionplaces.tsx';
 import { Sessions } from './windows/sessions.tsx';
+import { Servers, ServersHead } from './windows/servers.tsx';
 import { Skills, SkillsHead } from './windows/skills.tsx';
 import { Tasks, TasksHead } from './windows/tasks.tsx';
 import { TerminalFollow, TerminalWindow } from './windows/terminal.tsx';
@@ -56,6 +57,7 @@ export const TITLES: Readonly<Record<Tool, string>> = {
   sessions: phrase('会话|tabs'),
   projects: phrase('项目'),
   aside: phrase('单独问'),
+  servers: phrase('服务器'),
 };
 
 /** What a window holds: the same whether it floats, fills the page or is docked. */
@@ -79,6 +81,8 @@ function Held({ panel }: { readonly panel: Pick<Panel, 'tool' | 'turn'> }) {
       return <Projects />;
     case 'skills':
       return <Skills />;
+    case 'servers':
+      return <Servers />;
     case 'memory':
     case 'grown':
       return <Memory />;
@@ -124,6 +128,7 @@ export function HeadExtra({ tool }: { readonly tool: Tool }) {
   if (tool === 'tasks') return <TasksHead />;
   if (tool === 'memory' || tool === 'grown') return <MemoryHead />;
   if (tool === 'skills') return <SkillsHead />;
+  if (tool === 'servers') return <ServersHead />;
   if (session === BENCH) return null;
   if (tool === 'aside') return <AsideNote />;
   return tool === 'browser' ? <BrowserFollow session={session} /> : tool === 'terminal' ? <TerminalFollow session={session} /> : tool === 'files' ? <FilesHead session={session} /> : tool === 'changes' ? <ChangesHead session={session} /> : null;

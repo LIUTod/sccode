@@ -55,6 +55,8 @@ const goesOnWords = (behind: Shown['behind']): string => (behind === undefined ?
 export function headOf({ about, is, behind, work, found }: Shown, asks: Question['kind'] | undefined): { readonly dot: string; readonly title: string } {
   if (is === 'waits' && asks !== undefined) return { dot: WAITING_DOTS[asks], title: t(ASKS[asks]) };
   if (is === 'tries') return { dot: 'running', title: t('正在重新测试') };
+  if (about.kind === 'machine' && is === 'ended') return found?.look === 'ok' ? { dot: 'ok', title: t('已恢复正常') } : { dot: 'unread', title: t('检查已结束') };
+  if (about.kind === 'machine' && behind === undefined) return { dot: 'running', title: t('sccode 正在检查') };
   if (is !== 'ended') return { dot: 'running', title: goesOnWords(behind) };
   if (isDone({ work, found })) return { dot: 'ok', title: t('sccode 已处理') };
   // It works, though the agent was cut short.

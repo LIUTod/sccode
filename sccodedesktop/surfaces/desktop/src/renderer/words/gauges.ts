@@ -3,11 +3,8 @@
 export const words: Readonly<Record<string, string>> = {
   仪表: 'Instruments',
   速度: 'Speed',
-  电脑: 'Computer',
   内存: 'Memory',
-  '每 2 秒更新，只在查看工作台时读取': 'Updated every 2 seconds, read only while the workbench is in view',
   'sccode 占用 {cpu} · {memory}': 'sccode: {cpu} · {memory}',
-  '本机在当前网络中的地址，在本机读取': 'This computer’s address in the current network, read on this computer',
   未连接网络: 'No network',
   经系统代理: 'Through the system proxy',
   未使用系统代理: 'No system proxy',

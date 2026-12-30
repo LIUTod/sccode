@@ -33,6 +33,7 @@ describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
     expect(keyOf('cannot be taken back: rm -rf data')).toEqual({ what: 'run', subject: 'rm -rf data' });
     expect(keyOf("names sccode's own folder, and nothing would stop it there: rm ~/.sccode/seed.md")).toEqual({ what: 'home', subject: 'rm ~/.sccode/seed.md' });
     expect(keyOf('run in a terminal, whose line does not show all that was typed: ls')).toEqual({ what: 'unread', subject: 'ls' });
+    expect(keyOf('use a server this session is not joined to (web-1, db): ssh web-1 uptime')).toEqual({ what: 'join', subject: 'ssh web-1 uptime', servers: ['web-1', 'db'] });
     expect(keyOf('something the window has no words for')).toEqual({ what: 'other', subject: 'something the window has no words for' });
   });
 
@@ -45,7 +46,7 @@ describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
     const shell = { cwd: project, dialect: 'posix' as const };
     const run = (command: string, more: Partial<Extract<Action, { kind: 'run' }>> = {}): Action => ({ kind: 'run', command, unconfined: false, shell, ...more });
     const ACTIONS: readonly Action[] = [
-      run('ls'), run('npm test'), run('npm test', { unconfined: true }), run('htop', { unconfined: true, begins: true }), run('git push'), run('git push --force'), run('cat .env'), run(`rm ${home}/seed.md`), run('ls', { unread: true, typed: true }),
+      run('ls'), run('npm test'), run('npm test', { unconfined: true }), run('htop', { unconfined: true, begins: true }), run('git push'), run('git push --force'), run('ssh deploy@192.0.2.10 uptime'), run('cat .env'), run(`rm ${home}/seed.md`), run('ls', { unread: true, typed: true }),
       { kind: 'write', path: join(project, 'a.ts') }, { kind: 'write', path: join(project, '.env') }, { kind: 'write', path: join(homedir(), '.zshrc') }, { kind: 'write', path: join(root, 'elsewhere'), folder: true },
       { kind: 'read', path: join(project, 'a.ts') }, { kind: 'read', path: join(project, '.env') },
       { kind: 'note', text: 'a', theirs: true }, { kind: 'seed', path: join(home, 'seed.md'), theirs: true },
@@ -64,6 +65,7 @@ describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
             ask: async ({ why }) => (asked.push(why), false),
             unread: () => unread,
             undo: { project },
+            servers: { all: () => [{ name: 'web-1', hosts: ['192.0.2.10'], joined: false }], join: () => undefined },
           });
           for (const action of ACTIONS) await lock.check(action, new AbortController().signal);
         }

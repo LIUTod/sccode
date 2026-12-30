@@ -1,0 +1,106 @@
+/* The servers: their own window (over `extend.css`, whose list and page they stand in), their cells on the workbench, and their name before a command. */
+.sv-well { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 12px 16px; border-radius: var(--r-well); background: var(--mat-well); box-shadow: inset 0 0 0 1px var(--edge); }
+.sv-rows { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content max-content; column-gap: 12px; }
+.sv-rows > .sv-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 28px; margin: 0; font-size: 13px; line-height: 20px; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.sv-row > b { font-weight: 500; color: var(--fg); text-align: right; }
+.sv-row > small { font-size: 12px; color: var(--fg-3); }
+.sv-row[data-over] > b { color: var(--wait); }
+.sv-name { padding: 0; border: 0; border-radius: var(--r-hair); background: transparent; color: var(--fg-2); font-size: 13px; line-height: 20px; text-align: left; }
+button.sv-name:hover, .sv-row[data-on] > .sv-name { color: var(--fg); }
+.sv-row[data-on] > .sv-name { font-weight: 500; }
+.sv-net { grid-column: 2 / 4; display: flex; gap: 16px; }
+.sv-bar { position: relative; display: grid; align-items: center; height: 20px; }
+/* The line stands on the level, and is as wide under the hand as a finger needs. */
+.sv-mark { position: absolute; top: 0; left: calc(var(--at) * 100% - 10px); width: 20px; height: 20px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; }
+.sv-mark::before { content: ''; position: absolute; left: 9px; top: 4px; width: 2px; height: 12px; border-radius: var(--r-hair); background: var(--fg); }
+.sv-mark > span { position: absolute; left: 50%; bottom: calc(100% - 2px); translate: -50% 0; padding: 0 6px; border-radius: var(--r-chip); background: var(--fg); color: var(--on-fg); font-size: 11px; line-height: 16px; opacity: 0; pointer-events: none; transition: opacity var(--t-press) linear; }
+.sv-mark:is(:hover, :focus-visible) > span, .sv-bar[data-held] .sv-mark > span { opacity: 1; }
+.sv-mark:active { transform: none; }
+
+.sv-day { margin: 0; display: grid; gap: 6px; }
+.sv-day > figcaption { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; line-height: 16px; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.sv-day small { font-size: 12px; color: var(--fg-3); }
+/* A column is one element: the dots there are, and over them, from its foot, as many as it is high. */
+.sv-dots { display: flex; justify-content: space-between; height: 46px; overflow: hidden; }
+.sv-dots > i { position: relative; flex: none; width: 4px; background: radial-gradient(circle at 2px 2px, var(--hover-strong) 1.7px, transparent 2.1px) 0 0 / 4px 6px; }
+.sv-dots > i::before { content: ''; position: absolute; inset: 0 -1px; }
+.sv-dots > i::after { content: ''; position: absolute; inset: auto 0 0; height: calc(var(--high) * 6px - 2px); background: radial-gradient(circle at 2px 2px, var(--fg-3) 1.7px, transparent 2.1px) 0 0 / 4px 6px; }
+.sv-dots > .over::after { background-image: radial-gradient(circle at 2px 2px, var(--wait-mark) 1.7px, transparent 2.1px); }
+.sv-dots > .now::after { background-image: radial-gradient(circle at 2px 2px, var(--accent-mark) 1.7px, transparent 2.1px); }
+.sv-dots > [data-at]::after { background-image: radial-gradient(circle at 2px 2px, var(--fg) 1.7px, transparent 2.1px); }
+.sv-dots > .none { background: none; }
+.sv-dots > .none::after { content: none; }
+.sv-day .sv-hours { display: flex; justify-content: space-between; font-size: 11px; line-height: 14px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.late > :is(.sv-rows, .sv-day) { opacity: 0.6; }
+
+.sv-things, .sv-notes, .sv-known { list-style: none; margin: 0; padding: 0; display: grid; font-size: 13px; line-height: 20px; }
+.sv-things li { display: grid; grid-template-columns: 11px minmax(0, 1fr) max-content; align-items: center; gap: 8px; min-height: 28px; color: var(--fg); }
+.sv-things small, .sv-notes time { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.sv-things small.bad { color: var(--bad); }
+.sv-things + p { margin-top: 4px; }
+.sv-notes li { display: grid; grid-template-columns: max-content 11px minmax(0, 1fr) max-content; align-items: center; gap: 8px; min-height: 28px; color: var(--fg-2); }
+.sv-notes li > .btn { margin-block: -2px; }
+.sv-set { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 13px; line-height: 20px; }
+.sv-set + .sv-set { border-top: 1px solid var(--edge); }
+.sv-set > span { flex: 1; min-width: 0; display: grid; }
+.sv-set small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.sv-set .segmented button { height: 24px; padding: 0 12px; font-size: 12px; white-space: nowrap; }
+.sv-add { padding-top: 20px; }
+.sv-add > section > form + p { margin-top: 8px; }
+.sv-known li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 48px; }
+.sv-known li + li { border-top: 1px solid var(--edge); }
+.sv-known li > span:nth-child(2) { display: grid; }
+.sv-known b { font-weight: 500; line-height: 18px; }
+.sv-known small { font: 12px/16px var(--mono); color: var(--fg-3); }
+
+/* Among the instruments (`gauges.css`): this computer and the servers in a row under those of the models (`machines.tsx`). */
+.gg-machines.gg-machines { grid-column: 1 / -1; column-gap: 28px; }
+.gg-over > .gg-machines { padding-top: 12px; border-top: 1px solid var(--edge); }
+.gg-machines.in-line { grid-template-columns: max-content repeat(3, minmax(0, 1fr)) max-content; row-gap: 6px; }
+.gg-machines.in-cell { grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); row-gap: 12px; }
+.gg-machines.in-short { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); row-gap: 8px; }
+.gg-machine { position: relative; min-width: 0; }
+.in-line > .gg-machine { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
+.in-line > .gg-machine > .gg-row > span + * { flex: 1; }
+.in-line > .gg-machine > .gg-row > b { min-width: 4ch; }
+.in-line > .gg-machine > small { text-align: right; }
+.in-short > .gg-machine { height: 20px; display: flex; align-items: center; gap: 8px; }
+.gg-machine > h4 { min-width: 0; display: flex; align-items: center; gap: 8px; line-height: 20px; }
+:is(.gg-machine > h4, .in-short > .gg-machine) > :is(b, button) { min-width: 0; padding: 0; border: 0; background: transparent; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; color: var(--fg); font-size: 13px; font-weight: 500; line-height: 20px; }
+.in-short > .gg-machine > :is(b, button) { flex: 1; }
+.gg-machine small { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.in-cell > .gg-machine > h4 > small { margin-left: auto; }
+.in-short > .gg-machine > small { min-width: 64px; text-align: right; }
+.in-short > .gg-machine > small > b > span { display: inline-block; vertical-align: top; }
+.in-short > .gg-machine > small > b { font-size: 13px; font-weight: 500; color: var(--fg); }
+/* The whole of a server opens its page. */
+.gg-machine button::after { content: ''; position: absolute; inset: -6px -10px; border-radius: var(--r-row); transition: background var(--t-press) linear; }
+:is(.in-line, .in-short) > .gg-machine button::after { inset: -3px -10px; }
+.gg-machine button:hover::after { background: var(--hover); }
+.gg-machine button:active { transform: none; }
+.gg-machine button:focus-visible { outline: none; }
+.gg-machine button:focus-visible::after { box-shadow: inset 0 0 0 2px var(--accent-mark); }
+.gg-machine[data-look="wait"] .said { color: var(--wait); }
+.gg-machine[data-look="bad"] .said { color: var(--bad); }
+.gg-machine[data-look="live"] .said { color: var(--accent); }
+.gg-machine [data-over], .gg-machine [data-over] > b { color: var(--wait); }
+.gg-machine.late > :is(.gg-row, .gg-columns) { opacity: 0.5; }
+/* Three readings as columns, where there are many machines. */
+.gg-columns { flex: none; display: flex; gap: 2px; height: 14px; }
+.gg-columns > i { position: relative; width: 6px; border-radius: var(--r-hair); background: var(--hover-strong); overflow: hidden; }
+.gg-columns > i::after { content: ''; position: absolute; inset: 0; background: var(--fg-3); translate: 0 calc(100% - var(--of) * 100%); transition: translate calc(var(--t-slide) * 2) var(--ease-out), background-color var(--t-slide) linear; animation: gg-columns-fill calc(var(--t-slide) * 3) var(--ease-out); }
+@keyframes gg-columns-fill { from { translate: 0 100%; } }
+/* Those of the models come and go with the work, a machine as it is added. */
+.gg-over > :not(.gg-machines), .gg-machine { animation: rise var(--t-open) var(--ease-out); }
+.gg-columns > i.over::after { background: var(--wait-mark); }
+@container app (max-width: 639px) { .gg-machines.in-line { grid-template-columns: max-content repeat(3, minmax(0, 1fr)); } .in-line > .gg-machine > small { display: none; } }
+@media (prefers-reduced-motion: reduce) { .gg-columns > i::after { transition: none; animation: none; } .gg-over > :not(.gg-machines), .gg-machine { animation: none; } }
+
+/* Which server a command runs on, before it. */
+.sv-at { display: inline-flex; align-items: center; gap: 4px; height: 18px; margin-right: 6px; padding: 0 6px; border-radius: var(--r-chip); background: var(--hover-strong); color: var(--fg); font: 500 12px/18px var(--font); vertical-align: -3px; white-space: nowrap; }
+.sv-at[data-row] { margin-right: 0; }
+.sv-at > svg { width: 12px; height: 12px; }
+.sv-on { margin: 0 0 6px; font-size: 12px; line-height: 18px; color: var(--fg-3); }
+.sv-on > .sv-at { vertical-align: 0; }
+@media (forced-colors: active) { .sv-dots { forced-color-adjust: none; } }
+@media (prefers-reduced-motion: reduce) { .sv-mark > span { transition: none; } }

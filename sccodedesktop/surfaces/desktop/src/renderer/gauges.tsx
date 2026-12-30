@@ -12,6 +12,10 @@ import { ANSWERS, DOTS, dotsOf, gaugesOf, paced, type Full } from './gauges.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';
 import { nearly, percent, seconds, tokens } from './meters.ts';
+import { Machines, type Machine } from './machines.tsx';
+import { Rolled } from './rolled.tsx';
+import { Level } from './servermark.tsx';
+import { servers, useServersNear } from './servers.ts';
 import { useEvery } from './still.ts';
 import { useModelTitle } from './modeltitle.ts';
 import { actions, onNotice, useStore } from './store.ts';
@@ -30,6 +34,7 @@ interface Computer {
   readonly cpu: number;
   readonly own: number;
   readonly memory: { readonly used: number; readonly all: number; readonly own: number };
+  readonly disk?: { readonly used: number; readonly all: number };
   readonly ip?: string;
   readonly proxy: boolean;
 }
@@ -63,17 +68,11 @@ const size = (bytes: number): string => (bytes < 1024 ** 3 ? `${String(Math.roun
 /** What is not known yet. */
 const NONE = '—';
 
-const Level = ({ of, line, over = false }: { readonly of: number; readonly line?: number; readonly over?: boolean }) => (
-  <span className={over ? 'gg-level over' : 'gg-level'} aria-hidden="true">
-    <i style={{ '--of': Math.min(1, of) } as CSSProperties} />
-    {line === undefined ? null : <s style={{ '--line': line } as CSSProperties} />}
-  </span>
-);
 /** `most`: the longest of all that stand together; `room`: for so many there is a place, so that its edges stand still while they come. */
 const Bars = ({ of, most, room }: { readonly of: readonly number[]; readonly most: number; readonly room: number }) => (
   <span className="gg-bars" aria-hidden="true">
     {of.map((ms, n) => (
-      <i key={n} style={{ '--of': Math.max(0.12, ms / Math.max(most, 1)) } as CSSProperties} />
+      <i key={n === of.length - 1 ? `new ${String(n)} ${String(ms)}` : n} className={n === of.length - 1 ? 'new' : undefined} style={{ '--of': Math.max(0.12, ms / Math.max(most, 1)) } as CSSProperties} />
     ))}
     {Array.from({ length: Math.max(0, room - of.length) }, (_, n) => (
       <i key={of.length + n} className="none" />
@@ -83,7 +82,7 @@ const Bars = ({ of, most, room }: { readonly of: readonly number[]; readonly mos
 const Dots = ({ of }: { readonly of: readonly number[] }) => (
   <span className="gg-dots" aria-hidden="true">
     {dotsOf(of).map((high, n, all) => (
-      <i key={n} className={n === all.length - 1 ? 'now' : undefined} style={{ '--high': Math.min(high, DOTS) } as CSSProperties} />
+      <i key={n === all.length - 1 ? `now ${String(n)} ${String(of.at(-1))}` : n} className={n === all.length - 1 ? 'now' : undefined} style={{ '--high': Math.min(high, DOTS) } as CSSProperties} />
     ))}
   </span>
 );
@@ -96,7 +95,9 @@ const Cell = ({ name, title, rows = false, children }: { readonly name: string; 
 );
 const One = ({ value, unit }: { readonly value: string; readonly unit?: string | undefined }) => (
   <p className="gg-one">
-    <b>{value}</b>
+    <b>
+      <Rolled text={value} counts />
+    </b>
     {unit === undefined ? null : <small>{unit}</small>}
   </p>
 );
@@ -104,51 +105,31 @@ const Row = ({ name, value, late = false, children }: { readonly name: string; r
   <p className={late ? 'gg-row late' : 'gg-row'}>
     <span title={name}>{name}</span>
     {children}
-    <b>{value}</b>
+    <b>
+      <Rolled text={value} counts />
+    </b>
   </p>
 );
 
 /** One of the three parts of the box, each over one of the boxes under the stage. */
 const Part = ({ children }: { readonly children: ReactNode }) => <div className="gg-part">{children}</div>;
 
-function ComputerCells() {
+const partOf = (one: { readonly used: number; readonly all: number } | undefined): number | undefined => (one === undefined || one.all === 0 ? undefined : one.used / one.all);
+/** This computer, told as a server is. */
+function useThisComputer(): Machine {
   const now = useComputer();
-  return (
-    <Part>
-      <Cell name={t('电脑')} rows title={t('每 2 秒更新，只在查看工作台时读取')}>
-        <Row name="CPU" value={now === undefined ? NONE : share(now.cpu)}>
-          <Level of={now?.cpu ?? 0} />
-        </Row>
-        <Row name={t('内存')} value={now === undefined ? NONE : share(now.memory.used / now.memory.all)}>
-          <Level of={now === undefined ? 0 : now.memory.used / now.memory.all} />
-        </Row>
-        <p className="gg-sub">{now === undefined ? NONE : t('sccode 占用 {cpu} · {memory}', { cpu: share(now.own), memory: size(now.memory.own) })}</p>
-      </Cell>
-      <Cell name="IP" title={t('本机在当前网络中的地址，在本机读取')}>
-        <One value={now === undefined ? NONE : (now.ip ?? t('未连接网络'))} />
-        <p className="gg-sub">{now === undefined ? NONE : now.proxy ? t('经系统代理') : t('未使用系统代理')}</p>
-      </Cell>
-    </Part>
-  );
-}
-function ComputerLine() {
-  const now = useComputer();
-  return (
-    <>
-      <p>
-        <small>{t('电脑')}</small>
-        <span>CPU</span>
-        <b>{now === undefined ? NONE : share(now.cpu)}</b>
-        <span>{t('内存')}</span>
-        <b>{now === undefined ? NONE : share(now.memory.used / now.memory.all)}</b>
-      </p>
-      <p>
-        <small>IP</small>
-        <b>{now === undefined ? NONE : (now.ip ?? t('未连接网络'))}</b>
-        {now === undefined ? null : <span>{now.proxy ? t('经系统代理') : t('未使用系统代理')}</span>}
-      </p>
-    </>
-  );
+  return {
+    id: '',
+    name: t('本机'),
+    look: now !== undefined && now.ip === undefined ? 'off' : 'ok',
+    address: now === undefined ? NONE : (now.ip ?? t('未连接网络')),
+    title: now === undefined ? undefined : `${t('sccode 占用 {cpu} · {memory}', { cpu: share(now.own), memory: size(now.memory.own) })} · ${now.proxy ? t('经系统代理') : t('未使用系统代理')}`,
+    readings: [
+      { name: 'CPU', of: now?.cpu },
+      { name: t('内存'), of: partOf(now?.memory) },
+      { name: t('磁盘'), of: partOf(now?.disk) },
+    ],
+  };
 }
 
 const said = ({ share: of }: Full): string => (of === undefined ? NONE : share(of));
@@ -161,16 +142,18 @@ export function Gauges() {
   const speeds = pace.use((all) => all.speeds);
   const titled = useModelTitle();
   const gauges = useMemo(() => gaugesOf(doing), [doing]);
+  const machines = <Machines own={useThisComputer()} list={servers.use((all) => all.list)} />;
+  useServersNear();
   if (gauges.kind === 'rest')
     return (
-      <section className="gg-box gg-rest" aria-label={t('仪表')}>
-        <ComputerLine />
+      <section className="gg-box" aria-label={t('仪表')}>
+        {machines}
       </section>
     );
   if (gauges.kind === 'single') {
     const { its, full } = gauges;
     return (
-      <section className="gg-box gg-single" aria-label={t('仪表')}>
+      <section className="gg-box gg-single gg-over" aria-label={t('仪表')}>
         <Part>
           <Cell name={t('上下文')} title={handsOver(full)}>
             <One value={said(full)} unit={its === undefined ? undefined : full.share === undefined ? t('已压缩，下一步后更新') : `${nearly(its.context.used, its.context.estimated)} / ${tokens(its.context.window)}`} />
@@ -191,14 +174,14 @@ export function Gauges() {
             <Level of={its?.hit ?? 0} />
           </Cell>
         </Part>
-        <ComputerCells />
+        {machines}
       </section>
     );
   }
   const { count, fullest, speed, models } = gauges;
   const most = Math.max(...models.flatMap(({ waits }) => waits), 1);
   return (
-    <section className="gg-box gg-many" aria-label={t('仪表')}>
+    <section className="gg-box gg-many gg-over" aria-label={t('仪表')}>
       <Part>
         <Cell name={t('上下文')} rows title={t('占用最高的 {n} 个会话', { n: fullest.length })}>
           {fullest.map((full) => (
@@ -221,7 +204,7 @@ export function Gauges() {
           ))}
         </Cell>
       </Part>
-      <ComputerCells />
+      {machines}
     </section>
   );
 }

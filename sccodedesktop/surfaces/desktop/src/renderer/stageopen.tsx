@@ -4,7 +4,7 @@
  * to its conversation, to its changes, and to all that goes on in it (`stage.tsx`).
  */
 
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 
 import { step } from '@sccode/session/words';
 
@@ -19,8 +19,9 @@ import { Icon } from './icons.tsx';
 import { MidPath } from './midpath.tsx';
 import { getPrefs } from './prefs.ts';
 import type { Shape } from './stagelines.ts';
+import { servers, workIn } from './servers.ts';
 import { Clock, goOn, openIn, OVER, Steps, useLines } from './stageparts.tsx';
-import { onFile, type Mate, type SessionCard } from './stagerows.ts';
+import { asCall, onFile, type Mate, type SessionCard } from './stagerows.ts';
 import { stateOf } from './stepview.ts';
 import { actions } from './store.ts';
 import type { Answers } from './wentof.ts';
@@ -126,6 +127,20 @@ function Members({ card: { key: session, mates, others, own }, fresh, project }:
   );
 }
 
+/** The servers a session works on stand among its members: a line to each, and the light along it as a command begins there. */
+function useMachines(doing: Doings[string] | undefined): readonly Mate[] {
+  const list = servers.use((now) => now.list);
+  return useMemo(() => {
+    const at = workIn(doing);
+    return list.flatMap(({ name }): Mate[] => {
+      if (doing?.servers?.includes(name) !== true) return [];
+      const step = at.get(name);
+      const its = { key: `server ${name}`, name, state: 'running' } as const;
+      return [step === undefined ? { ...its, dot: 'ok', word: t('已接入') } : { ...its, dot: 'running', step: asCall(step), sign: step.id, ...(step.began === undefined ? {} : { began: step.began }) }];
+    });
+  }, [list, doing]);
+}
+
 interface InsideProps {
   readonly card: SessionCard;
   readonly fresh: ReadonlySet<string>;
@@ -136,6 +151,7 @@ interface InsideProps {
 }
 export function Inside({ card, fresh, doing, went, project, look }: InsideProps) {
   const { key: session, ask, slim, steps, state } = card;
+  const machines = useMachines(slim ? undefined : doing);
   const more = (
     <button type="button" className="btn plain small" data-act="look" onClick={() => look(session)}>
       {t('详情')}
@@ -150,8 +166,8 @@ export function Inside({ card, fresh, doing, went, project, look }: InsideProps)
     <div className="st-open" data-kind={slim ? 'over' : 'works'}>
       {slim && card.mates.length === 0 ? (
         <Came went={went} />
-      ) : card.mates.length > 0 ? (
-        <Members card={card} fresh={fresh} project={project} />
+      ) : card.mates.length + machines.length > 0 ? (
+        <Members card={{ ...card, mates: [...card.mates, ...machines] }} fresh={fresh} project={project} />
       ) : steps.length === 0 ? (
         <p className="st-word">{card.rests}</p>
       ) : (

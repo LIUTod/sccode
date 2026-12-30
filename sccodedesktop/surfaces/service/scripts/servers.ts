@@ -1,0 +1,70 @@
+/**
+ * The fake model's part of one area, and the servers it finds (`selftest/servers.ts`): made up, over a program that stands
+ * for ssh and connects to nothing (`session/madeupservers.ts`). `servers: {…}` said in a session makes them stand otherwise.
+ */
+
+import type { HostSetup } from '@sccode/session';
+import { madeUpSsh, type MadeUpServer } from '@sccode/session/madeupservers';
+
+import type { Script } from './kit.ts';
+
+const unit = (name: string, is: 'running' | 'failed', restarts = 0): string => `Id=${name}.service\nActiveState=${is === 'running' ? 'active' : 'failed'}\nSubState=${is}\nNRestarts=${String(restarts)}\nActiveEnterTimestampMonotonic=1000000`;
+const SHOP: MadeUpServer = {
+  system: 'Ubuntu 24.04', cpu: 0.42, memory: 0.61, disk: 0.58,
+  services: ['nginx', 'postgresql', 'shop-worker'].map((name) => unit(name, 'running', name === 'shop-worker' ? 3 : 0)).join('\n\n'),
+  programs: { 'shop-worker': 9.8e9, postgres: 1.4e9, nginx: 6e7 },
+  runs: {
+    'systemctl status shop-worker --no-pager': '● shop-worker.service - Shop order worker\n     Active: active (running) since Wed 14:02:11; 3min ago\n   Main PID: 88213 (node)\n     Memory: 9.8G (peak: 9.9G)\n',
+    'journalctl -u shop-worker -n 200 --no-pager': '14:02:11 systemd[1]: shop-worker.service: Scheduled restart job, restart counter is at 3.\n14:02:12 node[88213]: export: loading 48,210 rows\n14:04:40 node[88213]: queue: 1,284 waiting\n',
+    'free -m': '               total        used        free\nMem:           15993       14874         402\n',
+  },
+};
+const PLAIN: MadeUpServer = { system: 'Debian 12', services: ['nginx', 'cron'].map((name) => unit(name, 'running')).join('\n\n') };
+const TIMED_OUT = 'ssh: connect to host web-2.shop.test port 22: Operation timed out';
+const WORLD: Readonly<Record<string, MadeUpServer>> = {
+  'web-1.shop.test': SHOP,
+  'db.shop.test': { ...PLAIN, cpu: 0.18, memory: 0.74, disk: 0.41, password: 'open sesame', runs: { 'df -h': 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/vda1       200G   82G  118G  41% /\n' } },
+  'web-2.shop.test': { ...PLAIN, down: TIMED_OUT },
+  'staging.shop.test': { ...PLAIN, cpu: 0.06, memory: 0.31, disk: 0.22, unknown: true },
+  'nas.shop.test': { ...PLAIN, cpu: 0.05, memory: 0.22, disk: 0.71 },
+  ...Object.fromEntries(Array.from({ length: 6 }, (_, n) => [`job-${String(n + 1)}.shop.test`, { ...PLAIN, cpu: 0.1 + n * 0.12, memory: 0.3 + n * 0.07, disk: 0.2 + n * 0.05 }])),
+};
+let made: ReturnType<typeof madeUpSsh> | undefined;
+/** What the host is given in place of the system's ssh and of the person's own settings for it. */
+export function madeUpServers(): NonNullable<HostSetup['servers']> {
+  made ??= madeUpSsh(WORLD, 'Host staging\n  HostName staging.shop.test\n  User deploy\n\nHost nas\n  HostName nas.shop.test\n  User ops\n  Port 2222\n');
+  return { ssh: made.ssh, person: made.home, paces: { near: 700, far: 2000, again: [1500], lasts: { cpu: 1500, memory: 1500, disk: 0 } } };
+}
+
+const there = (server: string, command: string): { readonly tool: string; readonly args: unknown } => ({ tool: 'shell', args: { command: `ssh ${server} '${command}'` } });
+const LOOKS = ['free -m', 'systemctl status shop-worker --no-pager', 'journalctl -u shop-worker -n 200 --no-pager'] as const;
+const MENDS = there('web-1', 'sudo systemctl restart shop-worker');
+
+/** What it is asked, the steps it takes, one at a time, and what it says before a step or at the end. */
+const ASKED: readonly { readonly starts: string; readonly steps: readonly { readonly calls: ReturnType<typeof there>[]; readonly says?: string }[]; readonly ends: string }[] = [
+  {
+    starts: '服务器 web-1（',
+    steps: [...LOOKS.map((command) => ({ calls: [there('web-1', command)] })), { calls: [MENDS], says: 'shop-worker 的订单导出任务没有释放内存，14:02 起从 1.2 GB 升到 9.8 GB。重启后内存会释放，队列中的任务会继续处理。' }],
+    ends: '已重启 shop-worker。内存从 93% 降到 41%，队列继续处理。',
+  },
+  { starts: '@web-1 ', steps: [{ calls: [there('web-1', LOOKS[1])], says: '先看 web-1 上的服务状态、日志和内存。' }, { calls: [there('web-1', LOOKS[2])] }, { calls: [there('web-1', LOOKS[0])] }], ends: 'shop-worker 在 14:02 重启后一次读入 48,210 行订单，占用 9.8 GB 内存，队列有 1,284 条在等待。' },
+  { starts: '看看数据库服务器的磁盘', steps: [{ calls: [there('db', 'df -h')] }], ends: 'db 的磁盘占用 41%。' },
+];
+
+export const script: Script = (request, kit) => {
+  const said = /^servers: (\{[\s\S]*\})$/.exec(kit.last)?.[1];
+  if (said !== undefined) {
+    made?.set(JSON.parse(said) as Readonly<Record<string, MadeUpServer>>);
+    return kit.say('好。');
+  }
+  const asked = ASKED.find(({ starts }) => kit.last.startsWith(starts));
+  if (asked === undefined) return undefined;
+  const next = asked.steps[kit.step];
+  return kit.wait(1100).then(() => {
+    if (kit.signal.aborted) return { said: [], calls: [], cost: kit.cost(0), finish: 'stopped' as const };
+    if (next !== undefined) return kit.call(next.calls, next.says);
+    // Restarted, it uses less again.
+    if (asked.starts === '服务器 web-1（') made?.set({ 'web-1.shop.test': { ...SHOP, memory: 0.41 } });
+    return kit.say(asked.ends);
+  });
+};

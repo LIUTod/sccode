@@ -9,7 +9,7 @@
 export interface Mention {
   /** As it stands in the words, the `@` with it. */
   readonly text: string;
-  readonly kind: 'file' | 'folder' | 'session' | 'note';
+  readonly kind: 'file' | 'folder' | 'session' | 'note' | 'server';
   /** What goes to the agent beside the words: what the name stands for. */
   readonly about?: { readonly name: string; readonly text: string };
 }

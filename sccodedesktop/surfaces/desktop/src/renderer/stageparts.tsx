@@ -11,6 +11,8 @@ import { AND, useGoingOn } from './justended.ts';
 import { MidPath } from './midpath.tsx';
 import { OUT, reducedMotion } from './motion.ts';
 import { getPrefs } from './prefs.ts';
+import { ServerMark } from './servermark.tsx';
+import { onServer } from './servers.ts';
 import { backOf, stageLines, type Lines, type Shape } from './stagelines.ts';
 import { atNow, onFile, toldNext, type CardStep, type Head, type Lasted, type Said, type Told } from './stagerows.ts';
 import { STEP_ICONS } from './stepicons.ts';
@@ -112,12 +114,14 @@ export function Steps({ steps, live, project, most }: { readonly steps: readonly
         const { verb, object } = step(call, project, getPrefs().language, !going);
         const what = object === '' && who !== undefined ? verb : object;
         const whole = who === undefined ? object : `${verb} ${object}`;
+        const far = onServer(what);
         const end = going ? call.began === undefined ? undefined : <Goes since={call.began} /> : endOf(call, state);
         return (
           <li key={who ?? call.id} data-state={state}>
             <Icon name={state === 'failed' ? 'warn' : STEP_ICONS[kindOfStep(call)]} />
             <span className="ell">{who ?? verb}</span>
-            <em title={whole}>{onFile(call) && what === object ? <MidPath path={object} title={whole} className="st-path" /> : what}</em>
+            {far === undefined || far.server === who ? null : <ServerMark name={far.server} row />}
+            <em title={whole}>{onFile(call) && what === object ? <MidPath path={object} title={whole} className="st-path" /> : (far?.command ?? what)}</em>
             {end === undefined ? null : (
               <small className="st-got num" data-now={going ? '' : undefined}>
                 {end}

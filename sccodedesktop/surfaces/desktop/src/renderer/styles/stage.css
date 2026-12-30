@@ -110,7 +110,7 @@ button.st-name:active { transform: none; }
 .st-got { flex: none; margin-left: auto; padding-left: 4px; font: 12px/var(--row) var(--font); font-variant-numeric: tabular-nums; }
 .st-steps > li:last-child > .st-got { color: var(--fg-2); }
 .st-steps > li:last-child, .st-steps > li:last-child em { color: var(--fg); }
-.st-steps > li[data-state="running"] span { color: var(--accent); }
+.st-steps > li[data-state="running"] > .ell { color: var(--accent); }
 .st-steps > li[data-state="failed"] svg { color: var(--bad); }
 
 /* What waits: the thing itself, all of it within reach, and its answers under it. */

@@ -121,7 +121,7 @@ export function useKeysAfter(shown: boolean | string): void {
 export const backToList = (): void => extending.set(({ part }) => ({ adding: false, ...(part === 'skills' ? { open: undefined } : { server: undefined }) }));
 
 /** One thing asked for in a line, with what does it at its end. */
-export function Ask({ name, label, value, go, primary = false, invalid = false, onChange, onGo }: {
+export function Ask({ name, label, value, go, primary = false, invalid = false, secret = false, onChange, onGo }: {
   readonly name: string;
   readonly label: string;
   readonly value: string;
@@ -129,6 +129,8 @@ export function Ask({ name, label, value, go, primary = false, invalid = false, 
   readonly go: string;
   readonly primary?: boolean;
   readonly invalid?: boolean;
+  /** Not shown as it is typed. */
+  readonly secret?: boolean;
   readonly onChange: (value: string) => void;
   readonly onGo: () => void;
 }) {
@@ -140,7 +142,7 @@ export function Ask({ name, label, value, go, primary = false, invalid = false, 
         if (value.trim() !== '') onGo();
       }}
     >
-      <input name={name} aria-label={label} placeholder={label} spellCheck={false} autoComplete="off" value={value} aria-invalid={invalid} onChange={(event) => onChange(event.target.value)} />
+      <input name={name} type={secret ? 'password' : 'text'} aria-label={label} placeholder={label} spellCheck={false} autoComplete="off" value={value} aria-invalid={invalid} onChange={(event) => onChange(event.target.value)} />
       <button type="submit" className={`btn small ${primary ? 'primary' : 'quiet'}`} data-act={`go-${name}`} disabled={value.trim() === ''}>
         {go}
       </button>

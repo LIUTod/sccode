@@ -8,6 +8,7 @@ import { step } from '@sccode/session/words';
 import { t } from './i18n.ts';
 import { OUT, reducedMotion } from './motion.ts';
 import { getPrefs } from './prefs.ts';
+import { onServer } from './servers.ts';
 import { stateOf } from './stepview.ts';
 
 const ROW = 22;
@@ -37,7 +38,7 @@ export function Lately({ steps, project, asking, after }: { readonly steps: read
               <i className={state === 'waiting' ? (call.tool === 'ask' ? 'dot waiting answer' : 'dot waiting') : state === 'failed' ? 'dot bad' : 'mark'} />
               <span className="verb">{verb}</span>
               <span className="on" title={object}>
-                {object}
+                {onServer(object)?.command ?? object}
               </span>
               {going ? after?.(call) : null}
             </li>

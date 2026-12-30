@@ -37,7 +37,7 @@ import { grouped, placedIn } from './tabgroups.ts';
 
 export type Line = Extract<Notice, { notice: 'fact' }>['line'];
 export type Mode = Extract<Request, { kind: 'mode' }>['mode'];
-export type Tool = 'changes' | 'turns' | 'members' | 'jobs' | 'browser' | 'terminal' | 'files' | 'budget' | 'skills' | 'memory' | 'tasks' | 'usage' | 'grown' | 'sessions' | 'projects' | 'settings' | 'aside';
+export type Tool = 'changes' | 'turns' | 'members' | 'jobs' | 'browser' | 'terminal' | 'files' | 'budget' | 'skills' | 'memory' | 'tasks' | 'usage' | 'grown' | 'sessions' | 'projects' | 'settings' | 'aside' | 'servers';
 export type Pick = 'model' | 'thinking' | 'mode';
 export type Corner = 'tl' | 'tr' | 'bl' | 'br';
 export const BENCH = 'bench';
@@ -49,6 +49,8 @@ export interface SessionState {
   readonly copy?: Extract<Line, { kind: 'session' }>['copy'] | undefined;
   /** The folders worked in beside the project (`folders.tsx`). */
   readonly folders?: readonly FolderNow[] | undefined;
+  /** The person's servers it is joined to, by name (`servers.ts`). */
+  readonly servers?: readonly string[] | undefined;
   readonly lines: readonly Line[];
   /** What was said to it and is not in the record yet, in order. */
   readonly spoken: readonly Spoken[];
@@ -286,13 +288,18 @@ function titleFor(id: string): string {
  * front with that session.
  */
 function tell(what: 'tellKey' | 'tellAnswer' | 'tellDone', session: string, body: string): void {
-  if (!getPrefs()[what] || bridge.shot || document.hasFocus() || typeof Notification === 'undefined') return;
-  const shown = new Notification(titleFor(session), { body: body.length > 140 ? `${body.slice(0, 140)}…` : body });
+  if (getPrefs()[what]) notice(titleFor(session), body, () => void actions.open(session));
+}
+function notice(title: string, body: string, open: () => void): void {
+  if (bridge.shot || document.hasFocus() || typeof Notification === 'undefined') return;
+  const shown = new Notification(title, { body: body.length > 140 ? `${body.slice(0, 140)}…` : body });
   shown.onclick = () => {
     void bridge.focus();
-    void actions.open(session);
+    open();
   };
 }
+/** Something beside the sessions waits for the person: told as a session's is. */
+export const notify = (title: string, body: string, open: () => void): void => void (getPrefs().tellKey && notice(title, body, open));
 
 export function useStore<T>(select: (state: State) => T): T {
   return useSyncExternalStore(subscribe, () => select(state));
@@ -499,6 +506,7 @@ const fromOpen = (answer: Extract<Response, { lines: unknown }>, unread = false)
     project: head?.kind === 'session' ? head.project : '',
     copy: head?.kind === 'session' ? head.copy : undefined,
     folders: answer.folders,
+    servers: answer.servers,
     lines: answer.lines,
     spoken: answer.spoken ?? [],
     unsaved: answer.unsaved,
@@ -635,6 +643,8 @@ function heard(notice: Notice): void {
     }
     case 'folders':
       return state.sessions[notice.session] === undefined ? undefined : patchSession(notice.session, { folders: notice.folders });
+    case 'session-servers':
+      return state.sessions[notice.session] === undefined ? undefined : patchSession(notice.session, { servers: notice.joined });
     case 'goal-next':
       return state.sessions[notice.session] === undefined ? undefined : patchSession(notice.session, { goalNext: notice.goal });
     case 'spoken':
@@ -839,7 +849,7 @@ export const actions = {
    * stands before they are said, or they are not. The service has it for as long as something goes on in it, as one whose
    * tab was closed. Its id, undefined when they did not get there.
    */
-  async beginApart(project: string, text: string, mode: Mode): Promise<string | undefined> {
+  async beginApart(project: string, text: string, mode: Mode, /** One of the person's servers it is joined to. */ server?: string): Promise<string | undefined> {
     const answer = await openNew(project);
     if (answer === undefined) return undefined;
     const id = answer.session;
@@ -847,7 +857,9 @@ export const actions = {
     fail(t('未能更改权限'), why);
     // The permission is its own; how hard it thinks is as in any new one.
     if (why === undefined) await asNew(id, { ...answer, mode: state.defaults.mode });
-    const said = why === undefined && (await actions.send(text, [], id));
+    const apart = why !== undefined || server === undefined ? undefined : failure(await ask({ kind: 'session-servers', session: id, join: server }));
+    fail(t('未能接入服务器'), apart);
+    const said = why === undefined && apart === undefined && (await actions.send(text, [], id));
     letGo(id);
     return said ? id : undefined;
   },

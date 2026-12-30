@@ -16,6 +16,7 @@ import { askedLine, keyOf } from './keyed.ts';
 import { tokens } from './meters.ts';
 import { getPrefs } from './prefs.ts';
 import { causeOf } from './problems.ts';
+import { stepLine } from './onserver.ts';
 import type { Question } from './store.ts';
 import { called } from './tabwords.ts';
 import { clock } from './when.ts';
@@ -143,7 +144,7 @@ export function nowOf(its: Doings[string], project: string): string[] {
   const said = its.step === undefined ? undefined : step({ id: '', tool: its.step.tool, args: its.step.args, nested: [] }, project, getPrefs().language);
   const waits = its.turn === undefined;
   return [
-    waits ? undefined : said === undefined ? t('正在生成回复') : `${said.verb} ${said.object}`.trim(),
+    waits ? undefined : said === undefined ? t('正在生成回复') : stepLine(said),
     waits && its.goal?.resumeAt !== undefined ? t('等待模型服务，{time} 重试', { time: clock(its.goal.resumeAt) }) : waits && its.resumeAt !== undefined ? t('将于 {time} 自动继续', { time: clock(its.resumeAt) }) : undefined,
     (its.members?.working ?? 0) === 0 ? undefined : t('{n} 个成员运行中', { n: its.members!.working }),
     its.jobs === undefined ? undefined : t('{n} 条后台命令', { n: its.jobs }),

@@ -18,11 +18,13 @@ import { within } from './longlist.tsx';
 import { cut, filesFor, named, namingAt, partsOf, put, standing, takenBack, without, type Known, type Mention, type MentionRow, type Naming } from './mention.ts';
 import { askNames, namesIn } from './projectfiles.ts';
 import { actions, BENCH, getState } from './store.ts';
+import { servers } from './servers.ts';
+import { lineOf } from './serverwords.ts';
 import { Told } from './told.tsx';
 import { between, dayAndTime } from './when.ts';
 
 const NONE: readonly Mention[] = [];
-const ICONS: Readonly<Record<Mention['kind'], IconName>> = { file: 'doc', folder: 'folder', session: 'clock', note: 'book' };
+const ICONS: Readonly<Record<Mention['kind'], IconName>> = { file: 'doc', folder: 'folder', session: 'clock', note: 'book', server: 'server' };
 
 /** What was noted the last time a list was open: shown at once, then again as it stands now; the files too (`namesIn`). */
 const noted = new Map<string, readonly NoteEntry[]>();
@@ -89,7 +91,11 @@ function rowsFor(query: string, project: string, session: string, around: Around
         mention: { text, kind: 'note', about: { name: text, text: `A note (${[one.kind ?? 'written by the person', ...(one.date === undefined ? [] : [one.date])].join(', ')}): ${one.text}${one.quote === undefined ? '' : `\nIts words: "${one.quote}"`}` } },
       };
     });
-  return [...inProject, ...sessions, ...remembered];
+  const machines = (choosing === undefined ? servers.get().list : [])
+    .filter(({ name, apart }) => apart !== true && name.toLowerCase().includes(wanted))
+    .slice(0, query === '' ? 3 : 5)
+    .map((one): MentionRow => ({ key: `server ${one.name}`, kind: 'server', name: one.name, where: one.address, when: lineOf(one), mention: { text: `@${one.name}`, kind: 'server' } }));
+  return [...machines, ...inProject, ...sessions, ...remembered];
 }
 
 export interface Mentions {
@@ -213,7 +219,7 @@ export function MentionList({ id, list }: { readonly id: string; readonly list: 
   }, [list.at]);
   const { rows } = list;
   const group = (row: MentionRow | undefined): string | undefined => (row === undefined ? undefined : (row.to?.under ?? (row.kind === 'folder' ? 'file' : row.kind)));
-  const names: Readonly<Record<string, string>> = { file: list.project === '' ? t('文件') : `${t('文件')} · ${list.project.split(/[\\/]/).at(-1) ?? ''}`, session: t('会话'), note: t('Agent 笔记') };
+  const names: Readonly<Record<string, string>> = { file: list.project === '' ? t('文件') : `${t('文件')} · ${list.project.split(/[\\/]/).at(-1) ?? ''}`, session: t('会话'), note: t('Agent 笔记'), server: t('服务器') };
   return (
     <div className="fn mention">
       <div className="fn-list" id={id} role="listbox" aria-label={t('引用')} ref={box}>

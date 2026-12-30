@@ -28,7 +28,7 @@ const WAITS: readonly Tool[] = ['browser', 'terminal', 'files', 'aside'];
 export const waits = (tool: Tool): boolean => WAITS.includes(tool);
 
 /** Those about the whole app, not the session in front: larger, in the middle of the page (`styles/sections.css`). */
-const WIDE: readonly Tool[] = ['settings', 'memory', 'grown', 'skills', 'sessions', 'tasks', 'usage', 'projects'];
+const WIDE: readonly Tool[] = ['settings', 'memory', 'grown', 'skills', 'sessions', 'tasks', 'usage', 'projects', 'servers'];
 export const wide = (tool: Tool): boolean => WIDE.includes(tool);
 
 /**

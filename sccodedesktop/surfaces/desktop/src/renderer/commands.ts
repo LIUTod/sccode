@@ -39,7 +39,7 @@ export interface Input {
 }
 
 /** Commands that only open one of the small windows. */
-const WINDOWS: Readonly<Record<string, Tool>> = { undo: 'turns', context: 'budget', changes: 'changes', files: 'files', members: 'members', usage: 'usage', memory: 'memory', skills: 'skills', mcp: 'skills', tasks: 'tasks' };
+const WINDOWS: Readonly<Record<string, Tool>> = { undo: 'turns', context: 'budget', changes: 'changes', files: 'files', members: 'members', usage: 'usage', memory: 'memory', skills: 'skills', mcp: 'skills', tasks: 'tasks', servers: 'servers' };
 
 /** Opens one, or leaves it open: a command never closes what it names. */
 function openWindow(tool: Tool): void {

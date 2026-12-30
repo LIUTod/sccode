@@ -1,6 +1,6 @@
 /**
- * What is given to the agent from the window of skills and MCP servers: one that does not work, and one that is wanted
- * and not there. It is at work in a session with no tab, in 自动, and is told of where it was given
+ * What is given to the agent from a window of the whole app: a skill or an MCP server that does not work, one that is
+ * wanted and not there, and a server of the person's that is not well (`windows/servers.tsx`), looked into in 默认. It is at work in a session with no tab, in 自动, and is told of where it was given
  * (`windows/handled.tsx`): its steps, what waits for the person, and what came of it. Its own word is not enough for
  * that: once it is over, the thing is looked at again. Followed with the window shut too. Not kept past this page: the
  * session is in the history then, and the thing stands as its list has it.
@@ -9,6 +9,7 @@
 import { useMemo } from 'react';
 
 import type { Response, ServiceList, ServiceView, SkillView } from '@sccode/session/protocol';
+import type { ServerView } from '@sccode/session/requests/servers';
 import { plainLine } from '@sccode/session/titles';
 import type { CallView, TurnView } from '@sccode/session/transcript';
 import { meant } from '@sccode/session/words';
@@ -23,12 +24,13 @@ import { t } from './i18n.ts';
 import { live } from './live.ts';
 import { isDone } from './mendingwords.ts';
 import { lookOf, type Look } from './servicechain.ts';
+import { readAgain, servers } from './servers.ts';
 import { transcriptOf, turnsNow } from './steady.ts';
 import { actions, getState, onConnected, onNotice, useStore } from './store.ts';
 
-/** What it is given: a server by its name, a skill by its path, the file of the person's servers, or what they want, in their words. */
+/** What it is given: an MCP server by its name, a server of the person's (`machine`) by its, a skill by its path, the file of the person's servers, or what they want, in their words. */
 export interface About {
-  readonly kind: 'server' | 'skill' | 'file' | `want-${Part}`;
+  readonly kind: 'server' | 'machine' | 'skill' | 'file' | `want-${Part}`;
   readonly name: string;
   /** Of a server that is a project's own: another project may have one of the same name. */
   readonly project?: string | undefined;
@@ -116,7 +118,7 @@ export async function handOverTo(about: About, words: string, project = projectN
   let given: Mending | undefined;
   try {
     const where = project ?? (await bridge.pickFolder());
-    const session = where === undefined ? undefined : await actions.beginApart(where, words, 'ask');
+    const session = where === undefined ? undefined : about.kind === 'machine' ? await actions.beginApart(where, words, 'careful', about.name) : await actions.beginApart(where, words, 'ask');
     if (where !== undefined && session !== undefined) given = { about, project: where, session, is: 'works', work: NONE, had };
   } finally {
     if (given !== undefined) put(key, given);
@@ -124,6 +126,7 @@ export async function handOverTo(about: About, words: string, project = projectN
     else drop(key);
   }
   if (given !== undefined) void read(key);
+  if (given?.session !== undefined && about.kind === 'machine') void actions.ask({ kind: 'server-checked', server: about.name, session: given.session });
   return given !== undefined;
 }
 /** What is wanted in the input is written, or connected; the words stay there until they got to it. */
@@ -233,9 +236,12 @@ const isIt = ({ name, project }: About) => (service: ServiceView): boolean => se
 async function lookedAt(one: Mending): Promise<Found | undefined> {
   const { about, project } = one;
   if (about.kind === 'want-skills' || about.kind === 'want-services') return brought(one);
+  if (about.kind === 'machine') return foundOf(lookOfMachine(await readAgain(about.name)));
   const look = about.kind === 'server' ? await tried(about) : about.kind === 'file' ? lookOfFile(await servicesOf(undefined)) : lookOfSkill((await skillsOf(project))?.find((skill) => skill.path === about.name));
-  return look === undefined ? undefined : { look, added: [] };
+  return foundOf(look);
 }
+const foundOf = (look: Look | undefined): Found | undefined => (look === undefined ? undefined : { look, added: [] });
+const lookOfMachine = (one: ServerView | undefined): Look | undefined => (one === undefined ? undefined : one.state === 'ok' ? 'ok' : one.state === 'off' ? 'off' : one.state === 'comes' ? 'live' : 'bad');
 
 /** What there is since, of the kind that was wanted. Another may be put there meanwhile, by the person or by another session: its own is named in its steps. */
 async function brought({ about, project, session = '', had }: Mending): Promise<Found> {
@@ -276,6 +282,7 @@ function listed({ kind }: About): readonly string[] | undefined {
 }
 /** How it stands in the lists the window has now; undefined where they do not say. */
 function lookNow({ about, project }: Mending): Look | 'gone' | undefined {
+  if (about.kind === 'machine') return lookOfMachine(servers.get().list.find(({ name }) => name === about.name)) ?? 'gone';
   const { skills, services, project: here } = extending.get();
   if (about.kind === 'skill') {
     return lookOfSkill(skills?.skills.find((one) => one.path === about.name)) ?? (skills === undefined || here !== project ? undefined : 'gone');
@@ -287,7 +294,7 @@ function lookNow({ about, project }: Mending): Look | 'gone' | undefined {
   return service === undefined ? 'gone' : lookOf(service);
 }
 // What came of it is said for as long as the thing stands as it did then.
-onListed(() => {
+const compare = (): void => {
   for (const [key, one] of Object.entries(mendings.get().all)) {
     const now = one.is === 'ended' ? lookNow(one) : undefined;
     if (now === undefined || now === 'live' || now === one.found?.look) continue;
@@ -295,7 +302,9 @@ onListed(() => {
     if (one.about.kind === 'server' && one.found?.look === 'wait' && now === 'rest') void over(key);
     else drop(key);
   }
-});
+};
+onListed(compare);
+onNotice((notice) => void (notice.notice === 'servers' && compare()));
 
 // ---------- as a page shows it
 

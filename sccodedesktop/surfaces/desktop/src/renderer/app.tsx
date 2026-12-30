@@ -57,6 +57,7 @@ import { TabCard, useStands } from './tabcard.tsx';
 import { isReopen, railKeys, type RailKey } from './tabkeys.ts';
 import { KEYS as TAB_KEYS, TabMenu } from './tabmenu.tsx';
 import { RAIL_USAGE, RailUsage, useUsed } from './railusage.tsx';
+import { needing, servers } from './servers.ts';
 import { nav, openSettings, type Nav } from './settings/nav.ts';
 import { useTabName, useTabs } from './tabnames.ts';
 import { TabSwitch } from './tabswitch.tsx';
@@ -368,6 +369,7 @@ const RAIL: readonly { readonly id: typeof BENCH | Tool; readonly icon: IconName
   { id: 'tasks', icon: 'calendar', label: phrase('任务|window') },
   { id: 'memory', icon: 'book', label: phrase('记忆') },
   { id: 'skills', icon: 'bolt', label: phrase('技能') },
+  { id: 'servers', icon: 'server', label: phrase('服务器') },
 ];
 const SETTINGS = { id: 'settings', icon: 'sliders', label: phrase('设置') } as const;
 /** A way of its own to one section of the settings, over their button. */
@@ -406,6 +408,7 @@ function Rail() {
   // Its button gone, the rail keeps its Tab stop.
   const focus = last === RAIL_UPDATE && !fresh ? SETTINGS.id : last;
   const models = nav.use(atModels);
+  const needs = servers.use((now) => needing(now.list));
   const all = [...RAIL, SETTINGS];
   const button = (item: RailItem) => {
     // One is lit: a window of the whole app over the workbench is where the person is, not the workbench under it.
@@ -428,6 +431,7 @@ function Rail() {
         <span className="face">
           <Icon name={item.icon} />
           {item.id === BENCH && attention > 0 ? <b className="count wait">{attention > 99 ? '99+' : attention}</b> : null}
+          {item.id === 'servers' && needs > 0 ? <b className="count wait">{needs}</b> : null}
         </span>
         <span className="name" aria-hidden="true">
           {t(item.label)}

@@ -221,8 +221,10 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .rail-used > b { display: block; color: var(--fg-2); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rail-used > small { display: block; font-size: 11px; line-height: 14px; color: var(--fg-3); }
 .rail-used .use-tip { left: calc(100% + 4px); top: calc(var(--y) - 100px); bottom: calc(100% - var(--y) - 100px); height: fit-content; margin-block: auto; z-index: 20; text-align: left; }
-@media (max-height: 690px) { .rail-used .plot { display: none; } }
-@media (max-height: 590px) { .rail .rail-used { display: none; } }
+@media (max-height: 743px) { .rail-used .plot { display: none; } }
+@media (max-height: 643px) { .rail .rail-used { display: none; } }
+/* The lowest window there is has room for every button, closer together. */
+@media (max-height: 560px) { .rail { gap: 2px; } }
 @media (prefers-reduced-motion: reduce) { .rail-used.running i.now { animation: none; } }
 /* Alone, without a name under it: the menu a narrow window has instead. */
 .rail-menu .rail-btn { width: var(--h-m); height: var(--h-m); border-radius: 50%; }

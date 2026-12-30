@@ -68,7 +68,7 @@ function useCalls(list: List | undefined): Readonly<Record<string, string>> {
 // ---------- the list
 
 /** The line from the trunk to one of them. */
-const Branch = ({ look }: { readonly look: Look }) => (
+export const Branch = ({ look }: { readonly look: Look }) => (
   <svg className="ext-branch" aria-hidden="true">
     <path className="arm" d={look === 'bad' ? 'M24 14a10 10 0 0010 10M43 24h5' : 'M24 14a10 10 0 0010 10h14'} />
     {look === 'live' ? <path className="run" pathLength={100} d="M24 -8V14a10 10 0 0010 10h14" /> : null}

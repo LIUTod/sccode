@@ -27,6 +27,8 @@ import { focusInput } from './inputs.ts';
 import { keyOf, ruleWords, type KeyWhat, type PageAct } from './keyed.ts';
 import { live } from './live.ts';
 import { causeOf } from './problems.ts';
+import { askedThere } from './servers.ts';
+import { thereWords } from './serverwords.ts';
 import { actions, useStore, type Question } from './store.ts';
 
 /** The keys' words on this system: the command key is ⌘ where it is, Ctrl elsewhere. */
@@ -181,6 +183,8 @@ function wanted({ text, change }: Question, project: string): ReturnType<typeof 
   const asked = askedFor(text);
   if (change !== undefined) return { ...asked, subject: within(change.path, project) };
   if (STARTS.has(asked.what)) return { ...asked, subject: startsOf(asked.subject) };
+  const far = askedThere(text);
+  if (far !== undefined) return { ...asked, subject: far.command };
   return FILES.has(asked.what) ? { ...asked, subject: within(asked.subject, project) } : asked;
 }
 
@@ -404,6 +408,7 @@ export function KeyCard({ card, cards, waiting, row, writing, enter, refuse }: {
     return () => watcher.disconnect();
   }, [card.id, folded]);
   const { what, subject } = wanted(question, project);
+  const far = askedThere(question.text);
   if (folded)
     return (
       <button type="button" className="ask-fold on-line" aria-expanded="false" onClick={unfoldCard}>
@@ -426,7 +431,7 @@ export function KeyCard({ card, cards, waiting, row, writing, enter, refuse }: {
       <div className="q-head">
         <Icon name="shield" />
         <span>
-          {keys.length > 1 ? t('待批准 {n} 项', { n: keys.length }) : t('待批准')} · {t(KEY_WHAT[what])}
+          {keys.length > 1 ? t('待批准 {n} 项', { n: keys.length }) : t('待批准')} · {far === undefined ? t(KEY_WHAT[what]) : far.joins ? t('接入 {name} 并运行命令', { name: far.server }) : t('在 {name} 上运行命令', { name: far.server })}
         </span>
         <OfMember name={question.member} />
         <span className="spacer" />
@@ -446,6 +451,7 @@ export function KeyCard({ card, cards, waiting, row, writing, enter, refuse }: {
           ) : (
             <li key={one.id} className="wait-one on" aria-current={cards.length > 1 ? true : undefined}>
               <KeySaid question={question} project={project} rules={danger ? undefined : question.rule} />
+              {far === undefined ? null : <p className="rule">{thereWords(far.joins)}</p>}
               {danger ? <p className="rule">{t('无法撤销的命令每次单独批准，不保存规则。')}</p> : null}
               <Answers question={question} project={project} danger={danger} enter={enter} refuse={refuse} />
             </li>

@@ -21,5 +21,6 @@ import { script as platform } from './platform.ts';
 import { script as load } from './load.ts';
 import { script as stage } from './stage.ts';
 import { script as goal } from './goal.ts';
+import { script as servers } from './servers.ts';
 
-export const SCRIPTS: readonly Script[] = [memory, growth, extend, terminal, browser, settings, changes, edit, folders, sessions, side, talk, crew, behind, work, platform, load, stage, goal];
+export const SCRIPTS: readonly Script[] = [memory, growth, extend, terminal, browser, settings, changes, edit, folders, sessions, side, talk, crew, behind, work, platform, load, stage, goal, servers];

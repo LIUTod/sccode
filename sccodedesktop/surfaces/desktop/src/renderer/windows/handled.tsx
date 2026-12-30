@@ -84,6 +84,8 @@ export function Handled({ of, broken = false }: { readonly of: About; readonly b
         </p>
       )}
       {ended ? came === '' ? null : <p className="ext-said">{came}</p> : card?.kind === 'answer' && steps.length === 0 ? null : <Lately steps={steps} project={project} asking={is === 'waits'} />}
+      {/* What it found stands over what it would do about that. */}
+      {of.kind === 'machine' && card?.kind === 'key' && work.said !== '' ? <p className="ext-said">{work.said}</p> : null}
       {card === undefined || row === undefined ? null : <AskBody row={row} project={project} apart />}
       {of.kind === 'want-skills' ? <MadeSkills paths={found?.added} /> : of.kind === 'want-services' ? <Connected keys={found?.added} /> : null}
     </div>

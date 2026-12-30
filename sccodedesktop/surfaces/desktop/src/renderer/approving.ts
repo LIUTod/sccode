@@ -14,6 +14,7 @@ export type Danger = NonNullable<Question['dangers']>[number];
 
 /** What is asked for, in the window's words (`keyed.ts` tells which). */
 export const KEY_WHAT: Readonly<Record<KeyWhat, string>> = {
+  join: phrase('接入服务器并运行命令'),
   run: phrase('运行命令'),
   unread: phrase('运行终端中未完整显示的命令'),
   read: phrase('读取文件'),

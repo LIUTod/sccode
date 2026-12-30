@@ -4,7 +4,8 @@
  */
 
 import { createSocket } from 'node:dgram';
-import { cpus, freemem, networkInterfaces, totalmem, type NetworkInterfaceInfo } from 'node:os';
+import { statfs } from 'node:fs/promises';
+import { cpus, freemem, homedir, networkInterfaces, totalmem, type NetworkInterfaceInfo } from 'node:os';
 
 /** A process of the app's: what it has used of the processors since it began, in seconds, and its memory in bytes. */
 export interface Part {
@@ -26,6 +27,8 @@ export interface Computer {
   readonly own: number;
   /** Bytes. */
   readonly memory: { readonly used: number; readonly all: number; readonly own: number };
+  /** Of the disk the person's folder is on; none: it could not be read. */
+  readonly disk?: { readonly used: number; readonly all: number };
   /** Its own address in the network it is in; none: it is in none. */
   readonly ip?: string;
   /** The system sends what is asked of the network through a proxy. */
@@ -54,6 +57,16 @@ export function between(before: Reading, now: Reading): { readonly cpu: number; 
 export const usedMemory = ({ total, free, available, fileBacked = 0, purgeable = 0 }: { readonly total: number; readonly free: number; readonly available?: number; readonly fileBacked?: number; readonly purgeable?: number }): number => Math.max(0, total - (available ?? free + fileBacked + purgeable)) * 1024;
 /** Windows counts them as free by itself. */
 export const memoryNow = (platform: NodeJS.Platform = process.platform): { readonly used: number; readonly all: number } => ({ used: platform === 'win32' ? totalmem() - freemem() : usedMemory(process.getSystemMemoryInfo()), all: totalmem() });
+
+/** What a program of the person's could still write counts as free. */
+async function diskNow(): Promise<{ readonly used: number; readonly all: number } | undefined> {
+  try {
+    const { blocks, bfree, bavail, bsize } = await statfs(homedir());
+    return { used: (blocks - bfree) * bsize, all: (blocks - bfree + bavail) * bsize };
+  } catch {
+    return undefined;
+  }
+}
 
 /** Made by programs for themselves: containers, virtual machines, the system's own short ways between devices. */
 const MADE = /^(docker|br-|veth|virbr|vmnet|vboxnet|bridge|vethernet|awdl|llw|zt|tailscale|utun|tun|tap|wg|ppp)|vmware|virtualbox/i;
@@ -101,11 +114,11 @@ export function watchComputer(parts: () => readonly Part[], proxied: () => Promi
       last = readingNow(allOf(more));
       await new Promise((done) => setTimeout(done, MOMENT_MS));
     }
-    const [goes, way] = await Promise.all([goesBy(), proxied().catch(() => 'DIRECT')]);
+    const [goes, way, disk] = await Promise.all([goesBy(), proxied().catch(() => 'DIRECT'), diskNow()]);
     const now = readingNow(allOf(more));
     const shares = between(last, now);
     last = now;
     const ip = addressOf(networkInterfaces(), goes);
-    return { ...shares, memory: { ...memoryNow(), own: now.parts.reduce((sum, one) => sum + one.memory, 0) }, ...(ip === undefined ? {} : { ip }), proxy: !/^\s*DIRECT/i.test(way) };
+    return { ...shares, memory: { ...memoryNow(), own: now.parts.reduce((sum, one) => sum + one.memory, 0) }, ...(disk === undefined ? {} : { disk }), ...(ip === undefined ? {} : { ip }), proxy: !/^\s*DIRECT/i.test(way) };
   };
 }

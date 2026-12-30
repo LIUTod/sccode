@@ -19,6 +19,7 @@ import { goalPill } from './goalview.ts';
 import { phrase, t } from './i18n.ts';
 import { AND } from './justended.ts';
 import type { KeyWhat } from './keyed.ts';
+import { stepLine } from './onserver.ts';
 import { getPrefs } from './prefs.ts';
 import { TIMED_MS, tookOf, type BriefStep } from './stepview.ts';
 import { called } from './tabwords.ts';
@@ -137,7 +138,7 @@ export interface Stage {
 const REACHES: Readonly<Record<Reach, string>> = { files: phrase('文件'), commands: phrase('命令|reach'), web: phrase('网页'), services: phrase('MCP 服务') };
 
 /** A step as the host tells it in short, as the words for steps take it. */
-const asCall = ({ id, tool, args, ok, ms, ...more }: NonNullable<Reaches[Reach]>['lately'][number]): BriefStep => ({ id, tool, args, nested: [], ...(ok === undefined ? {} : { result: { ok, ...(ms === undefined ? {} : { ms }) } }), ...more }) as BriefStep;
+export const asCall = ({ id, tool, args, ok, ms, ...more }: NonNullable<Reaches[Reach]>['lately'][number]): BriefStep => ({ id, tool, args, nested: [], ...(ok === undefined ? {} : { result: { ok, ...(ms === undefined ? {} : { ms }) } }), ...more }) as BriefStep;
 const open = (steps: readonly BriefStep[]): boolean => steps.some((one) => one.result === undefined);
 
 /** Whose step it is that is asked about; none: it stands in a card of its own. */
@@ -359,7 +360,7 @@ export const onFile = (call: BriefStep): boolean => ['read', 'edit', 'write'].in
 function stepNow(call: BriefStep, project: string): Omit<Now, 'kind'> {
   const { began, result } = call;
   const { verb, object } = step(call, project, getPrefs().language, result !== undefined);
-  const said = (its: string): string => `${verb} ${its}`.trim();
+  const said = (its: string): string => stepLine({ verb, object: its });
   const lasted: Lasted | undefined = result === undefined ? (began === undefined ? undefined : { since: began }) : result.ms === undefined || result.ms < TIMED_MS ? undefined : { took: tookOf(result.ms) };
   return { id: call.id, words: said(onFile(call) ? namesIn(object).name || object : object), whole: said(object), began: began ?? '', ...(lasted === undefined ? {} : { lasted }) };
 }

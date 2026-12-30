@@ -40,6 +40,7 @@ import { OUT, reducedMotion } from './motion.ts';
 import { NewFoot, NewHead } from './newpage.tsx';
 import { PageCard } from './pagecard.tsx';
 import { Queue } from './queue.tsx';
+import { ServerPill } from './serversbox.tsx';
 import { lacksKey } from './settings/models.tsx';
 import { aboutModel, isLocal, modelTitle, titleIn, whereOf } from './settings/whose.ts';
 import { openConnect, openSettings } from './settings/nav.ts';
@@ -269,6 +270,7 @@ export function Composer() {
             <Icon name="down" className="chev" />
           </button>
           )}
+          {active === BENCH || member !== undefined ? null : <ServerPill session={active} />}
           {member === undefined ? null : <span className="follows">{t('权限和模型与主会话相同')}</span>}
           {active === BENCH || member !== undefined ? null : (
             <GoalPill

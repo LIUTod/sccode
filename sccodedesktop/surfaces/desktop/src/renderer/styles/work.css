@@ -99,6 +99,8 @@
 .rolls.down { --by: -12px; }
 .rolls-now, .rolls-was { display: block; height: 1lh; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rolls-was { position: absolute; top: 0; left: 0; right: 0; opacity: 0; }
+/* Always a transform of their own: one that comes and goes with the roll has the page laid out once more at its end. */
+.rolls-digit .rolls > * { transform: translateY(0); }
 .rolls-digit { display: inline-block; vertical-align: top; font-variant-numeric: tabular-nums; }
 .rolls [data-said]::before { content: attr(data-said); }
 :is(.rolls.up, .rolls.down) > .rolls-now { animation: rolls-in var(--t-open) cubic-bezier(0.33, 1, 0.68, 1); }

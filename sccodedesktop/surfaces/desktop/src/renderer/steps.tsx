@@ -37,6 +37,8 @@ import { KeptRule, Refused, StepAnswer } from './stepanswer.tsx';
 import { useModelTitle } from './modeltitle.ts';
 import { actions, useStore } from './store.ts';
 import { refusalWords, resultWords } from './resultwords.ts';
+import { ServerMark } from './servermark.tsx';
+import { onServer } from './servers.ts';
 import type { Thinking } from './stretches.ts';
 import { countsOf, failuresIn, foundOf, goneOn, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, textOfResult, tookOf, TIMED_MS, wholeInRow, wordOf, type StepState } from './stepview.ts';
 import { lastThought, thoughtSeconds } from './thought.ts';
@@ -392,6 +394,7 @@ function Did({ call, brief = false, approved = false, children, ...shared }: Sha
   const state = standsAt(call, shared);
   const going = state === 'running' || state === 'waiting';
   const { verb, object } = step(call, project, getPrefs().language, !going);
+  const far = kindOfStep(call) === 'run' ? onServer(object) : undefined;
   const word = state === 'waiting' && shared.answers ? { text: t('待回答') } : wordOf(call, state);
   const counts = countsOf(call);
   const took = call.result?.ms;
@@ -404,7 +407,7 @@ function Did({ call, brief = false, approved = false, children, ...shared }: Sha
       <span className={state === 'failed' ? 'step-what bad' : 'step-what'}>
         <span className="step-verb">{verb}</span>
         {note === undefined ? null : <span className="step-kind">{t(note)}</span>}
-        {ON_FILES.has(kind) ? <StepName {...fileIn(call)}>{object}</StepName> : <span className={kind === 'remember' || kind === 'member' ? 'object said' : 'object'} title={object}>{object}</span>}
+        {ON_FILES.has(kind) ? <StepName {...fileIn(call)}>{object}</StepName> : <span className={kind === 'remember' || kind === 'member' ? 'object said' : 'object'} title={object}>{far === undefined ? object : <><ServerMark name={far.server} />{far.command}</>}</span>}
       </span>
       <span className="step-meta">
         <StepAnswer call={call} open={approved} />
