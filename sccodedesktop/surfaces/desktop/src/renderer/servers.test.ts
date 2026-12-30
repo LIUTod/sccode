@@ -61,6 +61,15 @@ describe('the servers in the window', () => {
     expect(askedThere('reaches beyond this computer: git push')).toBeUndefined();
   });
 
+  it('what keeps a session from working on the server its project lies on', async () => {
+    const { keptBy } = await opened();
+    expect(keptBy(view())).toBeUndefined();
+    expect(keptBy(over())).toBeUndefined();
+    expect(keptBy(view({ state: 'off' }))).toBeUndefined();
+    expect(keptBy(view({ state: 'away', why: 'timeout', since: SINCE }))).toEqual({ words: '连接超时', look: 'bad' });
+    expect(keptBy(view({ state: 'comes', asks: { kind: 'password', text: "deploy@web-1's password:" } }))).toEqual({ words: '需要密码', look: 'wait' });
+  });
+
   it('which servers the sessions are at work on now', async () => {
     const { atWork, servers, workIn } = await opened();
     servers.set({ list: [view(), view({ name: 'db' })] });

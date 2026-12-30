@@ -270,7 +270,7 @@ export function Composer() {
             <Icon name="down" className="chev" />
           </button>
           )}
-          {active === BENCH || member !== undefined ? null : <ServerPill session={active} />}
+          {active === BENCH || member !== undefined ? null : <ServerPill session={active} row={bar} />}
           {member === undefined ? null : <span className="follows">{t('权限和模型与主会话相同')}</span>}
           {active === BENCH || member !== undefined ? null : (
             <GoalPill

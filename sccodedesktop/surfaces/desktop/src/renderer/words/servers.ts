@@ -70,6 +70,7 @@ export const words: Readonly<Record<string, string>> = {
   服务器操作未完成: 'The server action was not completed',
   未能接入服务器: 'Could not connect the session to the server',
   // serversbox.tsx: at the input
+  重新连接: 'Reconnect',
   查看状态: 'View status',
   '查看 {name} 的状态': 'View the status of {name}',
   '打开 {name} 的终端': 'Open a terminal on {name}',

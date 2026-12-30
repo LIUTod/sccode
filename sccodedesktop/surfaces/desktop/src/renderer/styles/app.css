@@ -944,6 +944,10 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .capsule .ask .q-line > .a { flex: 0 1 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); }
 .capsule .ask .q-line > .a.none { color: var(--fg-3); }
 .capsule .ask-fold .t { flex: 1; min-width: 0; font-size: 13px; color: var(--fg); overflow: hidden; text-overflow: ellipsis; }
+/* The server the project lies on cannot be worked on now: why, after its name. Where there is little room the colour says that something is. */
+.pick.server[data-look="wait"], .pick.server[data-look="wait"] svg { color: var(--wait); }
+.pick.server[data-look="bad"], .pick.server[data-look="bad"] svg { color: var(--bad); }
+.controls:is([data-room="2"], [data-room="3"], [data-room="4"], [data-room="5"]) .pick.server .why { display: none; }
 /* 完全放行：橙色，一眼看得出不再問 */
 .pick.mode.risky, .pick.mode.risky svg { color: var(--wait); }
 .level { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }

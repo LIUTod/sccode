@@ -61,7 +61,7 @@ export const walk: AreaWalk = {
     'there-old': '服務器的 git 太舊：列著未提交的文件，不能提交', 'changes-old': '寫著原因和重试', 'old-again': 'git 更新後，按重试可以提交',
     'there-asked': '影響整台服務器的命令：先詢問', 'asked-first': '寫明在 web-3 上運行命令',
     'there-undone': '回退之後：服務器上的文件回到原樣', 'undone-back': '文件是原來的內容，新建的不在了', 'undone-count': '標題欄不再寫未提交',
-    'there-away': '連不上：「文件」寫明原因，可以重試', 'away-said': '寫著原因和重試', 'away-back': '恢復後按重試就列出來',
+    'there-away': '連不上：「文件」寫明原因，可以重試', 'away-said': '寫著原因和重試', 'away-named': '輸入框下的服務器也寫著原因', 'there-away-menu': '點開它', 'away-mends': '第一項是重新連接', 'away-stays': '項目所在的那台不能斷開，沒有這一項', 'away-back': '恢復後按重試就列出來',
     'there-chosen': '再改一次：在「改动」中選好要提交的文件', 'chosen-ready': '可以提交全部', 'chosen-one-line': '內容不超出邊緣',
     'there-committed': '在服務器上提交', 'committed-said': '寫著提交說明，可以推送 1 個',
     'there-pushed': '從服務器推送到它的遠端', 'pushed-level': '與遠端一致',
@@ -182,7 +182,12 @@ export const walk: AreaWalk = {
     await pause(400);
     window.dispatchEvent(new Event('focus'));
     await until(() => present('.fs-unread'), 12_000);
-    await step('there-away', [['away-said', () => /超时|无法连接/.test(text('.fs-unread')) && present('.fs-unread [data-act="again"]')]]);
+    await step('there-away', [['away-said', () => /超时|无法连接/.test(text('.fs-unread')) && present('.fs-unread [data-act="again"]')], ['away-named', () => /^web-3.*(超时|无法连接|没有响应)/.test(text('.pick.server'))]]);
+    click('.pick.server');
+    await until(() => present('.menu [data-item="retry"]'), 2000);
+    await step('there-away-menu', [['away-mends', () => all('.menu [data-item]')[0]?.dataset['item'] === 'retry'], ['away-stays', () => !present('.menu [data-item^="leave:"]')]]);
+    press('Escape');
+    await until(() => !present('.menu'), 2000);
     await world({ 'web-3.shop.test': { system: 'Debian 12', at: '203.0.113.33', own: '10.0.4.33' } });
     await until(() => servers.get().list[0]!.state === 'ok', 15_000);
     click('.fs-unread [data-act="again"]');

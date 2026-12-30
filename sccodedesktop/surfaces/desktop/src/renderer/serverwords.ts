@@ -59,6 +59,9 @@ const SHORT: Readonly<Record<DialWhy, string>> = {
 };
 export const shortWhy = (why: DialWhy | undefined): string => t(SHORT[why ?? 'other']);
 const hostOf = (address: string): string => address.slice(address.lastIndexOf('@') + 1);
+/** What keeps a session whose project lies on it from working there now, in a word or two; undefined: nothing does. */
+export const keptBy = ({ asks, state, why }: Pick<ServerView, 'asks' | 'state' | 'why'>): { readonly words: string; readonly look: 'wait' | 'bad' } | undefined =>
+  asks !== undefined ? { words: askLine(asks.kind), look: 'wait' } : state === 'away' ? { words: shortWhy(why), look: 'bad' } : undefined;
 /** What it means and what can be done, one or two sentences. */
 export function whyWords(why: DialWhy | undefined, address: string): string {
   const at = hostOf(address);
