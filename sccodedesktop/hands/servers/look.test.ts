@@ -5,6 +5,7 @@ import { delimiter, join } from 'node:path';
 
 import { expect, test } from 'vitest';
 
+import { until } from '../../limits.ts';
 import { busyBetween, greetingOf, listeningIn, lookScript, mostOf, readLook } from './look.ts';
 
 const STAT = (busy: number, idle: number): string => `cpu  ${String(busy)} 0 100 ${String(idle)} 50 0 10 0 0 0\ncpu0 1 0 1 1 1 0 1 0 0 0\ncpu1 1 0 1 1 1 0 1 0 0 0\nintr 12345 0 9\n`;
@@ -313,6 +314,8 @@ test.runIf(process.platform === 'linux' || process.platform === 'darwin')('this 
   let said = '';
   child.stdout.setEncoding('utf8').on('data', (text: string) => (said += text));
   child.stdin.write(lookScript('m1'));
+  // Asked for once it says that it is there, as sccode does: a shell may read on in what it is sent, and take a line that comes sooner for its own.
+  await until(() => said.includes('@m1 ready\n'));
   const looks: ReturnType<typeof readLook>[] = [];
   for (const wanted of ['', 's', 'p', 'o']) {
     child.stdin.write(`${wanted}.\n`);
