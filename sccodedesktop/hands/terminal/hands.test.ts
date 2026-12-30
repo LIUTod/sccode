@@ -346,6 +346,40 @@ describe('the agent’s terminals', () => {
     expect([existsSync(join(project, 'a.key')), existsSync(join(project, 'sub', 'b.key')), existsSync(join(project, 'plain.txt'))]).toEqual([true, true, false]);
   });
 
+  it('on another machine a line is asked about as it is from the command line: looking is not, changing is, by the rules for that machine', { timeout: atLeast(60_000) }, async () => {
+    // A made-up program of that name: it reaches nowhere, and is a shell of this computer.
+    const there = (mode: Mode, rules: Rule[] = []): ReturnType<typeof world> => {
+      const made = world(mode, { say: true, scratch: false, rules });
+      writeFileSync(join(made.project, 'ssh'), '#!/bin/sh\nPS1="box> " exec /bin/sh -i\n', { mode: 0o755 });
+      return made;
+    };
+    const enter = async ({ call, asked }: ReturnType<typeof world>, text: string): Promise<readonly string[]> => {
+      const before = asked.length;
+      expect(await call('type', { terminal: 1, text, enter: true })).toMatchObject({ ok: true });
+      return asked.slice(before);
+    };
+    const stands = async ({ call }: ReturnType<typeof world>): Promise<void> => {
+      await call('open', { command: './ssh box' });
+      expect(await call('wait', { terminal: 1, until: 'text', text: 'box>' })).toMatchObject({ ok: true });
+    };
+    const one = there('ask');
+    await stands(one);
+    expect(await enter(one, 'ls /srv-not-here')).toEqual([]);
+    expect(await enter(one, 'systemctl restart not-here')).toEqual(["reaches beyond this computer: ssh box 'systemctl restart not-here'"]);
+    expect(await enter(one, 'rm -rf /srv/not-here')).toEqual(["cannot be taken back: ssh box 'rm -rf /srv/not-here'"]);
+    // A yes for that machine from now on answers for it, but not for what cannot be taken back; one for another does not.
+    const known = there('ask', [{ allow: 'run', command: 'ssh box' }, { allow: 'run', command: 'rm' }]);
+    await stands(known);
+    expect(await enter(known, 'systemctl restart not-here')).toEqual([]);
+    expect(await enter(known, 'rm -rf /srv/not-here')).toHaveLength(1);
+    const other = there('ask', [{ allow: 'run', command: './ssh box' }, { allow: 'run', command: 'ssh web' }, { allow: 'run', command: 'systemctl' }]);
+    await stands(other);
+    expect(await enter(other, 'systemctl restart not-here')).toHaveLength(1);
+    const careful = there('careful');
+    await stands(careful);
+    expect(await enter(careful, 'ls /srv-not-here')).toEqual(["run: ssh box 'ls /srv-not-here'"]);
+  });
+
   it('careful asks for each command and each program typed into; stopping one of its own is not asked', async () => {
     const { call, asked } = world('careful', { say: true });
     await call('open', { command: 'cat' });

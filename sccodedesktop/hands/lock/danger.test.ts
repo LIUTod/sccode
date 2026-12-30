@@ -9,7 +9,7 @@ import { dirname, join, sep } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { dangersIn, dropped, outwardIn, type Ground, type Lost } from './danger.ts';
+import { dangersIn, dropped, outwardIn, saidFromHere, wayThere, type Ground, type Lost } from './danger.ts';
 import { OUTWARD_IN_CODE } from './outward.ts';
 import { placesFor, real } from './places.ts';
 import { random, written } from './testing.ts';
@@ -437,6 +437,20 @@ describe('reaching beyond this computer', () => {
     expect(await what('ssh box "systemctl restart app"; ssh box "echo rm -rf x"')).toEqual([]);
     // What is there has nothing to do with the files of the same name here.
     expect(await what('ssh box "ls data" && rm -rf dist')).toEqual([]);
+  });
+
+  it('a line entered on another machine is read as the command that would run it from here', async () => {
+    const { ground } = world();
+    const ways: readonly (readonly [front: string, way: string | undefined])[] = [
+      ['ssh box', 'ssh box'], ['/usr/bin/ssh -p 22 -i k me@box', 'ssh -p 22 -i k me@box'], ['ssh -t box "tmux attach"', 'ssh -t box'], ['sudo ssh box', 'ssh box'], ['cd /srv && ssh box', 'ssh box'],
+      [String.raw`"C:\Windows\System32\OpenSSH\ssh.exe" box`, 'ssh box'], ['zsh', undefined], ['su - deploy', undefined], ['cat notes/ssh.md', undefined], ['ssh', undefined], ['', undefined],
+    ];
+    for (const [front, way] of ways) expect(wayThere(front), front).toBe(way);
+    const entered = (line: string): string => saidFromHere('ssh box', line);
+    expect(await dangersIn(entered("cd /srv && rm -rf 'old app'"), ground)).toMatchObject([{ kind: 'remote', what: ['old app'] }]);
+    expect(await dangersIn(entered('ls /srv\nrm a.db'), ground)).toMatchObject([{ kind: 'remote', what: ['a.db'] }]);
+    for (const line of ['ls /srv', 'df -h', "grep -n 'it is' /var/log/a.log"]) expect(outwardIn(entered(line)), line).toEqual([]);
+    for (const line of ['systemctl restart app', "echo 'x' > /srv/a", 'yes', 'cat /app/.env']) expect(outwardIn(entered(line)), line).toHaveLength(1);
   });
 
   it('in code: a command it starts, not a word in a comment or a name', () => {

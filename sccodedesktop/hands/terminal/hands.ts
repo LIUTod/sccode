@@ -5,7 +5,8 @@
  * model to read off the screen.
  *
  * A terminal is no way around the lock. The whole shell is shut in as a command is, and each line entered at its
- * prompt is asked about as a command (`run`), read off the prompt itself. Typing into a program that runs is `type`.
+ * prompt is asked about as a command (`run`), read off the prompt itself; while `ssh` runs in it, as the command that
+ * would run the line on that machine from here. Typing into a program that runs is `type`.
  * The person's terminals are not shut in, so they are only read; and one the person has taken over takes nothing from
  * the agent.
  */
@@ -18,7 +19,7 @@ import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 import { fenced } from '../fence.ts';
 import { toGate } from '../gate.ts';
 import { asWindows, withItsTools } from '../gitbash.ts';
-import { goesIn } from '../lock/danger.ts';
+import { goesIn, saidFromHere, wayThere } from '../lock/danger.ts';
 import type { Decision, Lock } from '../lock/lock.ts';
 import { foldersNamed, madeFor, refusedSaid } from '../lock/opened.ts';
 import { fromHome, writeVerdict, type Places } from '../lock/places.ts';
@@ -273,9 +274,12 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     const { opens = [] } = shutIn.get(one) ?? {};
     // A shell run inside this one may read lines in another way: nothing is vouched for by how this one would.
     const its = readBy(one.shell, one.view().cwd);
-    const shell = one.busy && its.dialect === 'posix' ? { cwd: its.cwd } : its;
+    const there = one.busy ? wayThere(one.front ?? '') : undefined;
+    const shell = there !== undefined ? { cwd: its.cwd, dialect: 'posix' as const } : one.busy && its.dialect === 'posix' ? { cwd: its.cwd } : its;
+    // On another machine a line is that machine's; what it says here holds as well: a rule may forbid it, and `ssh` may end before it is read.
+    const read = entered === undefined || there === undefined ? entered : { ...entered, command: saidFromHere(there, entered.command), also: [...entered.also.map((each) => saidFromHere(there, each)), entered.command, ...entered.also] };
     // The same words delete something else where the shell will stand by then.
-    const line = entered && { ...entered, also: [...entered.also, ...goesFirst(one, its.dialect).flatMap((way) => [entered.command, ...entered.also].map((each) => `${way}${each}`))] };
+    const line = read && { ...read, also: [...read.also, ...goesFirst(one, its.dialect).flatMap((way) => [entered!.command, ...entered!.also].map((each) => `${way}${each}`))] };
     const decision =
       prompt && line !== undefined
         ? await lock.check({ kind: 'run', ...line, unconfined, shell, typed: true, ...(one.agreed ? { agreed: true } : {}), ...(opens.length === 0 ? {} : { opens }) }, ctx.signal)
@@ -284,7 +288,7 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     if (ctx.signal.aborted) return { ok: false, text: 'Not typed: stopped.' };
     await ctx.gate(toGate(decision));
     if (!decision.allow) return refused('Not typed', decision);
-    if (line !== undefined) leaves(one, line.command);
+    if (entered !== undefined) leaves(one, entered.command);
     // The person may have been asked, and typed in it themselves meanwhile.
     return heldBack(one, 'Not typed');
   };

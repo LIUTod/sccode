@@ -57,12 +57,16 @@ function looksThere(words: readonly Word[]): boolean {
   return seen !== undefined && seen.unnamed.length === 0 && !line.split(/[\s'"]+/).some((word) => holdsKeys(`/${word}`));
 }
 
-/** What is run on the other machine, as a line of its own; undefined when it is not said, or cannot be told. */
-export function runThere(words: readonly Word[]): string | undefined {
-  // Whatever the options are: a host is the first word that is none, nor the value of one.
+/** Which of the words after `ssh` is the host, whatever the options are: the first that is none, nor the value of one. */
+export function hostAt(words: readonly Word[]): number {
   let at = 0;
   while (words[at]?.text.startsWith('-') === true) at += /^-[bcDEeFIiJLlmOopQRSWw]$/.test(words[at]!.text) ? 2 : 1;
-  const rest = words.slice(at + 1);
+  return at;
+}
+
+/** What is run on the other machine, as a line of its own; undefined when it is not said, or cannot be told. */
+export function runThere(words: readonly Word[]): string | undefined {
+  const rest = words.slice(hostAt(words) + 1);
   return rest.length === 0 || rest.some((word) => word.open) ? undefined : rest.map(({ text }) => text).join(' ');
 }
 

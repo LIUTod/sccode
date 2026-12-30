@@ -14,7 +14,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
 import { asWindows } from '../gitbash.ts';
-import { reachesOut, runThere } from './outward.ts';
+import { hostAt, reachesOut, runThere } from './outward.ts';
 import { inside, real, writeVerdict, type Places } from './places.ts';
 import { commandsIn, type Command, type Dialect, type Word } from './reading.ts';
 
@@ -892,6 +892,19 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
   await runAll(commands, 0, line);
   return dangers;
 }
+
+/** The way to the machine on which the lines are read that a program in front of a terminal takes: `ssh -p 22 me@box`, without what it was told to run there. Undefined when that is this computer. */
+export function wayThere(front: string): string | undefined {
+  for (const { words } of commandsIn(front) ?? []) {
+    const from = words.findIndex(({ text }) => programOf(text) === 'ssh');
+    const after = words.slice(from + 1);
+    const host = from < 0 ? undefined : after[hostAt(after)];
+    if (host !== undefined) return `ssh${front.slice(words[from]!.end, host.end)}`;
+  }
+  return undefined;
+}
+/** A line entered on that machine, as the command that would run it from here: the same is asked about both. */
+export const saidFromHere = (way: string, line: string): string => `${way} '${line.replaceAll("'", "'\\''")}'`;
 
 /**
  * Commands whose effects reach beyond this computer (`outward.ts`), by what they run, not by the words that come in them. `undefined`:
