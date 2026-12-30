@@ -11,8 +11,8 @@ import { check as brokenIn, type Line } from '@sccode/home/format';
 import { openHome, sessionFolder } from '@sccode/home/store';
 import type { Answer, Failure, HandContext, HandResult, Model, Request } from '@sccode/kernel';
 
-import { atLeast } from '../limits.ts';
-import { checkCame, goalHands, goalNews as goalNewsOf, goalOf, goalTurnOf, used, type Goal } from './goal.ts';
+import { atLeast, patience } from '../limits.ts';
+import { checkCame, goalHands, goalNews as goalNewsOf, goalOf, goalTurnOf, restBeside, used, type Goal } from './goal.ts';
 import { APP_SEED, ENDED_INSIDE, openSession, type Session, type SessionSetup } from './session.ts';
 import { counting } from './tokens.ts';
 import { asCrashed, LONG_MS, posixShell, until as came } from './testing.ts';
@@ -29,7 +29,7 @@ const said = (text: string, calls: Answer['calls'] = []): Answer => ({ said: tex
 const call = (tool: string, args: unknown) => ({ tool, args });
 /** The library is reached from code: `sccode call <entry> '<json>'` in a command. */
 const library = (entry: string, args: unknown) => call('shell', { command: `sccode call ${entry} '${JSON.stringify(args)}'` });
-type Step = (request: Request) => Answer | Failure;
+type Step = (request: Request) => Answer | Failure | Promise<Answer>;
 
 function setup(steps: Step[], more: Partial<SessionSetup> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'sccode-goal-'));
@@ -51,6 +51,9 @@ function setup(steps: Step[], more: Partial<SessionSetup> = {}) {
 }
 
 const settled = async (done: () => boolean): Promise<void> => expect(await came(done)).toBe(true);
+/** A project whose picture, before a turn and after it, is taken as this says: until then the turn is not over. */
+const pictured = (take: () => Promise<unknown>) =>
+  ({ take: async () => void (await take()), told: async () => {}, instructed: () => undefined, lost: async () => [], close: async () => {}, leftOut: async () => new Set(), why: () => undefined, glance: async () => undefined, contents: async () => new Map(), tooBig: async () => [] }) as unknown as NonNullable<SessionSetup['snapshots']>;
 const turnsBy = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'turn-start' ? [line.by] : []));
 const goalNews = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'app' && line.text?.startsWith('The goal the person set:') === true ? [line.text] : []));
 const goals = (session: Session): unknown[] => session.lines().flatMap((line) => (line.kind === 'set' && line.what === 'goal' ? [line.to] : []));
@@ -475,9 +478,11 @@ describe('a goal\'s check', () => {
   });
 
   it('while the person is asked about it, the time of the command that asked for it stands still', { timeout: atLeast(30_000) }, async () => {
-    const { session, requests } = setup([() => done(), () => said('Done.')], { mode: 'careful', defaultTimeout: 1, ask: () => new Promise((answer) => setTimeout(answer, 1500, true)) });
+    // In seconds: more than the command takes by itself, less than the answer does.
+    const time = patience(12, 3);
+    const { session, requests } = setup([() => done(), () => said('Done.')], { mode: 'careful', defaultTimeout: time, ask: () => new Promise((answer) => setTimeout(answer, (time + 0.5) * 1000, true)) });
     session.setGoal('Make it green.', { turns: 5 }, false, 'echo fine');
-    await settled(() => session.goal()?.state === 'done' && !session.running);
+    expect(await came(() => session.goal()?.state === 'done' && !session.running, LONG_MS)).toBe(true);
     expect(told(session)).toEqual(['Noted: the goal is done, as this turn ends. Its check passed.\necho fine\nfine']);
     expect(requests).toHaveLength(2);
     expect(session.lines().find((line) => line.kind === 'result' && line.call === 'c1.1')).not.toHaveProperty('job');
@@ -536,12 +541,125 @@ describe('a goal\'s check', () => {
   });
 });
 
+describe('a goal beside a command that went to the background by its time, or by the person\'s hand', () => {
+  /** Goes on until the project has the file. */
+  const until = (file: string) => call('shell', { command: `while [ ! -e ${file} ]; do sleep 0.05; done; echo ${file} is there` });
+  const write = (path: string) => said('', [call('write', { path, content: 'x\n' })]);
+  const news = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'app' ? [line.text!.split('\n')[0]!.replace(/^(Background job \S+).*/, '$1')] : []));
+  const touch = (project: string, file: string): void => writeFileSync(join(project, file), '');
+  /** Its commands sent there as they run, by the person. */
+  const sent = async (session: Session, ...calls: readonly string[]) => {
+    for (const one of calls) await settled(() => session.steps.background(one));
+  };
+  /** How long it waits for one, and the times it was asked that. */
+  const waiting = (...ms: readonly number[]) => {
+    const asked: number[] = [];
+    return { asked, restBeside: (times: number) => (asked.push(times), ms[asked.length - 1] ?? 60_000) };
+  };
+  const quiet = (ms = 400) => new Promise((wait) => setTimeout(wait, ms));
+
+  it('waits for its end, with no turn after another meanwhile; the turn that begins then is told of it', { timeout: atLeast(30_000) }, async () => {
+    for (const byTime of [true, false]) {
+      const { session, requests, project } = setup([() => said('', [until('built')]), () => said('It is building.'), () => said('', [library('goal.done', { summary: 'Built.' })]), () => said('Done.')], byTime ? { defaultTimeout: 1 } : {});
+      session.setGoal('Build it.', { turns: 9 });
+      if (!byTime) await sent(session, 'c1.1');
+      await came(() => requests.length === 2 && !session.running, LONG_MS);
+      await quiet();
+      expect(requests).toHaveLength(2);
+      expect(session.goal()).toMatchObject({ state: 'active' });
+      touch(project, 'built');
+      await settled(() => session.goal()?.state === 'done' && !session.running);
+      expect(news(session)).toEqual(['The goal the person set: Build it.', 'Background job c1.1']);
+    }
+  });
+
+  it('never ending, it is waited for five minutes, then fifteen, then thirty each time', { timeout: atLeast(30_000) }, async () => {
+    expect([1, 2, 3, 4, 50].map((times) => restBeside(times) / 60_000)).toEqual([5, 15, 30, 30, 30]);
+    const { asked, restBeside: after } = waiting(30, 30, 30, 30);
+    const { session, requests } = setup([() => said('', [until('never')]), ...['It runs.', 'Still.', 'Still.', 'Still.'].map((text) => () => said(text)), () => said('', [library('goal.blocked', { need: 'Is it stuck?' })]), () => said('Asked.')], { restBeside: after });
+    session.setGoal('Build it.', { turns: 9 });
+    await sent(session, 'c1.1');
+    await settled(() => session.goal()?.state === 'blocked' && !session.running);
+    expect(asked).toEqual([1, 2, 3, 4]);
+    expect(goalNews(session)).toHaveLength(5);
+    expect(requests).toHaveLength(7);
+  });
+
+  it('a turn that wrote or changed a file goes straight on to the next, and the waits start over; one that ran a command does not', { timeout: atLeast(30_000) }, async () => {
+    const { asked, restBeside: after } = waiting(30, 30, 30);
+    const { session } = setup([
+      () => said('', [until('never')]), () => said('It runs.'),
+      () => said('', [call('shell', { command: 'echo still there' })]), () => said('It runs still.'),
+      () => write('a.txt'), () => said('Written meanwhile.'),
+      () => said('And now?'),
+      () => said('', [library('goal.blocked', { need: 'Is it stuck?' })]), () => said('Asked.'),
+    ], { restBeside: after });
+    session.setGoal('Build it.', { turns: 9 });
+    await sent(session, 'c1.1');
+    await settled(() => session.goal()?.state === 'blocked' && !session.running);
+    // After the first turn and the second; not after the third, which wrote; after the fourth as for the first time.
+    expect(asked).toEqual([1, 2, 1]);
+  });
+
+  it('one of two ended: the turn its end begins is the next, and the waits for the other start over', { timeout: atLeast(30_000) }, async () => {
+    const { asked, restBeside: after } = waiting(30);
+    const { session, project } = setup([() => said('', [until('one'), until('two')]), () => said('They run.'), () => said('Still.'), () => said('One is there.')], { restBeside: after });
+    session.setGoal('Build it.', { turns: 9 });
+    await sent(session, 'c1.1', 'c1.2');
+    await settled(() => asked.length === 2 && !session.running);
+    touch(project, 'one');
+    await settled(() => asked.length === 3 && !session.running);
+    expect(asked).toEqual([1, 2, 1]);
+    expect(news(session)).toEqual(['The goal the person set: Build it.', 'The goal the person set: Build it.', 'Background job c1.1']);
+  });
+
+  it('ended just as a turn ends, the next begins at once, whatever else runs', { timeout: atLeast(30_000) }, async () => {
+    for (const other of [undefined, { background: true, wake: true }]) {
+      const { asked, restBeside: after } = waiting();
+      let made!: ReturnType<typeof setup>;
+      // The last question of the turn is answered by then.
+      const snapshots = pictured(async () => {
+        if (!made.session.lines().some((line) => line.kind === 'turn-end')) return;
+        touch(made.project, 'one');
+        await came(() => made.session.jobList().some((job) => job.id === 'c1.1' && job.ended !== undefined));
+      });
+      made = setup([() => said('', [until('one'), call('shell', { command: 'while [ ! -e two ]; do sleep 0.05; done', ...other })]), () => said('They run.'), () => said('', [library('goal.blocked', { need: 'One is there.' })]), () => said('Asked.')], { snapshots, restBeside: after });
+      const { session } = made;
+      session.setGoal('Build it.', { turns: 9 });
+      await sent(session, 'c1.1', ...(other === undefined ? ['c1.2'] : []));
+      await settled(() => session.goal()?.state === 'blocked' && !session.running);
+      expect(asked).toEqual([]);
+      expect(news(session)).toEqual(['The goal the person set: Build it.', 'The goal the person set: Build it.', 'Background job c1.1']);
+    }
+  });
+
+  it('what the person says, a pause, and going on hold at once; ended by them, it goes on where nothing else runs', { timeout: atLeast(30_000) }, async () => {
+    const { asked, restBeside: after } = waiting(1000);
+    // The person's turn takes longer than the wait it broke off had left.
+    const { session, requests } = setup([() => said('', [until('one'), until('two')]), () => said('They run.'), () => new Promise((answer) => setTimeout(answer, 1300, said('Half way.')))], { restBeside: after });
+    session.setGoal('Build it.', { turns: 9 });
+    await sent(session, 'c1.1', 'c1.2');
+    await settled(() => asked.length === 1);
+    await session.send('How far is it?');
+    await settled(() => asked.length === 2);
+    expect([asked, turnsBy(session)]).toEqual([[1, 1], ['app', 'person']]);
+    session.goalState('paused');
+    session.goalState('active');
+    await settled(() => asked.length === 3);
+    expect([asked, turnsBy(session)]).toEqual([[1, 1, 1], ['app', 'person', 'app']]);
+    await session.endJob('c1.1');
+    await quiet();
+    expect(requests).toHaveLength(4);
+    await session.endJob('c1.2');
+    await settled(() => requests.length > 4);
+    expect(turnsBy(session).slice(0, 4)).toEqual(['app', 'person', 'app', 'app']);
+    session.goalState('ended');
+  });
+});
+
 describe('a stop pressed while a turn is wound up', () => {
   /** A project whose picture after a turn takes a while. */
-  const slow = (): NonNullable<SessionSetup['snapshots']> => {
-    const wait = (): Promise<undefined> => new Promise((done) => setTimeout(done, 300, undefined));
-    return { take: wait, told: async () => {}, instructed: () => undefined, lost: async () => [], close: async () => {}, leftOut: async () => new Set(), why: () => undefined, glance: async () => undefined, contents: async () => new Map(), tooBig: async () => [] } as unknown as NonNullable<SessionSetup['snapshots']>;
-  };
+  const slow = () => pictured(() => new Promise((done) => setTimeout(done, 300)));
   const answered = (session: Session) => settled(() => session.lines().some((line) => line.kind === 'turn-end'));
 
   it('holds the goal', async () => {

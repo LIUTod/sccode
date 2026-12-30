@@ -89,6 +89,9 @@ export const CHECK_SECONDS = 600;
 /** How long at most a goal waits for a job or a member that is to wake it: one that never ends does not hold it up for good. */
 export const MOST_REST_MS = 30 * 60_000;
 
+/** The same for a command that went to the background by its time or by the person's hand, and may be a server: longer each time in a row, of which this is the `times`th. */
+export const restBeside = (times: number): number => ([5, 15][times - 1] ?? 30) * 60_000;
+
 /** How long a goal waits before trying a model service again: 5, 15, 30 minutes, then each hour. */
 export const waitBeforeRetry = (tries: number): number => ([5, 15, 30][tries - 1] ?? 60) * 60_000;
 

@@ -50,7 +50,7 @@ import { give, put } from './give.ts';
 import { noticeSeed } from './grow.ts';
 import { goalFileIn, goalSaidIn, keepGoalSaid } from './nextgoal.ts';
 import { judgeTrial, seedHand, seedNow } from './trial.ts';
-import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal, limitsOf, CHECK_SECONDS, checkCame, checkIn, sameGoal, textIn, type Checked, type GoalMeant } from './goal.ts';
+import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal, limitsOf, CHECK_SECONDS, checkCame, checkIn, sameGoal, textIn, type Checked, type GoalMeant, restBeside } from './goal.ts';
 import { asTold, changedSections, computerName, foldersTo, gitOf, besideHolds, hereText, inFolder, layersFor, partsShown, partsSince, partsTold, sectionsOf, systemText, type Section, type ToldSection } from './prompt.ts';
 import { commandNews } from './owncommands.ts';
 import { openOwnRuns } from './ownrun.ts';
@@ -99,6 +99,8 @@ export interface SessionSetup {
   readonly waitBeforeRetry?: (tries: number) => number;
   /** How long at most a goal waits for a job or a member that is to wake it (`goal.ts`), in milliseconds. */
   readonly goalWaits?: number;
+  /** The same for a command that may never end (`goal.ts`). */
+  readonly restBeside?: typeof restBeside;
   /** How long a goal's check may run (`goal.ts`). */
   readonly checkSeconds?: number;
   /** How many members work at once: this computer's by default (`atonce.ts`). */
@@ -432,6 +434,8 @@ const WAKE_LOOK_MS = 60_000;
 const STOPPED = 'the person stopped it';
 /** The model's own call that one was made inside, or is. */
 const outerOf = (call: string): string => call.split('.').slice(0, 2).join('.');
+/** The turn it was made in. */
+const turnOf = (call: string): number => Number(/^c(\d+)/.exec(call)?.[1]);
 /** Pictures that come with one command's output, at most: each takes about as much room as a page of words. */
 const PICTURES_WITH = 4;
 
@@ -1895,8 +1899,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
   /** The goal from here on; `broke`: it waits for the person, for that. */
   const startGoal = ({ text, budget, auto = false, held, why, check, checked }: NextGoal, broke?: string): void => {
-    // Said of the one before it.
+    // Said of the one before it, and waited for in it.
     verdict = undefined;
+    inVain = 0;
     // In place of one being worked on in its own mode: the person's own is the one before that.
     const own = goal?.state === 'active' ? (goal.before ?? mode) : mode;
     const because = held === true ? why : broke;
@@ -1917,13 +1922,19 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const { resumeAt: _at, waits: _waits, ...rest } = goal;
     setGoalTo({ ...rest, state: 'paused', why: STOPPED }, 'person');
   };
-  /** The goal waiting for what is to wake it, at most so long. */
-  let rest: NodeJS.Timeout | undefined;
+  /** The goal waiting for what is to wake it, at most so long; `beside`: for a command that may never end. */
+  let rest: { readonly timer: NodeJS.Timeout; readonly beside: boolean } | undefined;
+  /** How often running it has waited for such a one to no end. */
+  let inVain = 0;
+  const restOver = (): void => {
+    clearTimeout(rest?.timer);
+    rest = undefined;
+  };
   /** No turn of it begins, though it is being worked on (`restGoal`). */
   let goalRests = false;
   /** A turn of the goal, telling the model the goal and what is left; or, the budget run out, the goal's end. */
   const goalTurn = (): void => {
-    clearTimeout(rest);
+    restOver();
     if (goal === undefined || goal.state !== 'active' || running !== undefined || closing || goalRests) return;
     const use = goalUsed(goal);
     const out = runOut(goal, use);
@@ -1932,6 +1943,25 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       return;
     }
     void begin(goalNews(goal, use), 'app', 'app');
+  };
+  /**
+   * The goal goes on after a turn: at once, or when what is at work in the background has ended, or has not for so long.
+   * What the model asked to be woken by is waited for whatever that turn did; what went there by its time or by the
+   * person's hand, only where it wrote no file (`wrote`): one that did may have more to write meanwhile.
+   */
+  const goalOn = (wrote: boolean): void => {
+    // Its end came as that turn did: the next is told.
+    const told = news.some((one) => one.wake && stands(one.call));
+    const woken = !told && waking();
+    if (!woken && (told || wrote || !beside())) return goalTurn();
+    restOver();
+    const over = (): void => {
+      if (!woken) inVain += 1;
+      goalTurn();
+    };
+    const timer = setTimeout(over, woken ? (setup.goalWaits ?? MOST_REST_MS) : (setup.restBeside ?? restBeside)(inVain + 1));
+    timer.unref();
+    rest = { timer, beside: !woken };
   };
   /**
    * After a turn: a goal set during it begins; the model's word on the goal is written, also where it set and ended it
@@ -1995,11 +2025,13 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   /** Handed to the turn at work, or what it began with, until the record has it: what it does not take is news again as the turn ends. */
   const handing: typeof news = [];
   /** Whether what this call began belongs to the conversation as it stands: that of a turn undone since does not. */
-  const stands = (call: string | undefined): boolean => call === undefined || standingTurns(writer.lines()).has(Number(/^c(\d+)/.exec(call)?.[1]));
+  const stands = (call: string | undefined): boolean => call === undefined || standingTurns(writer.lines()).has(turnOf(call));
   /** The goal's check runs: what it comes to decides whether there is another turn of it. */
   const checksGoal = (): boolean => checking !== undefined && inside.has(checking.call) && sameGoal(goal, checking.of);
   /** Something at work whose end is waited for, and begins a turn. */
   const waking = (): boolean => checksGoal() || shell.jobs.list().some((job) => waitedFor(job) && stands(job.id)) || crew?.wakes() === true;
+  /** A command in the background whose end wakes, though it went there by its time or by the person's hand, and may never end. */
+  const beside = (): boolean => shell.jobs.list().some((job) => job.wake && job.ended === undefined && stands(job.id));
   /** Whether something at work, or ended just now, begins the next turn. Not a command that went to the background by its time: it may never end. */
   const comesBack = (): boolean => waking() || news.some((one) => one.wake && stands(one.call));
   /** The person ended the last turn themselves: nothing it left at work begins another. */
@@ -2019,8 +2051,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     }
     else {
       news.push({ text, wake: false, ...(call === undefined ? {} : { call }) });
-      // A goal that waited for it goes on.
-      if (!waking()) goalTurn();
+      // A goal that waited for it goes on, unless it waits for another too.
+      if (!waking() && !(rest?.beside === true && beside())) goalTurn();
     }
   };
   /** News that was to begin a turn and has not: it does now. */
@@ -2214,6 +2246,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const turnController = new AbortController();
     controller = turnController;
     pressed = false;
+    // Whatever begins it: whether the goal waits on is seen as it ends.
+    restOver();
     refusals.clear();
     const from = writer.lines().length;
     if (who !== 'app' && only === undefined) speak({ who, text, typedAt: clock().toISOString(), ...(parts === undefined ? {} : { parts }) }, false);
@@ -2358,6 +2392,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       // Stopped while it was wound up: it ended as it did, and what follows waits as after any stop.
       const over: TurnEnd = pressed ? { ...end, reason: 'stopped' } : end;
       const goalGoesOn = afterTurn(over);
+      const n = its.find((line) => line.kind === 'turn-start')?.n;
+      const wrote = its.some((line) => line.kind === 'result' && (line.changed?.length ?? 0) > 0 && turnOf(line.call) === n);
+      if (wrote) inVain = 0;
       // Words that came as the turn was ending reached no question: they begin the next turn (a goal goes on after it).
       const late = [...heard.splice(0), ...afterStop.splice(0)];
       if (late.length > 0) {
@@ -2375,12 +2412,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         if (next !== undefined) void session.send(next.text, next.parts, 'person');
         // Chosen after the turn's last question.
         else if (wanted !== undefined && !goalGoesOn && !closing) void begin('', 'person', 'app', undefined, undefined, 'change');
-        else if (goalGoesOn && waking()) {
-          // The model waits for it: its end begins the next turn, and the goal goes on after that.
-          clearTimeout(rest);
-          rest = setTimeout(goalTurn, setup.goalWaits ?? MOST_REST_MS);
-          rest.unref();
-        } else if (goalGoesOn) goalTurn();
+        else if (goalGoesOn) goalOn(wrote);
         else if (well) {
           // Come after the turn's last question.
           wakeNow();
@@ -2691,7 +2723,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         const { why: _why, resumeAt: _at, waits: _waits, ...rest } = goal;
         setGoalTo({ ...rest, state, ...(because === undefined ? {} : { why: because }) }, because === undefined ? 'person' : 'app');
       });
-      if (state === 'active') goalTurn();
+      if (state !== 'active') return;
+      inVain = 0;
+      goalTurn();
     },
     restGoal(rests) {
       goalRests = rests;
@@ -2817,7 +2851,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       ended.abort();
       haltInside();
       clearTimeout(wake);
-      clearTimeout(rest);
+      restOver();
       // Words that came as a turn ended begin one more, which is ended too: they are in the record. A turn just over is
       // not `running` any more while what follows from it is still written, in the same step: hence the wait first.
       await Promise.resolve();
@@ -2870,6 +2904,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   if (goalSaid?.goal !== undefined) setGoalTo(goalSaid.goal, goalSaid.by ?? 'person');
   if (goalSoon?.held === true) startGoal(goalSoon);
   shell.jobs.onEnd((job, told) => {
+    if (job.wake) inVain = 0;
     try {
       endInside(job.id);
       give(results, put(append));
