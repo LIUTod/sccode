@@ -130,6 +130,30 @@ test.each(shells)('%s: a service manager that gives no answer holds up nothing e
   await its.end();
 });
 
+test.each(shells)('%s: what can only be read and has no room is full as it was made, and no disk to watch', async (shell) => {
+  const server = madeUpServer();
+  const disk = async (df: readonly string[], mounts: readonly string[]) => {
+    writeFileSync(join(server.root, 'bin/df'), `#!/bin/sh\nprintf '%s\\n' ${df.map((one) => `'${one}'`).join(' ')}\n`, { mode: 0o755 });
+    writeFileSync(join(server.proc, 'mounts'), `${mounts.join('\n')}\n`);
+    const its = atWork(shell, server);
+    await its.until('@m1 ready\n');
+    its.send('');
+    await its.until('@m1 begin\n');
+    const look = readLook(await its.until('@m1 end\n'));
+    await its.end();
+    return look?.disk;
+  };
+  const [root, data] = ['/dev/vda1 100 60 40 60% /', '/dev/vdb 100 100 0 100% /data'];
+  const [cd, rom] = ['/dev/sr0 700 700 0 100% /mnt/install disc', '/dev/root 9 9 0 100% /rom'];
+  const mounted = ['/dev/vda1 / ext4 rw,relatime 0 0', '/dev/sr0 /mnt/install\\040disc iso9660 ro,relatime 0 0', '/dev/root /rom squashfs ro 0 0'];
+  expect(await disk([root, cd, rom], mounted)).toMatchObject({ at: '/' });
+  // One that can be written is full, and one that can only be read has room: both count.
+  expect(await disk([root, cd, data], [...mounted, '/dev/vdb /data ext4 rw,nodev 0 0'])).toMatchObject({ at: '/data' });
+  expect(await disk([root, '/dev/vdc 100 90 10 90% /old'], [...mounted, '/dev/vdc /old ext4 ro,nodev 0 0'])).toMatchObject({ at: '/old' });
+  // Nothing else is there: it is told as it is, rather than nothing at all.
+  expect(await disk(['/dev/sr0 700 700 0 100% /'], ['/dev/sr0 / iso9660 ro 0 0'])).toMatchObject({ at: '/' });
+});
+
 test.skipIf(shells.length === 0)('a machine that is no Linux says what it is, and nothing else', () => {
   const server = madeUpServer();
   const said = execFileSync('/bin/sh', { input: lookScript('m1', join(server.root, 'nowhere')), env: server.env, encoding: 'utf8' });
