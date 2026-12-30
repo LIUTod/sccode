@@ -8,13 +8,13 @@
  * password is held in memory while sccode runs, for the connection to come back by itself; it is written nowhere.
  */
 
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { addressIn, busyBetween, dial, knownHosts, mostOf, nameFor, onPath, openAskpass, ownChannel, shownAs, sshConfig, wayTo, type Address, type Askpass, type Dial, type DialEvent, type DialWhy, type Environment, type HostKey, type KnownHost, type Prompt, type Reached, type ServerLook as Look, type ServiceNow, type Wanted, type Way } from '@sccode/hands';
-import { addServer, changeServer, isServerName, LINES, readServers, removeServer, type Home, type KeptServer, type ServerPatch, type ServerReading } from '@sccode/home/store';
+import { addressIn, busyBetween, dial, knownHosts, mostOf, nameFor, onPath, openAskpass, ownChannel, shownAs, sshConfig, wayTo, type Address, type Askpass, type Dial, type DialEvent, type DialWhy, type Environment, type HostKey, type KnownHost, type Program, type Prompt, type Reached, type ServerLook as Look, type ServiceNow, type Wanted, type Way } from '@sccode/hands';
+import { addServer, changeServer, isServerName, LINES, readServers, removeServer, renameOver, type Home, type KeptServer, type ServerPatch, type ServerReading } from '@sccode/home/store';
 
 import { checksOn, dayHere, dayOf, dropLog, NO_LOG, PART_MS, readLog, withNote, withReading, writeLog, type ServerLog, type ServerNote } from './serverlog.ts';
 
@@ -139,7 +139,15 @@ export interface SessionServer {
 }
 export interface ServersForSessions {
   all(): readonly SessionServer[];
+  /** The way there of one session: to those it is joined to, by name, and to no others. */
+  wayFor(joined: (server: string) => boolean): SessionWay;
+}
+export interface SessionWay {
+  /** Undefined while there is no server. What is started with it goes by it for as long as it runs. */
   way(): Way | undefined;
+  /** The session was joined to one, or left one: that holds for what it has running too. */
+  changed(): void;
+  close(): void;
 }
 
 export interface Servers {
@@ -170,7 +178,7 @@ export interface Servers {
   beat(now: Date): void;
   /** How one is reached from a command: ssh by sccode's settings. Undefined while there is none to reach. */
   reach(): { readonly program: string; readonly first: readonly string[]; readonly config: string } | undefined;
-  /** The same as `reach`, for the commands of a session. */
+  /** For the commands of a session. */
   readonly forSessions: ServersForSessions;
   close(): void;
 }
@@ -241,7 +249,7 @@ export function openServers(setup: ServersSetup): Servers {
   const person = setup.person ?? homedir();
   const paces = { near: NEAR_MS, far: FAR_MS, again: AGAIN_MS, lasts: LASTS_MS, ...setup.paces };
   /** What it takes to connect, made when there is the first to connect to. */
-  let ground: Promise<{ readonly askpass: Askpass; readonly folder: string; readonly program: string; readonly way: Way; readonly env: Environment; remove(): void }> | undefined;
+  let ground: Promise<{ readonly askpass: Askpass; readonly folder: string; readonly program: string; readonly programs: Readonly<Record<string, Program>>; readonly env: Environment; remove(): void }> | undefined;
   let standing: Awaited<NonNullable<typeof ground>> | undefined;
   let closed = false;
   let lookedAt = -Infinity;
@@ -333,8 +341,8 @@ export function openServers(setup: ServersSetup): Servers {
         const program = setup.ssh?.program ?? systemSsh(env);
         // The two that go with it, from the same place.
         const besides = setup.ssh === undefined ? ['scp', 'sftp'].map((name) => [name, join(dirname(program), program.endsWith('.exe') ? `${name}.exe` : name)] as const).filter(([, path]) => existsSync(path)) : [];
-        const way = wayTo(folder, configAt(folder), { ssh: { program, first: setup.ssh?.first ?? [] }, ...Object.fromEntries(besides.map(([name, path]) => [name, { program: path }])) });
-        standing = { askpass, folder, program, way, env, remove };
+        const programs = { ssh: { program, first: setup.ssh?.first ?? [] }, ...Object.fromEntries(besides.map(([name, path]) => [name, { program: path }])) };
+        standing = { askpass, folder, program, programs, env, remove };
         writeConfig(folder);
         return standing;
       } catch (error) {
@@ -351,13 +359,23 @@ export function openServers(setup: ServersSetup): Servers {
     // ssh adds 17 characters while it makes it; 104 is the most a socket's path may be on macOS.
     return Buffer.byteLength(path) > 84 ? undefined : path;
   };
-  const writeConfig = (folder: string): void => {
-    const all = [...held.values(), ...(coming === undefined ? [] : [coming])];
-    const reached: Reached[] = all.map((one) => {
+  /** A folder of settings for each session that reaches them, with those it is joined to alone: an open connection is a way in that asks nothing. */
+  const ways = new Set<{ readonly joined: (server: string) => boolean; its?: { readonly folder: string; readonly way: Way } }>();
+  let folders = 0;
+  const writeSettings = (at: string, folder: string, those: readonly Held[]): void => {
+    const reached: Reached[] = those.map((one) => {
       const shared = sharedOf(folder, one);
       return { name: one.its.name, to: one.its.to, ...(one.its.port === undefined ? {} : { port: one.its.port }), alias: one.alias, ...(shared === undefined ? {} : { shared }) };
     });
-    writeFileSync(configAt(folder), sshConfig(reached, person), { mode: 0o600 });
+    // A command may read them as they change: never half of them.
+    const partial = `${configAt(at)}.partial`;
+    writeFileSync(partial, sshConfig(reached, person), { mode: 0o600 });
+    renameOver(partial, configAt(at));
+  };
+  const writeWay = (folder: string, { joined, its }: Parameters<typeof ways.add>[0]): void => void (its !== undefined && writeSettings(its.folder, folder, [...held.values()].filter((one) => joined(one.its.name))));
+  const writeConfig = (folder: string): void => {
+    writeSettings(folder, folder, [...held.values(), ...(coming === undefined ? [] : [coming])]);
+    for (const one of ways) writeWay(folder, one);
   };
 
   const note = (one: Held, what: ServerNote): void => {
@@ -913,7 +931,31 @@ export function openServers(setup: ServersSetup): Servers {
           return { name: its.name, address: shownAs(its), hosts, ...(port === undefined ? {} : { port }), ...(its.projects === undefined ? {} : { projects: its.projects }), ...(one.system === undefined ? {} : { system: one.system }), ...(apartNow(one) ? { apart: true } : {}) };
         });
       },
-      way: () => (held.size === 0 ? undefined : standing?.way),
+      wayFor(joined) {
+        const one: Parameters<typeof ways.add>[0] = { joined };
+        ways.add(one);
+        return {
+          way() {
+            if (one.its === undefined && held.size > 0 && standing !== undefined && ways.has(one)) {
+              const folder = join(standing.folder, `s${String((folders += 1))}`);
+              one.its = { folder, way: wayTo(folder, configAt(folder), standing.programs) };
+              writeWay(standing.folder, one);
+            }
+            return one.its?.way;
+          },
+          changed: () => void (standing !== undefined && writeWay(standing.folder, one)),
+          close() {
+            const { its } = one;
+            ways.delete(one);
+            delete one.its;
+            try {
+              if (its !== undefined) rmSync(its.folder, { recursive: true, force: true });
+            } catch {
+              // One of its programs runs still, and Windows keeps it: it goes with all the others when sccode ends.
+            }
+          },
+        };
+      },
     },
     close() {
       closed = true;

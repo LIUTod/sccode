@@ -1,6 +1,6 @@
 /** The person's servers, asked for by a face: adding one, how it stands, the sessions joined to it, and what sccode looks into by itself. */
 
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -196,6 +196,38 @@ describe('the servers, asked for', () => {
     await ask({ kind: 'server-checked', server: 'web-1', session });
     const { servers } = await ask<{ servers: readonly ServerView[] }>({ kind: 'servers' });
     expect(servers[0]!.notes[0]).toMatchObject({ kind: 'check', session });
+  }, 30_000);
+
+  it.skipIf(process.platform === 'win32')('whatever goes there from a session, it reaches those it is joined to and no others', async () => {
+    const script = (tool: string, args: object): Answer => ({ said: [], calls: [{ tool, args }], cost: {}, finish: 'calls' }) as Answer;
+    const { ask, add, begin, notices, project, ssh } = await setup({ 'web-1.example': { runs: { uptime: 'web up\n' } }, 'db.example': { runs: { uptime: 'db up\n' } } }, [
+      ...[1, 2, 3].flatMap(() => [script('shell', { command: 'sh go.sh' }), said('ok')]),
+      script('python', { code: "import subprocess; print(subprocess.run(['sh', 'go.sh'], capture_output=True, text=True).stdout)" }), said('ok'),
+    ]);
+    await add('web-1.example');
+    await add('db.example');
+    writeFileSync(join(project, 'go.sh'), 'ssh web-1 uptime; ssh db uptime; true\n');
+    const session = await begin();
+    await ask({ kind: 'mode', session, mode: 'trust' });
+    const run = async (): Promise<string> => {
+      const over = () => notices.filter((one) => one.notice === 'turn' && !one.running).length;
+      const before = over();
+      await ask({ kind: 'send', session, text: 'run it' });
+      await until(() => over() > before);
+      const { lines } = await ask<{ lines: readonly { readonly kind: string; readonly text?: string }[] }>({ kind: 'open', session });
+      return lines.findLast((line) => line.kind === 'result')!.text!;
+    };
+    await ask({ kind: 'session-servers', session, join: 'web-1' });
+    const first = await run();
+    expect(first).toContain('web up');
+    expect(first).not.toContain('db up');
+    await ask({ kind: 'session-servers', session, join: 'db' });
+    expect(await run()).toMatch(/web up\s+db up/);
+    await ask({ kind: 'session-servers', session, leave: 'web-1' });
+    expect(await run()).not.toContain('web up');
+    expect(await run()).toMatch(/^\s*db up\s*$/);
+    // A no is no connection either.
+    expect(readFileSync(ssh.log, 'utf8').split('\n').filter((line) => line.includes('uptime') && line.includes('db.example'))).toHaveLength(3);
   }, 30_000);
 
   it('a scheduled task is joined to the servers its words name', async () => {

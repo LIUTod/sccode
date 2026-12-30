@@ -12,6 +12,7 @@ import { openHome } from '@sccode/home/store';
 import { wayTo, type Asking, type Confinement } from '@sccode/hands';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
+import { until } from '../limits.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
 import type { SessionServer } from './servers.ts';
 import { posixShell } from './testing.ts';
@@ -37,6 +38,8 @@ function setup(answers: (Answer | (() => Answer))[], more: Partial<SessionSetup>
     { name: 'web-1', address: 'deploy@web-1.example', hosts: ['web-1.example'], system: 'Debian 12' },
     { name: 'db', address: 'db.example', hosts: ['db.example'] },
   ];
+  /** What a session does with its way there. */
+  const routes: string[] = [];
   const asked: Asking[] = [];
   const requests: Request[] = [];
   const model: Model = {
@@ -49,11 +52,11 @@ function setup(answers: (Answer | (() => Answer))[], more: Partial<SessionSetup>
   };
   const home = openHome(join(root, '.sccode'), APP_SEED);
   const start = (its: Partial<SessionSetup> = {}): Session => {
-    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', servers: { all: () => all, way: () => way }, ask: async (question) => (asked.push(question), yes), ...more, ...its });
+    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', servers: { all: () => all, wayFor: (joined) => (routes.push('begun'), { way: () => way, changed: () => routes.push(`joined ${all.filter(({ name }) => joined(name)).map(({ name }) => name).join(', ')}`), close: () => routes.push('closed') }) }, ask: async (question) => (asked.push(question), yes), ...more, ...its });
     open.push(session);
     return session;
   };
-  return { session: start(), start, asked, requests, all };
+  return { session: start(), start, asked, requests, all, routes };
 }
 const told = (request: Request): string => JSON.stringify(request);
 const results = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'result' ? [line.text ?? ''] : []));
@@ -112,6 +115,24 @@ describe('a session and the servers', () => {
     expect(again.servers()).toEqual(['web-1', 'db']);
     await again.send('and now?');
     expect(told(requests[1]!)).toContain('works on: web-1 (deploy@web-1.example, Debian 12).');
+  }, 20_000);
+
+  it('has a way there of its own, told of each change, which its members go by and which ends with it', async () => {
+    const { session, routes, asked, requests } = setup([
+      { said: [], calls: [{ tool: 'member', args: { task: 'Look at the database.', name: 'looker' } }], cost: {}, finish: 'calls' },
+      calls('ssh db uptime'),
+      done,
+      done,
+      done,
+    ]);
+    session.setMode('trust');
+    expect(session.joinServer('web-1')).toBe(true);
+    await session.send('have it looked at');
+    await until(() => requests.length >= 4 && !session.running);
+    expect(asked.map(({ joins }) => joins)).toEqual([['db']]);
+    session.leaveServer('web-1');
+    await session.close();
+    expect(routes).toEqual(['begun', 'joined web-1', 'joined web-1, db', 'joined db', 'closed']);
   }, 20_000);
 
   it('a new one begins joined to those it is given', async () => {

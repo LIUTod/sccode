@@ -29,7 +29,7 @@ import { canWaitUntil, cutOff, goesOnAt, goOnNews, notWritten } from './cutoff.t
 import { doorsOf, kindOf, within } from './doors.ts';
 import { pictureHand, type Draws } from './drawing.ts';
 import { earlier, MOST_EARLIER } from './earlier.ts';
-import type { ServersForSessions, SessionServer } from './servers.ts';
+import type { ServersForSessions, SessionServer, SessionWay } from './servers.ts';
 import { cannotAdd, stands as isThere, together, usable, type FolderNow, type FolderWhy } from './folders.ts';
 import { foundNews, type Earlier } from './found.ts';
 import { carried, HANDOFF, HANDOFF_ASKED, handoffAsked, HANDOFF_SMALLER, keptFrom, NO_HANDOFF, retold, roomIn, setAsideHere, unanswered } from './handoff.ts';
@@ -182,7 +182,7 @@ export interface SessionSetup {
   /** A new session's: the servers it begins joined to. */
   readonly joins?: readonly string[];
   /** A member's: its lead's servers, which are its own; a yes to one of its commands joins its lead. */
-  readonly leadServers?: { readonly joined: () => readonly string[]; readonly join: (names: readonly string[]) => void };
+  readonly leadServers?: { readonly joined: () => readonly string[]; readonly join: (names: readonly string[]) => void; readonly route?: SessionWay | undefined };
   /** A member's: the folders its lead works in now, which it works in too. */
   readonly leadFolders?: () => readonly string[];
   /** A member's: what its lead's turn waits for before it touches anything, which a member waits for too. */
@@ -841,7 +841,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
   /** Those its project works with and it does not: told where someone is there to be asked. */
   const serversNear = (): readonly SessionServer[] => (memberOf !== undefined || setup.isWatched?.() === false ? [] : (setup.servers?.all() ?? []).filter(({ name, projects }) => projects?.includes(belongs) === true && !joined.includes(name)));
-  const way = (): Way | undefined => (serversNow().length === 0 ? undefined : setup.servers?.way());
+  const route = setup.leadServers === undefined ? setup.servers?.wayFor((name) => joined.includes(name)) : setup.leadServers.route;
+  const way = (): Way | undefined => (serversNow().length === 0 ? undefined : route?.way());
   /** Those worked in now: one that is not there, or that something has taken the place of, waits until it is back. */
   const folders = (): readonly string[] => (memberOf === undefined ? added.filter(isThere) : usable(setup.leadFolders?.() ?? [], ground));
   const table = placesFor({ project, home: setup.home.root, ...(copy === undefined ? {} : { alsoWritable: gitsPlaces(copy) }) });
@@ -959,7 +960,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   // Terminals (`hands/terminal/`): this session's own, and the person's to read. A member reads them, and opens none.
   const terminals = setup.terminals ?? new Terminals();
   // One opened before a server is joined goes there as well once it is.
-  libraryHands.push(...terminalHands({ lock, terminals, project, session: id, shell: shellPath, ...env, way: () => setup.servers?.way(), place: join(setup.home.root, 'run', 'shell'), ...(memberOf === undefined ? {} : { reads: true }) }));
+  libraryHands.push(...terminalHands({ lock, terminals, project, session: id, shell: shellPath, ...env, way: () => route?.way(), place: join(setup.home.root, 'run', 'shell'), ...(memberOf === undefined ? {} : { reads: true }) }));
   const python = pythonHand({ lock, project, files: folder.files, ...env, library: () => library, background: { front, jobs: shell.jobs } });
   const { read: readHand, write: writeHand, edit } = fileHands({ lock, project, files: folder.files, shown: (text) => inFront(text) });
   const ask: Hand = {
@@ -1209,7 +1210,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
               ...(opening.from === undefined ? {} : { from: opening.from }),
               leadRules: () => [...(setup.leadRules?.() ?? []), ...allowed],
               leadFolders: folders,
-              leadServers: { joined: () => joined, join: (names) => setServers([...joined, ...names]) },
+              leadServers: { joined: () => joined, join: (names) => setServers([...joined, ...names]), route },
               leadReady: untilReady,
               leadHolds: () => crew?.hold(opening.member.name) ?? ((): void => undefined),
               project: opening.project,
@@ -1957,6 +1958,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     if (its.length === joined.length && its.every((name, at) => joined[at] === name)) return;
     const came = only ? [] : its.filter((name) => !joined.includes(name));
     joined = its;
+    route?.changed();
     set('servers', its);
     emit({ kind: 'servers', servers: session.servers(), ...(came.length === 0 ? {} : { came }) });
   };
@@ -2985,6 +2987,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       stopHearingTerminals();
       await (setup.terminals === undefined ? terminals.closeAll() : terminals.endOf(id));
       await (await opening)?.close();
+      if (setup.leadServers === undefined) route?.close();
       if (setup.search === undefined) await search.close();
       writer.close();
     },

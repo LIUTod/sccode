@@ -132,7 +132,7 @@ describe('the servers', () => {
     servers.leave();
     expect(servers.coming()).toBeUndefined();
     expect(servers.forSessions.all()).toEqual([{ name: 'web-1', address: 'deploy@web-1.example', hosts: ['web-1.example'], system: 'Debian 12' }]);
-    if (process.platform !== 'win32') expect(execFileSync(join(servers.forSessions.way()!.bin, 'ssh'), ['web-1', 'uptime'], { encoding: 'utf8' })).toBe('up 42 days\n');
+    if (process.platform !== 'win32') expect(execFileSync(join(servers.forSessions.wayFor(() => true).way()!.bin, 'ssh'), ['web-1', 'uptime'], { encoding: 'utf8' })).toBe('up 42 days\n');
     expect(readFileSync(servers.reach()!.config, 'utf8')).toContain('Host web-1\n  HostName web-1.example\n  User deploy\n');
   });
 
@@ -312,10 +312,52 @@ describe('the servers', () => {
     await until(() => servers.coming()?.asks !== undefined);
     servers.answer(undefined, 'made-up');
     await until(() => state('db') === 'ok');
-    const uptime = (): string => execFileSync(join(servers.forSessions.way()!.bin, 'ssh'), ['db', 'uptime'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const uptime = (): string => execFileSync(join(servers.forSessions.wayFor(() => true).way()!.bin, 'ssh'), ['db', 'uptime'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
     expect(uptime()).toBe('up 3 days\n');
     servers.remove('old');
     expect(uptime()).toBe('up 3 days\n');
+  });
+
+  test.skipIf(process.platform === 'win32')('what a session has running reaches those it is joined to now, and goes with the session', async () => {
+    const { servers, state } = begin({ 'web-1.example': { runs: { uptime: 'web up\n' } }, 'db.example': { password: 'made-up', runs: { uptime: 'db up\n' } } }, {}, openHome(mkdtempSync('/tmp/sccode-'), ''));
+    const joined = new Set<string>();
+    const [its, other] = [servers.forSessions.wayFor((name) => joined.has(name)), servers.forSessions.wayFor(() => false)];
+    expect(its.way()).toBeUndefined();
+    servers.add('web-1.example');
+    await until(() => state('web-1') === 'ok');
+    servers.add('db.example');
+    await until(() => servers.coming()?.asks !== undefined);
+    servers.answer(undefined, 'made-up');
+    await until(() => state('db') === 'ok');
+    // As in a terminal that was opened before the first was joined.
+    const { bin } = its.way()!;
+    const uptime = (name: string): string | undefined => {
+      try {
+        return execFileSync(join(bin, 'ssh'), [name, 'uptime'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+      } catch {
+        return undefined;
+      }
+    };
+    const both = (): unknown[] => [uptime('web-1'), uptime('db')];
+    expect(both()).toEqual([undefined, undefined]);
+    joined.add('db');
+    its.changed();
+    expect(both()).toEqual([undefined, 'db up\n']);
+    // Its connection is another from now on.
+    servers.retry('db');
+    await until(() => both()[1] === 'db up\n');
+    joined.add('web-1');
+    joined.delete('db');
+    its.changed();
+    expect(both()).toEqual(['web up\n', undefined]);
+    expect(other.way()!.bin).not.toBe(bin);
+    its.close();
+    expect([existsSync(bin), existsSync(other.way()!.bin)]).toEqual([false, true]);
+    its.changed();
+    expect(its.way()).toBeUndefined();
+    const { bin: left } = other.way()!;
+    servers.close();
+    await until(() => !existsSync(left));
   });
 
   test('what was given for one address is not given to another of that name', async () => {

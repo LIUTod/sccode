@@ -58,7 +58,7 @@ describe.runIf(process.env['CI'] !== undefined && process.platform === 'linux')(
     one.answer(undefined, word);
     await until(() => one.one('farm')?.state === 'ok' || one.coming()?.why !== undefined);
     // What goes through the connection goes on when it is not watched any more.
-    const under = execFile(join(one.forSessions.way()!.bin, 'ssh'), ['farm', 'echo begun; sleep 2; echo done'], { encoding: 'utf8' });
+    const under = execFile(join(one.forSessions.wayFor(() => true).way()!.bin, 'ssh'), ['farm', 'echo begun; sleep 2; echo done'], { encoding: 'utf8' });
     const over = new Promise((done) => under.once('close', done));
     let heard = '';
     under.stdout!.on('data', (text: string) => (heard += text));
@@ -73,7 +73,7 @@ describe.runIf(process.env['CI'] !== undefined && process.platform === 'linux')(
     expect(its!.cores).toBeGreaterThan(0);
     for (const { id, of } of its!.readings) expect(of > 0 && of <= 1, `${id} ${String(of)}`).toBe(true);
     // No one is asked again: through the connection that is open.
-    const { bin } = one.forSessions.way()!;
+    const { bin } = one.forSessions.wayFor(() => true).way()!;
     expect(execFileSync(join(bin, 'ssh'), ['farm', "printf '%s' \"it's $((6 * 7))\""], { encoding: 'utf8', env: { ...process.env, SSH_ASKPASS: '/bin/false', SSH_ASKPASS_REQUIRE: 'force' } })).toBe("it's 42");
     writeFileSync(join(place, 'sent'), 'as it is\n');
     execFileSync(join(bin, 'scp'), ['-q', join(place, 'sent'), `farm:${join(place, 'came')}`]);
