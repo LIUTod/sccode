@@ -120,8 +120,14 @@ const WHOLE: readonly Known[] = [
   [/^Page (\d+) comes to the front in about (\d+) s: [^\n]*$/, (found) => t('{n} 号页约 {s} 秒后移到浏览器最前', { n: found[1]!, s: found[2]! })],
   [/^The person keeps page (\d+) in front[^\n]*$/, (found) => t('浏览器固定在 {n} 号页，未切换', { n: found[1]! })],
   [/^Goal set \([^\n]*\): it begins when this turn ends\.$/, () => t('目标已设定，本轮结束后开始')],
-  [/^Noted: the goal is done, /, () => t('目标已完成，本轮结束时停止')],
-  [/^Noted: the goal waits for the person, /, () => t('目标受阻，需要处理；本轮结束时停止')],
+  // What its check printed is under the check's own step.
+  [/^Noted: the goal is done(, as this turn ends)?\. Its check passed\.\n/, (found) => (found[1] === undefined ? t('目标已完成，检查已通过') : t('目标已完成，检查已通过；本轮结束时停止'))],
+  [/^Noted: the goal is done(, as this turn ends)?\.$/, (found) => (found[1] === undefined ? t('目标已完成') : t('目标已完成，本轮结束时停止'))],
+  [/^Noted: the goal waits for the person(, as this turn ends)?\.$/, (found) => (found[1] === undefined ? t('目标受阻，需要处理') : t('目标受阻，需要处理；本轮结束时停止'))],
+  [/^Not done yet: its check did not pass\.\n/, () => t('目标未完成：检查未通过')],
+  [/^Not done yet: its check could not be run\.\n/, () => t('目标未完成：检查未能运行')],
+  [/^Not done yet: its check is running already, in \S+\.$/, () => t('目标未完成：检查正在运行')],
+  [/^Its check passed, but there is no such goal being worked on now\.\n/, () => t('检查已通过；该目标已不在进行中')],
   [/^Scheduled \S+: /, () => t('定时任务已添加')],
   // A service: that it was connected or changed, then what testing it came to, then what it said itself, as it came.
   [/^Connected as (\S+)\.\n([\s\S]*)$/, (found) => `${t('已接入 {name}', { name: found[1]! })}\n${resultWords(found[2]!)}`],

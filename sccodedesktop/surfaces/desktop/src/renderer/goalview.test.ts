@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Goal } from '@sccode/session/goal';
 
-import { goalIn, goalMarks, goalNow, goalPill, goalState, goalTurnOf, goalWhy } from './goalview.ts';
+import { checkWords, goalIn, goalMarks, goalNow, goalPill, goalState, goalTurnOf, goalWhy } from './goalview.ts';
 import { setPrefs } from './prefs.ts';
 import type { Line } from './store.ts';
 
@@ -61,6 +61,17 @@ describe('a goal in the window (prototype 3.2)', () => {
     expect(goalWhy(goal({ state: 'out', why: 'its 30 minutes are used' }))).toBe('30 分钟已用完');
     expect(goalWhy(goal({ state: 'done', why: '测试全部通过。' }))).toBe('测试全部通过。');
     expect(goalWhy(goal())).toBeUndefined();
+  });
+
+  it('its check: not run yet, not passed, not run at all, or passed, and at which run', () => {
+    const at = '2026-12-30T08:00:00.000Z';
+    const said = (checked?: Goal['checked']): string => checkWords(goal({ check: 'npm test', ...(checked === undefined ? {} : { checked }) }));
+    expect(said()).toBe('尚未运行');
+    expect([said({ how: 'failed', times: 1, at }), said({ how: 'failed', times: 3, at })]).toEqual(['未通过', '第 3 次运行未通过']);
+    expect([said({ how: 'not-run', times: 0, at }), said({ how: 'not-run', times: 2, at })]).toEqual(['未能运行', '未能运行']);
+    expect([said({ how: 'passed', times: 1, at }), said({ how: 'passed', times: 2, at })]).toEqual(['已通过', '第 2 次运行通过']);
+    // One that waits for the turn at work has it too.
+    expect(goalNow({ lines: [], goalNext: { text: 'Tidy up.', budget: {}, check: 'npm test' } })).toMatchObject({ check: 'npm test' });
   });
 
   it('a turn the goal began, from the program’s words that begin it', () => {

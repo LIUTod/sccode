@@ -315,6 +315,26 @@ describe('a script calling sccode', () => {
     expect(context.problems).toEqual([]);
   });
 
+  it('a call made inside a nested one: both go on with the command they are in, past the end of its turn', () => {
+    const lines = (job: boolean) =>
+      record(
+        session('s10'),
+        { kind: 'turn-start', n: 1, after: 0, by: 'person' },
+        { kind: 'call', id: 'c1.1', tool: 'shell', args: {} },
+        { kind: 'call', id: 'c1.1.1', tool: 'goal.done', args: {}, parent: 'c1.1' },
+        { kind: 'call', id: 'c1.1.1.1', tool: 'shell', args: {}, parent: 'c1.1.1' },
+        { kind: 'result', call: 'c1.1', ok: true, text: 'on', ...(job ? { job } : {}) },
+        { kind: 'turn-end', n: 1, reason: 'done' },
+        { kind: 'gate', call: 'c1.1.1.1', allow: true, by: 'rule' },
+        { kind: 'result', call: 'c1.1.1.1', ok: true, text: 'passed' },
+        { kind: 'call', id: 'c1.1.1.2', tool: 'web.fetch', args: {}, parent: 'c1.1.1' },
+        { kind: 'result', call: 'c1.1.1.2', ok: true, text: 'fetched' },
+        { kind: 'result', call: 'c1.1.1', ok: true, text: 'done' },
+      ).lines;
+    expect(check(lines(true)).broken).toEqual([]);
+    expect(check(lines(false)).broken).toContain('line 7: gate outside a turn');
+  });
+
   it('a nested call from a call that already ended is reported', () => {
     const read = record(
       session('s9'),

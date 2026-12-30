@@ -1,7 +1,8 @@
 /**
  * A goal: a task the person hands over, worked on
  * turn after turn while it is open and its budget, where it has one, lasts. Whether it is done is the model's to say
- * (`goal.done`, `goal.blocked`); the program only keeps to the budget, and pauses when the person stops a turn or a turn fails.
+ * (`goal.done`, `goal.blocked`), and where a check was set with it, a command, for that to pass; the program only runs
+ * the check, keeps to the budget, and pauses when the person stops a turn or a turn fails.
  */
 
 import { mends, tokensOf, upTo, type Line } from '@sccode/home/format';
@@ -37,6 +38,18 @@ export interface Goal {
    * the mode the session goes back to whenever the goal is not being worked on.
    */
   readonly before?: 'careful';
+  /** The command that passes when it is reached, run when the model says it is; none: the model's word is enough. */
+  readonly check?: string;
+  /** What came of that when it was last run; none while it never was. */
+  readonly checked?: Checked;
+}
+
+export interface Checked {
+  /** `not-run`: it was refused, or stopped before its end, and says nothing of the goal. */
+  readonly how: 'passed' | 'failed' | 'not-run';
+  /** How often it has run to its end, or past its time. */
+  readonly times: number;
+  readonly at: string;
 }
 
 /** A goal set while a turn runs: it begins when that ends, in the place of the one there is. `held`: paused before it began; `why`: by what, where it was not by a word on the goal itself. */
@@ -48,7 +61,12 @@ export interface NextGoal {
   readonly why?: string;
   /** Set from the conversation, by the model. */
   readonly asked?: true;
+  readonly check?: string;
+  readonly checked?: Checked;
 }
+
+/** Whether these are one goal, however it stands: it keeps the budget it was set with. */
+export const sameGoal = <G extends { readonly budget: GoalBudget }>(one: G | undefined, other: { readonly budget: GoalBudget }): one is G => one?.budget === other.budget;
 
 /** Whether its next turn begins by itself: worked on, or paused until the model service is asked again. */
 export const goesByItself = (goal: Goal | undefined): goal is Goal => goal?.state === 'active' || (goal?.state === 'paused' && goal.resumeAt !== undefined);
@@ -61,6 +79,9 @@ export const goalGoesOn = (session: { goal(): Goal | undefined; goalNext(): Next
 
 /** How many times running a goal waits for a model service out of reach, before it waits for the person. */
 export const MOST_WAITS = 12;
+
+/** How long its check may run, in seconds: the tests of a large project, and one that hangs does not hold it up for good. */
+export const CHECK_SECONDS = 600;
 
 /** How long at most a goal waits for a job or a member that is to wake it: one that never ends does not hold it up for good. */
 export const MOST_REST_MS = 30 * 60_000;
@@ -169,7 +190,8 @@ export function goalNews(goal: Goal, use: GoalUse): string {
   if (goal.budget.turns !== undefined) left.push(`${String(Math.max(0, goal.budget.turns - use.turns - 1))} turns after this one`);
   if (goal.budget.minutes !== undefined) left.push(`${String(Math.max(0, Math.floor(goal.budget.minutes - use.minutes)))} minutes`);
   const limited = left.length > 0;
-  return `${GOAL_WORDS}${goal.text}\nTurn ${String(use.turns + 1)} of it. ${limited ? `Left: ${left.join(', ')}` : 'It has no limit'}. It ends when you say it is done (goal.done) or that it needs the person (goal.blocked)${limited ? ', or when the budget runs out' : ''}.`;
+  const checked = goal.check === undefined ? '' : ` goal.done runs its check, and it is done once that passes: ${goal.check}`;
+  return `${GOAL_WORDS}${goal.text}\nTurn ${String(use.turns + 1)} of it. ${limited ? `Left: ${left.join(', ')}` : 'It has no limit'}. It ends when you say it is done (goal.done) or that it needs the person (goal.blocked)${limited ? ', or when the budget runs out' : ''}.${checked}`;
 }
 
 /** Which turn of the goal the program's words began, read back from `goalNews`; undefined for other words. */
@@ -178,15 +200,28 @@ export function goalTurnOf(text: string): number | undefined {
   return found === null ? undefined : Number(found[1]);
 }
 
+/** What a call said, whether or not a picture came with it. */
+export const textIn = ({ text, parts }: HandResult): string => text ?? (parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
+
+/** How the command that was a goal's check ended, by its result: what says so stands after its output (`hands/shell.ts`). Run to its end, or past its time, and not well, it did not pass; refused or stopped, it was not run. */
+export function checkCame(result: HandResult): Checked['how'] {
+  if (result.stopped !== undefined) return 'not-run';
+  if (result.ok) return 'passed';
+  const ends = [...textIn(result).matchAll(/^\((?:(exit code -?\d+|ended by \S+|stopped after [\d.]+ s: it ran past its time)|stopped(?:: .*)?|could not run: .*)\)$/gm)];
+  return ends.at(-1)?.[1] === undefined ? 'not-run' : 'failed';
+}
+
 export interface GoalSetup {
   readonly lock: Lock;
   readonly project: string;
-  /** The goal now, if any. */
+  /** The goal being worked on now, if any: what the model says of one is said of this. */
   readonly current: () => Goal | undefined;
   /** Sets a goal: begun once the turn running now ends. */
-  readonly set: (text: string, budget: GoalBudget) => void;
-  /** The model's word on the goal, written as this turn ends. */
-  readonly verdict: (state: 'done' | 'blocked', why: string) => void;
+  readonly set: (text: string, budget: GoalBudget, check: string | undefined) => void;
+  /** Runs its check inside the call that asks for it, and keeps what came of that; or the call it runs in already. */
+  readonly check: (goal: Goal, ctx: HandContext) => Promise<{ readonly how: Checked['how']; readonly text: string } | string>;
+  /** The model's word on it: written as the turn at work ends (`later`), or at once where none is; not at all where it is no longer worked on. */
+  readonly verdict: (goal: Goal, state: 'done' | 'blocked', why: string) => 'later' | 'now' | undefined;
 }
 
 const recordGate = async (ctx: HandContext, decision: Decision): Promise<void> =>
@@ -197,6 +232,9 @@ function describe(budget: GoalBudget): string | undefined {
   const limits = [budget.tokens === undefined ? '' : `${budget.tokens.toLocaleString('en-US')} tokens`, budget.turns === undefined ? '' : `${String(budget.turns)} turns`, budget.minutes === undefined ? '' : `${String(budget.minutes)} minutes`].filter((part) => part !== '');
   return limits.length === 0 ? undefined : limits.join(', ');
 }
+
+/** A goal's check as it was given; an empty one is none. */
+export const checkIn = (given: unknown): string | undefined => (typeof given === 'string' && given.trim() !== '' ? given.trim() : undefined);
 
 /** The library's entries for a goal: setting one (with the person's yes: it runs when no one is watching), and saying how it stands. */
 export function goalHands(setup: GoalSetup): Hand[] {
@@ -211,13 +249,14 @@ export function goalHands(setup: GoalSetup): Hand[] {
         tokens: { type: 'number', description: 'Tokens it may spend in all.' },
         turns: { type: 'number', description: 'Turns it may take.' },
         minutes: { type: 'number', description: 'Minutes its turns may run in all.' },
+        check: { type: 'string', description: 'A command that passes when the goal is reached: goal.done runs it.' },
       },
       required: ['goal'],
       additionalProperties: false,
     },
     concurrent: false,
     async run(raw, ctx): Promise<HandResult> {
-      const args = raw as { goal?: unknown; tokens?: unknown; turns?: unknown; minutes?: unknown };
+      const args = raw as { goal?: unknown; tokens?: unknown; turns?: unknown; minutes?: unknown; check?: unknown };
       if (typeof args.goal !== 'string' || args.goal.trim() === '') return { ok: false, text: 'No goal set: say what it is.' };
       const given: GoalBudget = {
         ...(typeof args.tokens === 'number' ? { tokens: args.tokens } : {}),
@@ -228,11 +267,12 @@ export function goalHands(setup: GoalSetup): Hand[] {
       if (bad !== undefined) return { ok: false, text: `No goal set: ${bad}.` };
       const budget = limitsOf(given);
       const limits = describe(budget);
-      const decision = await setup.lock.check({ kind: 'unattended', what: `a goal in ${setup.project}, worked on until it is done${limits === undefined ? ', with no limit' : ` or ${limits} are used`}: ${args.goal.trim()}` }, ctx.signal);
+      const check = checkIn(args.check);
+      const decision = await setup.lock.check({ kind: 'unattended', what: `a goal in ${setup.project}, worked on until it is done${limits === undefined ? ', with no limit' : ` or ${limits} are used`}: ${args.goal.trim()}${check === undefined ? '' : `\nIts check, run when it is said to be done: ${check}`}` }, ctx.signal);
       if (ctx.signal.aborted) return { ok: false, text: 'No goal set: stopped.' };
       await recordGate(ctx, decision);
       if (!decision.allow) return { ok: false, text: `No goal set. ${decision.note ?? 'The lock said no.'}` };
-      setup.set(args.goal.trim(), budget);
+      setup.set(args.goal.trim(), budget, check);
       return { ok: true, text: `Goal set (${limits ?? 'no limit'}): it begins when this turn ends.` };
     },
   };
@@ -241,13 +281,22 @@ export function goalHands(setup: GoalSetup): Hand[] {
     description,
     parameters: { type: 'object', properties: { [field]: { type: 'string', description: state === 'done' ? 'What was done.' : 'What you need from the person.' } }, required: [field], additionalProperties: false },
     concurrent: false,
-    async run(raw): Promise<HandResult> {
+    async run(raw, ctx): Promise<HandResult> {
       const text = (raw as Record<string, unknown>)[field];
       if (typeof text !== 'string' || text.trim() === '') return { ok: false, text: `Say ${state === 'done' ? 'what was done' : 'what you need from the person'}.` };
       const goal = setup.current();
-      if (goal === undefined || goal.state !== 'active') return { ok: false, text: 'There is no goal being worked on now.' };
-      setup.verdict(state, text.trim());
-      return { ok: true, text: state === 'done' ? 'Noted: the goal is done, as this turn ends.' : 'Noted: the goal waits for the person, as this turn ends.' };
+      if (goal === undefined) return { ok: false, text: 'There is no goal being worked on now.' };
+      let ran = '';
+      if (state === 'done' && goal.check !== undefined) {
+        const came = await setup.check(goal, ctx);
+        if (typeof came === 'string') return { ok: false, text: `Not done yet: its check is running already, in ${came}.` };
+        ran = `\n${goal.check}\n${came.text}`;
+        if (came.how !== 'passed') return { ok: false, text: `Not done yet: its check ${came.how === 'failed' ? 'did not pass' : 'could not be run'}.${ran}` };
+      }
+      // Stopped, or its turn taken back, by the time that passed: what was said goes with it.
+      const when = ctx.signal.aborted ? undefined : setup.verdict(goal, state, text.trim());
+      if (when === undefined) return { ok: false, text: ran === '' ? 'There is no goal being worked on now.' : `Its check passed, but there is no such goal being worked on now.${ran}` };
+      return { ok: true, text: `Noted: the goal ${state === 'done' ? 'is done' : 'waits for the person'}${when === 'later' ? ', as this turn ends' : ''}.${ran === '' ? '' : ` Its check passed.${ran}`}` };
     },
   });
   return [

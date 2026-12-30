@@ -1350,7 +1350,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
           }
           case 'goal': {
             const session = known(request.session);
-            if (request.set !== undefined) session.setGoal(request.set.text, request.set.budget, request.set.auto === true);
+            if (request.set !== undefined) session.setGoal(request.set.text, request.set.budget, request.set.auto === true, request.set.check);
             if (request.state !== undefined) session.goalState(request.state);
             const use = session.goalUse();
             return { id, ok: true, goal: session.goal() ?? null, mode: session.mode(), ...(use === undefined ? {} : { used: use }) };

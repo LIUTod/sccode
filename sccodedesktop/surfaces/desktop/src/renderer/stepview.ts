@@ -38,7 +38,7 @@ export function seenAs(call: CallView): CallView {
   if (inner.length !== 1 || one === undefined || one === call) return call;
   const result = one.result ?? call.result;
   const gate = one.gate ?? (result === undefined && call.nested.length > 0 ? undefined : call.gate);
-  return { ...one, id: call.id, nested: [], ...(call.began === undefined ? {} : { began: call.began }), ...(gate === undefined ? {} : { gate }), ...(result === undefined ? {} : { result }) };
+  return { ...one, id: call.id, ...(call.began === undefined ? {} : { began: call.began }), ...(gate === undefined ? {} : { gate }), ...(result === undefined ? {} : { result }) };
 }
 
 /** A call while the model still writes it: what it is going to be, and the file it names. */
@@ -193,6 +193,7 @@ export function wordOf(call: CallView, state: StepState): Word | undefined {
     default:
   }
   const kind = kindOfStep(call);
+  const { tool } = meant(call).at(-1)!;
   const text = textOfResult(call.result);
   if (kind === 'run' || kind === 'python') {
     const { code, signal, timedOut, job, notRun } = printedOf(call);
@@ -212,6 +213,8 @@ export function wordOf(call: CallView, state: StepState): Word | undefined {
       const status = /\(the server answered (\d{3})\b/.exec(text)?.[1];
       return { text: status === undefined ? t('无法打开') : t('服务器返回 {status}', { status }), tone: 'bad' };
     }
+    const check = tool === 'goal.done' ? /^Not done yet: its check (did not pass|could not be run)\./.exec(text)?.[1] : undefined;
+    if (check !== undefined) return { text: check === 'did not pass' ? t('检查未通过') : t('检查未能运行'), tone: 'bad' };
     return { text: t('未完成'), tone: 'bad' };
   }
   if (kind === 'read') {
@@ -229,7 +232,8 @@ export function wordOf(call: CallView, state: StepState): Word | undefined {
   if (kind === 'search') return { text: foundSaid(foundOf(call).length) };
   if (kind === 'recall' && typeof args(call)['query'] === 'string') return { text: foundSaid(notesFound(call).length + hitsOf(call).length) };
   const yes = call.gate?.allow === true && call.gate.by === 'person' && call.gate.kept === undefined ? [t('已批准')] : [];
-  if (meant(call).at(-1)!.tool === 'goal.set') return { text: [...budgetSaid(meant(call).at(-1)!), ...yes, t('本轮结束后开始')].join(' · ') };
+  if (tool === 'goal.set') return { text: [...budgetSaid(meant(call).at(-1)!), ...yes, t('本轮结束后开始')].join(' · ') };
+  if (tool === 'goal.done' && /^Noted: the goal is done[^\n]*\. Its check passed\.\n/.test(text)) return { text: t('检查已通过|goal') };
   if (kind === 'schedule' && yes.length > 0) return { text: yes[0]! };
   return undefined;
 }

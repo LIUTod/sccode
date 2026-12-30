@@ -23,7 +23,7 @@ export function goalIn(lines: readonly Line[]): Goal | undefined {
 }
 /** The goal there is for the person: one set while a turn runs is it already, though it begins when that ends (`next`). */
 export type GoalNow = Goal & { readonly next?: true };
-export const asGoal = ({ text, budget, auto, held }: NextGoal): GoalNow => ({ text, budget, state: held === true ? 'paused' : 'active', from: 0, ...(auto === true ? { before: 'careful' as const } : {}), next: true });
+export const asGoal = ({ text, budget, auto, held, check, checked }: NextGoal): GoalNow => ({ text, budget, state: held === true ? 'paused' : 'active', from: 0, ...(auto === true ? { before: 'careful' as const } : {}), ...(check === undefined ? {} : { check }), ...(checked === undefined ? {} : { checked }), next: true });
 export const goalNow = (session: Pick<SessionState, 'lines' | 'goalNext'> | undefined): GoalNow | undefined => (session?.goalNext === undefined ? goalIn(session?.lines ?? []) : asGoal(session.goalNext));
 /** What it was last set to work on, reached or not; empty when it never was. */
 export const goalWords = (lines: readonly Line[] | undefined): string => (goalOf(setIn(lines ?? []).goal)?.text ?? '').replace(/\s+/g, ' ').trim();
@@ -58,6 +58,15 @@ export const GOAL_STATES: Readonly<Record<Goal['state'], string>> = {
   out: phrase('预算已用完'),
   ended: phrase('已结束'),
 };
+
+/** What came of its check when that last ran, and at which run it did. */
+export function checkWords({ checked }: Pick<Goal, 'checked'>): string {
+  if (checked === undefined) return t('尚未运行');
+  const { how, times: n } = checked;
+  if (how === 'not-run') return t('未能运行');
+  if (how === 'passed') return n > 1 ? t('第 {n} 次运行通过', { n }) : t('已通过');
+  return n > 1 ? t('第 {n} 次运行未通过', { n }) : t('未通过');
+}
 
 /** Why the goal stands as it does, in the window's words; the model's own words as they are; none without a reason. */
 export function goalWhy(goal: Goal): string | undefined {

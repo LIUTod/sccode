@@ -374,6 +374,20 @@ process.exit(0);`;
     reopened.close();
   });
 
+  it('and so does each call made inside that one, those furthest in first', () => {
+    const lines = [
+      { kind: 'turn-start', at: at(1), n: 1, after: 0, by: 'person' },
+      { kind: 'call', at: at(1), id: 'c1.1', tool: 'shell', args: {} },
+      { kind: 'call', at: at(1), id: 'c1.1.1', tool: 'goal.done', args: {}, parent: 'c1.1' },
+      { kind: 'call', at: at(1), id: 'c1.1.1.1', tool: 'shell', args: {}, parent: 'c1.1.1' },
+      { kind: 'result', at: at(2), call: 'c1.1', ok: true, text: 'on', job: true },
+      { kind: 'turn-end', at: at(2), n: 1, reason: 'done' },
+    ].map((fact, line) => ({ ...fact, line })) as Line[];
+    const lost = ['c1.1.1.1', 'c1.1.1'].map((call) => ({ kind: 'result', call, ok: false, lost: true }));
+    expect(mend(lines)).toMatchObject(lost);
+    expect(mend([...lines, { kind: 'turn-start', at: at(3), n: 2, after: 1, by: 'person', line: 6 }])).toMatchObject([...lost, { kind: 'turn-end', n: 2, reason: 'lost' }]);
+  });
+
   it('in a session that goes on running while its record could not be written: the same, saying that; what is still at work has its end to come', () => {
     const lines = [
       { kind: 'command', at: at(1), id: 'p1', command: 'npm test', cwd: '/p', by: 'person' },

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TurnView } from '@sccode/session/transcript';
-import { goalNews, type Goal } from '@sccode/session/goal';
+import { checkIn, goalNews, type Goal } from '@sccode/session/goal';
 
-import { budgetOf, changedIn, draftFrom, goalRounds, NEW_GOAL, over, putBack, setByModel } from './goaldraft.ts';
+import { budgetOf, changedIn, draftFrom, goalRounds, NEW_GOAL, over, putBack, setByModel, type GoalDraft } from './goaldraft.ts';
 import { backIn, drafted, inMessage, lasting, DRAFT_CHARACTERS, type Draft } from './inputs.ts';
 
 const goal: Goal = { text: 'pass the tests\non all three', budget: { turns: 10, tokens: 200_000 }, state: 'active', from: 3 };
@@ -32,9 +32,20 @@ describe('the budget typed for a goal', () => {
     expect(budgetOf({ ...NEW_GOAL, turns: '1e3', minutes: '两小时' })).toMatchObject({ why: 'number', unread: ['turns', 'minutes'] });
   });
   it('is the budget it had, when a goal is changed', () => {
-    expect(draftFrom(goal)).toEqual({ turns: '10', tokens: '200000', minutes: '0', auto: false });
+    expect(draftFrom(goal)).toEqual({ turns: '10', tokens: '200000', minutes: '0', check: '', auto: false });
     expect(budgetOf(draftFrom({ ...goal, budget: {} }))).toEqual({ budget: {} });
     expect(draftFrom({ ...goal, before: 'careful' })).toMatchObject({ auto: true });
+  });
+});
+
+describe('the check written with a goal', () => {
+  it('is a command, or none: a new goal has none, nor a draft kept from before there was one', () => {
+    const before: GoalDraft = { turns: '10', tokens: '', minutes: '', auto: false };
+    expect([NEW_GOAL, { ...NEW_GOAL, check: '  ' }, before].map(({ check }) => checkIn(check))).toEqual([undefined, undefined, undefined]);
+    expect(checkIn(' npm test ')).toBe('npm test');
+  });
+  it('is the one it had, when a goal is changed', () => {
+    expect(draftFrom({ ...goal, check: 'npm test', checked: { how: 'failed', times: 1, at: '2026-12-30T08:00:00.000Z' } }).check).toBe('npm test');
   });
 });
 

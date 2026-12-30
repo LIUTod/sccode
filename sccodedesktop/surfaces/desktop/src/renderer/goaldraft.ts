@@ -16,6 +16,8 @@ export interface GoalDraft {
   readonly turns: string;
   readonly tokens: string;
   readonly minutes: string;
+  /** A command that passes when the goal is reached, as typed; empty, or not in a draft kept from before there was one: the Agent says when it is. */
+  readonly check?: string;
   /** Worked on in 自动 where the session asks each time. */
   readonly auto: boolean;
   /** A goal that is there already is changed, not another set: what stood in the input when its words came into it, and which files, is no part of it, and is back once it is saved or left. `text`: those words, as they came. */
@@ -25,8 +27,8 @@ export interface GoalDraft {
 /** The turns the strip has a square for. */
 export const MOST_SQUARES = 20;
 
-export const NEW_GOAL: GoalDraft = { turns: '10', tokens: '0', minutes: '0', auto: false };
-export const draftFrom = ({ budget, before }: Goal): GoalDraft => ({ turns: String(budget.turns ?? 0), tokens: String(budget.tokens ?? 0), minutes: String(budget.minutes ?? 0), auto: before === 'careful' });
+export const NEW_GOAL: GoalDraft = { turns: '10', tokens: '0', minutes: '0', check: '', auto: false };
+export const draftFrom = ({ budget, before, check = '' }: Goal): GoalDraft => ({ turns: String(budget.turns ?? 0), tokens: String(budget.tokens ?? 0), minutes: String(budget.minutes ?? 0), check, auto: before === 'careful' });
 /** Nothing, or 0: no limit. */
 export const isNone = (typed: string): boolean => /^0*$/.test(typed.trim());
 

@@ -243,6 +243,21 @@ describe('steps by their words', () => {
     expect(seenAs(script)).toBe(script);
   });
 
+  it('the word that a goal is done keeps the check it was put to: under it, and in a word at its end', () => {
+    const done = (text: string, ok: boolean) => {
+      const check = bare('shell', { command: 'npm test' }, { ok, text: ok ? '12 passed' : '1 failed\n(exit code 1)' }, { id: 'c1.1.1.1' });
+      const word = bare('goal.done', { summary: 'Green.' }, { ok, text }, { id: 'c1.1.1', nested: [check] });
+      const seen = seenAs(bare('shell', { command: 'sccode call goal.done \'{"summary":"Green."}\'' }, { ok, text }, { nested: [word] }));
+      expect(seen).toMatchObject({ id: 'c1.1', tool: 'goal.done', nested: [check] });
+      return wordOf(seen, ok ? 'done' : 'failed');
+    };
+    expect(done('Not done yet: its check did not pass.\nnpm test\n1 failed\n(exit code 1)', false)).toEqual({ text: '检查未通过', tone: 'bad' });
+    expect(done('Not done yet: its check could not be run.\nnpm test\nNot run. The person said no: run: npm test', false)).toEqual({ text: '检查未能运行', tone: 'bad' });
+    expect(done('Noted: the goal is done, as this turn ends. Its check passed.\nnpm test\n12 passed', true)).toEqual({ text: '检查已通过' });
+    // With none, its words say it all.
+    expect(wordOf(bare('goal.done', { summary: 'Green.' }, { ok: true, text: 'Noted: the goal is done, as this turn ends.' }), 'done')).toBeUndefined();
+  });
+
   it('the limits a goal was set with: a part at 0, or left out, is none', () => {
     const set = (limits: object): string | undefined => wordOf({ id: 'c1', tool: 'goal.set', args: { goal: 'Ship it.', ...limits }, nested: [], result: { ok: true, text: 'Goal set.' } }, 'done')?.text;
     expect([set({ turns: 10, tokens: 0 }), set({ turns: 0, tokens: 0, minutes: 0 }), set({})]).toEqual(['10 轮 · 本轮结束后开始', '不限 · 本轮结束后开始', '不限 · 本轮结束后开始']);

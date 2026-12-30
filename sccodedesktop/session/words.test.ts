@@ -130,6 +130,8 @@ describe('a step through the library', () => {
     expect(zh('jobs.stop', { id: 'j1' })).toBe('停止后台命令');
     expect(zh('mcp.files.read_file', {})).toBe('调用 MCP 服务 files · read_file');
     expect(step(call('goal.done', {}), project, 'en')).toEqual({ verb: 'Marking the goal as done', object: '' });
+    // By the goal, whichever the model wrote first.
+    expect(step(call('goal.set', { check: 'npm test', goal: '测试全部通过', turns: 5 }), project, 'zh')).toEqual({ verb: '设定目标', object: '测试全部通过' });
     expect(step(call('something.new', {}), project, 'zh')).toEqual({ verb: '调用', object: 'something.new' });
   });
 

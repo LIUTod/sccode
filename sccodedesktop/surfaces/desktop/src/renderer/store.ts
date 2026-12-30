@@ -1010,10 +1010,10 @@ export const actions = {
     patchSession(session, pick === 'model' ? { model: `${value ?? ''} (${model?.model ?? ''})`, ...('window' in answer ? { window: answer.window } : {}) } : pick === 'thinking' ? { thinking: (value ?? undefined) as Thinking | undefined } : { mode: value as Mode });
   },
 
-  /** Sets a session's goal with its budget, the one in front unless another is named; begun at once, or when the turn running now ends. `auto`: worked on in `ask` where the session is `careful`, which it goes back to after. */
-  async setGoal(text: string, budget: { turns?: number; tokens?: number; minutes?: number }, auto = false, session = state.active): Promise<boolean> {
+  /** Sets a session's goal with its budget, the one in front unless another is named; begun at once, or when the turn running now ends. `auto`: worked on in `ask` where the session is `careful`, which it goes back to after. `check`: a command that passes when it is reached. */
+  async setGoal(text: string, budget: { turns?: number; tokens?: number; minutes?: number }, auto = false, session = state.active, check?: string): Promise<boolean> {
     if (session === BENCH) return false;
-    return changeGoal(session, { set: { text, budget, ...(auto ? { auto } : {}) } });
+    return changeGoal(session, { set: { text, budget, ...(auto ? { auto } : {}), ...(check === undefined ? {} : { check }) } });
   },
 
   /** Pauses the goal, sets it going again, or ends it. */

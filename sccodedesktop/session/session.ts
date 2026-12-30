@@ -50,7 +50,7 @@ import { give, put } from './give.ts';
 import { noticeSeed } from './grow.ts';
 import { goalFileIn, goalSaidIn, keepGoalSaid } from './nextgoal.ts';
 import { judgeTrial, seedHand, seedNow } from './trial.ts';
-import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal, limitsOf } from './goal.ts';
+import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal, limitsOf, CHECK_SECONDS, checkCame, checkIn, sameGoal, textIn, type Checked } from './goal.ts';
 import { asTold, changedSections, computerName, foldersTo, gitOf, besideHolds, hereText, inFolder, layersFor, partsShown, partsSince, partsTold, sectionsOf, systemText, type Section, type ToldSection } from './prompt.ts';
 import { commandNews } from './owncommands.ts';
 import { openOwnRuns } from './ownrun.ts';
@@ -99,6 +99,8 @@ export interface SessionSetup {
   readonly waitBeforeRetry?: (tries: number) => number;
   /** How long at most a goal waits for a job or a member that is to wake it (`goal.ts`), in milliseconds. */
   readonly goalWaits?: number;
+  /** How long a goal's check may run (`goal.ts`). */
+  readonly checkSeconds?: number;
   /** How many members work at once: this computer's by default (`atonce.ts`). */
   readonly places?: Places;
   /** The file of the person's rules, as it was found each time it is read for a decision. */
@@ -353,8 +355,9 @@ export interface Session {
   /**
    * Sets a goal and its budget: begun at once when no turn runs, else when this one ends. `auto`: where the person is
    * asked each time (`careful`), the session is in `ask` while the goal is worked on, and back in `careful` after.
+   * `check`: a command that passes when it is reached.
    */
-  setGoal(text: string, budget: GoalBudget, auto?: boolean): void;
+  setGoal(text: string, budget: GoalBudget, auto?: boolean, check?: string): void;
   /** Pauses the goal, sets it going again (at once when no turn runs), or ends it; `why`: sccode did it, not the person. */
   goalState(state: 'active' | 'paused' | 'ended', why?: string): void;
   /**
@@ -427,6 +430,8 @@ const WAKE_LOOK_MS = 60_000;
 
 /** Why a goal waits that the person stopped (`goalview.ts` has the window's words for it). */
 const STOPPED = 'the person stopped it';
+/** The model's own call that one was made inside, or is. */
+const outerOf = (call: string): string => call.split('.').slice(0, 2).join('.');
 /** Pictures that come with one command's output, at most: each takes about as much room as a page of words. */
 const PICTURES_WITH = 4;
 
@@ -678,7 +683,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const still = <T>(answer: Promise<T>): Promise<T> => {
     const call = insideOf.getStore();
     if (call === undefined) return answer;
-    const holds = [shell.hold(call), python.hold(call)];
+    // Of a goal's check, the one that asked for it is inside another.
+    const holds = call.split('.').flatMap((_, n, parts) => (n === 0 ? [] : [parts.slice(0, n + 1).join('.')])).flatMap((one) => [shell.hold(one), python.hold(one)]);
     return answer.finally(() => holds.forEach((goOn) => goOn()));
   };
   /** The model answering now, without the thinking level a `set model` adds: who the model's words are written as. */
@@ -720,7 +726,16 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     keepGoal();
     emit({ kind: 'goal-next' });
   };
-  let verdict: { state: 'done' | 'blocked'; why: string } | undefined;
+  let verdict: { readonly of: Goal; readonly state: 'done' | 'blocked'; readonly why: string } | undefined;
+  /** Whether what the model said of this goal holds: it is worked on, or the program paused it since, not a word of the person's on it. */
+  const wordHolds = (of: Goal): boolean => sameGoal(goal, of) && (goal.state === 'active' || ((goal.state === 'paused' || goal.state === 'out') && goal.why !== undefined));
+  /** The goal's check while it runs, and the call it runs inside. */
+  let checking: { readonly of: Goal; readonly call: string } | undefined;
+  /** What came of it, kept with the goal: said of it, not by the person nor about how it stands. */
+  const keepChecked = (of: Goal, how: Checked['how']): void => {
+    if (closing || !sameGoal(goal, of) || goal.state === 'ended') return;
+    setGoalTo({ ...goal, checked: { how, times: (goal.checked?.times ?? 0) + (how === 'not-run' ? 0 : 1), at: now().toISOString() } }, unwritten.find((one) => one.what === 'goal')?.by ?? 'app');
+  };
   /** Settings the record could not take, and what was said of a goal while a turn ran: written when it has ended. */
   const unwritten: { what: string; to: unknown; by: 'person' | 'app' }[] = [];
   /**
@@ -816,19 +831,40 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       : goalHands({
           lock,
           project,
-          current: () => goal,
-          set: (text, budget) => {
-            nextGoal({ text, budget, asked: true });
+          current: () => (goal?.state === 'active' ? goal : undefined),
+          set: (text, budget, check) => {
+            nextGoal({ text, budget, asked: true, ...(check === undefined ? {} : { check }) });
           },
-          verdict: (state, why) => {
-            verdict = { state, why };
+          // A command like any other: the same lock, a step of its own under the call that asked for it.
+          check: async (of, ctx) => {
+            if (checking !== undefined && sameGoal(checking.of, of)) return outerOf(checking.call);
+            const mine = { of, call: ctx.call };
+            checking = mine;
+            try {
+              const result = await handler.call(ctx.call, 'shell', { command: of.check, timeout: setup.checkSeconds ?? CHECK_SECONDS }, () => undefined, { hand: checked(line), signal: ctx.signal });
+              const came = typeof result === 'string' ? { how: 'not-run' as const, text: result } : { how: checkCame(result), text: textIn(result) };
+              keepChecked(of, came.how);
+              return came;
+            } finally {
+              if (checking === mine) checking = undefined;
+            }
+          },
+          // The command it was said in may have gone to the background, and its turn have ended: then no turn's end is to write it.
+          verdict: (of, state, why) => {
+            if (!wordHolds(of)) return undefined;
+            if (running === undefined) {
+              endGoal(state, why);
+              return 'now';
+            }
+            verdict = { of, state, why };
+            return 'later';
           },
         })),
   ];
   let library: Library | undefined;
   const shellPath = setup.shell ?? defaultShell();
   /** Each call's own stop, for the person (`steps.ts`). */
-  const steps = openSteps((call) => shell.background(call), (call) => shell.letGo(call) ?? crew?.letGo(call), setup.letGoMs);
+  const steps = openSteps((call) => shell.background(outerOf(call)), (call) => shell.letGo(call) ?? crew?.letGo(call), setup.letGoMs);
   const shell = shellHand({ lock, project, files: folder.files, ...env, shell: shellPath, library: () => library, ...(setup.defaultTimeout === undefined ? {} : { defaultTimeout: setup.defaultTimeout }) });
   libraryHands.push(...jobHands(shell.jobs));
   /** The commands the person runs themselves. */
@@ -1238,7 +1274,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const withRest = (parent: string, name: string, result: HandResult): HandResult => {
     if (result.text === undefined) return result;
     const rest = within(name, libraryHands.map(declaration));
-    const key = `${parent.split('.').slice(0, 2).join('.')} ${String(kindOf(name))}`;
+    const key = `${outerOf(parent)} ${String(kindOf(name))}`;
     if (rest === undefined || rested.has(key) || inFront(rest)) return result;
     rested.add(key);
     return { ...result, text: `${result.text.trimEnd()}\n\n${rest}` };
@@ -1279,19 +1315,20 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       // Refused again with the command's own result, the turn ends there.
     }
   };
-  const opening = openLibrary({
-    list: async (which) => [...ownLibrary().map(declaration), ...(await services.list(which, halted.signal))],
-    async call(parent, name, given, live) {
+  /** What code reaches. `own`: a call of the program's, to a hand code does not reach, which ends with this signal too. */
+  const handler = {
+    list: async (which?: string) => [...ownLibrary().map(declaration), ...(await services.list(which, halted.signal))],
+    async call(parent: string, name: string, given: unknown, live: (text: string) => void, own?: { readonly hand: Hand; readonly signal: AbortSignal }): Promise<HandResult | string> {
       const halting = halted.signal;
       const running = (): boolean => {
         const lines = writer.lines();
         if (closing || halting.aborted || !lines.some((line) => line.kind === 'call' && line.id === parent)) return false;
-        return lines.some((line) => line.kind === 'result' && line.call === parent) ? goesOn(parent) && stands(parent) : controller !== undefined;
+        return lines.some((line) => line.kind === 'result' && line.call === parent) ? goesOn(parent) && stands(parent) : controller !== undefined || inside.has(parent);
       };
       const over = `the call ${parent === '' ? 'this runs inside' : parent} is not running`;
       if (!running()) return over;
       // An outside service is started only when it is the one called: nothing else waits for it.
-      const hand = name.startsWith('mcp.') ? await services.find(name, halting) : ownLibrary().find((entry) => entry.name === name);
+      const hand = own?.hand ?? (name.startsWith('mcp.') ? await services.find(name, halting) : ownLibrary().find((entry) => entry.name === name));
       if (typeof hand === 'string') return hand;
       if (hand === undefined) return `there is nothing called ${name}; there is: ${ownLibrary().map((entry) => entry.name).join(', ')}, and mcp.<service>.<tool> of the outside services (sccode list mcp)`;
       if (!running()) return over;
@@ -1318,7 +1355,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       // Stopped with the session; ended, its result written for it, when the call it runs inside ends first.
       const stop = new AbortController();
       const stopWithAll = (): void => stop.abort();
-      halting.addEventListener('abort', stopWithAll, { once: true });
+      const stops = own === undefined ? [halting] : [halting, own.signal];
+      for (const one of stops) one.addEventListener('abort', stopWithAll, { once: true });
+      if (own?.signal.aborted === true) stop.abort();
       let end!: () => void;
       const ended = new Promise<HandResult>((done) => (end = () => done({ ok: false, text: ENDED_INSIDE })));
       inside.set(call, { stop, end, started });
@@ -1347,7 +1386,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         });
       }).catch((error: unknown): HandResult => ({ ok: false, text: broke ? notRun(error) : `The tool failed: ${messageOf(error)}` }));
       const result = await Promise.race([ran, ended]);
-      halting.removeEventListener('abort', stopWithAll);
+      for (const one of stops) one.removeEventListener('abort', stopWithAll);
       if (!inside.delete(call)) return result;
       noted({ kind: 'result', call, ...recorded(result), ms: Date.now() - started });
       const shown = result.parts?.flatMap((part) => (part.type === 'image' ? [part] : [])) ?? [];
@@ -1356,8 +1395,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       await sure(call).catch(() => undefined);
       return forScript(withRest(parent, name, result));
     },
-    // The command and its channel live in the home, which no command may write (`hands/library.ts`).
-  }, { place: join(setup.home.root, 'run') }).then(
+  };
+  // The command and its channel live in the home, which no command may write (`hands/library.ts`).
+  const opening = openLibrary(handler, { place: join(setup.home.root, 'run') }).then(
     (opened) => {
       library = opened;
       return opened;
@@ -1850,14 +1890,20 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     else if (worked === true && works !== true && mode === 'ask') changeMode(was!.before!, 'app');
   };
   /** The goal from here on; `broke`: it waits for the person, for that. */
-  const startGoal = ({ text, budget, auto = false, held, why }: NextGoal, broke?: string): void => {
+  const startGoal = ({ text, budget, auto = false, held, why, check, checked }: NextGoal, broke?: string): void => {
     // Said of the one before it.
     verdict = undefined;
     // In place of one being worked on in its own mode: the person's own is the one before that.
     const own = goal?.state === 'active' ? (goal.before ?? mode) : mode;
     const because = held === true ? why : broke;
-    const next: Goal = { text, budget, state: held === true || broke !== undefined ? 'paused' : 'active', from: writer.lines().at(-1)!.line, ...(because === undefined ? {} : { why: because }), ...(auto && own === 'careful' ? { before: own } : {}) };
+    const next: Goal = { text, budget, state: held === true || broke !== undefined ? 'paused' : 'active', from: writer.lines().at(-1)!.line, ...(because === undefined ? {} : { why: because }), ...(auto && own === 'careful' ? { before: own } : {}), ...(check === undefined ? {} : { check }), ...(checked === undefined ? {} : { checked }) };
     noNext(() => setGoalTo(next, 'person'));
+  };
+  /** By the model's word: over, or for the person to go on with; it waits for no model service any more. */
+  const endGoal = (state: 'done' | 'blocked', why: string): void => {
+    if (goal === undefined) return;
+    const { resumeAt: _at, waits: _waits, ...rest } = goal;
+    setGoalTo({ ...rest, state, why }, 'app');
   };
   /** By a stop or an undo, from that moment on: a goal that would go on by itself, now or when its time comes, does not; nor does one that is to follow. */
   const holdGoal = (): void => {
@@ -1897,15 +1943,15 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       return goal?.state === 'active';
     }
     // The turn stopped after the model said so: it is said all the same.
-    if (goal === undefined || (goal.state !== 'active' && (its === undefined || goal.why !== STOPPED))) return false;
+    if (its !== undefined && wordHolds(its.of)) {
+      endGoal(its.state, its.why);
+      return false;
+    }
+    if (goal?.state !== 'active') return false;
     // Reached again: the waits start over.
     if (end.reason !== 'failed' && (goal.waits ?? 0) > 0) {
       const { waits: _waits, ...rest } = goal;
       setGoalTo(rest, 'app');
-    }
-    if (its !== undefined) {
-      setGoalTo({ ...goal, state: its.state, why: its.why }, 'app');
-      return false;
     }
     // sccode closed in the middle of it: still being worked on, and taken up when it is opened again.
     if (end.reason === 'stopped' && cutByClosing) return false;
@@ -1946,8 +1992,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const handing: typeof news = [];
   /** Whether what this call began belongs to the conversation as it stands: that of a turn undone since does not. */
   const stands = (call: string | undefined): boolean => call === undefined || standingTurns(writer.lines()).has(Number(/^c(\d+)/.exec(call)?.[1]));
+  /** The goal's check runs: what it comes to decides whether there is another turn of it. */
+  const checksGoal = (): boolean => checking !== undefined && inside.has(checking.call) && sameGoal(goal, checking.of);
   /** Something at work whose end is waited for, and begins a turn. */
-  const waking = (): boolean => shell.jobs.list().some((job) => waitedFor(job) && stands(job.id)) || crew?.wakes() === true;
+  const waking = (): boolean => checksGoal() || shell.jobs.list().some((job) => waitedFor(job) && stands(job.id)) || crew?.wakes() === true;
   /** Whether something at work, or ended just now, begins the next turn. Not a command that went to the background by its time: it may never end. */
   const comesBack = (): boolean => waking() || news.some((one) => one.wake && stands(one.call));
   /** The person ended the last turn themselves: nothing it left at work begins another. */
@@ -2610,10 +2658,11 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     goal: () => goal,
     goalNext: () => goalSoon,
     goalUse: () => (goal === undefined ? undefined : goalUsed(goal)),
-    setGoal(text, budget, auto) {
+    setGoal(text, budget, auto, given) {
       const bad = badBudget(budget);
       if (bad !== undefined) throw new Error(bad);
-      const next: NextGoal = { text, budget: limitsOf(budget), ...(auto === undefined ? {} : { auto }) };
+      const check = checkIn(given);
+      const next: NextGoal = { text, budget: limitsOf(budget), ...(auto === undefined ? {} : { auto }), ...(check === undefined ? {} : { check }) };
       if (running !== undefined) {
         nextGoal(next);
         return;

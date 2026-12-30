@@ -25,7 +25,9 @@ export function check(lines: readonly Line[]): Checked {
   const calls = new Map<string, { gate: boolean; result: boolean; parent?: string }>();
   /** Commands that went on in the background: the calls inside them are bound to no turn. */
   const jobs = new Set<string>();
-  const inJob = (id: string): boolean => jobs.has(calls.get(id)?.parent ?? '');
+  /** Whether what is called inside this one is, however far in. */
+  const within = (parent: string | undefined): boolean => parent !== undefined && (jobs.has(parent) || within(calls.get(parent)?.parent));
+  const inJob = (id: string): boolean => within(calls.get(id)?.parent);
   /** Calls still waiting for their result: those of the running turn, and those inside a command in the background. */
   const pending = new Set<string>();
   /** The person's own commands: begun, and whether they have ended. */
@@ -37,7 +39,7 @@ export function check(lines: readonly Line[]): Checked {
     if (line.kind === 'session' && line.line !== lines[0]?.line) broken.push(`${at(line)}: a second session line`);
     if (line.at < last) broken.push(`${at(line)}: time goes back`);
     last = line.at > last ? line.at : last;
-    const loose = line.kind === 'call' ? jobs.has(line.parent ?? '') : (line.kind === 'gate' || line.kind === 'result') && inJob(line.call);
+    const loose = line.kind === 'call' ? within(line.parent) : (line.kind === 'gate' || line.kind === 'result') && inJob(line.call);
     if (IN_TURN.has(line.kind) && open === undefined && !loose) broken.push(`${at(line)}: ${line.kind} outside a turn`);
 
     switch (line.kind) {

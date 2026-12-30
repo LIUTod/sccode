@@ -6,14 +6,14 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import type { Confinement } from '@sccode/hands';
-import type { Line } from '@sccode/home/format';
+import type { Confinement, Lock } from '@sccode/hands';
+import { check as brokenIn, type Line } from '@sccode/home/format';
 import { openHome, sessionFolder } from '@sccode/home/store';
-import type { Answer, Failure, Model, Request } from '@sccode/kernel';
+import type { Answer, Failure, HandContext, HandResult, Model, Request } from '@sccode/kernel';
 
 import { atLeast } from '../limits.ts';
-import { goalNews as goalNewsOf, goalOf, goalTurnOf, used, type Goal } from './goal.ts';
-import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
+import { checkCame, goalHands, goalNews as goalNewsOf, goalOf, goalTurnOf, used, type Goal } from './goal.ts';
+import { APP_SEED, ENDED_INSIDE, openSession, type Session, type SessionSetup } from './session.ts';
 import { counting } from './tokens.ts';
 import { asCrashed, LONG_MS, posixShell, until as came } from './testing.ts';
 
@@ -338,6 +338,201 @@ describe('a part of a goal\'s budget at 0', () => {
     expect(goalOf(to)).toBe(goalOf(to));
     const plain = { text: 'x', budget: { turns: 3 }, state: 'active', from: 1 };
     expect(goalOf(plain)).toBe(plain);
+  });
+});
+
+describe('a goal\'s check', () => {
+  const done = (summary = 'Green.') => said('', [library('goal.done', { summary })]);
+  const needs = (need: string) => said('', [library('goal.blocked', { need })]);
+  /** What the model was answered when it said the goal was done. */
+  const told = (session: Session): string[] => {
+    const calls = new Set(session.lines().flatMap((line) => (line.kind === 'call' && line.tool === 'goal.done' ? [line.id] : [])));
+    return session.lines().flatMap((line) => (line.kind === 'result' && calls.has(line.call) ? [line.text ?? ''] : []));
+  };
+  /** The checks as the record has them: each a command inside the call that asked for it. */
+  const checks = (session: Session): unknown[] =>
+    session.lines().flatMap((line) => (line.kind === 'call' && line.tool === 'shell' && line.parent !== undefined ? [[line.id, line.args, session.lines().find((one) => one.kind === 'gate' && one.call === line.id)] as const] : [])).map(([id, args, gate]) => [id, args, gate?.kind === 'gate' && gate.allow]);
+  const runs = (session: Session, call = 'c1.1.1.1') => settled(() => session.lines().some((line) => line.kind === 'gate' && line.call === call));
+  /** One that goes on until the project has `go`, and passes where it has `ready`. */
+  const HELD = 'while [ ! -e go ]; do sleep 0.05; done; test -e ready';
+  /** While it runs, the command that asked for it goes to the background, and its turn ends. */
+  const away = async (session: Session, requests: readonly Request[]) => {
+    await runs(session);
+    expect(session.steps.background('c1.1')).toBe(true);
+    await settled(() => requests.length === 2 && !session.running);
+  };
+
+  it('until it passes the goal is not done: what came of it goes to the model, and how often it ran is kept', async () => {
+    const check = 'echo looking; test -e ready';
+    const { session } = setup([() => done(), () => said('', [call('shell', { command: 'touch ready' })]), () => done('Green now.'), () => said('Done.')]);
+    session.setGoal('Make it green.', { turns: 5 }, false, check);
+    await settled(() => session.goal()?.state === 'done' && !session.running);
+    expect(told(session)).toEqual([`Not done yet: its check did not pass.\n${check}\nlooking\n(exit code 1)`, `Noted: the goal is done, as this turn ends. Its check passed.\n${check}\nlooking`]);
+    expect(session.goal()).toMatchObject({ why: 'Green now.', check, checked: { how: 'passed', times: 2, at: expect.any(String) as unknown } });
+    expect(checks(session)).toEqual([['c1.1.1.1', { command: check, timeout: 600 }, true], ['c1.3.1.1', { command: check, timeout: 600 }, true]]);
+    expect(brokenIn(session.lines()).broken).toEqual([]);
+    expect(goalNews(session)).toEqual([`The goal the person set: Make it green.\nTurn 1 of it. Left: 4 turns after this one. It ends when you say it is done (goal.done) or that it needs the person (goal.blocked), or when the budget runs out. goal.done runs its check, and it is done once that passes: ${check}`]);
+  });
+
+  it('past its time it did not pass, and that is said', async () => {
+    const { session } = setup([() => done(), () => needs('It hangs.'), () => said('Asked.')], { checkSeconds: 1 });
+    session.setGoal('Make it green.', {}, false, 'echo on; sleep 30');
+    await settled(() => session.goal()?.state === 'blocked' && !session.running);
+    expect(told(session)).toEqual(['Not done yet: its check did not pass.\necho on; sleep 30\non\n(stopped after 1 s: it ran past its time)']);
+    expect(session.goal()).toMatchObject({ checked: { how: 'failed', times: 1 } });
+  });
+
+  it('refused, or stopped by the person, it was not run: told apart from one that did not pass, and no run of it', async () => {
+    const asked: string[] = [];
+    const refused = setup([() => done(), () => needs('A yes for the check.'), () => said('Asked.')], { mode: 'careful', ask: async ({ why }) => (asked.push(why), false) }).session;
+    refused.setGoal('Make it green.', {}, false, 'npm test');
+    await settled(() => refused.goal()?.state === 'blocked' && !refused.running);
+    expect(asked).toEqual(['run: npm test']);
+    expect(told(refused)).toEqual(['Not done yet: its check could not be run.\nnpm test\nNot run. The person said no: run: npm test']);
+    expect(refused.goal()).toMatchObject({ checked: { how: 'not-run', times: 0 } });
+
+    const { session } = setup([() => done(), () => needs('Is it stuck?'), () => said('Asked.')]);
+    session.setGoal('Make it green.', {}, false, 'sleep 30');
+    await runs(session);
+    expect(session.steps.stop('c1.1.1.1')).toBe(true);
+    await settled(() => session.goal()?.state === 'blocked' && !session.running);
+    expect(told(session)).toEqual([expect.stringMatching(/^Not done yet: its check could not be run\.\nsleep 30\n[\s\S]*\(The person stopped this step; the turn goes on\.\)$/)]);
+    expect(session.goal()).toMatchObject({ checked: { how: 'not-run', times: 0 } });
+  });
+
+  it('the command that asked for it gone to the background, by its time or by the person: the goal waits, and passed, it is done with no turn at work', { timeout: atLeast(30_000) }, async () => {
+    for (const [more, move] of [[{ defaultTimeout: 4 }, undefined], [{}, (session: Session) => session.steps.background('c1.1.1.1')]] as const) {
+      const { session, requests, project } = setup([() => done(), () => said('Its check runs.'), () => said('It is done.')], more);
+      const during: boolean[] = [];
+      session.on((event) => event.kind === 'fact' && event.line.kind === 'set' && event.line.what === 'goal' && during.push(session.running));
+      session.setGoal('Make it green.', { turns: 5 }, false, HELD);
+      await runs(session);
+      if (move !== undefined) expect(move(session)).toBe(true);
+      await came(() => requests.length === 2 && !session.running, LONG_MS);
+      await new Promise((wait) => setTimeout(wait, 300));
+      expect(requests).toHaveLength(2);
+      writeFileSync(join(project, 'ready'), '');
+      writeFileSync(join(project, 'go'), '');
+      await settled(() => session.goal()?.state === 'done');
+      // The one it was set with, what came of its check, and its end: none while a turn ran.
+      expect(during).toEqual([false, false, false]);
+      await settled(() => requests.length === 3 && !session.running);
+      expect(told(session)).toEqual([`Noted: the goal is done. Its check passed.\n${HELD}\n(no output)`]);
+      expect(session.goal()).toMatchObject({ state: 'done', why: 'Green.', checked: { how: 'passed', times: 1 } });
+      expect(turnsBy(session)).toEqual(['app', 'app']);
+      expect(brokenIn(session.lines()).broken).toEqual([]);
+    }
+  });
+
+  it('not passed there: the turn its end begins has what came of it, and the goal goes on', { timeout: atLeast(30_000) }, async () => {
+    const { session, requests, project } = setup([() => done(), () => said('Its check runs.'), () => said('', [call('shell', { command: 'touch ready' })]), () => done('Green now.'), () => said('Done.')]);
+    session.setGoal('Make it green.', { turns: 5 }, false, HELD);
+    await away(session, requests);
+    writeFileSync(join(project, 'go'), '');
+    await settled(() => session.goal()?.state === 'done' && !session.running);
+    expect(told(session)).toEqual([`Not done yet: its check did not pass.\n${HELD}\n(exit code 1)`, `Noted: the goal is done, as this turn ends. Its check passed.\n${HELD}\n(no output)`]);
+    expect(JSON.stringify(requests[2]!.messages.at(-1))).toContain('Not done yet: its check did not pass.');
+    expect(session.goal()).toMatchObject({ checked: { how: 'passed', times: 2 } });
+    expect(goalNews(session)).toHaveLength(1);
+  });
+
+  it('paused by the person, or another set in its place, while it runs: that it passed ends nothing', { timeout: atLeast(30_000) }, async () => {
+    for (const [act, text, state] of [[(session: Session) => session.goalState('paused'), 'First.', 'paused'], [(session: Session) => session.setGoal('Second.', { turns: 9 }), 'Second.', 'blocked']] as const) {
+      const { session, requests, project } = setup([() => done(), () => said('Its check runs.'), () => needs('What now?'), () => said('Asked.')]);
+      session.setGoal('First.', { turns: 9 }, false, HELD);
+      await away(session, requests);
+      act(session);
+      writeFileSync(join(project, 'ready'), '');
+      writeFileSync(join(project, 'go'), '');
+      await settled(() => told(session).length === 1 && !session.running && requests.length >= 4);
+      expect(told(session)).toEqual([`Its check passed, but there is no such goal being worked on now.\n${HELD}\n(no output)`]);
+      expect(goals(session).at(-1)).toMatchObject({ text, state });
+      expect(goals(session).map((goal) => (goal as Goal).state)).not.toContain('done');
+    }
+  });
+
+  it('stopped with the turn, or the turn taken back, while it runs: the goal waits for the person, and is not done', async () => {
+    for (const act of [(session: Session) => session.stop(), (session: Session) => void session.undo(0)]) {
+      const { session, project } = setup([() => done(), () => said('Yes.')]);
+      session.setGoal('Make it green.', { turns: 5 }, false, HELD);
+      await runs(session);
+      act(session);
+      writeFileSync(join(project, 'ready'), '');
+      writeFileSync(join(project, 'go'), '');
+      await settled(() => !session.running && told(session).length === 1);
+      await new Promise((wait) => setTimeout(wait, 100));
+      expect(session.goal()).toMatchObject({ state: 'paused', why: 'the person stopped it' });
+      expect(session.goal()?.checked?.how).not.toBe('passed');
+    }
+  });
+
+  it('one at a time: asked again while it runs, by the check itself even, it is not run once more', async () => {
+    const { session } = setup([() => done('Once.'), () => needs('It asks itself.'), () => said('Asked.')]);
+    session.setGoal('Make it green.', { turns: 5 }, false, `sccode call goal.done '{"summary":"Twice."}'`);
+    await settled(() => session.goal()?.state === 'blocked' && !session.running);
+    expect(told(session)).toEqual(['Not done yet: its check is running already, in c1.1.', expect.stringMatching(/^Not done yet: its check did not pass\.\n/)]);
+    expect(session.goal()).toMatchObject({ checked: { how: 'failed', times: 1 } });
+  });
+
+  it('while the person is asked about it, the time of the command that asked for it stands still', { timeout: atLeast(30_000) }, async () => {
+    const { session, requests } = setup([() => done(), () => said('Done.')], { mode: 'careful', defaultTimeout: 1, ask: () => new Promise((answer) => setTimeout(answer, 1500, true)) });
+    session.setGoal('Make it green.', { turns: 5 }, false, 'echo fine');
+    await settled(() => session.goal()?.state === 'done' && !session.running);
+    expect(told(session)).toEqual(['Noted: the goal is done, as this turn ends. Its check passed.\necho fine\nfine']);
+    expect(requests).toHaveLength(2);
+    expect(session.lines().find((line) => line.kind === 'result' && line.call === 'c1.1')).not.toHaveProperty('job');
+  });
+
+  it('set from the conversation: the person is asked with the command, and a goal the model sets has none but its own', async () => {
+    const asked: string[] = [];
+    const { session } = setup([() => said('', [library('goal.set', { check: 'test -e ready', goal: 'Tidy the code.', turns: 9 })]), () => said('Set.'), () => done(), () => said('', [call('shell', { command: 'touch ready' })]), () => done(), () => said('Done.')], { ask: async ({ why }) => (asked.push(why), true) });
+    await session.send('Make tidying the code a goal.');
+    await settled(() => session.goal()?.state === 'done' && !session.running);
+    expect(asked).toEqual([expect.stringMatching(/, worked on until it is done or 9 turns are used: Tidy the code\.\nIts check, run when it is said to be done: test -e ready$/)]);
+    expect(session.goal()).toMatchObject({ text: 'Tidy the code.', check: 'test -e ready', checked: { how: 'passed', times: 2 } });
+  });
+
+  it('an empty one is none; a goal without one is done by the model\'s word, as before', async () => {
+    const { session } = setup([() => done(), () => said('Done.')]);
+    session.setGoal('Make it green.', { turns: 5 }, false, '  ');
+    await settled(() => session.goal()?.state === 'done' && !session.running);
+    expect(told(session)).toEqual(['Noted: the goal is done, as this turn ends.']);
+    expect(Object.keys(session.goal()!)).not.toEqual(expect.arrayContaining(['check']));
+    expect(Object.keys(session.goal()!)).not.toEqual(expect.arrayContaining(['checked']));
+  });
+
+  it('how it ended is read from what its result says after the output, not from what it printed', () => {
+    const came = (text: string, more: Partial<HandResult> = {}) => checkCame({ ok: false, text, ...more });
+    expect(came('(exit code 1)', { ok: true })).toBe('passed');
+    for (const text of ['1 failed\n(exit code 1)', '(stopped)\n(exit code 2)', 'on\n(ended by SIGKILL)', '(stopped after 600 s: it ran past its time)', '(exit code 1)\n(the lock lets nothing be written at /x, outside the project)']) expect(came(text), text).toBe('failed');
+    for (const text of ['Not run. The person said no: run: npm test', 'Not run: stopped.', '(exit code 1)\n(stopped)', 'on\n(stopped: the person set read-only)', '(could not run: no such shell)', ENDED_INSIDE, '']) expect(came(text), text).toBe('not-run');
+    expect(checkCame({ ok: false, parts: [{ type: 'text', text: 'a.png\n(exit code 1)' }, { type: 'image', path: 'files/a.png', mime: 'image/png' }] })).toBe('failed');
+    expect(came('(exit code 1)', { stopped: 'person' })).toBe('not-run');
+  });
+
+  it('stopped, or its turn taken back, just as it passed: what the model said goes with it', async () => {
+    const stop = new AbortController();
+    const words: unknown[] = [];
+    const goal: Goal = { text: 'x', budget: {}, state: 'active', from: 0, check: 'npm test' };
+    const hands = goalHands({ lock: {} as Lock, project: '/p', current: () => goal, set: () => undefined, check: async () => (stop.abort(), { how: 'passed', text: 'ok' }), verdict: (...word) => (words.push(word), 'later') });
+    const said = await hands.find(({ name }) => name === 'goal.done')!.run({ summary: 'Green.' }, { signal: stop.signal } as HandContext);
+    expect([said, words]).toEqual([{ ok: false, text: 'Its check passed, but there is no such goal being worked on now.\nnpm test\nok' }, []]);
+  });
+
+  it('opened again, it has what came of it, and counts on', async () => {
+    const first = setup([() => done(), () => said('Not yet.')]);
+    first.session.setGoal('Make it green.', { turns: 9 }, false, 'test -e ready');
+    await settled(() => first.requests.length === 2);
+    first.session.goalState('paused');
+    await settled(() => !first.session.running);
+    const { id } = first.session;
+    await first.session.close();
+    writeFileSync(join(first.project, 'ready'), '');
+    const { session } = setup([() => done(), () => said('Done.')], { home: first.home, project: first.project, id });
+    expect(session.goal()).toMatchObject({ state: 'paused', check: 'test -e ready', checked: { how: 'failed', times: 1 } });
+    session.goalState('active');
+    await settled(() => session.goal()?.state === 'done' && !session.running);
+    expect(session.goal()).toMatchObject({ checked: { how: 'passed', times: 2 } });
   });
 });
 

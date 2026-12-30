@@ -483,7 +483,9 @@ export function mend(lines: readonly Line[], now = new Date(), alive?: { readonl
   const pending = new Map<string, string | undefined>();
   /** Commands that went on in the background: the calls inside them are bound to no turn. */
   const jobs = new Set<string>();
-  const loose = (): [string, string | undefined][] => [...pending].filter(([, parent]) => parent !== undefined && jobs.has(parent));
+  /** Whether what is called inside this one is, however far in. */
+  const within = (parent: string | undefined): boolean => parent !== undefined && (jobs.has(parent) || within(pending.get(parent)));
+  const loose = (): [string, string | undefined][] => [...pending].filter(([, parent]) => within(parent));
   const through = new Set<string>();
   const commands = new Set<string>();
   let last = '';

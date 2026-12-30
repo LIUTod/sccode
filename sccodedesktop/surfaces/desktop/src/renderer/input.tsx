@@ -11,6 +11,7 @@
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { checkIn } from '@sccode/session/goal';
 import type { Attachment } from '@sccode/session/protocol';
 
 import type { Card } from './answering.ts';
@@ -437,7 +438,7 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
       write('');
       keepDraft(from, { chip: undefined, quotes: undefined, pastes: undefined });
     } else leave();
-    const set = actions.setGoal(text, budget, goalAuto(goes, draft), goes);
+    const set = actions.setGoal(text, budget, goalAuto(goes, draft), goes, checkIn(draft.check));
     to?.went?.(set);
     void set.then((taken) => {
       if (taken) return;

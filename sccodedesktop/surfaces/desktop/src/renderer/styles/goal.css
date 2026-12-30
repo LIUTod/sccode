@@ -27,6 +27,12 @@
 .goal-alone { flex: none; margin-left: auto; display: flex; align-items: baseline; gap: 8px; }
 .goal-alone > .wrong { color: var(--wait); }
 .goal-alone > .switch { align-self: center; }
+/* 完成檢查：緊接在下面自己一行，和上面那行同一列起 */
+.goal-check { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin: -4px 16px 4px; font-size: 12px; line-height: 28px; color: var(--fg-3); white-space: nowrap; }
+.goal-check > input { flex: 1; min-width: 0; height: 24px; margin: 0; padding: 0 6px; border: 0; border-radius: var(--r-chip); background: transparent; color: var(--fg); font: 12px/24px var(--mono); }
+.goal-check > input::placeholder { color: var(--fg-3); font-family: var(--font); opacity: 1; }
+.goal-check > input:hover { background: var(--hover); }
+.goal-check > input:focus { outline: none; background: var(--sunk); box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
 /* 放不下時（inputroom.ts）：先收起格子，數字還在；再不夠，權限自己一行 */
 .goal-line[data-room] .goal-squares { display: none; }
 /* 沒有格子隔著，「最多」離它的數和另外兩項離得一樣近 */
@@ -48,6 +54,10 @@
 .goal-text { margin: 0; font-size: 14px; line-height: 1.5; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow: auto; scrollbar-width: thin; }
 .goal-why { margin: 0; font-size: 12px; line-height: 1.5; color: var(--fg-2); overflow-wrap: anywhere; }
 .goal-why.blocked { color: var(--wait); }
+/* 完成檢查的命令，和最近一次的結果 */
+.goal-checked { display: flex; align-items: baseline; gap: 16px; margin: 0; font-size: 12px; line-height: 20px; color: var(--fg-3); }
+.goal-checked > code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/20px var(--mono); color: var(--fg-2); }
+.goal-checked > b { flex: none; display: inline-flex; align-items: center; gap: 6px; font-weight: 500; color: var(--fg); }
 /* 三樣各一行：名字、用了多少的樣子、數，各在一列 */
 .goal-parts { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 16px; font-size: 12px; line-height: 20px; color: var(--fg-3); }
 .goal-part { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }

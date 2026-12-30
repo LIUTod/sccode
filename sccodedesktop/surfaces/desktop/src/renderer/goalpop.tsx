@@ -10,8 +10,9 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import type { Goal, GoalUse } from '@sccode/session/goal';
 import { longWords } from '@sccode/session/words';
 
+import { clock } from './clock.ts';
 import { goalRounds, MOST_SQUARES } from './goaldraft.ts';
-import { asGoal, goalIn, goalMarks, goalPill, goalState, goalWhy, type GoalNow } from './goalview.ts';
+import { asGoal, checkWords, goalIn, goalMarks, goalPill, goalState, goalWhy, type GoalNow } from './goalview.ts';
 import { t } from './i18n.ts';
 import { useInputWords } from './inputroom.ts';
 import { tokens } from './meters.ts';
@@ -116,6 +117,21 @@ export function GoalPop({ id, onEdit }: { readonly id: string; readonly onEdit: 
       </div>
       <p className="goal-text">{goal.text}</p>
       {why === undefined ? null : <p className={`goal-why ${goal.state}`}>{why}</p>}
+      {goal.check !== undefined ? (
+        <p className="goal-checked">
+          <span>{t('完成检查')}</span>
+          <code title={goal.check}>{goal.check}</code>
+          <b title={goal.checked === undefined ? undefined : t('最近一次：{time}', { time: clock(goal.checked.at) })}>
+            <i className={`dot ${goal.checked?.how === 'passed' ? 'ok' : 'unread'}`} />
+            {checkWords(goal)}
+          </b>
+        </p>
+      ) : goal.state !== 'done' ? null : (
+        <p className="goal-checked">
+          <span>{t('完成检查')}</span>
+          <span>{t('未设置，由 Agent 判断为完成')}</span>
+        </p>
+      )}
       <div className="goal-parts">
         {PARTS.map((part) => {
           const all = goal.budget[part];

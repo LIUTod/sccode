@@ -237,7 +237,7 @@ export type Request =
   /** The public model catalogue as this computer has it, at once (`catalogue.ts`); `refresh`: pulled anew now, for the face to ask when the one it has is more than a day old. */
   | { readonly id: number; readonly kind: 'catalog'; readonly refresh?: boolean }
   /** A goal (`goal.ts`): set one with its budget, or pause it, set it going again, end it. Answered with the goal as it stands. */
-  | { readonly id: number; readonly kind: 'goal'; readonly session: string; readonly set?: { readonly text: string; readonly budget: GoalBudget; /** Worked on in `ask` where the person is asked each time (`careful`); back to that after. */ readonly auto?: boolean }; readonly state?: 'active' | 'paused' | 'ended' }
+  | { readonly id: number; readonly kind: 'goal'; readonly session: string; readonly set?: { readonly text: string; readonly budget: GoalBudget; /** Worked on in `ask` where the person is asked each time (`careful`); back to that after. */ readonly auto?: boolean; /** A command that passes when it is reached. */ readonly check?: string }; readonly state?: 'active' | 'paused' | 'ended' }
   /** Another of the settings' models, from the session's next question on. */
   | { readonly id: number; readonly kind: 'model'; readonly session: string; readonly name: string }
   /** How hard the model thinks in this session, from its next question on; null: as the settings say. */

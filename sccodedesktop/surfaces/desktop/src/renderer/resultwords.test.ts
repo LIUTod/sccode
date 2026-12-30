@@ -49,6 +49,17 @@ describe('what a tool answers in fixed sentences', () => {
     expect(resultWords('Not run: writable names folders, and /p/a.sock is a file.')).toBe('未运行：/p/a.sock 是文件，不是文件夹');
     expect(resultWords('Not given: there is no file /p/a.png.')).toBe('未提供：未找到文件 /p/a.png');
     expect(resultWords('No goal set. The lock said no.')).toBe('未设定目标');
+    // What the check printed stands under its own step.
+    expect(resultWords('Noted: the goal is done, as this turn ends.')).toBe('目标已完成，本轮结束时停止');
+    expect(resultWords('Noted: the goal is done, as this turn ends. Its check passed.\nnpm test\n12 passed')).toBe('目标已完成，检查已通过；本轮结束时停止');
+    expect(resultWords('Noted: the goal is done. Its check passed.\nnpm test\n(no output)')).toBe('目标已完成，检查已通过');
+    expect(resultWords('Noted: the goal is done.')).toBe('目标已完成');
+    expect(resultWords('Noted: the goal waits for the person, as this turn ends.')).toBe('目标受阻，需要处理；本轮结束时停止');
+    expect(resultWords('Noted: the goal waits for the person.')).toBe('目标受阻，需要处理');
+    expect(resultWords('Not done yet: its check did not pass.\nnpm test\n1 failed\n(exit code 1)')).toBe('目标未完成：检查未通过');
+    expect(resultWords('Not done yet: its check could not be run.\nnpm test\nNot run. The person said no: run: npm test')).toBe('目标未完成：检查未能运行');
+    expect(resultWords('Not done yet: its check is running already, in c1.1.')).toBe('目标未完成：检查正在运行');
+    expect(resultWords('Its check passed, but there is no such goal being worked on now.\nnpm test\n12 passed')).toBe('检查已通过；该目标已不在进行中');
     expect(refusalWords('Stopped before it began.')).toBe('已停止');
     expect(resultWords('Not kept: stopped before it began.')).toBe('未记录：已停止');
   });
