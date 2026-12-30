@@ -16,7 +16,7 @@ import { levelsBetween, noneRefused, openDepth, type Between, type Depth, type R
 import { ENDED_EARLY, failureKind, wordsOf, worthAsking } from './failures.ts';
 import { openSight, type Prepared, type Sight } from './pictures.ts';
 import { unreached } from './proxy.ts';
-import { extrasOf, noExtras, openBeside, type Extras } from './beside.ts';
+import { extrasOf, noExtras, openBeside, type Extras, type Service } from './beside.ts';
 import { fieldOf, givenBack, saidOfThinking, wantedBy, wantsOtherwise, type Wanted } from './thinking-back.ts';
 import { APIConnectionError, APIFinishReasonError, APIProviderRateLimitError, APIStatusError } from './wire/errors.ts';
 import { generate, type GenerateResult } from './wire/generate.ts';
@@ -91,7 +91,7 @@ export function connect(connection: Connection, retry: RetryPolicy = DEFAULT_RET
   const ways = connection.ways ?? waysByName(connection.model);
   const depth = connection.thinks === false ? undefined : openDepth(connection.thinking, ways, connection.protocol, refusedBy(connection));
   const window = connection.window ?? provider.getContextSizeLimit?.();
-  return { model: modelOf(provider, retry, (words) => withoutKey(words, connection.key), sightOf(connection), lengthOf(connection, window), depth, backTo(connection), endOf(connection), connection.token, extrasFor(connection)), window };
+  return { model: modelOf(provider, retry, (words) => withoutKey(words, connection.key), sightOf(connection), lengthOf(connection, window), depth, backTo(connection), endOf(connection), connection.token, extrasFor(connection, connection.token !== undefined)), window };
 }
 
 /** What each connection's service refused of thinking, kept as `sights` are. */
@@ -114,12 +114,17 @@ function backTo({ protocol, baseUrl, model }: Connection): Wanted {
 
 /** What each connection's service takes beside a question, kept as `sights` are. A sign-in's service is another than that a key is for. */
 const extras = new Map<string, Extras>();
-function extrasFor({ protocol, baseUrl, model, token }: Connection): Extras {
-  const signedIn = token !== undefined;
+function extrasFor({ protocol, baseUrl, model }: Pick<Service, 'protocol' | 'baseUrl' | 'model'>, signedIn: boolean): Extras {
   const name = JSON.stringify([protocol, baseUrl, model, signedIn]);
   const had = extras.get(name) ?? extrasOf({ protocol, baseUrl, model, signedIn });
   extras.set(name, had);
   return had;
+}
+
+/** Whether what its service has read holds when the level is changed: it is told between the messages there, and did not refuse that. */
+export function keepsReading(connection: Pick<Service, 'protocol' | 'baseUrl' | 'model'>, signedIn: boolean): boolean {
+  const { between, takes } = extrasFor(connection, signedIn);
+  return between && takes.get('level') !== false;
 }
 
 /** How long an answer each connection's service was found to give, kept as `sights` are. */

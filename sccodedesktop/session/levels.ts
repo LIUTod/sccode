@@ -8,7 +8,7 @@
  */
 
 import type { Home, ModelSettings } from '@sccode/home/store';
-import { levelsOf, refusedBy, standardOf, waysByName, waysIn, type CatalogModel, type ThinkingEffort } from '@sccode/model';
+import { keepsReading, levelsOf, refusedBy, standardOf, waysByName, waysIn, type CatalogModel, type ThinkingEffort } from '@sccode/model';
 
 import { keptCatalogue, ownCatalogue } from './catalogue.ts';
 
@@ -20,6 +20,8 @@ export interface LevelsView {
   readonly like?: string;
   /** Its service takes nothing said of thinking: it decides by itself. */
   readonly refused?: true;
+  /** What its service has read holds when the level is changed. */
+  readonly keeps?: true;
 }
 
 export interface Levels {
@@ -135,11 +137,12 @@ export function openLevels(home: Home): Levels {
       if (known.thinks === false) return { levels: [] };
       const refused = refusedBy(known);
       if (refused.all) return { refused: true };
+      const keeps = keepsReading(known, known.plan !== undefined) ? { keeps: true as const } : {};
       const ways = waysIn(known.ways);
-      if (ways === undefined) return {};
+      if (ways === undefined) return keeps;
       const levels = levelsOf(ways, known.protocol).filter((level) => !refused.levels.has(level));
       const usual = standardOf(levels);
-      return { levels, ...(usual === undefined ? {} : { usual }), ...(like === undefined ? {} : { like }) };
+      return { levels, ...(usual === undefined ? {} : { usual }), ...(like === undefined ? {} : { like }), ...keeps };
     },
   };
 }

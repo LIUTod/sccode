@@ -996,11 +996,15 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .menu-list { display: grid; gap: 0; max-height: min(320px, 44vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 /* In little room the list gives way first: the rest of this menu takes 210. */
 .pop.model .menu-list { max-height: clamp(96px, var(--over-room) - 210px, min(320px, 44vh)); }
+/* What a change comes to takes 44 more; where the shortest list and all the rest would not fit with it, it is left out. */
+.pop.model:has(> [data-note="again"]) .menu-list { max-height: clamp(96px, var(--over-room) - 254px, min(320px, 44vh)); }
 .pop .pop-follow { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-3); }
 .pop.model > .pop-row { min-height: 32px; box-sizing: border-box; padding: 6px 8px 2px; font-size: 13px; font-weight: 600; color: var(--fg); }
 .pop.model > .pop-note, .pop.mode > .pop-note { padding: 2px 8px 4px; min-height: 0; }
+.pop.model > [data-note="again"] { padding-block: 0; max-height: clamp(0px, (var(--over-room) - 350px) * 99, 38px); overflow: hidden; }
+[data-note="again"] + .pop-sep { margin-top: 8px; }
 /* In English some levels take two lines: the menu stays as high as it is from one to the next. */
-:root:lang(en) .pop.model > .pop-note { min-height: 42px; }
+:root:lang(en) .pop.model > .pop-note:not([data-note]) { min-height: 42px; }
 .pop-sep { height: 1px; margin: 4px 8px; background: var(--edge); }
 @keyframes pop-in { from { opacity: 0; transform: translateY(4px) scale(0.96); } }
 .pop-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 600; }

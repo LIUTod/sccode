@@ -9,7 +9,7 @@ import type { Request as Asked } from '@sccode/kernel';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { nameOf, namingOf } from './beside.ts';
-import { connect, forgetAnswered, type Connection } from './connect.ts';
+import { connect, forgetAnswered, keepsReading, type Connection } from './connect.ts';
 
 const NAME = nameOf('s-1');
 const instant = { retries: 3, sleep: async () => {} };
@@ -267,6 +267,7 @@ describe('another level of thinking in the middle of a conversation', () => {
     for (const one of sent) expect(levels(one)).toEqual(['high', 'said', 'answered', 'said', 'answered', 'said']);
     await put(six('high', { model: 'gpt-7' }), before);
     expect(levels(sent.at(-1)!)).toContainEqual({ effort: 'high' });
+    expect([keepsReading(six('high'), false), keepsReading(six('high'), true), keepsReading(six('high', { model: 'gpt-5.6-sol' }), false), keepsReading(six('high', { baseUrl: 'https://relay.example/v1' }), false)]).toEqual([true, false, false, false]);
   });
 
   it('asked without thinking, this question alone: the whole says so, and nothing is said between', async () => {
@@ -282,6 +283,7 @@ describe('another level of thinking in the middle of a conversation', () => {
       const sent = service((one) => (between(one) ? { status: 400, message } : undefined));
       for (let n = 0; n < 2; n += 1) expect(await put(six('high'), [{ thinking: 'low', from: 1 }])).toMatchObject({ finish: 'end', cost: { thinking: 'high' } });
       expect(sent.map(between), message).toEqual([true, false, false]);
+      expect(keepsReading(six('high'), false), message).toBe(false);
       expect(sent.map((one) => levels(one)[0]), message).toEqual(['low', 'high', 'high']);
     }
   });

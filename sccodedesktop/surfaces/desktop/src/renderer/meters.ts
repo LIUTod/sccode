@@ -5,6 +5,7 @@
 
 import { roomIn } from '@sccode/session/handoff';
 import { answered, metersFrom, noAnswers, read, standsAt, type Meters } from '@sccode/session/meters';
+import { missing, noneMissed, type Missed } from '@sccode/session/missed';
 import { tokensOf } from '@sccode/session/transcript';
 
 import { t } from './i18n.ts';
@@ -15,6 +16,8 @@ import type { Line } from './store.ts';
 export type { Meters };
 const answersIn = scanned(noAnswers, answered);
 export const metersOf = (lines: readonly Line[], window: number): Meters => metersFrom(answersIn(lines), window);
+/** Where the rest of what was read went, that did not come from the cache. */
+export const missedOf: (lines: readonly Line[]) => Missed = scanned(noneMissed, missing);
 
 /**
  * How full the context stood after each of these turns, of the window as it is now; undefined where nothing was asked

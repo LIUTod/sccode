@@ -72,6 +72,8 @@ export const script: Script = (request, kit) => {
     if (step >= n) return kit.say(PARAGRAPH.repeat(4));
     return stream(`第 ${String(step + 1)} 步：${PARAGRAPH}`, 330, kit).then((said) => (kit.signal.aborted ? said : { ...said, calls: [{ tool: 'shell', args: { command: `echo step ${String(step)}` } }], finish: 'calls' }));
   }
+  // An answer at once to a question that read so many tokens, so many of them from the cache.
+  if (what === 'read') return Promise.resolve({ said: [{ type: 'text', text: '已核对。' }], calls: [], cost: { ...kit.cost(24, 300), in: n - Number(second ?? 0), cacheRead: Number(second ?? 0) }, finish: 'end' });
   // A turn that is over at once: a few steps, their words, an answer.
   if (what === 'turn') return Promise.resolve(step < 3 ? kit.call([{ tool: 'read', args: { path: 'README.md' } }], '先看现在怎么写。') : { said: [{ type: 'text', text: `已处理第 ${String(n)} 处：\n\n${PARAGRAPH.repeat(3)}` }], calls: [], cost: { in: 380, out: 100, cacheRead: 4000, ms: 60, firstMs: 20 }, finish: 'end' });
   return undefined;

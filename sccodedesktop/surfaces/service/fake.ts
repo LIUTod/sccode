@@ -188,13 +188,16 @@ const without = (outcome: Outcome, request: Request): Outcome => {
   return unseen.length === 0 || 'failure' in outcome ? outcome : { ...outcome, cost: { ...outcome.cost, unseen } };
 };
 
+/** With how hard it was asked to think, as the model side says it (`model/connect.ts`). */
+const atLevel = (outcome: Outcome, thinking: unknown): Outcome => (typeof thinking !== 'string' || outcome.cost === undefined ? outcome : { ...outcome, cost: { ...outcome.cost, thinking } });
+
 /** A test of a connection (设置 → 模型) is answered by what the connection is; everything else by the scripts above. */
 export const fakeConnect: Connect = (_name, settings) => ({
   model: {
     ask: async (request, signal, live, waiting) =>
       tried(settings, request, { wait: (ms) => wait(ms, signal), cost: (out, firstMs) => ({ in: 20, cacheRead: 0, out, ms: (firstMs ?? 0) + 80, ...(firstMs === undefined ? {} : { firstMs }) }) }) ??
       down(settings, { wait: (ms) => wait(ms, signal), live, signal }) ??
-      (settings.pictures === false ? without(await ask(request, signal, live, waiting), request) : ask(request, signal, live, waiting)),
+      atLevel(settings.pictures === false ? without(await ask(request, signal, live, waiting), request) : await ask(request, signal, live, waiting), settings.thinking),
   },
   window: settings.window ?? 128_000,
 });

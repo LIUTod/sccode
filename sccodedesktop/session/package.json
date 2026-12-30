@@ -17,6 +17,7 @@
     "./keys": "./keys.ts",
     "./linediff": "./linediff.ts",
     "./meters": "./meters.ts",
+    "./missed": "./missed.ts",
     "./network": "./network.ts",
     "./over": "./over.ts",
     "./owncommands": "./owncommands.ts",

@@ -1,10 +1,11 @@
 /** One session: how full its context is and what that is made of, how fast the model answers, its budget and what is used of it. */
 
+import type { Why } from '@sccode/session/missed';
 import { useState, type ReactNode } from 'react';
 
 import { Segmented } from '../controls.tsx';
-import { t } from '../i18n.ts';
-import { NEARLY, metersOf, percent, seconds, tokens } from '../meters.ts';
+import { phrase, t } from '../i18n.ts';
+import { NEARLY, metersOf, missedOf, percent, seconds, tokens } from '../meters.ts';
 import { setPrefs, usePrefs } from '../prefs.ts';
 import { usePurse } from '../purse.ts';
 import { useWidth } from '../review.ts';
@@ -41,6 +42,40 @@ function Speed({ session }: { readonly session: SessionState }) {
       <span title={t('占本会话读取量的比例')}>
         {t('缓存命中')} <b>{none(hit === undefined ? undefined : `${String(percent(hit))}%`)}</b>
       </span>
+    </Line>
+  );
+}
+
+/** What came between, in the order it is told: the reasons there are, and what each comes to. */
+const WHYS: readonly (readonly [Exclude<Why, 'new'>, string, string])[] = [
+  ['step', phrase('服务取整'), phrase('服务按固定大小的段读取缓存，不足一段的部分重新读取')],
+  ['pause', phrase('停顿较久'), phrase('距上一次请求超过 5 分钟，服务可能已清除缓存')],
+  ['model', phrase('换过模型'), phrase('每个模型的缓存是分开的，换模型后之前的内容重新读取')],
+  ['level', phrase('改过思考强度'), phrase('思考强度改变后，服务重新读取之前的内容')],
+  ['begun', phrase('开头有变化'), phrase('工具、项目文件夹或 sccode 的版本变化后，请求的开头不同，之前的内容重新读取')],
+  ['packed', phrase('压缩过'), phrase('压缩后开头换成摘要，重新读取')],
+  ['other', phrase('服务未命中'), phrase('内容没有变化，服务没有从缓存中读取')],
+];
+
+/** Where the rest went of what this session read, that did not come from the cache. */
+function Rest({ session }: { readonly session: SessionState }) {
+  const { hit } = metersOf(session.lines, session.window);
+  const { parts } = missedOf(session.lines);
+  if (hit === undefined || Object.values(parts).every((one) => one.tokens === 0)) return null;
+  return (
+    <Line of="missed" name={t('未命中')} title={t('没有从缓存中读取的部分，和它的原因')}>
+      {parts.new.tokens === 0 ? null : (
+        <span data-why="new" title={t('每一步新增的话和结果，第一次读取，不在缓存中')}>
+          {t('新内容')} <b>{tokens(parts.new.tokens)}</b>
+        </span>
+      )}
+      {WHYS.map(([why, name, title]) =>
+        parts[why].times === 0 ? null : (
+          <span key={why} data-why={why} title={t(title)}>
+            {t(name)} {t('{n} 次|missed', { n: parts[why].times })} <b>{tokens(parts[why].tokens)}</b>
+          </span>
+        ),
+      )}
     </Line>
   );
 }
@@ -153,6 +188,7 @@ export function Budget({ session }: { readonly session: SessionState }) {
         under={
           <div className="budget-lines">
             <Speed session={session} />
+            <Rest session={session} />
             <Purse key={session.id} session={session} />
             <Readings />
           </div>

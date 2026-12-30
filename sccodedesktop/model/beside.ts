@@ -26,7 +26,7 @@ export interface Naming {
   readonly body: Readonly<Record<string, unknown>>;
 }
 
-interface Service {
+export interface Service {
   readonly protocol: string;
   readonly baseUrl?: string | undefined;
   readonly model: string;
@@ -54,7 +54,7 @@ function foundByName(model: string): boolean {
 }
 
 /** Whether a service's own pages say that a change of the level can be told between the messages. */
-export const takesBetween = (service: Service): boolean =>
+const takesBetween = (service: Service): boolean =>
   service.protocol === 'openai_responses' && service.signedIn !== true && /(?:^|\.)api\.openai\.com$/.test(hostOf(service)) && Number(/^gpt-(\d+)/.exec(service.model.toLowerCase())?.[1] ?? 0) >= 6;
 
 /** How a service is told the name; undefined: it is told none. */

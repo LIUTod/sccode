@@ -103,6 +103,13 @@ describe('the thinking levels of the models set up', () => {
     expect(now.models['second']).toMatchObject({ ways: { toggle: true }, levels: ['off', 'on'], usual: 'on' });
   });
 
+  it('whether what its service has read holds when the level is changed: only where its own pages say so', async () => {
+    const sol = { protocol: 'openai_responses', model: 'gpt-6-sol' };
+    const { host } = open({ own: sol, before: { ...sol, model: 'gpt-5.6' }, relay: { ...sol, baseUrl: 'https://relay.example/v1' }, signed: { ...sol, plan: 'chatgpt' }, chat: { protocol: 'openai', model: 'gpt-6-sol' }, still: { ...sol, thinks: false } });
+    const { settings } = (await host.handle({ id: 1, kind: 'settings' })) as Extract<Response, { settings: unknown }>;
+    expect(Object.entries(settings.models).flatMap(([name, { keeps }]) => (keeps === true ? [name] : []))).toEqual(['own']);
+  });
+
   it('its longest answer: what the catalogue says at its address, the least said of its name elsewhere, or what the settings say', async () => {
     const long = (id: string, output: number): Record<string, unknown> => ({ ...model(id), limit: { context: 200_000, output } });
     const { host, asked } = open(

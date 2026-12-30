@@ -10,6 +10,7 @@
  */
 
 import { PlanLine } from './settings/plan.tsx';
+import type { SettingsView } from '@sccode/session/protocol';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
 import { AlongsideLine } from './alongsideline.tsx';
@@ -32,6 +33,7 @@ import { Icon } from './icons.tsx';
 import { AddKey, InputWords, useInput, usePlace, useSendKeys } from './input.tsx';
 import { partsOf, useInputRoom } from './inputroom.ts';
 import { enterMeans, giveBack } from './inputs.ts';
+import { metersOf, tokens } from './meters.ts';
 import { MODES, TIERS } from './modes.ts';
 import { DEPTHS, FIXED, LEVEL_NAMES, LEVEL_NOTES, levelsFor } from './levels.ts';
 import { OUT, reducedMotion } from './motion.ts';
@@ -60,6 +62,27 @@ export const cardShown = (): Card | undefined => shown;
 
 /** How long the input takes from the middle of the page to its foot. */
 const GOES_DOWN_MS = 400;
+
+/** From so many tokens on, reading a conversation again is worth a word. */
+const WORTH_SAYING = 2048;
+
+/** What a change of the model, or of how hard it thinks, comes to in this session: how much is read again, where its service tells what its cache gave. */
+function Again({ id, model }: { readonly id: string; readonly model: SettingsView['models'][string] | undefined }) {
+  const session = useStore((state) => state.sessions[id]);
+  if (session === undefined) return null;
+  const { context, hit } = metersOf(session.lines, session.window);
+  if (hit === undefined || context.used < WORTH_SAYING) return null;
+  const n = tokens(context.used);
+  return (
+    <p className="pop-note" data-note="again">
+      {levelsFor(model, undefined).fixed !== undefined
+        ? t('每个模型的缓存是分开的：换模型后，已有的 {n} token 重新读取一次。', { n })
+        : model?.keeps === true
+          ? t('每个模型的缓存是分开的：换模型后，已有的 {n} token 重新读取一次；改思考强度不影响缓存。', { n })
+          : t('每个模型的缓存是分开的：换模型后，已有的 {n} token 重新读取一次；改思考强度后可能也会。', { n })}
+    </p>
+  );
+}
 
 export function Composer() {
   const sendKeys = useSendKeys();
@@ -344,6 +367,7 @@ export function Composer() {
                     );
                   })}
                 </div>
+                {active === BENCH ? null : <Again id={active} model={settings?.models[model]} />}
                 <div className="pop-sep" />
                 <div className="pop-row">
                   <span>{t('思考强度')}</span>

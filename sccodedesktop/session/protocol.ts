@@ -86,10 +86,11 @@ export interface SettingsView {
   /**
    * `service` to `ways`: what the public catalogue said of it when it was chosen there. `levels`: how hard it can be
    * told to think, from the least to the most, empty when it does not think and absent when that is not known;
-   * `usual`: the level it goes by when none was chosen. `sees`: whether it takes pictures, by its settings, the
-   * catalogue, or what its service answered since the program started; absent when not known.
+   * `usual`: the level it goes by when none was chosen. `keeps`: what its service has read holds when the level is
+   * changed; absent when it may not. `sees`: whether it takes pictures, by its settings, the catalogue, or what its
+   * service answered since the program started; absent when not known.
    */
-  readonly models: Readonly<Record<string, { readonly protocol: string; readonly model: string; readonly baseUrl?: string; readonly window?: number; readonly thinking?: string; readonly service?: string; readonly plan?: 'chatgpt'; readonly output?: number; readonly pictures?: boolean; readonly thinks?: boolean; readonly ways?: unknown; readonly levels?: readonly Thinking[]; readonly usual?: Thinking; readonly like?: string; readonly refused?: true; readonly sees?: boolean; readonly hasKey: boolean; readonly keyMask?: string; readonly keyWith?: readonly string[] }>>;
+  readonly models: Readonly<Record<string, { readonly protocol: string; readonly model: string; readonly baseUrl?: string; readonly window?: number; readonly thinking?: string; readonly service?: string; readonly plan?: 'chatgpt'; readonly output?: number; readonly pictures?: boolean; readonly thinks?: boolean; readonly ways?: unknown; readonly levels?: readonly Thinking[]; readonly usual?: Thinking; readonly like?: string; readonly refused?: true; readonly keeps?: true; readonly sees?: boolean; readonly hasKey: boolean; readonly keyMask?: string; readonly keyWith?: readonly string[] }>>;
   /** Why the settings cannot be used yet, when they cannot. */
   readonly problem?: string;
 }
