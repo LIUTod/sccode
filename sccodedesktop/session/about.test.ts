@@ -69,6 +69,17 @@ describe('what sccode tells of itself', () => {
     expect(await aboutHand({ home, mode: () => 'ask' }).run({ topic: 'wallets' }, context)).toMatchObject({ ok: false, text: expect.stringContaining('"wallets". There are: work, conversation, memory') });
   });
 
+  it.each([
+    ['work', 'when something goes to the background, and by whom', /waited 2 minutes for, a command, Python or a member, .* by itself; with 「转到后台 \/ Move to background」 the person/],
+    ['tasks', 'when the next turn of a goal begins', /at once, unless .* 30 minutes at most\. .* after 5 to 30 minutes\./],
+    ['tasks', 'what has one that stands still go on', /with \/goal\. An answer in the conversation alone does not move it\./],
+    ['conversation', 'what an export has, and what is taken out of it', /what did not get done\. Keys, .* some may be missed; e-mail addresses stay\./],
+    ['models', 'what a change of model costs', /cache of its own: .* read again once\./],
+    ['skills', 'where a service it is given is looked into', /「由 sccode 处理 \/ Let sccode fix it」 .* session of its own, in 「自动 \/ Auto」/],
+  ])('%s: %s', async (topic, _what, words) => {
+    expect(await ask(newHome().home, topic)).toMatch(words);
+  });
+
   it('what is on, off, on trial and set now is as it is', async () => {
     const { home } = newHome();
     expect(await ask(home, 'memory')).toMatch(/quiet for 10 minutes.*It is on now/);

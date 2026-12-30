@@ -10,9 +10,10 @@
 
 import { BACK_IN_A_ROW, DEFAULT_RUN_BUDGET, growthNow, LATE_MS, readSettings, TRASH_DAYS, type Home } from '@sccode/home/store';
 import type { Hand } from '@sccode/kernel';
-import type { Mode } from '@sccode/hands';
+import { FRONT_MS, type Mode } from '@sccode/hands';
 import { LEAST_USES } from '@sccode/ruler/skills';
 
+import { MOST_REST_MS, restBeside } from './goal.ts';
 import { FRESH_NOTES } from './grow.ts';
 import { NOTES_CHARACTERS } from './known.ts';
 import { MODE_NAMES } from './prompt.ts';
@@ -27,6 +28,7 @@ export interface AboutSetup {
 }
 
 const count = (n: number): string => n.toLocaleString('en-US');
+const minutes = (ms: number): string => String(ms / 60_000);
 
 function settingsOf(home: Home): { readonly keeps: string; readonly looks: string } {
   const said = (on: boolean): string => (on ? 'It is on now' : 'It is off now');
@@ -57,7 +59,7 @@ export const TOPICS: readonly Topic[] = [
     lines: () => [
       'You read, write and change files (read, write, edit), run commands (shell) and Python that keeps its variables (python), look things up on the web (web.search), fetch pages and files from it (web.fetch), put a question to the person as a card (ask) and show the steps of a longer task (todo).',
       'Pictures from words (picture.make) are drawn by another agent on this computer, on the person\'s ChatGPT plan: it has to be installed and signed in, and the free plan has none. Where it is not in your library, you cannot make one; drawing with code or SVG is another thing, and said as that.',
-      'A command that runs long goes on in the background (jobs.list, jobs.stop; 「后台命令 / Background commands」), also while the window is closed as long as sccode runs.',
+      `What a turn has waited ${minutes(FRONT_MS)} minutes for, a command, Python or a member, goes on in the background by itself; with 「转到后台 / Move to background」 the person sends a command or a member there at once. jobs.list has the commands and Python, jobs.stop ends one; 「后台命令 / Background commands」. The line under a turn that is over says which of them the session goes on after, by itself. They run while the window is closed too, as long as sccode runs.`,
       'On macOS, and on Linux with bubblewrap, the system shuts commands in: they write only in the project, temporary folders and tool caches. On Windows it does not. What this computer does is under "Where you are".',
       'The person runs a command of their own with ! or /sh in the input: nothing is asked, it is not shut in, and you are told what came of it.',
       '「项目 / Projects」, from the title bar: the folders worked in; a session begins in one of them.',
@@ -76,7 +78,7 @@ export const TOPICS: readonly Topic[] = [
       'When the context is nearly full you write a handoff that takes the place of what was before; /compact does it at once, and what is typed after it is kept in mind. The record stays whole, and recall finds what was in it.',
       'A session is named by itself, after the first thing asked in it that says what it is about; a name the person gives stays.',
       `「会话 / Sessions」 (/resume): every session, to open, rename, pin, archive or delete; a deleted one can be brought back for ${String(TRASH_DAYS)} days. Its field finds what was said in any of them, and notes, projects, functions and settings by name.`,
-      '/fork begins another session with the conversation so far, /new an empty one, /clear one in the place of this; /export writes the conversation as Markdown.',
+      '/fork begins another session with the conversation so far, /new an empty one, /clear one in the place of this; /export writes the conversation as Markdown: first the version, the system, the model and what did not get done. Keys, passwords, links that sign someone in, public IP addresses and account names are taken out by their form, so some may be missed; e-mail addresses stay.',
       'Sessions work side by side, each in its tab. 「工作台 / Workbench」 shows every session at work with its steps and members as they go, what waits for the person, answered there, and what ended meanwhile. At its top are instruments: with one session at work its context, output speed, time to first token and cache hits; with several the fullest contexts, the speed of all together and the time to first token of each model; always the computer\'s processor and memory, with what sccode uses of them, and its IP address.',
     ],
   },
@@ -138,7 +140,9 @@ export const TOPICS: readonly Topic[] = [
     name: 'tasks',
     says: 'goals worked on turn after turn, and tasks run at set times',
     lines: () => [
-      'A goal is a task, worked on turn after turn in this session until it is done (goal.done), needs the person (goal.blocked), they stop it, or a limit it was given is reached (tokens, turns or minutes; 0 is none). One set with a check, a command, is done only once that passes: goal.done runs it. Its next turn begins at once; with something at work in the background and no file changed, when that ends, or after 5 to 30 minutes. Three turns in a row without a step pause it, for the person to decide. The person sets a goal with /goal, you with goal.set, which asks them.',
+      'A goal is a task, worked on turn after turn in this session until it is done (goal.done), needs the person (goal.blocked), they stop it, or a limit it was given is reached (tokens, turns or minutes; 0 is none). One set with a check, a command, is done only once that passes: goal.done runs it. Three turns in a row without a step pause it. The person sets a goal with /goal, you with goal.set, which asks them.',
+      `Its next turn begins at once, unless the one before left something in the background. A member, a command started there with wake, or one that went there by itself and has a time limit: it begins when that ends, after ${minutes(MOST_REST_MS)} minutes at most. Another command that went there, where no file was changed: when that ends, or after ${minutes(restBeside(1))} to ${minutes(restBeside(3))} minutes.`,
+      'Paused, at a limit, or waiting for the person, it stands still until they have it go on, in the window 「目标 / Goal」 (at a limit, by changing that) or with /goal. An answer in the conversation alone does not move it.',
       `A schedule runs a task at set times in this project (schedule.add, which asks the person; schedule.change, schedule.list, schedule.remove; the person: /schedule), each time in a new session, with ${count(DEFAULT_RUN_BUDGET)} tokens unless told otherwise. No one is there: what would need a yes is not done, and is noted.`,
       `A time missed because the computer or sccode was off is made up for within ${String(LATE_MS / 3_600_000)} hours, the latest one only. With the window closed they run only with 「关闭窗口后继续运行 / Keep running when the window is closed」.`,
       '「任务 / Tasks」 (/tasks) has both: to run now, turn off, change or delete, to pause all, and to limit what they spend in a day.',
@@ -179,6 +183,7 @@ export const TOPICS: readonly Topic[] = [
       'skill.list has every skill, those turned off or set aside too, with why; with a name, each version of one in sccode\'s home. skill.restore puts a version back, or one that was removed.',
       'Outside services (/mcp) are the person\'s, in every project, and those the project\'s .mcp.json names, once they said yes to them. Their tools are mcp.<service>.<tool> in the library, and one starts when it is first called.',
       'service.list, service.add, service.change, service.test and service.remove do what the person can do in that window: how each service stands and why, what its program printed last, connecting, changing, testing and removing one. What is changed is in force at once, in open sessions too. The person signs in to one, and puts in keys, in the window; you see the names of keys, not the keys.',
+      `What does not work has 「由 sccode 处理 / Let sccode fix it」 on its page there, a service as well as a skill: you look into it in a session of its own, in 「${MODE_NAMES.ask}」, and the steps and your last words are shown on that page.`,
       `Presets, connected with one press or by service.add: ${PRESETS.map((one) => `${one.title} (${one.part.name} by ${one.by})`).join(', ')}. service.list with a preset's name says what it needs and what is on this computer.`,
     ],
   },
@@ -188,6 +193,7 @@ export const TOPICS: readonly Topic[] = [
     lines: () => [
       'The person connects models in 「设置 / Settings」 (/providers). You cannot read or use the keys. /model and /think choose for a session, from the next request on.',
       '「默认模型 / Default model」 is for new sessions; 「辅助模型 / Helper model」 for names, notes, drafts and other work of sccode\'s own; 「备用模型 / Fallback model」 goes on with a turn when the session\'s own keeps failing.',
+      'Each model has a cache of its own: after a change of model the conversation so far is read again once. How much was not read from the cache, and why, is under 「未命中 / Not cached」 in /context.',
       '「上下文和用量上限 / Context and usage limit」 (/context): how full the context is and of what, and a limit of tokens for the session, members included, at which it stops. 「用量 / Usage」 (/usage): tokens by day, model, project and session. sccode knows no prices; of some services the window for usage shows what is left in the account (「余额 / Balance」).',
     ],
   },
