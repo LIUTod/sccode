@@ -8,9 +8,9 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { atLeast } from '../../../../limits.ts';
-import { gitStateIn } from './git.ts';
-import { projectFiles, runsWhenOpened } from './project.ts';
+import { atLeast } from '../limits.ts';
+import { gitStateIn } from './gitstate.ts';
+import { ownGround, projectFiles } from './projectfiles.ts';
 
 const made: string[] = [];
 afterAll(() => {
@@ -32,7 +32,7 @@ function setup(files: Readonly<Record<string, string | Buffer>>, repository = tr
   };
   for (const [path, content] of Object.entries(files)) put(path, content);
   if (repository) git(project, 'init', '-q', '-b', 'main');
-  return { root, project, home, put, files: projectFiles({ home, spare: join(root, 'spare.git') }) };
+  return { root, project, home, put, files: projectFiles(ownGround({ home, spare: join(root, 'spare.git') })) };
 }
 
 describe('the tree', () => {
@@ -278,21 +278,12 @@ describe.skipIf(process.platform === 'win32')('a folder too large to be read', (
     const { root, project, home, put } = setup({ 'notes.md': 'x\n', 'Desktop/a/b.md': 'x', '.cache/x': 'x' });
     git(project, 'add', 'notes.md');
     put('notes.md', 'y\n');
-    const files = projectFiles({ home, spare: join(root, 'spare.git'), person: project });
+    const files = projectFiles(ownGround({ home, spare: join(root, 'spare.git'), person: project }));
     await slow(root, '', async (_alive, begun) => {
       expect((await files.index(project)).paths.split('\0').sort()).toEqual(['Desktop/a/b.md', 'notes.md']);
       expect(await files.head(project)).toMatchObject({ files: [{ path: 'notes.md' }], unlisted: true });
       expect(begun()).toBe(0);
     });
-  });
-});
-
-describe('opening with the system', () => {
-  it('what would run is not opened', () => {
-    expect(['a.command', 'x.EXE', 'run.bat', 'a.app', 'x.desktop', 'a.lnk', 'x.jar', 'x.workflow'].every((name) => runsWhenOpened(name, 0o644))).toBe(true);
-    if (process.platform !== 'win32') expect(['build', 'deploy.sh', 'x.py'].map((name) => [runsWhenOpened(name, 0o755), runsWhenOpened(name, 0o644)])).toEqual([[true, false], [true, false], [true, false]]);
-    expect(['a.ts', 'a.pdf', 'a.png', 'README.md', '说明.docx'].some((name) => runsWhenOpened(name, 0o755))).toBe(false);
-    expect(runsWhenOpened('notes', 0o644)).toBe(false);
   });
 });
 

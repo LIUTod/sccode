@@ -163,6 +163,8 @@ export interface Servers {
   list(): readonly ServerView[];
   one(name: string): ServerView | undefined;
   coming(): ServerComing | undefined;
+  /** It as a project's place keeps it (`home/store/far.ts`). */
+  far(name: string): FarServer | undefined;
   /** Someone looks: read often for a while from now on. */
   near(): void;
   /** The hosts of the person's own ssh settings that are not here yet. */
@@ -273,6 +275,8 @@ export function checkOf({ name, address, system, readings, services, trouble }: 
 
 export function openServers(setup: ServersSetup): Servers {
   const { home, now } = setup;
+  // A made-up ssh is for trying the app: it goes with a made-up person, whose settings are not those of this computer's.
+  if (setup.ssh !== undefined && setup.person === undefined) throw new Error('another ssh is given, and not whose settings it reads');
   const person = setup.person ?? homedir();
   const paces = { near: NEAR_MS, far: FAR_MS, again: AGAIN_MS, lasts: LASTS_MS, ...setup.paces };
   /** What it takes to connect, made when there is the first to connect to. */
@@ -1066,6 +1070,10 @@ export function openServers(setup: ServersSetup): Servers {
     },
     reach() {
       return standing === undefined || held.size === 0 ? undefined : { program: standing.program, first: setup.ssh?.first ?? [], config: configAt(standing.folder) };
+    },
+    far(name) {
+      const its = held.get(name)?.its;
+      return its === undefined ? undefined : { server: its.name, added: its.added, to: its.to, ...(its.port === undefined ? {} : { port: its.port }) };
     },
     terminal(which, command) {
       const one = typeof which === 'string' ? held.get(which) : heldAs(which);

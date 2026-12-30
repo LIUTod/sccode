@@ -7,7 +7,12 @@
 
 import { execFile, spawn } from 'node:child_process';
 import { lstatSync, readdirSync } from 'node:fs';
-import { posix, win32 } from 'node:path';
+import { extname, posix, win32 } from 'node:path';
+
+/** What opening with the system would run rather than show, by name; on Windows scripts too, and elsewhere those marked as programs. */
+const RUNS = /\.(app|command|tool|terminal|workflow|action|scpt|scptd|applescript|pkg|mpkg|dmg|exe|com|bat|cmd|msi|msp|scr|pif|cpl|ps1|psm1|vbs|vbe|jse|wsf|wsh|hta|reg|lnk|url|webloc|fileloc|inetloc|jar|desktop|appimage|run|deb|rpm)$/i;
+const SCRIPT = /\.(sh|bash|zsh|fish|ksh|csh|js|py|pyw|pyz|rb|pl|php)$/i;
+export const runsWhenOpened = (name: string, mode: number): boolean => RUNS.test(name) || (process.platform === 'win32' ? SCRIPT.test(name) : (mode & 0o111) !== 0 && (extname(name) === '' || SCRIPT.test(name)));
 
 export interface Opener {
   readonly id: string;

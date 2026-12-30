@@ -21,7 +21,7 @@ import { actions, getState, type Line, type SessionState, type Tool } from './st
 /** Which session, and in which project: what the changes of a file are asked with. */
 export type Of = Pick<SessionState, 'id' | 'project'>;
 
-/** What git says is not committed (`src/main/project.ts`). */
+/** What git says is not committed (`session/projectfiles.ts`). */
 export interface Head extends Changed {
   readonly files: readonly HeadFile[];
   readonly branch: string;

@@ -7,7 +7,7 @@ import { join, posix, win32 } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { atLeast } from '../../../../limits.ts';
-import { findOpeners, launchOf, start, type Computer, type Opener } from './openwith.ts';
+import { findOpeners, launchOf, runsWhenOpened, start, type Computer, type Opener } from './openwith.ts';
 
 const made: string[] = [];
 afterAll(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })));
@@ -137,5 +137,14 @@ describe.skipIf(process.platform === 'win32')('starting one', () => {
     const began = performance.now();
     await start({ command: program('stays', 'sleep 3'), args: [] }, 200);
     expect(performance.now() - began).toBeLessThan(2000);
+  });
+});
+
+describe('opening with the system', () => {
+  it('what would run is not opened', () => {
+    expect(['a.command', 'x.EXE', 'run.bat', 'a.app', 'x.desktop', 'a.lnk', 'x.jar', 'x.workflow'].every((name) => runsWhenOpened(name, 0o644))).toBe(true);
+    if (process.platform !== 'win32') expect(['build', 'deploy.sh', 'x.py'].map((name) => [runsWhenOpened(name, 0o755), runsWhenOpened(name, 0o644)])).toEqual([[true, false], [true, false], [true, false]]);
+    expect(['a.ts', 'a.pdf', 'a.png', 'README.md', '说明.docx'].some((name) => runsWhenOpened(name, 0o755))).toBe(false);
+    expect(runsWhenOpened('notes', 0o644)).toBe(false);
   });
 });

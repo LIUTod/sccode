@@ -1,6 +1,6 @@
 /**
  * What of the home may not be touched, written once: the lock on the agent's hands (`hands/lock/places.ts`), the window's
- * files (`surfaces/desktop/src/main/project.ts`), a copy of the home (`session/housekeeping.ts`) and making the home
+ * files (`session/projectfiles.ts`), a copy of the home (`session/housekeeping.ts`) and making the home
  * (`home.ts`) all take it from here. Nothing but names, so that every surface can.
  */
 

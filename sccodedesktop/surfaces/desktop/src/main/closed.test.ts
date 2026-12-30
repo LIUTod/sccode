@@ -17,7 +17,7 @@ vi.mock('../../../../home/store/closed.ts', async (original) => {
 const { placesFor, readable } = await import('../../../../hands/lock/places.ts');
 const { openHome } = await import('../../../../home/store/home.ts');
 const { copyHome } = await import('../../../../session/housekeeping.ts');
-const { projectFiles } = await import('./project.ts');
+const { ownGround, projectFiles } = await import('../../../../session/projectfiles.ts');
 
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-closed-')));
 afterAll(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
@@ -32,7 +32,7 @@ describe('a file with keys, named once', () => {
     writeFileSync(file, '{"key":"secret"}');
     expect(readable(file, placesFor({ project, home: home.root, user: root }))).toBe(false);
     linkSync(file, join(project, 'innocent.json'));
-    const files = projectFiles({ home: home.root, spare: join(root, 'spare.git') });
+    const files = projectFiles(ownGround({ home: home.root, spare: join(root, 'spare.git') }));
     await expect(files.read(project, 'innocent.json')).rejects.toThrow('kept out of reach');
     const copy = await copyHome(home, root, new Date());
     expect(existsSync(join(copy, 'seed.md'))).toBe(true);
@@ -42,7 +42,7 @@ describe('a file with keys, named once', () => {
   it('the agent’s own skills are open to both, the rest of the home to neither’s writing', async () => {
     const home = openHome(join(root, 'other'), 'seed');
     writeFileSync(join(home.skills, 'one.md'), 'One.\n');
-    const files = projectFiles({ home: home.root, spare: join(root, 'spare.git') });
+    const files = projectFiles(ownGround({ home: home.root, spare: join(root, 'spare.git') }));
     expect(await files.read(root, 'other/skills/one.md')).toMatchObject({ text: 'One.\n' });
     await expect(files.read(root, 'other/seed.md')).rejects.toThrow('kept out of reach');
     expect(placesFor({ project: root, home: home.root, user: root }).writable).toContain(home.skills);

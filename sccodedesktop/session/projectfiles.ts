@@ -7,21 +7,24 @@
  * are not disturbed, and no program the repository names is run (`session/gitlook.ts`). Of what reads the whole project
  * one is at work at a time, all of its programs end with it, and where that takes too long, or in a folder that is no
  * project (`session/wide.ts`), the files are listed from the disk for a moment, the nearest first.
+ *
+ * The rules are one for every project. Where its files are read and its git is run is its `Ground`: this computer
+ * (`ownGround`), or the server it lies on (`farfiles.ts`).
  */
 
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, readdir, realpath, stat } from 'node:fs/promises';
-import { extname, isAbsolute, join, relative, sep } from 'node:path';
+import nodePath, { type PlatformPath } from 'node:path';
 
-import { KEY_FILES, OWN } from '@sccode/session/closed';
-import { documentKind } from '@sccode/session/documents';
-import { behind, clearLocks, EMPTY_TO_GIT, endWhole, gitProgram, LOOK, LOOK_ENV, madeWhole, oneAtATime, oneThread, passingOver, restsFor, Round, tookTooLong, wasInTime } from '@sccode/session/gitlook';
-import { mostOf, sideOf, stampOf, type FileSide } from '@sccode/session/fileside';
-import { differences, ONE_PAIR, type Differs } from '@sccode/session/snapshot';
-import { editable } from '@sccode/session/textbytes';
-import { wideOf } from '@sccode/session/wide';
+import { KEY_FILES, OWN } from './closed.ts';
+import { documentKind } from './documents.ts';
+import { behind, clearLocks, EMPTY_TO_GIT, endWhole, gitProgram, LOOK, LOOK_ENV, madeWhole, NOT_KNOWN, oneAtATime, oneThread, passingOver, restsFor, Round, tookTooLong, wasInTime } from './gitlook.ts';
+import { mostOf, sideOf, stampOf, type FileSide } from './fileside.ts';
+import { differences, ONE_PAIR, type Differs } from './snapshot.ts';
+import { editable } from './textbytes.ts';
+import { wideOf, type Wide } from './wide.ts';
 
 export interface Entry {
   readonly name: string;
@@ -77,11 +80,6 @@ const WALK_MS = 2000;
 /** What a system keeps out of sight in the person's own folder. */
 const unseen = (name: string): boolean => name.startsWith('.') || (process.platform === 'darwin' && name === 'Library') || (process.platform === 'win32' && name === 'AppData');
 
-/** What opening with the system would run rather than show, by name; on Windows scripts too, and elsewhere those marked as programs. */
-const RUNS = /\.(app|command|tool|terminal|workflow|action|scpt|scptd|applescript|pkg|mpkg|dmg|exe|com|bat|cmd|msi|msp|scr|pif|cpl|ps1|psm1|vbs|vbe|jse|wsf|wsh|hta|reg|lnk|url|webloc|fileloc|inetloc|jar|desktop|appimage|run|deb|rpm)$/i;
-const SCRIPT = /\.(sh|bash|zsh|fish|ksh|csh|js|py|pyw|pyz|rb|pl|php)$/i;
-export const runsWhenOpened = (name: string, mode: number): boolean => RUNS.test(name) || (process.platform === 'win32' ? SCRIPT.test(name) : (mode & 0o111) !== 0 && (extname(name) === '' || SCRIPT.test(name)));
-
 export interface ProjectFiles {
   list(project: string, folder: string, all: boolean): Promise<Entry[]>;
   read(project: string, path: string): Promise<FileView>;
@@ -97,8 +95,44 @@ export interface ProjectFiles {
   document(path: string): Promise<string>;
 }
 
-/** `home`: sccode's own, which stays closed. `spare`: where an empty repository may be kept, for projects that are none. */
-export function projectFiles(setup: { readonly home: string; readonly spare: string; /** The person's own folder. */ readonly person?: string }): ProjectFiles {
+export interface Found {
+  /** What a path leads to; a link only where it was asked for as itself. */
+  readonly kind: 'file' | 'folder' | 'link' | 'other';
+  readonly size: number;
+  /** When it last changed, in milliseconds. */
+  readonly changed: number;
+}
+
+/** Where a project's files are read and its git is run. Undefined means that there is nothing; whatever else goes wrong is thrown. */
+export interface Ground {
+  readonly path: Pick<PlatformPath, 'isAbsolute' | 'join' | 'relative' | 'sep'>;
+  git(cwd: string, args: readonly string[], input?: string, env?: Readonly<Record<string, string>>, round?: Round): Promise<{ readonly code: number | null; readonly out: Buffer }>;
+  /** Where a path really is, links followed. */
+  real(path: string): Promise<string | undefined>;
+  look(path: string, itself?: boolean): Promise<Found | undefined>;
+  entries(path: string): Promise<readonly { readonly name: string; readonly kind: Found['kind'] }[]>;
+  /** A regular file, whole, unless it is larger than `most`; undefined for what is none. */
+  read(path: string, most: number): Promise<{ readonly bytes: Buffer; readonly changed: number } | { readonly size: number; readonly changed: number } | undefined>;
+  /** Which state of a file this is. */
+  stamp(path: string): string | Promise<string>;
+  /** Throws for what the window does not get to see. */
+  closed(real: string, path: string): Promise<void>;
+  /** A folder that is not listed. */
+  hidden(): Promise<string | undefined>;
+  /** For a folder in no repository: what git is asked with instead; undefined where it cannot be asked. */
+  spare(root: string): Promise<Readonly<Record<string, string>> | undefined>;
+  wide(root: string): Wide | undefined;
+  /** What a system keeps out of sight in the person's own folder. */
+  unseen(name: string): boolean;
+  /** Of files git does not have yet, the lines are counted in so many, and in none larger. */
+  readonly counted: { readonly files: number; readonly bytes: number };
+  /** So many folders or files are read at once. */
+  readonly atOnce: number;
+}
+
+/** This computer. `home`: sccode's own, which stays closed. `spare`: where an empty repository may be kept, for projects that are none. */
+export function ownGround(setup: { readonly home: string; readonly spare: string; /** The person's own folder. */ readonly person?: string }): Ground {
+  const { isAbsolute, join, relative, sep } = nodePath;
   const git = (cwd: string, args: readonly string[], input?: string, env?: Readonly<Record<string, string>>, round?: Round): Promise<{ readonly code: number | null; readonly out: Buffer }> =>
     new Promise((done) => {
       if (round?.ended !== undefined) return done({ code: null, out: Buffer.alloc(0) });
@@ -120,41 +154,78 @@ export function projectFiles(setup: { readonly home: string; readonly spare: str
       });
       child.stdin.end(input);
     });
-
-  const isInside = (path: string, root: string): boolean => {
-    const between = relative(root, path);
-    return between === '' || (between !== '..' && !between.startsWith(`..${sep}`) && !isAbsolute(between));
+  const kindOf = (found: { isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean }): Found['kind'] => (found.isFile() ? 'file' : found.isDirectory() ? 'folder' : found.isSymbolicLink() ? 'link' : 'other');
+  const real = (path: string): Promise<string | undefined> => realpath(path).catch(() => undefined);
+  return {
+    path: nodePath,
+    git,
+    real,
+    look: (path, itself = false) => (itself ? lstat : stat)(path).then((found) => ({ kind: kindOf(found), size: found.size, changed: Math.round(found.mtimeMs) }), () => undefined),
+    entries: async (path) => (await readdir(path, { withFileTypes: true })).map((entry) => ({ name: entry.name, kind: kindOf(entry) })),
+    async read(path, most) {
+      // Opened once, then asked what it is: a pipe or a device would hang, and another file could take its place.
+      const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+      try {
+        const found = await file.stat();
+        if (!found.isFile()) return undefined;
+        const changed = Math.round(found.mtimeMs);
+        return found.size > most ? { size: found.size, changed } : { bytes: await file.readFile(), changed };
+      } finally {
+        await file.close();
+      }
+    },
+    stamp: stampOf,
+    /** sccode's home, but for the agent's own skills and the copies of projects sessions work in (`copies/<id>/<name>/`, without the note beside it), and its keys under any other name (a hard link). */
+    async closed(at, path) {
+      const home = (await real(setup.home)) ?? setup.home;
+      const copied = relative(join(home, 'copies'), at).split(sep);
+      const inCopy = isWithin(nodePath, at, join(home, 'copies')) && (copied.length > 2 || (copied.length === 2 && (await stat(at)).isDirectory()));
+      if (isWithin(nodePath, at, home) && !isWithin(nodePath, at, join(home, OWN)) && !inCopy) throw new Error(`${path} is kept out of reach`);
+      // Whole numbers of any size: a file's own is longer on Windows than a plain number holds exactly.
+      const found = await stat(at, { bigint: true });
+      if (found.nlink < 2n || !found.isFile()) return;
+      for (const name of Object.keys(KEY_FILES)) {
+        const key = await stat(join(home, name), { bigint: true }).catch(() => undefined);
+        if (key !== undefined && key.dev === found.dev && key.ino === found.ino) throw new Error(`${path} is kept out of reach`);
+      }
+    },
+    hidden: async () => (await real(setup.home)) ?? setup.home,
+    async spare(root) {
+      if (!madeWhole(setup.spare)) {
+        await mkdir(setup.spare, { recursive: true });
+        // A new lock may be another window's, making it now; no git is let run longer.
+        clearLocks(setup.spare, TIME_MS);
+        if ((await git(setup.spare, ['init', '--quiet', '--bare', '.'])).code !== 0) return undefined;
+      }
+      return { GIT_DIR: setup.spare, GIT_WORK_TREE: root, GIT_CONFIG_GLOBAL: EMPTY_TO_GIT };
+    },
+    wide: (root) => wideOf(root, setup.person),
+    unseen,
+    counted: { files: 300, bytes: Number.POSITIVE_INFINITY },
+    atOnce: 1,
   };
+}
+
+export function projectFiles(ground: Ground): ProjectFiles {
+  const { isAbsolute, join, relative, sep } = ground.path;
+  const { git } = ground;
+  const isInside = (path: string, root: string): boolean => isWithin(ground.path, path, root);
   const rootOf = async (project: string): Promise<string> => {
-    const root = isAbsolute(project) ? await realpath(project).catch(() => undefined) : undefined;
-    if (root === undefined || join(root, '..') === root || !(await stat(root)).isDirectory()) throw new Error(`${project} is not a project folder`);
+    const [root, found] = isAbsolute(project) ? await Promise.all([ground.real(project), ground.look(project)]) : [];
+    if (root === undefined || join(root, '..') === root || found?.kind !== 'folder') throw new Error(`${project} is not a project folder`);
     return root;
   };
   /** Where a path of the project really is; throws when that is outside of it, or closed. */
   const placeIn = async (root: string, path: string): Promise<string> => {
     if (path.includes('\0') || isAbsolute(path)) throw new Error(`${path} is not in the project`);
-    const real = await realpath(join(root, path)).catch(() => undefined);
+    const real = await ground.real(join(root, path));
     if (real === undefined) {
       if (!isInside(join(root, path), root)) throw new Error(`${path} is not in the project`);
       throw new Error(`${path} is not there`);
     }
     if (!isInside(real, root)) throw new Error(`${path} is not in the project`);
-    await closed(real, path);
+    await ground.closed(real, path);
     return real;
-  };
-  /** sccode's home, but for the agent's own skills and the copies of projects sessions work in (`copies/<id>/<name>/`, without the note beside it), and its keys under any other name (a hard link). */
-  const closed = async (real: string, path: string): Promise<void> => {
-    const home = await realpath(setup.home).catch(() => setup.home);
-    const copied = relative(join(home, 'copies'), real).split(sep);
-    const inCopy = isInside(real, join(home, 'copies')) && (copied.length > 2 || (copied.length === 2 && (await stat(real)).isDirectory()));
-    if (isInside(real, home) && !isInside(real, join(home, OWN)) && !inCopy) throw new Error(`${path} is kept out of reach`);
-    // Whole numbers of any size: a file's own is longer on Windows than a plain number holds exactly.
-    const found = await stat(real, { bigint: true });
-    if (found.nlink < 2n || !found.isFile()) return;
-    for (const name of Object.keys(KEY_FILES)) {
-      const key = await stat(join(home, name), { bigint: true }).catch(() => undefined);
-      if (key !== undefined && key.dev === found.dev && key.ino === found.ino) throw new Error(`${path} is kept out of reach`);
-    }
   };
 
   /** How git is asked about this folder: as the repository it is in, or, when it is in none, with an empty one beside it. */
@@ -169,14 +240,7 @@ export function projectFiles(setup: { readonly home: string; readonly spare: str
   const look = async (root: string): Promise<Readonly<Record<string, string>> | undefined> => {
     const own = await git(root, ['rev-parse', '--is-inside-work-tree']);
     if (own.code === 0 && own.out.toString().trim() === 'true') return {};
-    if (own.code === null) return undefined;
-    if (!madeWhole(setup.spare)) {
-      await mkdir(setup.spare, { recursive: true });
-      // A new lock may be another window's, making it now; no git is let run longer.
-      clearLocks(setup.spare, TIME_MS);
-      if ((await git(setup.spare, ['init', '--quiet', '--bare', '.'])).code !== 0) return undefined;
-    }
-    return { GIT_DIR: setup.spare, GIT_WORK_TREE: root, GIT_CONFIG_GLOBAL: EMPTY_TO_GIT };
+    return own.code === null ? undefined : ground.spare(root);
   };
 
   const list = (out: Buffer): string[] => out.toString('utf8').split('\0').filter((path) => path !== '');
@@ -188,13 +252,18 @@ export function projectFiles(setup: { readonly home: string; readonly spare: str
    * then, only of what they name, which is tracked all the same: git holds each name against every tracked file for
    * that, twenty seconds for a folder of 50,000.
    */
-  const ignoredOf = async (root: string, names: readonly string[], env: Readonly<Record<string, string>>): Promise<string[]> => {
-    const ask = async (some: readonly string[], ...how: readonly string[]): Promise<string[]> => (some.length === 0 ? [] : list((await git(root, ['check-ignore', ...how, '-z', '--stdin'], some.join('\0'), env)).out));
+  const ignoredOf = async (root: string, names: readonly string[], env: Readonly<Record<string, string>>): Promise<readonly string[]> => {
+    const ask = async (some: readonly string[], ...how: readonly string[]): Promise<readonly string[]> => {
+      if (some.length === 0) return [];
+      const { code, out } = await git(root, ['check-ignore', ...how, '-z', '--stdin'], some.join('\0'), env);
+      // An older git knows no `--no-index`: all of them are asked about the other way.
+      return code === NOT_KNOWN && how.length > 0 ? some : list(out);
+    };
     return ask(await ask(names, '--no-index'));
   };
 
   const indexNow = async (root: string): Promise<Index> => {
-    if (wideOf(root, setup.person) !== undefined) return walked(root, unseen);
+    if (ground.wide(root) !== undefined) return walked(root, ground.unseen);
     const env = await asRepository(root);
     if (env === undefined || restsFor(`index:${root}`) !== undefined) return walked(root);
     // One list without another would show files that are gone, or hide those that are there: all of them, or none.
@@ -230,8 +299,8 @@ export function projectFiles(setup: { readonly home: string; readonly spare: str
     const looked = touched.length === 0 && log.length === 0 && paths.length <= 5000 ? paths : touched;
     await Promise.all(
       looked.map(async (path) => {
-        const found = await stat(join(root, path)).catch(() => undefined);
-        if (found !== undefined) recent.set(path, Math.round(found.mtimeMs));
+        const found = await ground.look(join(root, path));
+        if (found !== undefined) recent.set(path, found.changed);
       }),
     );
     let at = 0;
@@ -255,7 +324,7 @@ export function projectFiles(setup: { readonly home: string; readonly spare: str
   /** Files git does not have yet; undefined where looking for them takes too long. */
   const newIn = async (root: string): Promise<string[] | undefined> => {
     const question = `new files:${root}`;
-    if (wideOf(root, setup.person) !== undefined || restsFor(question) !== undefined) return undefined;
+    if (ground.wide(root) !== undefined || restsFor(question) !== undefined) return undefined;
     const { code, out } = await git(root, ['ls-files', '-z', '--others', '--exclude-standard']);
     if (code === null) tookTooLong(question, 'it takes too long', MOST_LATE);
     else wasInTime(question);
@@ -265,7 +334,7 @@ export function projectFiles(setup: { readonly home: string; readonly spare: str
     // Before the first commit: against nothing at all.
     const [past, base] = await Promise.all([over(root).catch(() => undefined), git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']).then(({ code }) => (code === 0 ? 'HEAD' : EMPTY_TREE))]);
     if (past === undefined) return undefined;
-    const said = await git(root, [...past, 'status', '--porcelain=v1', '-b', '--untracked-files=no', '--ignore-submodules', '--', '.']);
+    const said = await git(root, [...past, 'status', '--porcelain', '-b', '--untracked-files=no', '--ignore-submodules', '--', '.']);
     if (said.code !== 0) return undefined;
     const first = said.out.toString('utf8').split('\n')[0] ?? '';
     const branch = /^## (?:No commits yet on |Initial commit on )?(HEAD \(no branch\)|.+?)(?:\.\.\..*)?$/.exec(first)?.[1]?.replace(/^HEAD .*/, 'HEAD') ?? '';
@@ -276,18 +345,21 @@ export function projectFiles(setup: { readonly home: string; readonly spare: str
     ]);
     if (differ.code === null) throw new Error('git did not list the changes in time');
     const files: Differs[] = [...(differences(`${ONE_PAIR}${differ.out.toString('utf8')}`)[0] ?? [])];
-    for (const [n, path] of (fresh ?? []).entries()) files.push({ path, after: 'here', ...(n < 300 ? await linesIn(join(root, path), path) : {}) });
+    const counted = (fresh ?? []).slice(0, ground.counted.files);
+    for (let from = 0; from < counted.length; from += ground.atOnce)
+      files.push(...(await Promise.all(counted.slice(from, from + ground.atOnce).map(async (path) => ({ path, after: 'here', ...(await linesIn(join(root, path), path)) })))));
+    for (const path of (fresh ?? []).slice(counted.length)) files.push({ path, after: 'here' });
     files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     const sum = (of: 'added' | 'removed'): number => files.reduce((total, file) => total + (file[of] ?? 0), 0);
-    return { branch, ...(ahead === undefined ? {} : { ahead }), files: files.slice(0, MOST_CHANGED).map((file) => ({ ...file, stamp: stampOf(join(root, file.path)) })), count: files.length, added: sum('added'), removed: sum('removed'), ...(fresh === undefined ? { unlisted: true as const } : {}) };
+    return { branch, ...(ahead === undefined ? {} : { ahead }), files: await Promise.all(files.slice(0, MOST_CHANGED).map(async (file) => ({ ...file, stamp: await ground.stamp(join(root, file.path)) }))), count: files.length, added: sum('added'), removed: sum('removed'), ...(fresh === undefined ? { unlisted: true as const } : {}) };
   };
 
-  return {
+  const its: ProjectFiles = {
     async list(project, folder, all) {
       const root = await rootOf(project);
       const at = await placeIn(root, folder === '' ? '.' : folder);
-      const home = await realpath(setup.home).catch(() => setup.home);
-      const found = (await readdir(at, { withFileTypes: true })).filter((entry) => !NEVER.has(entry.name) && join(at, entry.name) !== home).slice(0, MOST_ENTRIES);
+      const hidden = await ground.hidden();
+      const found = (await ground.entries(at)).filter((entry) => !NEVER.has(entry.name) && join(at, entry.name) !== hidden).slice(0, MOST_ENTRIES);
       const env = await asRepository(root);
       const ignored = new Set<string>();
       if (env === undefined) for (const entry of found) if (REMADE.has(entry.name)) ignored.add(entry.name);
@@ -297,37 +369,26 @@ export function projectFiles(setup: { readonly home: string; readonly spare: str
         const back = new Map(found.map((entry) => [named(entry.name), entry.name]));
         for (const path of await ignoredOf(root, [...back.keys()], env)) ignored.add(back.get(path) ?? '');
       }
-      const entries: Entry[] = [];
-      for (const entry of found) {
-        const hidden = ignored.has(entry.name);
-        if (hidden && !all) continue;
-        // A link is what it leads to, when that is in the project; otherwise it is only a name.
-        const folderHere = entry.isDirectory() || (entry.isSymbolicLink() && (await stat(join(at, entry.name)).then((one) => one.isDirectory(), () => false)));
-        entries.push({ name: entry.name, folder: folderHere, ...(hidden ? { ignored: true as const } : {}) });
-      }
+      const left = found.filter((entry) => all || !ignored.has(entry.name));
+      // A link is what it leads to, when that is in the project; otherwise it is only a name.
+      const folders = await Promise.all(left.map(async ({ name, kind }) => kind === 'folder' || (kind === 'link' && (await ground.look(join(at, name)).catch(() => undefined))?.kind === 'folder')));
+      const entries = left.map(({ name }, n): Entry => ({ name, folder: folders[n]!, ...(ignored.has(name) ? { ignored: true } : {}) }));
       // In plain order first, which costs little and leaves few to change places: tens of thousands compared by the
       // rules of the language alone would hold the main process, and the window with it, for a sixth of a second.
       return entries.sort((a, b) => (a.name < b.name ? -1 : 1)).sort((a, b) => Number(b.folder) - Number(a.folder) || BY_NAME.compare(a.name, b.name));
     },
     async read(project, path) {
       const real = await placeIn(await rootOf(project), path);
-      // Opened once, then asked what it is: a pipe or a device would hang, and another file could take its place.
-      const file = await open(real, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-      try {
-        const found = await file.stat();
-        if (!found.isFile()) throw new Error(`${path} is not a file`);
-        const changed = Math.round(found.mtimeMs);
-        if (found.size > mostOf(path)) return { bytes: found.size, changed, big: true };
-        const bytes = await file.readFile();
-        const side = sideOf(bytes, path);
-        return { ...side, changed, ...(side.text !== undefined && editable(bytes) ? { hash: createHash('sha256').update(bytes).digest('hex') } : {}) };
-      } finally {
-        await file.close();
-      }
+      const found = await ground.read(real, mostOf(path));
+      if (found === undefined) throw new Error(`${path} is not a file`);
+      if ('size' in found) return { bytes: found.size, changed: found.changed, big: true };
+      const { bytes, changed } = found;
+      const side = sideOf(bytes, path);
+      return { ...side, changed, ...(side.text !== undefined && editable(bytes) ? { hash: createHash('sha256').update(bytes).digest('hex') } : {}) };
     },
     async exist(project, paths) {
       const root = await rootOf(project);
-      return Promise.all(paths.map((path) => placeIn(root, path).then((real) => lstat(real)).then((found) => found.isFile(), () => false)));
+      return Promise.all(paths.map((path) => placeIn(root, path).then((real) => ground.look(real, true)).then((found) => found?.kind === 'file', () => false)));
     },
     async index(project) {
       const root = await rootOf(project);
@@ -344,32 +405,29 @@ export function projectFiles(setup: { readonly home: string; readonly spare: str
       const size = await git(root, ['cat-file', '-s', name]);
       const bytes = Number(size.out.toString('utf8'));
       const before = size.code !== 0 ? undefined : bytes > mostOf(path) ? { bytes, big: true as const } : sideOf((await git(root, ['cat-file', 'blob', name])).out, path);
-      const after = await this.read(project, path).then(({ changed: _changed, ...side }) => side, () => undefined);
+      const after = await its.read(project, path).then(({ changed: _changed, ...side }) => side, () => undefined);
       return { ...(before === undefined ? {} : { before }), ...(after === undefined ? {} : { after }) };
     },
     async place(project, path) {
       return placeIn(await rootOf(project), path);
     },
     async document(path) {
-      const real = isAbsolute(path) && !path.includes('\0') ? await realpath(path).catch(() => undefined) : undefined;
+      const real = isAbsolute(path) && !path.includes('\0') ? await ground.real(path) : undefined;
       if (real === undefined) throw new Error(`${path} is not there`);
-      if (documentKind(path) === undefined || documentKind(real) === undefined || !(await stat(real)).isFile()) throw new Error(`${path} is not a document`);
-      await closed(real, path);
+      if (documentKind(path) === undefined || documentKind(real) === undefined || (await ground.look(real))?.kind !== 'file') throw new Error(`${path} is not a document`);
+      await ground.closed(real, path);
       return real;
     },
   };
+  return its;
 
   /** Lines of a new file, which git does not count until it is added. */
   async function linesIn(real: string, path: string): Promise<{ added?: number; removed?: number; binary?: true }> {
-    const found = await stat(real).catch(() => undefined);
-    if (found === undefined || !found.isFile() || found.size > mostOf(path)) return {};
-    const file = await open(real, 'r');
-    try {
-      const { text } = sideOf(await file.readFile(), path);
-      return text === undefined ? { binary: true } : { added: text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0), removed: 0 };
-    } finally {
-      await file.close();
-    }
+    // A link is not followed: what it leads to is no new file.
+    const found = (await ground.look(real, true).catch(() => undefined))?.kind === 'file' ? await ground.read(real, Math.min(mostOf(path), ground.counted.bytes)).catch(() => undefined) : undefined;
+    if (found === undefined || 'size' in found) return {};
+    const { text } = sideOf(found.bytes, path);
+    return text === undefined ? { binary: true } : { added: text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0), removed: 0 };
   }
 
   /** Every file, where git cannot be asked: a level of folders after another, without those that can be made again, for as long as this takes. */
@@ -383,18 +441,20 @@ export function projectFiles(setup: { readonly home: string; readonly spare: str
     let cut = false;
     while (folders.length > 0 && !cut) {
       const next: string[] = [];
-      for (const at of folders) {
-        const found = await Promise.race([readdir(join(root, at), { withFileTypes: true }).catch(() => []), over]);
-        if (found === undefined || performance.now() > until || paths.length >= MOST_FILES) {
+      for (let from = 0; from < folders.length && !cut; from += ground.atOnce) {
+        const some = folders.slice(from, from + ground.atOnce);
+        const read = await Promise.race([Promise.all(some.map((at) => ground.entries(join(root, at)).catch(() => []))), over]);
+        if (read === undefined || performance.now() > until || paths.length >= MOST_FILES) {
           cut = true;
           break;
         }
-        for (const entry of found) {
-          const path = at === '' ? entry.name : `${at}/${entry.name}`;
-          if (NEVER.has(entry.name) || REMADE.has(entry.name) || passes(entry.name)) continue;
-          if (entry.isDirectory()) next.push(path);
-          else if (entry.isFile()) paths.push(path);
-        }
+        for (const [n, at] of some.entries())
+          for (const { name, kind } of read[n]!) {
+            const path = at === '' ? name : `${at}/${name}`;
+            if (NEVER.has(name) || REMADE.has(name) || passes(name)) continue;
+            if (kind === 'folder') next.push(path);
+            else if (kind === 'file') paths.push(path);
+          }
       }
       folders = next;
     }
@@ -403,6 +463,10 @@ export function projectFiles(setup: { readonly home: string; readonly spare: str
   }
 }
 
+const isWithin = ({ isAbsolute, relative, sep }: Ground['path'], path: string, root: string): boolean => {
+  const between = relative(root, path);
+  return between === '' || (between !== '..' && !between.startsWith(`..${sep}`) && !isAbsolute(between));
+};
 const BY_NAME = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 /** Git's name for a tree with nothing in it, the same everywhere. */
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';

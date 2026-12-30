@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { gitStateOf } from './git.ts';
+import { gitStateOf } from './gitstate.ts';
 
 describe('a project’s git state for the title bar (prototype 1.2)', () => {
   it('the branch, how far ahead of its upstream, how many paths are not committed', () => {

@@ -22,6 +22,9 @@ export const LOOK: readonly string[] = ['core.fsmonitor=false', `core.hooksPath=
 /** Git's lock not taken, nobody asked for a password; and nothing fetched: an object kept only at the remote would be got through `core.sshCommand`. */
 export const LOOK_ENV: Readonly<Record<string, string>> = { ...NOT_FROM_HERE, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' };
 
+/** What git ends with when it does not know an option. */
+export const NOT_KNOWN = 129;
+
 /** Runs git in one folder. */
 export type Git = (args: readonly string[]) => Promise<{ readonly code: number | null; readonly out: Buffer }>;
 
@@ -36,6 +39,7 @@ export interface Setting {
 /** Every setting that holds there, in git's order: the last of a key counts. */
 export async function settingsIn(git: Git): Promise<Setting[]> {
   const ran = await git(['config', '--list', '--show-scope', '-z']);
+  if (ran.code === NOT_KNOWN) return settingsApart(git);
   if (ran.code !== 0) throw new Error('the settings of this repository cannot be read by git');
   const pieces = ran.out.toString('utf8').split('\0');
   const found: Setting[] = [];
@@ -46,6 +50,23 @@ export async function settingsIn(git: Git): Promise<Setting[]> {
     found.push({ key: end < 0 ? entry : entry.slice(0, end), value: end < 0 ? 'true' : entry.slice(end + 1), own: scope === 'local' || scope === 'worktree' });
   }
   return found;
+}
+
+/** The same of a git that does not say where a setting is from (before 2.26): the repository's own are asked for by themselves. */
+async function settingsApart(git: Git): Promise<Setting[]> {
+  const listed = async (...which: readonly string[]): Promise<readonly string[]> => {
+    const { code, out } = await git(['config', ...which, '--list', '-z']);
+    if (code !== 0) throw new Error('the settings of this repository cannot be read by git');
+    return out.toString('utf8').split('\0').filter((entry) => entry !== '');
+  };
+  const inside = (await git(['rev-parse', '--git-dir'])).code === 0;
+  const [all, own] = await Promise.all([listed(), inside ? listed('--local', '--includes') : []]);
+  // Listed after the person's own, before what git was called with.
+  const its = new Set(own);
+  return all.map((entry) => {
+    const end = entry.indexOf('\n');
+    return { key: end < 0 ? entry : entry.slice(0, end), value: end < 0 ? 'true' : entry.slice(end + 1), own: its.has(entry) };
+  });
 }
 
 const FILTER = /^filter\.(.+)\.[^.]+$/s;

@@ -1,0 +1,132 @@
+/** A project on a server, from the window: its folder is chosen there, and its files are read as those of one here. */
+
+import { execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, describe, expect, it } from 'vitest';
+
+import type { Confinement } from '@sccode/hands';
+
+import { canBeFar } from '../../hands/far/testing.ts';
+import { madeUpSsh, type MadeUpServer } from '../../hands/servers/testing.ts';
+import { until } from '../../limits.ts';
+import { openHost, type Host } from '../host.ts';
+import type { Request, Response } from '../protocol.ts';
+import { posixShell } from '../testing.ts';
+import type { FarAsked, FarFolder, FarNot, FarRead } from './far.ts';
+import type { ServerView } from './servers.ts';
+
+const made: string[] = [];
+const hosts: Host[] = [];
+afterAll(async () => {
+  for (const host of hosts) await host.close();
+  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
+
+/** One server, `web-1`, whose account's own folder is `user`. */
+async function setup(server: MadeUpServer = {}) {
+  const [root, user] = ['sccode-far-', 'sccode-farhome-'].map((name) => realpathSync(mkdtempSync(join(tmpdir(), name)))) as [string, string];
+  made.push(root, user);
+  const ssh = madeUpSsh({ 'web-1.example': { real: user, ...server } });
+  const host = openHost({ home: join(root, '.sccode'), confinement: notShutIn, connect: () => ({ model: { ask: async () => ({ said: [], calls: [], cost: {}, finish: 'end' as const }) } }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0, servers: { ssh: ssh.ssh, person: ssh.home, paces: { near: 40, far: 40, again: [60] } } }, () => undefined);
+  hosts.push(host);
+  let id = 0;
+  const ask = async <R = Response>(request: Record<string, unknown>): Promise<R> => (await host.handle({ id: (id += 1), ...request } as Request)) as R;
+  await ask({ kind: 'server-add', to: 'deploy@web-1.example' });
+  await until(async () => (await ask<{ servers: readonly ServerView[] }>({ kind: 'servers', near: true })).servers.length === 1);
+  const look = async (path?: string, make?: string): Promise<{ readonly folder?: FarFolder; readonly not?: FarNot }> => ask({ kind: 'far-folder', server: 'web-1', ...(path === undefined ? {} : { path }), ...(make === undefined ? {} : { make }) });
+  const choose = async (folder: string): Promise<string> => (await ask<{ project: string }>({ kind: 'far-project', server: 'web-1', folder })).project;
+  const read = async <T = FarRead>(project: string, what: FarAsked): Promise<T> => {
+    const answer = await ask<{ ok: boolean; error?: string; read?: T }>({ kind: 'far-files', project, ask: what });
+    if (!answer.ok) throw new Error(answer.error);
+    return answer.read as T;
+  };
+  return { root, user, ask, look, choose, read, ssh };
+}
+
+describe.skipIf(!canBeFar)('choosing a folder on a server', () => {
+  it('begins at the account\'s own; the folders by name, which of them is a repository, and in which one it is', async () => {
+    const { user, look } = await setup();
+    for (const path of ['shop/src/deep', 'shop/.git', 'b10', 'b9', '.config', 'data']) mkdirSync(join(user, path), { recursive: true });
+    writeFileSync(join(user, 'notes.txt'), '');
+    symlinkSync(join(user, 'shop'), join(user, 'current'));
+    symlinkSync(join(user, 'nowhere'), join(user, 'broken'));
+    const { folder } = await look();
+    expect(folder).toMatchObject({ path: user, up: join(user, '..'), files: 2, starts: expect.arrayContaining([user]) as unknown });
+    expect(folder!.folders).toEqual([{ name: '.config' }, { name: 'b9' }, { name: 'b10' }, { name: 'current', repository: true }, { name: 'data' }, { name: 'shop', repository: true }]);
+    expect(folder).not.toHaveProperty('repository');
+    // Typed from the account's folder, and through a link: where it really is.
+    expect((await look('~/shop/src')).folder).toMatchObject({ path: join(user, 'shop/src'), repository: join(user, 'shop'), folders: [{ name: 'deep' }] });
+    expect((await look('current/src')).folder).toMatchObject({ path: join(user, 'shop/src') });
+    expect((await look(join(user, 'shop'))).folder!.folders).toEqual([{ name: 'src' }]);
+    expect((await look('/')).folder).not.toHaveProperty('up');
+  });
+
+  it('why one cannot be opened; a new one is made and opened', async () => {
+    const { user, look } = await setup();
+    writeFileSync(join(user, 'a.txt'), '');
+    mkdirSync(join(user, 'shut'));
+    chmodSync(join(user, 'shut'), 0o000);
+    expect((await look('~/none')).not).toMatchObject({ why: 'missing', said: join(user, 'none') });
+    expect((await look('~/a.txt')).not).toMatchObject({ why: 'file' });
+    expect((await look('~/shut')).not).toMatchObject({ why: 'rights' });
+    chmodSync(join(user, 'shut'), 0o700);
+    expect((await look(user, ' new site ')).folder).toMatchObject({ path: join(user, 'new site'), folders: [], files: 0 });
+    expect(existsSync(join(user, 'new site'))).toBe(true);
+    expect((await look(user, 'new site')).not).toMatchObject({ why: 'there' });
+    for (const name of ['', '..', 'a/b']) expect((await look(user, name)).not).toMatchObject({ why: 'name' });
+    expect((await look(join(user, 'shut'), 'x')).folder).toMatchObject({ path: join(user, 'shut', 'x') });
+  });
+
+  it('chosen, it is a project like any other: once, among the projects, and with the server it lies on', async () => {
+    const { user, choose, ask } = await setup();
+    mkdirSync(join(user, 'shop'));
+    symlinkSync(join(user, 'shop'), join(user, 'current'));
+    const project = await choose(join(user, 'shop'));
+    expect(await choose(join(user, 'current'))).toBe(project);
+    const { projects } = await ask<{ projects: readonly { readonly path: string; readonly there: boolean }[] }>({ kind: 'projects' });
+    expect(projects.map(({ path, there }) => [path, there])).toEqual([[project, true]]);
+    expect((await ask<{ servers: readonly ServerView[] }>({ kind: 'servers' })).servers[0]).toMatchObject({ projects: [project] });
+    expect(await ask({ kind: 'far-project', server: 'web-1', folder: join(user, 'none') })).toMatchObject({ not: { why: 'missing' } });
+    expect(await ask({ kind: 'far-folder', server: 'db' })).toMatchObject({ ok: false });
+  });
+});
+
+describe.skipIf(!canBeFar)('its files, for the window', () => {
+  it('are read there, copied to this computer, and what is not committed is told', async () => {
+    const { user, root, choose, read, ask } = await setup();
+    const shop = join(user, 'shop');
+    mkdirSync(join(shop, 'src'), { recursive: true });
+    writeFileSync(join(shop, 'src/a.ts'), 'one\n');
+    const git = (...args: string[]): string => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: shop, encoding: 'utf8' });
+    git('init', '-q', '-b', 'main');
+    git('add', '-A');
+    git('commit', '-qm', 'start');
+    writeFileSync(join(shop, 'src/a.ts'), 'two\n');
+    const project = await choose(shop);
+    expect(await read(project, { what: 'list', folder: '' })).toEqual([{ name: 'src', folder: true }]);
+    expect(await read(project, { what: 'read', path: 'src/a.ts' })).toMatchObject({ text: 'two\n' });
+    expect(await read(project, { what: 'exist', paths: ['src/a.ts', 'b.ts'] })).toEqual([true, false]);
+    expect(await read(project, { what: 'index' })).toMatchObject({ paths: 'src/a.ts' });
+    expect(await read(project, { what: 'head' })).toMatchObject({ branch: 'main', files: [{ path: 'src/a.ts', added: 1, removed: 1 }] });
+    expect(await read(project, { what: 'sides', path: 'src/a.ts' })).toMatchObject({ before: { text: 'one\n' }, after: { text: 'two\n' } });
+    expect(await read(project, { what: 'state' })).toEqual({ branch: 'main', ahead: 0, changed: 1 });
+    // A session that works in a folder of it.
+    expect(await read(join(project, 'src'), { what: 'list', folder: '' })).toEqual([{ name: 'a.ts', folder: false }]);
+    expect(await ask({ kind: 'far-copy', project, path: 'src/a.ts', to: join(root, 'copy.ts') })).toMatchObject({ copied: join(root, 'copy.ts') });
+    expect(readFileSync(join(root, 'copy.ts'), 'utf8')).toBe('two\n');
+    await expect(read(project, { what: 'read', path: '../secret' })).rejects.toThrow('is not');
+    await expect(read(root, { what: 'list', folder: '' })).rejects.toThrow('not a project on a server');
+  });
+
+  it('of a server that was taken away, that is what is said', async () => {
+    const { user, choose, read, ask } = await setup();
+    mkdirSync(join(user, 'shop'));
+    const project = await choose(join(user, 'shop'));
+    await ask({ kind: 'server-do', server: 'web-1', what: 'remove' });
+    await expect(read(project, { what: 'list', folder: '' })).rejects.toThrow('not among the servers');
+  });
+});

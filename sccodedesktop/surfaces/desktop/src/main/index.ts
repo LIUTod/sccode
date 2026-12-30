@@ -19,7 +19,7 @@ import { SERVICE_ONLY, startServiceOnly } from './login.ts';
 import { emulate } from './areas/emulated.ts';
 import { areas } from './areas/index.ts';
 import { beforeWindow, mayOpen } from './areas/platform.ts';
-import { gitStateIn } from './git.ts';
+import { gitStateIn } from '@sccode/session/gitstate';
 import { askWhenStuck, loadAgain } from './fallen.ts';
 import { keepFile } from './keep.ts';
 import { AS_IT_IS, endFormerService, formerPlace, moveCommand, ownPlace } from './platform/former.ts';

@@ -145,6 +145,10 @@ const REQUESTS = [
   'doing',
   'draft-message',
   'export',
+  'far-copy',
+  'far-files',
+  'far-folder',
+  'far-project',
   // Folders the person has a session work in beside its project (`folders.ts`).
   'folders',
   'forget',

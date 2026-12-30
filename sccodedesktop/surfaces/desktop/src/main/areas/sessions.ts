@@ -6,8 +6,9 @@ import { dirname, join } from 'node:path';
 
 import { app, dialog } from 'electron';
 
+import { ownGround, projectFiles } from '@sccode/session/projectfiles';
+
 import { findOpeners, launchOf, start, thisComputer, type Opener } from '../openwith.ts';
-import { projectFiles } from '../project.ts';
 import { writeBeside } from '../saving.ts';
 import type { MainKit } from './kit.ts';
 
@@ -21,7 +22,7 @@ const TESTED: readonly Opener[] = [
 ];
 
 export function sessions(kit: MainKit): void {
-  const files = projectFiles({ home: process.env['SCCODE_HOME'] ?? join(homedir(), '.sccode'), spare: join(app.getPath('userData'), 'no-repository.git') });
+  const files = projectFiles(ownGround({ home: process.env['SCCODE_HOME'] ?? join(homedir(), '.sccode'), spare: join(app.getPath('userData'), 'no-repository.git') }));
   const computer = kit.selftest === undefined ? thisComputer() : { ...thisComputer(), platform: 'darwin' as const, exists: () => true };
   let known: { readonly at: number; readonly openers: Promise<readonly Opener[]> } | undefined;
   const openers = (): Promise<readonly Opener[]> => {

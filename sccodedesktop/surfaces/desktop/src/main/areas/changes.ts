@@ -6,7 +6,9 @@ import { basename, dirname, extname, isAbsolute, join } from 'node:path';
 
 import { app, dialog, shell } from 'electron';
 
-import { projectFiles, runsWhenOpened } from '../project.ts';
+import { ownGround, projectFiles } from '@sccode/session/projectfiles';
+
+import { runsWhenOpened } from '../openwith.ts';
 import { fileName, pictureIn } from '../saving.ts';
 import type { MainKit } from './kit.ts';
 
@@ -16,7 +18,7 @@ const text = (value: unknown): string => {
 };
 
 export function changes(kit: MainKit): void {
-  const files = projectFiles({ home: process.env['SCCODE_HOME'] ?? join(homedir(), '.sccode'), spare: join(app.getPath('userData'), 'no-repository.git') });
+  const files = projectFiles(ownGround({ home: process.env['SCCODE_HOME'] ?? join(homedir(), '.sccode'), spare: join(app.getPath('userData'), 'no-repository.git') }));
   // One string, a folder's name with a slash after it: tens of thousands of objects would each be copied over the bridge.
   kit.answer('changes.list', async (project, folder) => (await files.list(text(project), text(folder), false)).map((entry) => (entry.folder ? `${entry.name}/` : entry.name)).join('\0'));
   kit.answer('changes.read', (project, path) => files.read(text(project), text(path)));

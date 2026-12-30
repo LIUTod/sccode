@@ -1,14 +1,14 @@
 /**
  * A project's git state for the title bar: the branch, how far ahead of its upstream, how many files are not committed:
- * as many as the window of changes lists (`project.ts`, `head`). Read with `git status --porcelain=v1 -b` in the project
+ * as many as the window of changes lists (`projectfiles.ts`, `head`). Read with `git status --porcelain -b` in the project
  * when asked (a project chosen, a turn ended, the window brought back), never on a timer. One look at a time: the
  * window is brought back more often than a large repository is read.
  */
 
 import { execFile } from 'node:child_process';
 
-import { behind, endWhole, gitProgram, LOOK, LOOK_ENV, oneAtATime, oneThread, passingOver, restsFor, tookTooLong, wasInTime } from '@sccode/session/gitlook';
-import { wideOf } from '@sccode/session/wide';
+import { behind, endWhole, gitProgram, LOOK, LOOK_ENV, oneAtATime, oneThread, passingOver, restsFor, tookTooLong, wasInTime } from './gitlook.ts';
+import { wideOf } from './wide.ts';
 
 export interface GitState {
   readonly branch: string;
@@ -61,7 +61,7 @@ async function stateNow(project: string): Promise<GitState | undefined> {
     });
   const over = await passingOver(git).catch(() => undefined);
   if (over === undefined) return undefined;
-  const ask = (...how: readonly string[]) => git([...over.args, 'status', '--porcelain=v1', '-b', '--ignore-submodules', ...how, '--', '.']);
+  const ask = (...how: readonly string[]) => git([...over.args, 'status', '--porcelain', '-b', '--ignore-submodules', ...how, '--', '.']);
   const known = '--untracked-files=no';
   if (wideOf(project) !== undefined || restsFor(question) !== undefined) return stateFrom(await ask(known));
   const status = await ask('--untracked-files=all');

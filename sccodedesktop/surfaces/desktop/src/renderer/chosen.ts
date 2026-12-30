@@ -7,7 +7,7 @@
 import type { Chosen, FileChange, RepositoryView } from '@sccode/session/requests/changes';
 import type { Stretch } from '@sccode/session/stretch';
 
-/** A file not committed, and which state of it was listed (`src/main/project.ts`). */
+/** A file not committed, and which state of it was listed (`session/projectfiles.ts`). */
 export interface HeadFile extends FileChange {
   readonly stamp: string;
 }
