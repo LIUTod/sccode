@@ -30,6 +30,20 @@ const ANSWER = '以 10 秒为准，改完后列出文件。';
 const MANY = '并行：十五件事';
 const PART = /^并行：第 (\d+) 件。$/;
 
+/**
+ * Three, a step at a time, far enough apart that the light for each is over before the next. The first is done after
+ * two; the others only think then, for a good while, and end one after the other; their lead takes its time to sum it
+ * up (`selftest/limbs.ts`).
+ */
+const THREE = '分工：';
+const BEAT_MS = 1500;
+const SHARES: Readonly<Record<string, { readonly paths: readonly string[]; readonly beats: number; readonly says: string }>> = {
+  '页面': { paths: ['README.md', 'tools/frame.mjs'], beats: 1, says: '按钮和进度条已接上导出接口。' },
+  '接口': { paths: ['package.json', 'tools/review.mjs', 'README.md'], beats: 3, says: '导出改为分批写入，内存占用不再随订单数增长。' },
+  '测试': { paths: ['tools/keys.mjs', 'package.json', 'tools/colours.mjs'], beats: 4, says: '新增 4 个测试，全部通过。' },
+};
+const SHARE = /^分工的一份：(.+)。$/;
+
 export const script: Script = (request, kit) => {
   const first = request.messages[0];
   const task = first?.role === 'user' && first.who === 'lead' ? first.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n') : undefined;
@@ -43,6 +57,13 @@ export const script: Script = (request, kit) => {
       return work.says === undefined ? ({ failure: 'unavailable', kind: 'key', message: '401 Incorrect API key provided: sk-…a1f3.', cost: kit.cost(0) } as Outcome) : kit.say(work.says);
     });
   }
+  const share = SHARES[SHARE.exec(task ?? '')?.[1] ?? ''];
+  if (share !== undefined) {
+    const at = request.messages.filter((message) => message.role === 'assistant').length;
+    const path = share.paths[at];
+    return kit.wait(path === undefined ? share.beats * BEAT_MS : BEAT_MS).then(() => (path === undefined ? kit.say(share.says) : kit.call([{ tool: 'read', args: { path } }])));
+  }
+  if (kit.last.startsWith(THREE)) return kit.wait(kit.step === 0 ? BEAT_MS : 2 * BEAT_MS).then(() => (kit.step === 0 ? kit.call(Object.keys(SHARES).map((name) => ({ tool: 'member', args: { name, task: `分工的一份：${name}。` } }))) : kit.say('导出已分批写入，页面和测试都已接上。')));
   if (task === ONE_TASK) {
     const at = request.messages.filter((message) => message.role === 'assistant').length;
     return kit.wait(1100).then(() => {
