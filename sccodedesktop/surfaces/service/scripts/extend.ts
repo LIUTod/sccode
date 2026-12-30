@@ -10,6 +10,8 @@ const sccode = (kit: ScriptKit, name: string, args: object, words: string): Outc
 interface Mending {
   readonly steps: readonly ((kit: ScriptKit) => Outcome)[];
   readonly said: string;
+  /** Said in the turn that the end of what it left in the background begins. */
+  readonly then?: string;
 }
 /** Servers the person gave over (`servicechain.ts`), by name: what is done for each, one step after the other, and what is said then. Their programs are the seed's (`selftest-seed/extend.mjs`). */
 const MENDINGS: Readonly<Record<string, Mending>> = {
@@ -19,6 +21,8 @@ const MENDINGS: Readonly<Record<string, Mending>> = {
   mail: { steps: [(kit) => kit.call([{ tool: 'ask', args: { question: '环境中没有 MAIL_TOKEN。从哪个环境变量读取？', options: ['MAIL_API_KEY', 'MAIL_KEY'] } }]), (kit) => sccode(kit, 'service.change', { name: 'mail', env: { MAIL_TOKEN: '${MAIL_API_KEY}' } }, '改为读取 MAIL_API_KEY。')], said: '密钥改为从 MAIL_API_KEY 读取。' },
   // Nothing answers at its address.
   search: { steps: [(kit) => sccode(kit, 'service.list', { name: 'search' }, '查看 search 的设置。'), (kit) => sccode(kit, 'service.change', { name: 'search', command: 'search-server', args: [] }, '该地址没有应答，本机装有 search-server。')], said: '已改用本机的 search-server。' },
+  // Its program is to be installed, which takes a while.
+  archive: { steps: [(kit) => kit.call([{ tool: 'shell', args: { command: 'sleep 5; echo installed', background: true, wake: true } }], '安装 archive 的程序。')], said: '程序正在后台安装。', then: '程序已安装，缺少归档目录的路径。提供路径后可以继续。' },
   // Nothing can be done for it.
   'files-sync': { steps: [(kit) => run(kit, 'command -v files-sync || echo 未找到', '查找 files-sync 的程序。')], said: '本机未安装 files-sync，MCP 设置中也没有它的安装来源。提供下载地址后可以继续。' },
 };
@@ -39,7 +43,7 @@ export const script: Script = (request, kit) => {
   const mending = MENDINGS[broken ?? ''];
   if (mending !== undefined) {
     const step = mending.steps[since];
-    return step === undefined ? kit.say(refused ? '修改未获批准，设置保持原样。' : mending.said) : kit.wait(1500).then(() => step(kit));
+    return step === undefined ? kit.say(refused ? '修改未获批准，设置保持原样。' : since > mending.steps.length ? (mending.then ?? mending.said) : mending.said) : kit.wait(1500).then(() => step(kit));
   }
   if (broken !== undefined) {
     if (since === 0) return kit.wait(2500).then(() => sccode(kit, 'service.test', { name: broken }, '重新测试连接。'));

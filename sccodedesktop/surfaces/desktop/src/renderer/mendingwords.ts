@@ -4,7 +4,7 @@ import type { SkillView } from '@sccode/session/protocol';
 import type { TurnView } from '@sccode/session/transcript';
 
 import { WAITING_DOTS } from './benchrows.ts';
-import { endedWell, endWord } from './endwords.ts';
+import { behindWords, endedWell, endWord } from './endwords.ts';
 import { failureWords } from './failures.ts';
 import { phrase, t } from './i18n.ts';
 import type { Mending, Shown } from './mending.ts';
@@ -50,18 +50,19 @@ export function inVain({ work, found }: Over): string {
 }
 
 const ASKS: Readonly<Record<Question['kind'], string>> = { key: phrase('sccode 需要你批准'), answer: phrase('sccode 需要你回答'), page: phrase('sccode 需要你完成人工验证') };
+const goesOnWords = (behind: Shown['behind']): string => (behind === undefined ? t('sccode 正在处理') : behindWords(behind));
 /** How it goes on in a few words, and the dot before them. `asks`: what the person is asked for, while they are. */
-export function headOf({ about, is, work, found }: Shown, asks: Question['kind'] | undefined): { readonly dot: string; readonly title: string } {
+export function headOf({ about, is, behind, work, found }: Shown, asks: Question['kind'] | undefined): { readonly dot: string; readonly title: string } {
   if (is === 'waits' && asks !== undefined) return { dot: WAITING_DOTS[asks], title: t(ASKS[asks]) };
   if (is === 'tries') return { dot: 'running', title: t('正在重新测试') };
-  if (is !== 'ended') return { dot: 'running', title: t('sccode 正在处理') };
+  if (is !== 'ended') return { dot: 'running', title: goesOnWords(behind) };
   if (isDone({ work, found })) return { dot: 'ok', title: t('sccode 已处理') };
   // It works, though the agent was cut short.
   if (about.kind === 'server' && found?.look === 'ok') return { dot: 'ok', title: t('重新测试通过') };
   return { dot: 'unread', title: t('sccode 处理已结束') };
 }
 /** The same for its row in a list; undefined once it is over: the row says how the thing stands then. */
-export function rowOf(is: Shown['is'] | undefined): { readonly look: 'live' | 'wait'; readonly words: string } | undefined {
-  if (is === undefined || is === 'ended') return undefined;
-  return is === 'waits' ? { look: 'wait', words: t('sccode 等待批准或回答') } : { look: 'live', words: is === 'tries' ? t('正在重新测试') : t('sccode 正在处理') };
+export function rowOf(one: Pick<Shown, 'is' | 'behind'> | undefined): { readonly look: 'live' | 'wait'; readonly words: string } | undefined {
+  if (one === undefined || one.is === 'ended') return undefined;
+  return one.is === 'waits' ? { look: 'wait', words: t('sccode 等待批准或回答') } : { look: 'live', words: one.is === 'tries' ? t('正在重新测试') : goesOnWords(one.behind) };
 }

@@ -171,8 +171,13 @@ const usageSoon = (): void => {
   }, 1500);
 };
 
+/** What each session is at now: told of as it changes, a moment later. */
+export async function refreshDoing(): Promise<void> {
+  const answer = await actions.ask({ kind: 'doing' });
+  bench.set({ known: true, ...('doing' in answer ? { doing: answer.doing } : {}) });
+}
 onConnected(() => {
-  void actions.ask({ kind: 'doing' }).then((answer) => bench.set({ known: true, ...('doing' in answer ? { doing: answer.doing } : {}) }));
+  void refreshDoing();
   void refreshSchedules();
   void refreshUsage();
   // The first time the window opens at all there is nothing to look back on.

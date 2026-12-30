@@ -21,6 +21,8 @@ export const MENDING_TITLES = {
   'hand-bench': '關掉窗口去工作台：沒有標籤的會話照樣在，等批准的列在上面', 'bench-has': '會話列表和工作台都有它',
   'hand-back': '連不上地址：關掉窗口再回來，還在等批准', 'back-asks': '換到別的服務再回來也一樣',
   'hand-elsewhere': '在別處批准之後，這一頁跟著變成已處理',
+  'hand-behind': '這一輪完了，安裝還在後台：寫明後台還有一條命令，結束後自動繼續', 'hand-behind-said': '這一頁和列表裡是同一句；沒說處理結束，也不能再交一次',
+  'hand-behind-over': '安裝結束後自己接着做完：寫明 sccode 最後說了什麼', 'hand-over-said': '原因和「仍不可用」在一起，可以再交一次',
   'hand-in-vain': '處理後還是壞的：寫明 sccode 說了什麼', 'vain-said': '原因和「仍不可用」在一起',
   'hand-opened': '打開會話之後它有自己的標籤，和別的會話一樣', 'opened-tab': '多了一個標籤，在前面',
   'hand-skill': '技能：問人它的用途，在技能這一頁', 'skill-asks': '頭上寫著需要回答，列表裡也是',
@@ -150,6 +152,15 @@ export async function serversMended({ step }: Walk): Promise<void> {
   await over();
   await step('hand-elsewhere', [['server-done', () => status() === 'sccode 已处理' && line('search').startsWith('可用')]]);
 
+  // A turn that is over, with a command at work whose end begins the next.
+  await broken('archive', { command: 'archive-mcp', args: [], env: {} });
+  click(`${SHOWN} [data-act="hand-over"]`);
+  const behind = '后台还有 1 条命令，结束后自动继续';
+  await until(() => status() === behind, 15_000);
+  await step('hand-behind', [['hand-behind-said', () => status() === behind && line('archive') === behind && text(`${SHOWN} .ext-head p`) === behind && !present(`${SHOWN} [data-act="hand-over"]`)], ['hand-fits', fits]]);
+  await over();
+  await step('hand-behind-over', [['hand-over-said', () => text(`${SHOWN} .ext-why .ext-said`).startsWith('sccode 处理后仍不可用：程序已安装') && present(`${SHOWN} [data-act="hand-over"]`)]]);
+
   await open('service', 'files-sync');
   if (!present(`${SHOWN} [data-act="hand-over"]`)) click(`${SHOWN} [data-act="test"]`);
   await until(() => present(`${SHOWN} [data-act="hand-over"]`), 20_000);
@@ -182,7 +193,7 @@ export async function serversMended({ step }: Walk): Promise<void> {
   await over();
   await step('hand-narrow-vain', [['hand-fits', fits]]);
   await sizeTo();
-  for (const name of ['board', 'mail', 'search']) await remove(name);
+  for (const name of ['board', 'mail', 'search', 'archive']) await remove(name);
 }
 
 /** A skill, which says of itself what only the person knows. */

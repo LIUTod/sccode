@@ -13,6 +13,7 @@ import { plainLine } from '@sccode/session/titles';
 import type { CallView, TurnView } from '@sccode/session/transcript';
 import { meant } from '@sccode/session/words';
 
+import { bench, refreshDoing } from './bench.ts';
 import type { Doings } from './benchrows.ts';
 import { bridge } from './bridge.ts';
 import { cutOff } from './client.ts';
@@ -156,8 +157,9 @@ async function read(key: string): Promise<void> {
   if (!answer.running) void over(key);
 }
 
-/** Nothing more is to come of what it left at work: a member that works, a command that runs. */
-const isIdle = (doing: Doings[string] | null): boolean => doing === null || (doing.turn === undefined && doing.between !== true && (doing.jobs ?? 0) === 0 && (doing.members?.working ?? 0) === 0);
+type At = Doings[string];
+/** Nothing begins another turn of it: what is at work there still may be a server, or was let lie as the person stopped it. */
+const isIdle = (doing: At | null): boolean => doing === null || (doing.turn === undefined && doing.between !== true && doing.awaits === undefined && doing.goal === undefined && doing.resumeAt === undefined);
 
 onNotice((notice) => {
   if (!('session' in notice) || typeof notice.session !== 'string') return;
@@ -208,8 +210,8 @@ async function over(key: string): Promise<void> {
   // The servers it started end with it: the port or the files of one may be what the next needs.
   if (!getState().tabs.includes(session)) await sure({ kind: 'close', session });
   const found = stands() ? await lookedAt(tries) : undefined;
-  // What is said here and what the window lists is the same.
-  if (stands()) await Promise.all([refreshServices(), refreshSkills()]);
+  // What is said here and what the window lists is the same; and whether something of it goes on is known by then.
+  if (stands()) await Promise.all([refreshServices(), refreshSkills(), refreshDoing()]);
   if (!stands()) return;
   if (found === undefined) return drop(key);
   records.delete(session);
@@ -300,16 +302,25 @@ onListed(() => {
 export interface Shown extends Omit<Mending, 'is'> {
   /** `waits`: the person is asked for something. */
   readonly is: 'works' | 'waits' | 'tries' | 'ended';
+  /** No turn of it runs, and the end of what it left in the background begins the next. */
+  readonly behind?: At['awaits'];
 }
+/**
+ * A turn that is over says itself that it goes on where what it left ends for sure. A command that went to the
+ * background by its time may never end: the thing is looked at then, and this is said for as long as it runs. Not of
+ * one that is done, whatever was left running for it.
+ */
+const behindOf = (one: Mending | undefined, doing: Doings): At['awaits'] => (one?.session === undefined || !(one.is === 'rests' || (one.is === 'ended' && !isDone(one))) ? undefined : doing[one.session]?.awaits);
 /** How that goes on; undefined: it was not given to it, or what came of it does not hold any more. */
 export function useMending(about: About): Shown | undefined {
   const key = keyFor(about);
   const mending = mendings.use((now) => now.all[key]);
   const session = mending?.session;
   const asks = useStore((state) => session !== undefined && state.questions.some((one) => one.session === session));
+  const behind = bench.use(({ doing }) => behindOf(mending, doing));
   if (mending === undefined) return undefined;
   const { is } = mending;
-  return { ...mending, is: is === 'ended' ? is : asks ? 'waits' : is === 'tries' && isTried(about) ? is : 'works' };
+  return { ...mending, behind, is: is === 'ended' && behind === undefined ? is : asks ? 'waits' : is === 'tries' && isTried(about) ? is : 'works' };
 }
 /** A server is started for it, which takes a while; a file is only read again. */
 const isTried = ({ kind }: About): boolean => kind === 'server' || kind === 'want-services';
@@ -320,4 +331,7 @@ export function useWants(part: Part): readonly About[] {
   return useMemo(() => Object.values(all).filter(isWant(part)).map(({ about }) => about).reverse(), [all, part]);
 }
 /** Whether any of those is still at work. */
-export const useWanting = (part: Part): boolean => mendings.use(({ all }) => Object.values(all).some((one) => one.is !== 'ended' && isWant(part)(one)));
+export function useWanting(part: Part): boolean {
+  const all = mendings.use((now) => now.all);
+  return bench.use(({ doing }) => Object.values(all).some((one) => isWant(part)(one) && (one.is !== 'ended' || behindOf(one, doing) !== undefined)));
+}

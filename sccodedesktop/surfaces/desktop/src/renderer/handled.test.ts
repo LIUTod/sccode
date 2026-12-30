@@ -28,6 +28,8 @@ let tested: readonly Thing[] | undefined;
 let session = 's0';
 let lines: Thing[] = [];
 let running = false;
+/** What its session is at once no turn runs, as the service has it. */
+let left: Thing | undefined;
 let clock = 0;
 
 const says = (request: Asked): object => {
@@ -60,6 +62,8 @@ const says = (request: Asked): object => {
       return { serviceTested: { ms: 1, tools: [] } };
     case 'rules':
       return { rules: [] };
+    case 'doing':
+      return { doing: left === undefined ? {} : { [session]: left } };
     default:
       return {};
   }
@@ -73,11 +77,22 @@ const told = (...more: readonly Thing[]): void => {
     port.give({ notice: 'fact', session, line });
   }
 };
-const ends = (said: string, end: Thing = { reason: 'done' }): Promise<void> =>
+const ends = (said: string, end: Thing = { reason: 'done' }, more: Thing = {}): Promise<void> =>
   act(async () => {
     told({ kind: 'said', who: 'agent', text: said }, { kind: 'turn-end', n: 1, ...end });
     running = false;
-    port.give({ notice: 'turn', session, running: false, end });
+    port.give({ notice: 'turn', session, running: false, end, ...more });
+  });
+/** What it left at work changes, and the window is told. */
+const leaves = (now: Thing | undefined): Promise<void> => act(async () => port.give({ notice: 'doing', session, doing: (left = now) ?? null }));
+/** What it left at work has ended, and that begins its next turn. */
+const wakes = (): Promise<void> =>
+  act(async () => {
+    left = undefined;
+    running = true;
+    told({ kind: 'turn-start', n: 2, after: 1, by: 'app' });
+    port.give({ notice: 'turn', session, running: true });
+    port.give({ notice: 'doing', session, doing: { turn: { n: 2, by: 'app', since: at } } });
   });
 const asks = (question: Thing): Promise<void> => act(async () => port.give({ notice: 'question', session, ...question }));
 
@@ -118,7 +133,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   clock += 10 * ARMED_MS;
-  [asked, tested, running] = [[], undefined, false];
+  [asked, tested, running, left] = [[], undefined, false, undefined];
 });
 
 /** The window opened on the skills or the servers, those before it forgotten. */
@@ -200,6 +215,68 @@ describe('a server the agent looks into, on its page', () => {
     expect(place.querySelector('.ext-hand')).toBeNull();
     expect(text('.ext-why .ext-said')).toBe('sccode 处理后仍不可用：没有找到安装来源。');
     expect(buttons('.ext-why')).toEqual(['由 sccode 处理', '重试', '打开会话']);
+  });
+
+  // One that went there by its time may be a server, which never ends: the turn's end does not say that it goes on.
+  it('left a command in the background whose end begins its next turn: that is said, not that it was in vain, and it is not given again meanwhile', async () => {
+    const [behind, one] = ['后台还有 1 条命令，结束后自动继续', { jobs: 1, awaits: { members: 0, jobs: 1 } }];
+    await press('由 sccode 处理');
+    await settle();
+    left = one;
+    await ends('正在安装。');
+    await settle();
+    expect([status(), buttons('.ext-why'), text('.ext-head p')]).toEqual([behind, ['打开会话', '关闭'], behind]);
+    expect(text('.ext-list .ext-row')).toContain(behind);
+    expect(place.textContent).not.toMatch(/仍不可用|处理已结束/);
+
+    await wakes();
+    await settle();
+    expect([status(), buttons('.ext-why')]).toEqual(['sccode 正在处理', ['打开会话']]);
+    tested = [good];
+    await ends('命令已安装。');
+    await settle();
+    expect(status()).toBe('sccode 已处理');
+  });
+
+  it('is as it stands once that command was stopped by the person; and put away, it can be given again', async () => {
+    const one = { jobs: 1, awaits: { members: 0, jobs: 1 } };
+    for (const over of [() => leaves(undefined), () => press('关闭', '.ext-hand')]) {
+      await press('由 sccode 处理');
+      await settle();
+      left = one;
+      await ends('正在安装。');
+      await settle();
+      expect(buttons('.ext-why')).not.toContain('由 sccode 处理');
+      await over();
+      expect(place.querySelector('.ext-hand')).toBeNull();
+      expect(buttons('.ext-why')).toContain('由 sccode 处理');
+      expect(text('.ext-head p')).not.toContain('后台');
+      [left, running] = [undefined, false];
+    }
+  });
+
+  it('done, with a server of its own left running, it is said to be done', async () => {
+    await press('由 sccode 处理');
+    await settle();
+    [tested, left] = [[good], { jobs: 1, awaits: { members: 0, jobs: 1 } }];
+    await ends('命令已安装。');
+    await settle();
+    expect([status(), text('.ext-hand .ext-said')]).toEqual(['sccode 已处理', '命令已安装。']);
+  });
+
+  it('waits for a member it left at work, and says so; stopped by the person, nothing goes on, and the server is tested', async () => {
+    await press('由 sccode 处理');
+    await settle();
+    left = { members: { working: 1, all: 1 }, jobs: 1, awaits: { members: 1, jobs: 1 } };
+    await ends('成员在查。', { reason: 'done' }, { goesOn: true });
+    await leaves(left);
+    await settle();
+    expect([status(), buttons('.ext-why'), asked.some(({ kind }) => kind === 'service-test')]).toEqual(['后台还有 1 个成员、1 条命令，结束后自动继续', ['打开会话'], false]);
+    // What is still at work there begins nothing any more.
+    await leaves({ jobs: 1 });
+    await settle();
+    expect(asked.some(({ kind }) => kind === 'service-test')).toBe(true);
+    expect(text('.ext-why .ext-said')).toBe('sccode 处理后仍不可用：成员在查。');
   });
 
   it('is as it stands when the window is shut meanwhile, and opened again', async () => {

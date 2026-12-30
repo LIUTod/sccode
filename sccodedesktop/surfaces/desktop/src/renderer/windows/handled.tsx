@@ -51,7 +51,7 @@ export function Handled({ of, broken = false }: { readonly of: About; readonly b
     return () => watch.disconnect();
   }, [card?.id]);
   if (mending === undefined || (mending.is === 'ended' && broken)) return null;
-  const { is, work, project, found } = mending;
+  const { is, behind, work, project, found } = mending;
   const ended = is === 'ended';
   const { dot, title } = headOf(mending, card?.kind);
   const count = work.count === 0 ? undefined : t('{n} 步', { n: work.count });
@@ -71,7 +71,8 @@ export function Handled({ of, broken = false }: { readonly of: About; readonly b
         </span>
         {/* A question that takes more than a yes has its own way there, beside its answers. */}
         {card === undefined || card.kind === 'key' ? <OpenSession id={session} /> : null}
-        {ended ? (
+        {/* Looked at, it may be put away though a command runs on: that may never end. */}
+        {ended || (behind !== undefined && found !== undefined) ? (
           <button type="button" className="icon" data-act="put-away" aria-label={t('关闭')} title={t('关闭')} onClick={() => putAway(of)}>
             <Icon name="x" />
           </button>

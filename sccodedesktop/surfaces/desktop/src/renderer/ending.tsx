@@ -15,7 +15,7 @@ import { tookWords, turnLine } from '@sccode/session/words';
 import { bench } from './bench.ts';
 import { clock } from './clock.ts';
 import { dayLimitIn } from './appwords.ts';
-import { endedWell } from './endwords.ts';
+import { behindWords, endedWell } from './endwords.ts';
 import { failureWords, type Remedy } from './failures.ts';
 import { Manage, usePlanTrouble } from './settings/plan.tsx';
 import { holding } from './find.ts';
@@ -84,10 +84,7 @@ const useGoalEnd = (session: string, last: boolean): Goal | undefined => useStor
 function useBehind(session: string, last: boolean): string | undefined {
   const members = bench.use((now) => (last ? (now.doing[session]?.awaits?.members ?? 0) : 0));
   const jobs = bench.use((now) => (last ? (now.doing[session]?.awaits?.jobs ?? 0) : 0));
-  if (members + jobs === 0) return undefined;
-  if (jobs === 0) return t('后台还有 {n} 个成员，结束后自动继续', { n: members });
-  if (members === 0) return t('后台还有 {n} 条命令，结束后自动继续', { n: jobs });
-  return t('后台还有 {n} 个成员、{m} 条命令，结束后自动继续', { n: members, m: jobs });
+  return members + jobs === 0 ? undefined : behindWords({ members, jobs });
 }
 
 export const Foot = memo(function Foot({ turn, last, said: told = false, answer }: FootProps) {

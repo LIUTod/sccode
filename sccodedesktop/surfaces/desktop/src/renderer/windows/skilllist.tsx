@@ -75,7 +75,7 @@ export function SkillList() {
 }
 
 function SkillRow({ skill, on }: { readonly skill: SkillView; readonly on: boolean }) {
-  const mending = rowOf(useMending({ kind: 'skill', name: skill.path })?.is);
+  const mending = rowOf(useMending({ kind: 'skill', name: skill.path }));
   const off = skill.off !== undefined || skill.aside !== undefined || skill.coveredBy !== undefined;
   return <Row on={on} off={off} name={skill.name} words={mending?.words ?? skillLine(skill)} look={mending?.look ?? (skill.problem !== undefined ? 'bad' : acted(skill) ? 'wait' : undefined)} tile={<Sheet versions={skill.harm?.former === undefined ? 1 : 2} />} data={{ 'data-skill': skill.name }} onPick={() => extending.set({ open: skill.path, adding: false })} />;
 }

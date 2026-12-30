@@ -15,5 +15,11 @@ export interface Ended {
 }
 
 export const endWord = ({ state, left }: Ended): string => (left === undefined ? t(ENDS[state ?? ''] ?? '') : t(LEFT[left]));
+/** What goes on in the background once a turn is over, its end beginning the next: members and commands. */
+export function behindWords({ members, jobs }: { readonly members: number; readonly jobs: number }): string {
+  if (jobs === 0) return t('后台还有 {n} 个成员，结束后自动继续', { n: members });
+  if (members === 0) return t('后台还有 {n} 条命令，结束后自动继续', { n: jobs });
+  return t('后台还有 {n} 个成员、{m} 条命令，结束后自动继续', { n: members, m: jobs });
+}
 /** Whether it came to its own end, with nothing left undone that can be told by its form. */
 export const endedWell = ({ state, left }: Ended): boolean => state === 'done' && left === undefined;

@@ -63,13 +63,13 @@ describe('something given to the agent, while it is at work', () => {
   });
   it('is not over while it is at work or is tested, on its page and in the list', () => {
     expect([headOf(at('works'), undefined).title, headOf(at('tries'), undefined).title]).toEqual(['sccode 正在处理', '正在重新测试']);
-    expect([rowOf('works'), rowOf('waits'), rowOf('tries')]).toEqual([
+    expect([rowOf(at('works')), rowOf(at('waits')), rowOf(at('tries'))]).toEqual([
       { look: 'live', words: 'sccode 正在处理' },
       { look: 'wait', words: 'sccode 等待批准或回答' },
       { look: 'live', words: '正在重新测试' },
     ]);
     // The row says how the thing stands then.
-    expect([rowOf('ended'), rowOf(undefined)]).toEqual([undefined, undefined]);
+    expect([rowOf(at('ended')), rowOf(undefined)]).toEqual([undefined, undefined]);
   });
 });
 

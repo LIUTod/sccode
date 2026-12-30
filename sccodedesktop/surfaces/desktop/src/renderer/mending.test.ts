@@ -22,9 +22,10 @@ async function opened({ defaults = { mode: 'careful' }, model = true, projects =
   let folder: string | undefined;
   Object.assign(window, { sccode: { platform: 'linux', prefs: {}, about: { person: '/home/me' }, pickFolder: async () => folder, call: async () => undefined, on: () => () => {} } });
   localStorage.setItem('sccode.window', JSON.stringify({ defaults }));
-  const [page, mending, store] = [await import('./extending.ts'), await import('./mending.ts'), await import('./store.ts')];
+  const [page, store] = [await import('./extending.ts'), await import('./store.ts')];
   // Asked as a turn is over: nothing is notified of while the window is in front.
   vi.stubGlobal('document', { hasFocus: () => true });
+  const mending = await import('./mending.ts');
   let port = attach();
   const asked: Asked[] = [];
   const has = {
@@ -236,7 +237,7 @@ describe('what was given to the agent, while it is at work', () => {
     ends({ reason: 'done' }, 'It is being installed.', { goesOn: true });
     await goOn();
     expect([kinds('service-test'), now()?.is]).toEqual([[], 'rests']);
-    tell({ notice: 'doing', session: 'new', doing: { jobs: 1 } });
+    tell({ notice: 'doing', session: 'new', doing: { jobs: 1, awaits: { members: 0, jobs: 1 } } });
     await goOn();
     expect(now()?.is).toBe('rests');
     tell({ notice: 'doing', session: 'new', doing: null });
@@ -272,6 +273,16 @@ describe('what was given to the agent, once it is over', () => {
     expect(asked.map(({ kind }) => kind).filter((kind) => kind === 'close' || kind === 'services')).toEqual(['close', 'services']);
     await goOn();
     expect(now()).toMatchObject({ is: 'ended', found: { look: 'ok' } });
+  });
+
+  it('nor is it said to be over before it is known what it left at work', async () => {
+    const { given, goOn, ends, now } = await opened();
+    await given();
+    ends();
+    await goOn(({ kind }) => kind === 'doing');
+    expect(now()?.is).toBe('tries');
+    await goOn();
+    expect(now()?.is).toBe('ended');
   });
 
   it('is tested again where the way to the service fell meanwhile', async () => {

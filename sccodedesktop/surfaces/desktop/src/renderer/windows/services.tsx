@@ -78,7 +78,7 @@ const Branch = ({ look }: { readonly look: Look }) => (
 function ServiceRow({ service, list, on, calls }: { readonly service: ServiceView; readonly list: List; readonly on: boolean; readonly calls: string | undefined }) {
   const key = keyOf(service);
   const preset = presetIn(list, service);
-  const mending = rowOf(useMending(itself(service))?.is);
+  const mending = rowOf(useMending(itself(service)));
   const look = mending?.look ?? lookOf(service, calls);
   const words = mending?.words ?? shortLine(service, preset?.program.name, calls);
   return (
@@ -95,7 +95,7 @@ export function ServiceList() {
   const adding = extending.use((now) => now.adding);
   const shown = useShown(list);
   const calls = useCalls(list);
-  const file = rowOf(useMending(THE_FILE)?.is);
+  const file = rowOf(useMending(THE_FILE));
   if (list === undefined) return <div className="ext-list late"><Waiting /></div>;
   const [own, theirs] = [list.services.filter((one) => one.project !== true), list.services.filter((one) => one.project === true)];
   const on = (one: Shown): boolean => !adding && shown !== undefined && ('service' in one ? 'service' in shown && shown.service === one.service : 'preset' in shown && shown.preset === one.preset);
@@ -155,7 +155,7 @@ export function ServiceShown() {
 function Unread({ why }: { readonly why: string }) {
   const title = t('mcp.json 无法读取');
   const cause = causeOf(why);
-  const goes = rowOf(useMending(THE_FILE)?.is);
+  const goes = rowOf(useMending(THE_FILE));
   return (
     <div className="ext-one">
       <Head tile={<Tile icon="plug" />} name={FILE} words={goes?.words ?? t('其中的服务未启用')} dot={DOT[goes?.look ?? 'bad']} />
@@ -174,8 +174,9 @@ function ServicePage({ service, list, calls }: { readonly service: ServiceView; 
   const [editing, setEditing] = useState(false);
   const { name, state, keys, command, address, why } = service;
   const of = itself(service);
-  const mending = useMending(of)?.is;
-  const goes = rowOf(mending);
+  const handed = useMending(of);
+  const mending = handed?.is;
+  const goes = rowOf(handed);
   const preset = presetIn(list, service);
   const title = titleOf(service, preset);
   const own = service.project !== true;
