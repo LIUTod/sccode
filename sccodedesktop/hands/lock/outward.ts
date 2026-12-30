@@ -48,13 +48,15 @@ function afterOptions(words: readonly Word[], alone: RegExp = ON_THE_WAY): reado
   return words.slice(at);
 }
 
+/** Files that whoever signs in there as its keeper can read, and no one can here: the passwords of its accounts, and what each program was started with. */
+const THEIR_KEYS = /(?:^|\/)g?shadow-?$|^\/proc\/.*\/environ$/;
 /** A command given to another machine that only looks there, at files it names, none of which holds keys. */
 export function looksThere(words: readonly Word[]): boolean {
   const [host] = afterOptions(words) ?? [];
   const line = runThere(words);
   if (host === undefined || host.open || line === undefined) return false;
   const seen = looksOnly(line, { cwd: '/', dialect: 'posix', user: '/', there: true });
-  return seen !== undefined && seen.unnamed.length === 0 && !line.split(/[\s'"]+/).some((word) => holdsKeys(`/${word}`));
+  return seen !== undefined && seen.unnamed.length === 0 && !line.split(/[\s'"]+/).some((word) => holdsKeys(`/${word}`) || THEIR_KEYS.test(word));
 }
 
 /** Which of the words after `ssh` is the host, whatever the options are: the first that is none, nor the value of one. */
