@@ -431,6 +431,39 @@ describe('the service', () => {
     expect(n).toBe(2);
   });
 
+  it('the page of a member closed while it works: that is its lead\'s to count, and the service leaves once it is over', async () => {
+    const { home: at, project } = home();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let [lead, member] = [0, 0];
+    const ask: Ask = async (request) => {
+      const first = request.messages[0];
+      if (first?.role === 'user' && first.who === 'lead') return (member += 1) === 1 ? words('Looked.') : held.then(() => words('Looked again.'));
+      return (lead += 1) === 1 ? { said: [], calls: [{ tool: 'member', args: { task: 'Look around.' } }], cost: {}, finish: 'calls' } : words('Done.');
+    };
+    const service = await startService({ home: at, host: { connect: answering(ask), scheduleEveryMs: 0 }, graceMs: 200 });
+    services.push(service);
+    const a = await face(service.socket);
+    const turned = (session: string, running: boolean): boolean => a.heard.some((notice) => (notice as Notice).notice === 'turn' && (notice as Extract<Notice, { notice: 'turn' }>).session === session && (notice as Extract<Notice, { notice: 'turn' }>).running === running);
+    await a.ask({ kind: 'save-settings', models });
+    const { session } = (await a.ask({ kind: 'open', project })) as Extract<Response, { lines: unknown }>;
+    await a.ask({ kind: 'send', session, text: 'look' });
+    await until(() => turned(session, false));
+    const its = ((await a.ask({ kind: 'members', session })) as Extract<Response, { members: unknown }>).members[0]!.session;
+    await a.ask({ kind: 'open', session: its });
+    await a.ask({ kind: 'send', session: its, text: 'Again, please.' });
+    await until(() => turned(its, true) && member === 2);
+    await a.ask({ kind: 'close', session: its });
+    let gone = false;
+    void service.done.then(() => (gone = true));
+    a.link.close();
+    // At work still, with no window: it stays for that.
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    expect(gone).toBe(false);
+    release();
+    await until(() => gone, 10_000);
+  });
+
   describe('a face that goes for good (sccode was quit)', () => {
     /** Long enough that only what is said of leaving at once can end it within a test. */
     const LONG = 60_000;

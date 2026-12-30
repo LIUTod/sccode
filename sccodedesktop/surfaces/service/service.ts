@@ -123,6 +123,8 @@ export async function startService(setup: ServiceSetup): Promise<Service> {
   const turns = new Set<string>();
   const withJobs = new Set<string>();
   const withMembers = new Set<string>();
+  /** Members, which are their lead's to count: their own turns and commands are told only while their page is open, and the end of one may not be. */
+  const members = new Set<string>();
   /** By project, how many terminals have a program running in front. They hold off a newer service, not leaving with no face: the window asks before it goes. */
   const inTerminals = new Map<string, number>();
   const atWork = (): number => [...inTerminals.values()].reduce((sum, count) => sum + count, running.size);
@@ -131,8 +133,16 @@ export async function startService(setup: ServiceSetup): Promise<Service> {
   const tell = (notice: Notice): void => {
     strain?.look();
     if (notice.notice === 'turn' || notice.notice === 'jobs' || notice.notice === 'members') {
+      if (notice.notice === 'members') {
+        for (const { session } of notice.members) {
+          members.add(session);
+          turns.delete(session);
+          withJobs.delete(session);
+        }
+      }
       const set = notice.notice === 'turn' ? turns : notice.notice === 'jobs' ? withJobs : withMembers;
-      if (notice.notice === 'members' ? notice.members.some((member) => member.working) : notice.notice === 'turn' ? notice.running : notice.running > 0) set.add(notice.session);
+      const goesOn = notice.notice === 'members' ? notice.members.some((member) => member.working) : notice.notice === 'turn' ? notice.running : notice.running > 0;
+      if (goesOn && !members.has(notice.session)) set.add(notice.session);
       else set.delete(notice.session);
       const were = running.size;
       running.clear();
