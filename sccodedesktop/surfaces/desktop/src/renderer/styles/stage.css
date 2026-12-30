@@ -10,7 +10,7 @@
 .st-top { display: grid; grid-template-columns: minmax(0, 1fr) 344px minmax(0, 1fr); gap: 16px; align-items: center; margin-bottom: 44px; }
 
 .st-what { min-width: 0; display: grid; justify-items: start; padding-left: 4px; }
-.st-what > b { font-size: 17px; font-weight: 600; line-height: 24px; }
+.st-what > b { max-width: 100%; font-size: 17px; font-weight: 600; line-height: 24px; }
 .st-what > button { max-width: 100%; padding: 0; border: 0; border-radius: var(--r-hair); background: none; color: var(--fg); font-size: 17px; font-weight: 600; line-height: 24px; text-align: left; }
 .st-what > button:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .st-what > button:active { transform: none; }
