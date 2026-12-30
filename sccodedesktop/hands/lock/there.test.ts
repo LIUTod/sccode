@@ -1,0 +1,127 @@
+import { describe, expect, test } from 'vitest';
+
+import { lockOf, type Asking, type Mode } from './lock.ts';
+import { saidFromHere } from './danger.ts';
+import { farIn, type LockServer } from './there.ts';
+import { placesFor } from './places.ts';
+
+const WEB: LockServer = { name: 'web-1', hosts: ['web-1.example', '192.0.2.9'], joined: true };
+const DB: LockServer = { name: 'db', hosts: ['db.example'], joined: false };
+const shell = { cwd: '/p', dialect: 'posix' as const };
+
+describe('which servers a command goes to', () => {
+  const far = (line: string) => farIn(line, [WEB, DB], shell);
+  test('by the name, the address, with who signs in, in every program that goes there', () => {
+    for (const line of ["ssh web-1 'df -h'", 'ssh -p 22 deploy@web-1.example uptime', 'ssh ssh://root@192.0.2.9:22 uptime', 'scp a.txt web-1:/srv/', 'rsync -az dist/ deploy@web-1.example:/srv/', 'sftp web-1', 'cd /p && sudo ssh web-1 reboot', "bash -c 'ssh web-1 reboot'"]) expect(far(line)?.servers.map(({ name }) => name), line).toEqual(['web-1']);
+    expect(far('scp web-1:/a db:/b')?.servers.map(({ name }) => name)).toEqual(['web-1', 'db']);
+    for (const line of ['echo ssh web-1', 'git push origin web-1', 'ssh other uptime', 'ssh web-12 uptime', 'cat web-1', 'rsync -a web-1/ out/']) expect(far(line), line).toBeUndefined();
+  });
+
+  test('a line that cannot be read, and code of another kind, go by their text', () => {
+    expect(farIn("subprocess.run(['ssh', 'db', 'uptime'])", [WEB, DB])?.servers).toEqual([DB]);
+    expect(farIn("subprocess.run(['ssh', 'database', 'uptime'])", [WEB, DB])).toBeUndefined();
+    expect(farIn("client = paramiko.SSHClient(); client.connect('web-1.example')", [WEB, DB])).toMatchObject({ servers: [WEB], looks: false });
+    expect(farIn("db = connect('db')", [WEB, DB])).toBeUndefined();
+  });
+
+  test('what only looks there', () => {
+    for (const there of ['df -h', 'free -m', 'uptime', 'ps aux --sort=-%mem | head -20', 'ps -eo pid,comm,rss', 'top -b -n 1 | head -30', 'systemctl status nginx --no-pager -l', 'systemctl list-units --type=service --state=failed', 'systemctl --failed', 'systemctl show -p MemoryCurrent worker', 'sudo journalctl -u worker -n 50 --no-pager', 'journalctl -u worker --since "1 hour ago" | grep -i error', 'docker ps -a', 'docker logs --tail 100 api', 'docker stats --no-stream', 'docker compose logs api', 'ss -tlnp', 'ip addr', 'tail -n 100 /var/log/nginx/error.log', 'crontab -l', 'cd /srv && git status', 'du -sh /var/log', 'dmesg -T | tail -20'])
+      expect(far(saidFromHere('ssh web-1', there))?.looks, there).toBe(true);
+    expect(far("ssh web-1 'df -h' 2>&1 | head -5")?.looks).toBe(true);
+    expect(far("ssh web-1 uptime && ssh deploy@web-1.example 'free -m'")?.looks).toBe(true);
+  });
+
+  test('what does more, or may', () => {
+    for (const there of ['systemctl restart worker', 'sudo systemctl stop worker', 'journalctl --vacuum-time=1d', 'journalctl --rotate', 'docker rm api', 'docker inspect api', 'docker compose up -d', 'docker exec api ls', 'docker system prune', 'ps auxe', 'systemctl show worker', 'systemctl show -p Environment worker', 'systemctl cat worker', 'sudo cat /etc/shadow', 'cat /srv/.env', 'crontab -r', 'crontab new', 'dmesg -C', 'ss -K dst 1.2.3.4', 'ip link set eth0 down', 'ip addr add 10.0.0.1/8 dev eth0', 'top', 'reboot', 'kill 12', 'df -h; rm -rf /srv', 'df -h > /etc/motd', 'echo $(reboot)', 'sudo -u root df', 'sudo rm x', 'npm test'])
+      expect(far(saidFromHere('ssh web-1', there))?.looks, there).toBe(false);
+    for (const line of ['ssh web-1', 'ssh -o ProxyCommand=reboot web-1 df', 'ssh web-1 df > out.txt', 'ssh web-1 df | sh', 'ssh web-1 df && npm test', 'scp web-1:/a .', 'ssh web-1 uptime && ssh other reboot']) expect(far(line)?.looks, line).toBe(false);
+  });
+});
+
+describe('the lock and the servers', () => {
+  function lock(mode: Mode, { answer = true, rules = [] as readonly { readonly allow: 'run'; readonly command: string }[] } = {}) {
+    const asked: Asking[] = [];
+    const servers = [{ ...WEB }, { ...DB }];
+    const one = lockOf({
+      places: placesFor({ project: '/p', home: '/home-of-sccode' }),
+      confinement: { working: true, offline: true } as never,
+      mode: () => mode,
+      ask: async (question) => (asked.push(question), answer),
+      rules: () => rules as never,
+      undo: { project: '/p' },
+      servers: { all: () => servers, join: (names) => void servers.forEach((each, at) => names.includes(each.name) && (servers[at] = { ...each, joined: true })) },
+    });
+    const run = (command: string, more: object = {}) => one.check({ kind: 'run', command, unconfined: false, shell, ...more }, new AbortController().signal);
+    const type = (line: string, more: object = {}) => one.check({ kind: 'type', what: line, program: 'ssh', line, shell, ...more }, new AbortController().signal);
+    return { asked, run, type };
+  }
+
+  test('one that is joined is looked at in every mode without asking', async () => {
+    for (const mode of ['read-only', 'careful', 'ask', 'trust'] as const) {
+      const { run, asked } = lock(mode);
+      expect(await run("ssh web-1 'systemctl status worker'"), mode).toMatchObject({ allow: true, by: 'rule', rule: 'looks' });
+      expect(asked, mode).toEqual([]);
+    }
+  });
+
+  test('a change there is asked about as any beyond this computer', async () => {
+    for (const mode of ['careful', 'ask'] as const) {
+      const { run, asked } = lock(mode);
+      expect((await run("ssh web-1 'systemctl restart worker'")).by, mode).toBe('person');
+      expect(asked[0]!.joins, mode).toBeUndefined();
+      expect(asked[0]!.offers?.length, mode).toBeGreaterThan(0);
+    }
+    const full = lock('trust');
+    expect(await full.run("ssh web-1 'systemctl restart worker'")).toMatchObject({ allow: true, rule: 'trust' });
+    expect(full.asked).toEqual([]);
+    expect(await lock('read-only').run("ssh web-1 'systemctl restart worker'")).toMatchObject({ allow: false, rule: 'read-only' });
+  });
+
+  test('one that is not joined is used with a yes in every mode, once: the yes joins it', async () => {
+    for (const mode of ['careful', 'ask', 'trust'] as const) {
+      const { run, asked } = lock(mode);
+      expect(await run('ssh db uptime'), mode).toMatchObject({ allow: true, by: 'person' });
+      expect(asked, mode).toMatchObject([{ joins: ['db'], why: 'use a server this session is not joined to (db): ssh db uptime' }]);
+      expect(asked[0]!.offers, mode).toBeUndefined();
+      expect(await run('ssh db uptime'), mode).toMatchObject({ allow: true, rule: 'looks' });
+      expect(asked, mode).toHaveLength(1);
+    }
+    const no = lock('trust', { answer: false });
+    expect((await no.run('ssh db reboot')).allow).toBe(false);
+    expect((await no.run('ssh db uptime')).allow).toBe(false);
+    expect(no.asked).toHaveLength(2);
+    const reads = lock('read-only');
+    expect(await reads.run('ssh db uptime')).toMatchObject({ allow: false, rule: 'read-only' });
+    expect(reads.asked).toEqual([]);
+  });
+
+  test('what cannot be taken back is said with it, and a rule of theirs about the command answers', async () => {
+    const { run, asked } = lock('ask');
+    await run("ssh db 'rm -rf /srv/old'");
+    expect(asked).toMatchObject([{ joins: ['db'], dangers: [{ kind: 'remote' }] }]);
+    const ruled = lock('ask', { rules: [{ allow: 'run', command: 'ssh db uptime' }] });
+    expect(await ruled.run('ssh db uptime')).toMatchObject({ allow: true, by: 'rule' });
+    expect(ruled.asked).toEqual([]);
+  });
+
+  test('the same for what is entered there in a terminal', async () => {
+    const line = saidFromHere('ssh web-1', 'df -h');
+    const { type, asked } = lock('careful');
+    expect(await type(line, { also: ['df -h'] })).toMatchObject({ allow: true, rule: 'looks' });
+    expect(asked).toEqual([]);
+    await type(saidFromHere('ssh web-1', 'systemctl restart worker'), { also: ['systemctl restart worker'] });
+    expect(asked).toHaveLength(1);
+    const other = lock('trust');
+    await other.type(saidFromHere('ssh db', 'df -h'), { also: ['df -h'] });
+    expect(other.asked).toMatchObject([{ joins: ['db'] }]);
+    const opened = lock('trust');
+    await opened.run('ssh db', { typed: true });
+    expect(opened.asked).toMatchObject([{ joins: ['db'] }]);
+  });
+
+  test('hosts that are none of the person\'s servers are judged as before', async () => {
+    const { run, asked } = lock('trust');
+    expect(await run('ssh other reboot')).toMatchObject({ allow: true, rule: 'trust' });
+    expect(asked).toEqual([]);
+  });
+});

@@ -20,6 +20,9 @@
  * and no rule answers.
  * - What a command does that cannot be taken back (`danger.ts`), run by itself or entered in a terminal: the person is
  * asked each time, in careful and in ask mode; none of their rules answers for them, and no yes becomes one.
+ * - One of the person's servers (`there.ts`): joined to the session, a command that only looks there runs in every mode,
+ * and one that changes something is judged as above. One that is not joined is used with their yes, in every mode; the
+ * yes joins it.
  * - An outside service's tool that the service says only reads: yes, by rule, whatever the mode, but for what their rules
  * refuse.
  * - Where the file of the person's rules cannot be read, what they said is never done is not known: every step a rule
@@ -41,6 +44,7 @@ import { homeNamed } from './ours.ts';
 import { OUTWARD_IN_CODE } from './outward.ts';
 import { describeRule, offersFor, onlyCalls, ruling } from './rules.ts';
 import { holding, keysNamed, keysUnder } from './secrets.ts';
+import { farIn, type Far, type LockServer } from './there.ts';
 import type { Rule } from '@sccode/home/store';
 
 /** How much the person lets through without asking: careful asks each time; ask, only past the work; trust, never. */
@@ -129,6 +133,8 @@ export interface Asking {
   readonly offers?: readonly Rule[];
   /** The person's rules cannot be read, and why: every step is asked about until they can. */
   readonly unread?: string;
+  /** Servers of the person's that the session is not joined to: a yes joins it to them. */
+  readonly joins?: readonly string[];
 }
 
 /** The person's answer: yes or no; what they said with it, and how long a yes holds. */
@@ -179,6 +185,8 @@ export interface LockSetup {
   readonly unread?: () => string | undefined;
   /** The project and the folders beside it, and what of them an undo would not bring back: for telling which deletions cannot be taken back. */
   readonly undo?: { readonly project: string; readonly folders?: readonly string[]; readonly lost?: LostIn };
+  /** The person's servers, and which the session is joined to; `join`: their yes joined these. */
+  readonly servers?: { readonly all: () => readonly LockServer[]; readonly join: (names: readonly string[]) => void };
   /** Done once what goes back to before the turn at work is kept, or it is known that there will be none; or once the signal ends the wait. */
   readonly ready?: (signal: AbortSignal) => Promise<void>;
 }
@@ -297,7 +305,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
   };
 
   /** A key from the person, or no; when no one can be asked, no. Their rule may answer for them, but not for what cannot be taken back, nor where `seen` has offers of its own. */
-  const putToPerson = async (action: Action, why: string, signal: AbortSignal, within?: Places, seen: Pick<Asking, 'dangers' | 'marks' | 'offers' | 'unread'> = {}): Promise<Decision> => {
+  const putToPerson = async (action: Action, why: string, signal: AbortSignal, within?: Places, seen: Pick<Asking, 'dangers' | 'marks' | 'offers' | 'unread' | 'joins'> = {}): Promise<Decision> => {
     const dangers = seen.dangers ?? [];
     const rules = dangers.length === 0 && seen.offers === undefined ? (setup.rules?.() ?? []) : [];
     const ruled = ruling(rules, action);
@@ -315,8 +323,30 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
     return { allow: true, by: 'person', note: why, ...(with_ === undefined ? {} : { words: with_ }), ...(kept === undefined || dangers.length > 0 ? {} : { kept }), ...(within === undefined ? {} : { within }) };
   };
 
+  /** The person's servers a command goes to, by all it may be: one that may go to another is taken to. */
+  const farOf = (action: Extract<Action, { kind: 'run' }>): Far | undefined => {
+    const servers = setup.servers?.all() ?? [];
+    if (servers.length === 0) return undefined;
+    const all = [action.command, ...(action.also ?? [])].map((command) => ({ command, far: farIn(command, servers, action.shell) }));
+    const some = all.filter(({ far }) => far !== undefined);
+    if (some.length === 0) return undefined;
+    // What is entered behind an ssh in a terminal is read here when that has ended: there it only looks as well.
+    const looks = all.every(({ command, far }) => far?.looks ?? looksOnly(command, action.shell ?? { cwd: '/' })?.unnamed.length === 0);
+    return { servers: [...new Set(some.flatMap(({ far }) => far!.servers))], looks, marks: farIn(action.command, servers, action.shell)?.marks ?? [] };
+  };
+  /** One that goes to a server the session is not joined to: put to the person, unless a rule of theirs is about it; undefined when it goes to none. */
+  const joining = async (action: Extract<Action, { kind: 'run' }>, far: Far | undefined, mode: Mode, rules: readonly Rule[], signal: AbortSignal, within: Places | undefined, key: typeof putToPerson): Promise<Decision | undefined> => {
+    const apart = (far?.servers ?? []).filter(({ joined }) => !joined).map(({ name }) => name);
+    if (apart.length === 0 || ruling(rules, action)?.effect === 'allow') return undefined;
+    if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: `Read-only: this session is not joined to ${apart.join(', ')}, and is joined to no server now.` };
+    const dangers = await irreversible(action);
+    const decision = await key(action, `use a server this session is not joined to (${apart.join(', ')}): ${action.command}`, signal, within, { joins: apart, offers: [], marks: dangers.length > 0 ? dangers : far!.marks, ...(dangers.length === 0 ? {} : { dangers }) });
+    if (decision.allow) setup.servers!.join(apart);
+    return decision;
+  };
+
   /** What the mode makes of an action none of the person's rules forbids; `rules`: as they were read for that; `key`: puts it to them. */
-  const decided = async (action: Action, mode: Mode, rules: readonly Rule[], places: Places, signal: AbortSignal, again: boolean, key: typeof putToPerson): Promise<Decision> => {
+  const decided = async (action: Action, mode: Mode, rules: readonly Rule[], places: Places, signal: AbortSignal, again: boolean, key: typeof putToPerson, asked?: Extract<Action, { kind: 'run' }>): Promise<Decision> => {
     switch (action.kind) {
       case 'read':
         if (!readable(action.path, places)) return { allow: false, by: 'protected', note: 'sccode keeps its keys and what its browser holds out of reach.' };
@@ -361,6 +391,10 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
           const entered = await asRead({ kind: 'run', command: line, unconfined: action.unconfined === true, ...(action.shell === undefined ? {} : { shell: action.shell }), ...(action.also === undefined ? {} : { also: action.also }) }, rules);
           const denied = ruling(rules, entered);
           if (denied?.effect === 'deny') return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${describeRule(denied.rules[0]!)}` };
+          const far = farOf({ ...entered, command: line, ...(action.also === undefined ? {} : { also: action.also }) });
+          const joined = await joining(entered, far, mode, rules, signal, undefined, key);
+          if (joined !== undefined) return joined;
+          if (far?.looks === true) return { allow: true, by: 'rule', rule: 'looks' };
           if (mode !== 'trust' || again) {
             const dangers = await irreversible(entered);
             if (dangers.length > 0) return key(entered, `cannot be taken back: ${entered.command}`, signal, undefined, { dangers, marks: dangers });
@@ -392,6 +426,11 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
         if (mode === 'trust') return { allow: true, by: 'rule', rule: 'trust' };
         return key(action, `set up work that runs when no one is watching: ${action.what}`, signal);
       case 'run': {
+        const far = farOf(asked ?? action);
+        const joined = await joining(action, far, mode, rules, signal, action.unconfined ? unlocked(places) : opening(places, action), key);
+        if (joined !== undefined) return joined;
+        // On a server it is joined to; what goes with it here can write nothing, and what holds keys is left to be asked about.
+        if (far?.looks === true && action.unconfined === false && !(mode === 'read-only' && action.typed === true)) return { allow: true, by: 'rule', rule: 'looks', within: mode === 'trust' ? opening(places, action) : readOnly(places) };
         const marks = outward(action);
         const reaches = marks.length > 0;
         const printed = mode === 'trust' ? [] : keysIn(action);
@@ -441,16 +480,18 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
         if (signal.aborted) return { allow: false, by: 'rule', rule: 'stopped', note: 'Stopped before it began.' };
       }
       const action = asked.kind === 'run' ? await asRead(asked, setup.rules?.() ?? []) : asked;
+      /** With all it may be, of which `action` is the one asked about. */
+      const whole = asked.kind === 'run' ? asked : undefined;
       const rules = setup.rules?.() ?? [];
       const unread = setup.unread?.();
       const places = placesNow(rules);
       // What the person said is never done is not, whatever the mode.
       const ruled = ruling(rules, action);
       if (ruled?.effect === 'deny') return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${describeRule(ruled.rules[0]!)}` };
-      if (unread === undefined) return decided(action, setup.mode(), rules, places, signal, again, putToPerson);
+      if (unread === undefined) return decided(action, setup.mode(), rules, places, signal, again, putToPerson, whole);
       const asking: typeof putToPerson = (what, why, stopping, within, seen) => putToPerson(what, why, stopping, within, { ...seen, offers: [], unread });
       const mode = setup.mode();
-      const decision = await decided(action, mode === 'read-only' ? mode : 'careful', rules, places, signal, again, asking);
+      const decision = await decided(action, mode === 'read-only' ? mode : 'careful', rules, places, signal, again, asking, whole);
       const words = decision.allow && decision.by === 'rule' ? RULED[action.kind]?.(action) : undefined;
       return words === undefined ? decision : asking(action, words, signal, decision.within);
     },

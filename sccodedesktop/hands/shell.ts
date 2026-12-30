@@ -19,6 +19,7 @@ import { asWindows, bashOnWindows, withItsTools } from './gitbash.ts';
 import { guarded } from './guard.ts';
 import { Jobs, type JobHook, type Moving } from './jobs.ts';
 import type { Library } from './library.ts';
+import { ahead, type Way } from './servers/way.ts';
 import { KEEP_HEAD, lastOf, Output, said } from './output.ts';
 import type { Action, Decision, Lock } from './lock/lock.ts';
 import { foldersNamed, madeFor, refusedSaid } from './lock/opened.ts';
@@ -132,9 +133,9 @@ const forGitBash = (command: string): string => ` ${command.replace(/\\+(?![\\"]
  * `=` (`echo ====`) and a pattern that matches nothing (`--include=*.ts`) stand as written, instead of ending the command.
  * `calls`: `sccode` is in reach, as the `sccode.cmd` it is on Windows.
  */
-export function commandLine(shell: string, command: string, calls = false): { argv: string[]; verbatim: boolean } {
+export function commandLine(shell: string, command: string, calls = false, functions = ''): { argv: string[]; verbatim: boolean } {
   if (/(?:^|[\\/])cmd(?:\.exe)?$/i.test(shell)) return { argv: [shell, '/d', '/s', '/c', `"${command}"`], verbatim: true };
-  if (/(?:^|[\\/])(?:powershell|pwsh)(?:\.exe)?$/i.test(shell)) return { argv: [shell, '-NoProfile', '-Command', MUST_BE_FIRST.test(command) ? command : `${IN_UTF8}${calls ? `; ${SCCODE}` : ''}\n${command}`], verbatim: false };
+  if (/(?:^|[\\/])(?:powershell|pwsh)(?:\.exe)?$/i.test(shell)) return { argv: [shell, '-NoProfile', '-Command', MUST_BE_FIRST.test(command) ? command : `${IN_UTF8}${calls ? `; ${SCCODE}` : ''}${functions === '' ? '' : `; ${functions}`}\n${command}`], verbatim: false };
   if (/(?:^|\/)zsh$/.test(shell)) return { argv: [shell, '-o', 'NO_EQUALS', '-o', 'NO_NOMATCH', '-c', command], verbatim: false };
   return { argv: [shell, '-c', /(?:^|[\\/])(?:ba)?sh\.exe$/i.test(shell) ? forGitBash(command) : command], verbatim: false };
 }
@@ -232,7 +233,7 @@ export function shellHand(setup: ShellSetup): ShellHand {
       await ctx.gate(toGate(decision));
       if (!decision.allow) return { ok: false, text: `Not run. ${decision.note ?? 'The lock said no.'}` };
 
-      const line = commandLine(shell, command, library !== undefined && process.platform === 'win32');
+      const line = commandLine(shell, command, library !== undefined && process.platform === 'win32', library?.way()?.functions);
       const table = within ?? setup.lock.places;
       if (opens.length > 0) madeFor(opens);
       const argv = setup.lock.confinement.wrap(line.argv, table, true);
@@ -619,9 +620,10 @@ export function run(argv: readonly string[], how: Running): Promise<HandResult> 
  */
 export async function personsCommand(
   command: string,
-  how: { readonly cwd: string; readonly files: string; readonly shell: string; readonly env?: Environment; /** Names its unfinished output. */ readonly name: string; readonly live: (text: string) => void; readonly signal: AbortSignal },
+  how: { readonly cwd: string; readonly files: string; readonly shell: string; readonly env?: Environment; readonly way?: Way | undefined; /** Names its unfinished output. */ readonly name: string; readonly live: (text: string) => void; readonly signal: AbortSignal },
 ): Promise<HandResult> {
-  const line = commandLine(how.shell, command);
-  const env = withItsTools(how.shell, how.env ?? (await personsEnvironment(how.shell)));
+  const line = commandLine(how.shell, command, false, how.way?.functions);
+  const its = withItsTools(how.shell, how.env ?? (await personsEnvironment(how.shell)));
+  const env = how.way === undefined ? its : ahead(its, how.way.bin);
   return run(line.argv, { cwd: how.cwd, env, verbatim: line.verbatim, linger: 1500, signal: how.signal, files: how.files, call: how.name, live: how.live });
 }

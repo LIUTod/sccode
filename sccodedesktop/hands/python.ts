@@ -496,7 +496,7 @@ export function pythonHand(setup: PythonSetup): PythonHand {
         }
         ctx.signal.addEventListener('abort', onAbort, { once: true });
         const library = typeof setup.library === 'function' ? setup.library() : setup.library;
-        session.requests.write(`${JSON.stringify({ code, call: ctx.call, ...(library === undefined ? {} : { token: library.tokenFor(ctx.call) }) })}\n`);
+        session.requests.write(`${JSON.stringify({ code, call: ctx.call, ...(library === undefined ? {} : { token: library.tokenFor(ctx.call), ...((way) => (way === undefined ? {} : { ahead: way.bin }))(library.way()) }) })}\n`);
       });
       return result;
     },

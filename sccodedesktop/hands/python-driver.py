@@ -327,6 +327,10 @@ def main():
                 os.environ["SCCODE_CALL"] = request.get("call", "")
                 if "token" in request:
                     os.environ["SCCODE_TOKEN"] = request["token"]
+                # A server may have been joined since it began.
+                ahead, path = request.get("ahead"), os.environ.get("PATH", "")
+                if ahead and ahead not in path.split(os.pathsep):
+                    os.environ["PATH"] = ahead + os.pathsep + path
                 begun = number
                 if interrupts is not None:
                     interrupts.begin(number)

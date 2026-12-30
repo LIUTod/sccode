@@ -49,11 +49,11 @@ function afterOptions(words: readonly Word[], alone: RegExp = ON_THE_WAY): reado
 }
 
 /** A command given to another machine that only looks there, at files it names, none of which holds keys. */
-function looksThere(words: readonly Word[]): boolean {
+export function looksThere(words: readonly Word[]): boolean {
   const [host] = afterOptions(words) ?? [];
   const line = runThere(words);
   if (host === undefined || host.open || line === undefined) return false;
-  const seen = looksOnly(line, { cwd: '/', dialect: 'posix', user: '/' });
+  const seen = looksOnly(line, { cwd: '/', dialect: 'posix', user: '/', there: true });
   return seen !== undefined && seen.unnamed.length === 0 && !line.split(/[\s'"]+/).some((word) => holdsKeys(`/${word}`));
 }
 

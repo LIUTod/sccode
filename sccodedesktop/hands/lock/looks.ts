@@ -143,6 +143,58 @@ const PROGRAMS: Readonly<Record<string, Program>> = {
   fd: { flags: /^-(?:[HIusgFalLpi0]+|[dteEcS].+)$|^--(?:hidden|no-ignore|glob|fixed-strings|absolute-path|full-path|(?:type|extension|exclude|max-depth|colou?r|size|changed-within|changed-before)=.*)$/, takes: /^(?:-[dteEcS]|--(?:type|extension|exclude|max-depth|size|changed-within|changed-before))$/ },
 };
 
+/** The words that are no options, nor the value of one that takes it. */
+const said = (words: readonly Word[], takes: RegExp): readonly string[] => words.flatMap(({ text }, at) => (text.startsWith('-') || takes.test(words[at - 1]?.text ?? '') ? [] : [text]));
+const UNIT_TAKES = /^(?:-[unptoSUgN]|--(?:unit|lines|property|type|state|output|since|until|priority|identifier|grep|boot))$/;
+const DOCKER_TAKES = /^(?:-n|-f|--(?:tail|since|until|filter|format))$/;
+/**
+ * What tells how a server stands: its programs, services, containers, connections. Only looked at on another machine
+ * (`there`), where no sandbox stands behind it: none of these has an option here that changes something, and none that
+ * prints what a program was started with (its environment holds keys).
+ */
+const THERE: Readonly<Record<string, Program>> = {
+  // `e` without a dash shows each program's environment.
+  ps: { flags: /^-[AaCcdefFHjlLmMNopTtuUwxyZ]+$|^--(?:sort|no-headers|forest|width|cols|columns|headers)(?:=.*)?$/, takes: /^(?:-[optuCUG]|-[AaefFl]+o|--sort)$/, only: (words) => !said(words, /^(?:-[optuCUG]|-[AaefFl]+o|--sort)$/).some((word) => /^[a-z]*e/i.test(word) || !/^[a-z]+$|^\d+$/.test(word)) },
+  pgrep: { flags: /^-[aflnouvxcitP]+$/ },
+  free: { flags: /^-[bkmghtwl]+$|^--(?:human|mega|giga|si|total|wide)$/, most: 0 },
+  top: { flags: /^-(?:[bcHin]+\d*|o\S+|w\d*)$/, takes: /^-(?:[bcHi]*n|o|w|p|u)$/, only: (words) => words.some(({ text }) => /^-\w*b/.test(text)) },
+  vmstat: { flags: /^-[adfmnstwSM]+$/ },
+  iostat: { flags: /^-[cdhkmNptxyz]+$/ },
+  mpstat: { flags: /^-[AuPI]+$/, takes: /^-[PI]$/ },
+  lscpu: { most: 0 },
+  lsblk: { flags: /^-[abdfilmnprStz]+$/, takes: /^-o$/ },
+  who: { flags: /^-[abdHlmpqrstTuw]+$/, most: 0 },
+  w: { flags: /^-[hsfoi]+$/, most: 0 },
+  last: { flags: /^-(?:[adFiRwx]+|n?\d+)$/, takes: /^-n$/ },
+  ss: { flags: /^-[Haneomp460tuxlisrWOT]+$/, only: (words) => !words.some(({ text }) => /^-\w*K|^--kill/.test(text)) },
+  netstat: { flags: /^-[aeglnoprstuWx46]+$/, most: 0 },
+  ip: { flags: /^-(?:[46brhcdosa]+|br|brief|color|json|j)$/, only: (words) => said(words, /^$/).every((word, at) => (at === 0 ? /^(?:a|addr|address|r|route|l|link|n|neigh)$/.test(word) : /^(?:show|list|ls|dev|up|[\w.:@-]+)$/.test(word) && !/^(?:add|del|delete|set|change|replace|append|flush|save|restore|get)$/.test(word))) },
+  dmesg: { flags: /^-[HkLPrTtwxu]+$|^--(?:human|kernel|ctime|decode|notime|follow|level=.*|since.*)$/, takes: /^-l$/, most: 0 },
+  timedatectl: { only: (words) => words.length === 0 || (words.length === 1 && words[0]!.text === 'status') },
+  crontab: { flags: /^-l$/, only: ([first, ...more]) => first?.text === '-l' && more.length === 0 },
+  systemctl: {
+    flags: /^-(?:[alq]+|n\d+)$|^--(?:no-pager|all|full|plain|no-legend|quiet|failed|user|system|value|(?:lines|property|type|state|output|sort)=.*)$/,
+    takes: UNIT_TAKES,
+    only: (words) => {
+      const [does, ...units] = said(words, UNIT_TAKES);
+      // Every property of one together has its environment in it.
+      if (does === 'show') return units.length > 0 && words.some(({ text }) => /^(?:-p|--property(?:=.*)?)$/.test(text)) && !words.some(({ text }) => /environ|exec/i.test(text));
+      return does === undefined ? words.some(({ text }) => text === '--failed') : /^(?:status|is-active|is-enabled|is-failed|is-system-running|list-units|list-unit-files|list-timers|list-sockets|list-jobs|list-dependencies)$/.test(does);
+    },
+  },
+  journalctl: { flags: /^-(?:[aefklmqrx]+|n\d+|p\w+|b(?:-?\d+)?|u\S+)$|^--(?:no-pager|no-hostname|catalog|utc|reverse|follow|dmesg|pager-end|all|quiet|disk-usage|list-boots|user|system|(?:unit|lines|since|until|priority|output|identifier|grep|boot)(?:=.*)?)$/, takes: UNIT_TAKES, only: (words) => said(words, UNIT_TAKES).every((word) => /^_?[A-Z_]+=/.test(word)) },
+  docker: {
+    flags: /^-(?:[aqlstf]+|n\d+)$|^--(?:all|quiet|latest|size|no-trunc|no-stream|timestamps|follow|services|(?:tail|since|until|filter|format)=.*)$/,
+    takes: DOCKER_TAKES,
+    only: (words) => {
+      const [first, ...more] = said(words, DOCKER_TAKES);
+      const [does, ...its] = first === 'compose' || first === 'container' ? more : [first, ...more];
+      if (first === 'compose' || first === 'container') return /^(?:ps|ls|logs|top|images|version)$/.test(does ?? '');
+      return /^(?:ps|logs|stats|top|images|version|info|port|diff|df)$/.test(does ?? '') || (/^(?:image|network|volume)$/.test(does ?? '') && its[0] === 'ls') || (does === 'system' && its[0] === 'df');
+    },
+  },
+};
+
 /** Programs that say their version and end, given that alone. */
 const VERSIONS: ReadonlySet<string> = new Set(['node', 'npm', 'bun', 'deno', 'python', 'python3', 'pip', 'pip3', 'uv', 'ruby', 'perl', 'php', 'go', 'rustc', 'cargo', 'java', 'gcc', 'g++', 'clang', 'cmake', 'make', 'docker', 'swift', 'dotnet', 'git', 'rg', 'jq', 'gh']);
 const VERSION = /^(?:--version|-v|-V|-version|version)$/;
@@ -224,13 +276,22 @@ const patternIn = (word: Word): Word => {
   return { ...word, text: folder === '' ? '.' : folder };
 };
 
-export function looksOnly(line: string, shell: { readonly cwd: string; readonly dialect?: Dialect | undefined; readonly user?: string }): Looks | undefined {
+/** `there`: the line is run on another machine. `far`: tells of an `ssh` in it, by its words, whether that only looks there. */
+export function looksOnly(line: string, shell: { readonly cwd: string; readonly dialect?: Dialect | undefined; readonly user?: string; readonly there?: true; readonly far?: (words: readonly Word[]) => boolean }): Looks | undefined {
   const commands = plainly(line, shell.dialect, true);
   if (commands === undefined) return undefined;
   const unnamed = new Set<string>();
   let cwd = shell.cwd;
   for (const [index, command] of commands.entries()) {
-    const seen = looks(command, commands[index - 1], cwd, shell.user);
+    const [head, ...rest] = command.words;
+    if (shell.far !== undefined && head!.text === 'ssh' && head!.bare) {
+      if (!shell.far(rest)) return undefined;
+      continue;
+    }
+    // Asked with the rights of the machine's keeper: only for what tells how it stands, not for reading any file.
+    const its = shell.there === true && head!.text === 'sudo' ? rest.slice(rest[0]?.text === '-n' ? 1 : 0) : undefined;
+    if (its !== undefined && !Object.hasOwn(THERE, its[0]?.text ?? '')) return undefined;
+    const seen = looks(its === undefined ? command : { ...command, words: its }, commands[index - 1], cwd, shell.user, shell.there === true ? { ...PROGRAMS, ...THERE } : PROGRAMS);
     if (seen === undefined) return undefined;
     for (const folder of seen.unnamed) unnamed.add(folder);
     cwd = seen.cwd;
@@ -238,7 +299,7 @@ export function looksOnly(line: string, shell: { readonly cwd: string; readonly 
   return { unnamed: [...unnamed] };
 }
 
-function looks({ words }: Command, before: Command | undefined, cwd: string, user: string | undefined): { readonly unnamed: readonly string[]; readonly cwd: string } | undefined {
+function looks({ words }: Command, before: Command | undefined, cwd: string, user: string | undefined, known: Readonly<Record<string, Program>>): { readonly unnamed: readonly string[]; readonly cwd: string } | undefined {
   const [head, ...rest] = words;
   const name = head!.text;
   // A path may lead to anything of that name. `[` is a pattern only to the reader.
@@ -254,7 +315,7 @@ function looks({ words }: Command, before: Command | undefined, cwd: string, use
   }
   if (VERSIONS.has(name) && rest.length === 1 && rest[0]!.bare && VERSION.test(rest[0]!.text)) return { unnamed: [], cwd };
   if (name === 'git') return git(rest) ? { unnamed: [], cwd } : undefined;
-  const program = Object.hasOwn(PROGRAMS, name) ? PROGRAMS[name] : undefined;
+  const program = Object.hasOwn(known, name) ? known[name] : undefined;
   if (program === undefined || program.only?.(rest) === false) return undefined;
   const prints = Object.hasOwn(PRINTS, name);
   const files = filesOf({ ...(prints ? { words: PRINTS[name]! } : {}), ...program }, rest);

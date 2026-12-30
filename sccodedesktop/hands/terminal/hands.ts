@@ -25,6 +25,7 @@ import { foldersNamed, madeFor, refusedSaid } from '../lock/opened.ts';
 import { fromHome, writeVerdict, type Places } from '../lock/places.ts';
 import { dialectOf, type Dialect } from '../lock/reading.ts';
 import { firstOf, lastOf } from '../output.ts';
+import { ahead, type Way } from '../servers/way.ts';
 import { personsEnvironment, type Environment } from '../shell.ts';
 import { KEY_NAMES, keyBytes, pasted } from './keys.ts';
 import type { Mark } from './screen.ts';
@@ -42,6 +43,8 @@ export interface TerminalHandsSetup {
   readonly env?: Environment;
   /** Where the start-up files of the agent's shells are kept: a folder no command can write. */
   readonly place: string;
+  /** How a command reaches the person's servers, when they have one. */
+  readonly way?: () => Way | undefined;
   /** Only reads (a member's). */
   readonly reads?: boolean;
 }
@@ -506,7 +509,9 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
       const { confinement } = lock;
       let one: Terminal;
       try {
-        const env = terminalEnvironment(withItsTools(setup.shell, setup.env ?? (await personsEnvironment(setup.shell))));
+        const its = terminalEnvironment(withItsTools(setup.shell, setup.env ?? (await personsEnvironment(setup.shell))));
+        const way = setup.way?.();
+        const env = way === undefined ? its : ahead(its, way.bin);
         const start = agentsStart(setup.shell, setup.place, env);
         one = terminals.open({
           project: setup.project,
