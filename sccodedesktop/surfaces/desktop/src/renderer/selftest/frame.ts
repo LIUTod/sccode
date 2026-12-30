@@ -261,7 +261,8 @@ export const walk: AreaWalk = {
     const resting = await costOf('.bench', 2000);
     void keepNumbers('bench', { writing, resting });
     await step('frame-bench-rest', [
-      ['bench-rest-behind', () => wrote && writing.changes <= 3 && writing.layouts <= 3],
+      // Laid out is the whole page: once for each change, once for the counting itself, and for the instruments, which come round once or twice in that time.
+      ['bench-rest-behind', () => wrote && writing.changes <= 3 && writing.layouts <= writing.changes + 3],
       ['bench-rest-still', () => resting.changes === 0 && resting.layouts <= 2 && resting.script <= 40],
     ]);
     actions.activate(behind);

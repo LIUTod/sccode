@@ -13,6 +13,7 @@ import { openSettings } from '../settings/nav.ts';
 import { READABLE } from '../settings/legible.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { getPrefs, setPrefs } from '../prefs.ts';
+import { limit } from './card.ts';
 import { groundOff, leastContrast, NOT_THESE, withPaper } from './contrast.ts';
 import { watchFrames, type Frames } from './frames.ts';
 import { daylight, hang, painted } from './hang.ts';
@@ -22,13 +23,13 @@ import { keepNumbers } from './smooth.ts';
 const LONG = '20261103T010000Z-0410';
 const one = (selector: string): HTMLElement | null => document.querySelector<HTMLElement>(selector);
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
-const over = (element: Element | null | undefined): void => void element?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+const over = (element: Element | null | undefined): void => ['pointerover', 'pointermove'].forEach((kind) => element?.dispatchEvent(new PointerEvent(kind, { bubbles: true, pointerType: 'mouse' })));
 const out = (element: Element | null | undefined): void => void element?.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse' }));
 /** How much may differ: a line drawn along the edge, no more. */
 const LITTLE = 0.01;
 
 /** The picture as a ground, and a plain colour in its place: the same is done over each, a few times in turn, and what every frame took is kept. */
-async function smooth(): Promise<() => boolean> {
+async function smooth(): Promise<ReturnType<typeof limit>> {
   const plain = document.createElement('style');
   plain.textContent = ':root[data-wall] { --mat-over: var(--mat-float) !important; --mat-pop: var(--mat-float) !important; --mat-small: var(--mat-sheet) !important; --in-place: initial !important; }';
   const missed = { seen: 0, plain: 0 };
@@ -73,7 +74,7 @@ async function smooth(): Promise<() => boolean> {
   plain.remove();
   setPrefs({ back });
   await keepNumbers('overs', Object.fromEntries(Object.entries(kept).map(([name, all]) => [name, all.map(({ frames, work, gap, long }) => [frames, work.p50, work.p95, work.max, gap.missed, gap.max, long.count].join('/')).join(' ')])));
-  return () => missed.seen <= missed.plain + 3;
+  return limit('overs-smooth', `${String(missed.seen)} 幀，實色的 ${String(missed.plain)} 幀`, () => missed.seen <= missed.plain + 3);
 }
 
 export const walk: AreaWalk = {
@@ -261,7 +262,7 @@ export const walk: AreaWalk = {
     await sizeTo(1000);
     await actions.open(reading);
     await until(() => getState().active === reading && present('.capsule .pick.mode'), 5000);
-    await step('overs-frames', [['overs-smooth', await smooth()]]);
+    await step('overs-frames', [await smooth()]);
 
     await sizeTo(1280, 860);
     for (const [page, tool, least] of [['sessions', 'sessions', 1], ['tasks', 'tasks', 1], ['skills', 'skills', 0], ['changes', 'changes', 0]] as const) {
