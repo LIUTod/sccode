@@ -66,7 +66,7 @@ const parameters = {
   properties: {
     command: { type: 'string' },
     cwd: { type: 'string', description: 'Where it starts.' },
-    timeout: { type: 'number', description: `Seconds before it is stopped, at most ${String(MAX_TIMEOUT_S)}. Without one, it goes on in the background after ${String(DEFAULT_TIMEOUT_S)} s.` },
+    timeout: { type: 'number', description: `Seconds before it is stopped, at most ${String(MAX_TIMEOUT_S)}. Any command goes on in the background after ${String(DEFAULT_TIMEOUT_S)} s.` },
     background: { type: 'boolean', description: 'For what runs long (a server): returns at once with a job id and its output\'s file; you are told when it ends.' },
     wake: { type: 'boolean', description: 'With background: a turn begins to tell you when it ends.' },
     writable: { type: 'array', items: { type: 'string' }, description: 'Folders outside the project it writes in. Asks the person.' },
