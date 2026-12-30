@@ -49,6 +49,8 @@ const MOST = 64 * 1024 * 1024;
 export function farMachine(name: string, reach: Reach, idle = IDLE_MS): FarMachine {
   let channel: Promise<Sftp> | undefined;
   let used = 0;
+  /** What is done with files now: a large one takes longer over a slow line than a channel rests. */
+  let busy = 0;
   let resting: ReturnType<typeof setTimeout> | undefined;
   let account: { readonly its: Promise<FarAccount>; readonly at: number; missed: boolean } | undefined;
   let closed = false;
@@ -78,7 +80,7 @@ export function farMachine(name: string, reach: Reach, idle = IDLE_MS): FarMachi
   };
   const rests = (): void => {
     clearTimeout(resting);
-    resting = setTimeout(() => (Date.now() - used >= idle ? drop() : rests()), idle);
+    resting = setTimeout(() => (busy === 0 && Date.now() - used >= idle ? drop() : rests()), idle);
     resting.unref();
   };
   const isGone = (error: unknown): boolean => error instanceof FarError && error.why === 'gone';
@@ -92,6 +94,7 @@ export function farMachine(name: string, reach: Reach, idle = IDLE_MS): FarMachi
         const stood = channel !== undefined;
         const mine = (channel ??= open());
         used = Date.now();
+        busy += 1;
         rests();
         try {
           return await work(await mine);
@@ -99,6 +102,9 @@ export function farMachine(name: string, reach: Reach, idle = IDLE_MS): FarMachi
           if (!isGone(error)) throw error;
           if (channel === mine) drop();
           if (again || !stood || looks !== true) throw error;
+        } finally {
+          busy -= 1;
+          used = Date.now();
         }
       }
     },

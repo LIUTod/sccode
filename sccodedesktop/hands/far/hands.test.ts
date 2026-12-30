@@ -120,6 +120,23 @@ describe.skipIf(!canBeFar)('files of a project on a server', () => {
   });
 });
 
+test.skipIf(!canBeFar)('the channel for files rests only when nothing of it is under way, however long that takes', async () => {
+  const { machine, folder, started } = madeUpMachine('web-1', 50);
+  writeFileSync(join(folder, 'a'), 'one');
+  const long = machine.files(async (files) => {
+    await new Promise((done) => setTimeout(done, 300));
+    return files.look(join(folder, 'a'));
+  });
+  await machine.files((files) => files.look(folder));
+  expect(await long).toMatchObject({ size: 3 });
+  expect(started).toEqual(['-s web-1 sftp']);
+  // Then it is shut, and opened again when it is needed.
+  await new Promise((done) => setTimeout(done, 200));
+  expect(await machine.files((files) => files.look(join(folder, 'a')))).toMatchObject({ size: 3 });
+  expect(started).toEqual(['-s web-1 sftp', '-s web-1 sftp']);
+  machine.close();
+});
+
 describe.skipIf(!canBeFar)('commands of a project on a server', () => {
   test('run in its folder there, in the account’s environment, and come back as any other', async () => {
     const { shell, far } = setup();
