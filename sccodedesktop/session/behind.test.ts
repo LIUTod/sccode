@@ -597,7 +597,8 @@ describe('Python code, by the same rule', { timeout: atLeast(3 * LONG_MS) }, () 
     open.push(again);
     expect(again.jobs()).toBe(0);
     await again.send('Where were we?');
-    expect(news(again)).toEqual([expect.stringMatching(/^Background job c1\.1 was stopped \(the session ended\)/)]);
+    // Where the session closed before its end was seen, Windows has no way to look for it afterwards (`requests/work.test.ts`).
+    expect(news(again)).toEqual([expect.stringMatching(process.platform === 'win32' ? /^Background job c1\.1 was (?:stopped \(the session ended\)|running when sccode stopped; whether it still runs is not known)/ : /^Background job c1\.1 was stopped \(the session ended\)/)]);
     expect(again.lines().findLast((line) => line.kind === 'result')).toMatchObject({ ok: false, text: expect.stringContaining("NameError: name 'kept' is not defined") as unknown });
   });
 });

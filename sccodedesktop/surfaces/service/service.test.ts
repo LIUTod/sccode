@@ -304,7 +304,8 @@ describe('the service', () => {
       if (asked[who] > 1) return words(who === 'lead' ? 'They still run.' : 'They run.');
       return { said: [], calls: [who === 'lead' ? { tool: 'member', args: { task: 'Run the tests.' } } : { tool: 'shell', args: { command: 'while [ ! -e go ]; do sleep 0.05; done', background: true, wake: true } }], cost: {}, finish: 'calls' };
     };
-    const service = await startService({ home: at, host: { connect: answering(crew), scheduleEveryMs: 0, shell: posixShell }, graceMs: 50 });
+    // What members do is told four times a second: longer than that, as where it leaves for good.
+    const service = await startService({ home: at, host: { connect: answering(crew), scheduleEveryMs: 0, shell: posixShell }, graceMs: 500 });
     services.push(service);
     const a = await face(service.socket);
     await a.ask({ kind: 'save-settings', models });
@@ -314,7 +315,7 @@ describe('the service', () => {
     a.link.close();
     let gone = false;
     void service.done.then(() => (gone = true));
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await new Promise((resolve) => setTimeout(resolve, 900));
     expect(gone).toBe(false);
     expect(a.heard).toContainEqual({ notice: 'jobs', session: opened.session, running: 1 });
     writeFileSync(join(project, 'go'), '');
