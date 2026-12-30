@@ -213,6 +213,8 @@ export interface ModelFact extends At {
   readonly firstMs?: number;
   /** How long of `ms` it thought, when the service shows that it does. */
   readonly thinkMs?: number;
+  /** How hard it was asked to think, as its service was told it. Not there: nothing was said of it, or the record is from before. */
+  readonly thinking?: string;
   /** The same question asked before this and not answered, and what that used: not in the counts above. */
   readonly before?: AskedBefore;
   readonly finish?: string;

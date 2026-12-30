@@ -9,6 +9,9 @@
  * What an answer's messages were and where each stood (`Part.phase`, `after`): what goes back in another form is not
  * the answer that was given.
  *
+ * A change of how hard to think, told between the messages (`depth.ts`): told at the head of the request, all of the
+ * conversation is read anew.
+ *
  * A service that does not take one of them says so, or only refuses: it is asked the same question without, and what it
  * refused is not sent again while the program runs.
  */
@@ -50,6 +53,10 @@ function foundByName(model: string): boolean {
   return major !== undefined && (Number(major) < 5 || (Number(major) === 5 && Number(minor) < 6));
 }
 
+/** Whether a service's own pages say that a change of the level can be told between the messages. */
+export const takesBetween = (service: Service): boolean =>
+  service.protocol === 'openai_responses' && service.signedIn !== true && /(?:^|\.)api\.openai\.com$/.test(hostOf(service)) && Number(/^gpt-(\d+)/.exec(service.model.toLowerCase())?.[1] ?? 0) >= 6;
+
 /** How a service is told the name; undefined: it is told none. */
 export function namingOf(service: Service): ((name: string) => Naming) | undefined {
   const { protocol, model, signedIn } = service;
@@ -67,23 +74,25 @@ export function nameOf(conversation: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-type Extra = 'name' | 'marks';
+type Extra = 'name' | 'marks' | 'level';
 /** What a refusal says when it is one of them that is not taken. */
-const SAYS: Readonly<Record<Extra, RegExp>> = { name: /prompt_cache_key|session[-_]id|client[-_]request[-_]id|\buser_id\b|\bmetadata\b/i, marks: /\bphase\b/i };
+const SAYS: Readonly<Record<Extra, RegExp>> = { name: /prompt_cache_key|session[-_]id|client[-_]request[-_]id|\buser_id\b|\bmetadata\b/i, marks: /\bphase\b/i, level: /configuration[_ ]update|\binput\[\d+\]\.(?:type|reasoning)\b/i };
 
 /** What a connection's service was found to do with them. */
 export interface Extras {
   readonly naming: ((name: string) => Naming) | undefined;
   /** Whether its interface has a place for what an answer's messages were. */
   readonly marking: boolean;
+  /** Whether a change of the level can be told between the messages. */
+  readonly between: boolean;
   /** Answered with it, or refused it; not there: not known. */
   readonly takes: Map<Extra, boolean>;
   /** How often it failed by itself with one of them, and answered the same question without. */
   readonly failed: Map<Extra, number>;
 }
-export const extrasOf = (service: Service): Extras => ({ naming: namingOf(service), marking: service.protocol === 'openai_responses', takes: new Map(), failed: new Map() });
+export const extrasOf = (service: Service): Extras => ({ naming: namingOf(service), marking: service.protocol === 'openai_responses', between: takesBetween(service), takes: new Map(), failed: new Map() });
 /** A service that takes none, as far as is known of it. */
-export const noExtras = (): Extras => ({ naming: undefined, marking: false, takes: new Map(), failed: new Map() });
+export const noExtras = (): Extras => ({ naming: undefined, marking: false, between: false, takes: new Map(), failed: new Map() });
 
 const marked = (part: Part): boolean => (part.type === 'text' || part.type === 'think') && ((part.type === 'text' && part.phase !== undefined) || part.after !== undefined);
 function unmarked(part: Part): Part {
@@ -97,6 +106,8 @@ export interface Beside {
   naming(): Naming | undefined;
   /** An answer's parts as they go back in it. */
   given(parts: readonly Part[]): readonly Part[];
+  /** Whether a change of the level is told between the messages. */
+  between(): boolean;
   /** Refused in words that name one of them: whether the question is to be asked without it, which is so from now on. */
   named(words: string): boolean;
   /** Refused, or failed by itself (`failed`), and nothing says why: whether there was one it has never answered with, which is now left out, to see. */
@@ -106,17 +117,19 @@ export interface Beside {
   took(): void;
 }
 
-/** What goes with one question, asked once or again. */
-export function openBeside(service: Extras, conversation: string | undefined, messages: readonly Message[]): Beside {
+/** What goes with one question, asked once or again. `changed`: the level was changed in its conversation. */
+export function openBeside(service: Extras, conversation: string | undefined, messages: readonly Message[], changed = false): Beside {
   const name = service.naming === undefined || conversation === undefined ? undefined : service.naming(nameOf(conversation));
   const there = new Set<Extra>();
   if (name !== undefined && service.takes.get('name') !== false) there.add('name');
   if (service.marking && service.takes.get('marks') !== false && messages.some((message) => message.role === 'assistant' && message.parts.some(marked))) there.add('marks');
+  if (changed && service.between && service.takes.get('level') !== false) there.add('level');
   /** Left out of the last request alone, to see whether it was that. */
   let tried: { readonly failed: boolean; readonly what: readonly Extra[] } | undefined;
   return {
     naming: () => (there.has('name') ? name : undefined),
     given: (parts) => (there.has('marks') ? parts : parts.map(unmarked)),
+    between: () => there.has('level'),
     named(words) {
       const one = [...there].find((extra) => SAYS[extra].test(words));
       if (one === undefined) return false;

@@ -12,7 +12,7 @@ import type { Answer, Cost, Failure, Model, ModelLive, ProposedCall, Request } f
 import { openLength, ownLength, passesByItself, refusesLength, type Length } from './answer-length.ts';
 import { addressFor } from './catalog.ts';
 import { composing } from './composing.ts';
-import { noneRefused, openDepth, type Depth, type Refused } from './depth.ts';
+import { levelsBetween, noneRefused, openDepth, type Between, type Depth, type Refused } from './depth.ts';
 import { ENDED_EARLY, failureKind, wordsOf, worthAsking } from './failures.ts';
 import { openSight, type Prepared, type Sight } from './pictures.ts';
 import { unreached } from './proxy.ts';
@@ -178,12 +178,23 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
       // First what holds here, after a system text that is the same everywhere (`kernel/types.ts`).
       const opening: Message[] = request.here === undefined || request.here === '' ? [] : [{ role: 'user', content: wrap([{ type: 'text', text: request.here }], 'sccode'), toolCalls: [] }];
       const field = fieldOf(request.messages);
-      const beside = openBeside(known, request.conversation, request.messages);
+      const levels = (): Between | undefined => levelsBetween(request.thought, depth?.level, request.messages);
+      const beside = openBeside(known, request.conversation, request.messages, levels() !== undefined);
       /** How the thinking of earlier answers went back in the last request. */
       let how = back.how;
+      /** The changes of the level that are told between the messages of the last request. */
+      let between: Between | undefined;
+      /** Asked without thinking, this question alone: its service does not take an earlier answer without any. */
+      let unthinking = false;
       const wired = (): Message[] => {
         how = back.how;
-        return [...opening, ...request.messages.filter(saysSomething).map((message) => toWire(message.role === 'assistant' ? { ...message, parts: beside.given(givenBack(message, back, how, field)) } : message, pictures))].map(inWhole);
+        between = beside.between() && !unthinking ? levels() : undefined;
+        const said = request.messages.flatMap((message, at) => {
+          if (!saysSomething(message)) return [];
+          const thinks = between?.before.get(at);
+          return [{ ...toWire(message.role === 'assistant' ? { ...message, parts: beside.given(givenBack(message, back, how, field)) } : message, pictures), ...(thinks === undefined ? {} : { thinks }) }];
+        });
+        return [...opening, ...said].map(inWhole);
       };
       let history = wired();
       const system = whole(request.system);
@@ -191,8 +202,6 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
       let unmarked = 0;
       let asked = length.ask(request);
       let lengthsRefused = 0;
-      /** Asked without thinking, this question alone: its service does not take an earlier answer without any. */
-      let unthinking = false;
       /** The sign-in's key was refused, and a new one asked for: once in a question. */
       let renewed = false;
       const began = Date.now();
@@ -212,13 +221,14 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
         let opened: StreamedMessage | undefined;
         // Refused, and with that known to take none: said as that.
         const unseen = () => (sight.takes() === false ? pictures.unseen.map((one) => ({ ...one, why: 'model' as const })) : pictures.unseen);
-        const spent = (): Cost => ({ ...costOf(opened, Date.now() - started, first, writes.thought(Date.now())), ...(before === undefined ? {} : { before: { ...before, ms: started - began } }), ...(pictures.unseen.length === 0 ? {} : { unseen: unseen() }) });
+        const level = unthinking ? 'off' : depth?.level;
+        const spent = (): Cost => ({ ...costOf(opened, Date.now() - started, first, writes.thought(Date.now())), ...(level === undefined ? {} : { thinking: level }), ...(before === undefined ? {} : { before: { ...before, ms: started - began } }), ...(pictures.unseen.length === 0 ? {} : { unseen: unseen() }) });
         const signed = token === undefined ? undefined : await token(renewed);
         if (token !== undefined && signed === undefined) return { failure: 'unavailable', kind: 'key', message: SIGN_IN_OVER, ...(before === undefined ? {} : { cost: { before: { ...before, ms: started - began } } }) };
         const naming = beside.naming();
         const auth = { ...(signed === undefined ? {} : { apiKey: signed }), ...(naming?.headers === undefined ? {} : { headers: { ...naming.headers } }) };
         try {
-          const thinking = unthinking ? provider.withThinking('off') : (depth?.of(provider) ?? provider);
+          const thinking = unthinking ? provider.withThinking('off') : (depth?.of(provider, between?.whole) ?? provider);
           const result = await generate(asked === undefined ? thinking : (thinking.withMaxCompletionTokens?.(asked) ?? thinking), system, tools, history, {
             onMessagePart: (part) => {
               first ??= Date.now() - started;
@@ -302,7 +312,10 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
             continue;
           }
           // Refused for how hard it was to think: the same question with the nearest level left, at once.
-          if (kind === 'request' && ofThinking === undefined && first === undefined && error instanceof APIStatusError && depth?.refused(reason) === true) continue;
+          if (kind === 'request' && ofThinking === undefined && first === undefined && error instanceof APIStatusError && depth?.refused(reason) === true) {
+            history = wired();
+            continue;
+          }
           // Refused, and nothing says for what: without what this service has never answered with, at once.
           if (refused && kind === 'request' && beside.unsure(false)) {
             // Pictures left out before this, to see: it may not have been they.

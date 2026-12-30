@@ -1003,8 +1003,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     answering = { error: failed.message, ...(failed.kind === undefined ? {} : { why: failed.kind }) };
     const neither = new AbortController();
     const outOfReach = patience();
-    // Not with what the other's service counted: this one counts by its own measure.
-    const { tokens: _tokens, ...anew } = request;
+    // Not with what the other's service counted, nor how hard that one was to think: this one counts by its own measure.
+    const { tokens: _tokens, thought: _thought, ...anew } = request;
     const its = await askNamed(model, { ...anew, messages: messages() }, AbortSignal.any([signal, neither.signal]), (event) => {
       if (failed.transient !== true || event.kind !== 'retry' || event.since === undefined || !outOfReach(event)) return live(event);
       neither.abort();
@@ -1538,6 +1538,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     if (sent === undefined || sent.to !== speaking) sent = { to: speaking, context: rebuilding(before(speaking), forSpeaker(speaking)), messages: onwards(located) };
     return sent.messages(sent.context(writer.lines()).messages);
   };
+  /** How hard the model of these messages was asked to think in them until now. */
+  const thoughtIn = ({ thought }: Context, by: string | undefined): Pick<Request, 'thought'> => (thought === undefined ? {} : { thought: thought.filter((one) => one.by === by) });
 
   /** Whose conversation it is by how it begins: a fork's is the one it came from, until a handoff begins its own. */
   const conversationOf = (messages: readonly Message[]): string => messages[0]?.source.session ?? id;
@@ -1594,7 +1596,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       }
     }
     const messages = messagesNow();
-    return { system: rebuilt.system, here: rebuilt.here, tools: rebuilt.tools, messages, ...countedOf(rebuilt), conversation: conversationOf(messages) };
+    return { system: rebuilt.system, here: rebuilt.here, tools: rebuilt.tools, messages, ...countedOf(rebuilt), conversation: conversationOf(messages), ...thoughtIn(sent!.context(writer.lines()), speaking) };
   };
 
   /**
@@ -1672,12 +1674,12 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const written = async (short: boolean): Promise<string | Failure | undefined> => {
       const from = tell(why === 'asked' ? handoffAsked(words) : why === 'smaller' ? HANDOFF_SMALLER : HANDOFF);
       const pieces: string[] = [];
-      let counted: ReturnType<typeof countedOf> = {};
+      let counted: ReturnType<typeof countedOf> & Pick<Request, 'thought'> = {};
       // The conversation, and after it what was said of the handoff so far. For whom it is, is known only as it is asked.
       const messages = (): Message[] => {
         const whole = rebuildFor(own(), speaking, from);
         if (!short) {
-          counted = countedOf(whole);
+          counted = { ...countedOf(whole), ...thoughtIn(whole, speaking) };
           return whole.messages.map(located);
         }
         const since = whole.messages.findIndex((message) => message.source.session === id && message.source.line >= from);
@@ -2433,7 +2435,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         request(read) {
           const rebuilt = rebuildFor(read, to.speaking);
           const { system, here, tools, messages } = rebuilt;
-          return { system, here, tools, messages: messages.map(located), ...countedOf(rebuilt), conversation: conversationOf(messages) };
+          return { system, here, tools, messages: messages.map(located), ...countedOf(rebuilt), conversation: conversationOf(messages), ...thoughtIn(rebuilt, to.speaking) };
         },
         model: to.model,
         window: limits.of(to.speaking, to.window),

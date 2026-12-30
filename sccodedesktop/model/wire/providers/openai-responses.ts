@@ -946,6 +946,10 @@ export class OpenAIResponsesStreamedMessage implements StreamedMessage {
     }
   }
 }
+
+/** The interface's word for a level. For none as well: not said, a model that thinks by itself goes on thinking. */
+const effortWord = (effort: ThinkingEffort, ways: ThinkingWays | undefined): string | undefined => (effort === 'off' ? 'none' : ways?.efforts?.includes(effort) === true ? effort : thinkingEffortToReasoningEffort(effort));
+
 export class OpenAIResponsesChatProvider implements ChatProvider {
   readonly name: string = 'openai-responses';
 
@@ -958,6 +962,7 @@ export class OpenAIResponsesChatProvider implements ChatProvider {
   private _packs: boolean;
   private _generationKwargs: OpenAIResponsesGenerationKwargs;
   private _summaries = true;
+  private _ways: ThinkingWays | undefined;
   private _toolMessageConversion: ToolMessageConversion;
   private _client: OpenAI | undefined;
   private _httpClient: unknown;
@@ -1028,6 +1033,7 @@ export class OpenAIResponsesChatProvider implements ChatProvider {
 
     const normalizedHistory = normalizeToolCallIdsForProvider(history, OPENAI_RESPONSES_TOOL_CALL_ID_POLICY);
     for (const msg of normalizedHistory) {
+      if (msg.thinks !== undefined) input.push({ type: 'configuration_update', reasoning: { effort: effortWord(msg.thinks, this._ways) } });
       input.push(...convertMessage(msg, this._model, this._toolMessageConversion));
     }
 
@@ -1085,12 +1091,11 @@ export class OpenAIResponsesChatProvider implements ChatProvider {
   }
 
   withThinking(effort: ThinkingEffort, ways?: ThinkingWays): OpenAIResponsesChatProvider {
-    // The interface has a word for it. Not said, a model that thinks by itself goes on thinking.
-    const reasoningEffort = effort === 'off' ? 'none' : ways?.efforts?.includes(effort) === true ? effort : thinkingEffortToReasoningEffort(effort);
     const clone = this._clone();
+    clone._ways = ways;
     clone._generationKwargs = {
       ...clone._generationKwargs,
-      reasoning_effort: reasoningEffort,
+      reasoning_effort: effortWord(effort, ways),
     };
     return clone;
   }

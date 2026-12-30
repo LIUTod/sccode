@@ -1,3 +1,5 @@
+import type { ThinkingEffort } from './thinking.ts';
+
 export type Role = 'system' | 'user' | 'assistant' | 'tool';
 
 export interface TextPart {
@@ -108,6 +110,8 @@ export interface Message {
   toolCallId?: string | undefined;
   /** When `true`, indicates the message was not fully received (e.g. stream interrupted). */
   partial?: boolean;
+  /** From this message on the thinking level is another than the request's: told as an item of its own before it, where the interface has one. */
+  thinks?: ThinkingEffort;
 }
 
 /** Check if a streamed part is a ContentPart (text, think, image_url, audio_url, video_url). */

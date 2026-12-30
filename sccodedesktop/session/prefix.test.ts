@@ -432,6 +432,50 @@ describe('the head of a request', () => {
     }
   });
 
+  it('another level of thinking: what is sent goes on from what was sent, opened again as well; after a handoff all of it has the level there is', async () => {
+    const event = (one: Readonly<Record<string, unknown>> & { readonly type: string }): string => `event: ${one.type}\ndata: ${JSON.stringify(one)}\n\n`;
+    const reply = event({ type: 'response.output_text.delta', delta: 'Said.' }) + event({ type: 'response.completed', response: { id: 'r', status: 'completed', output: [], usage: { input_tokens: 9, output_tokens: 1 } } });
+    const sent: { readonly level: unknown; readonly input: readonly Record<string, any>[] }[] = [];
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>): Promise<Response> => {
+      const body = JSON.parse(await new globalThis.Request(...args).text()) as Record<string, any>;
+      sent.push({ level: body['reasoning']?.effort, input: body['input'] });
+      return new Response(reply, { headers: { 'content-type': 'text/event-stream' } });
+    });
+    const between = (one: (typeof sent)[number]): unknown[] => one.input.flatMap((its) => (its['type'] === 'configuration_update' ? [its['reasoning'].effort] : []));
+    try {
+      const root = mkdtempSync(join(tmpdir(), 'sccode-level-'));
+      made.push(root);
+      const home = openHome(join(root, '.sccode'), APP_SEED);
+      const project = join(root, 'project');
+      mkdirSync(project);
+      const own = (thinking: 'low' | 'medium' | 'high'): Model => connect({ protocol: 'openai_responses', model: 'gpt-6-sol', key: 'k', thinking, ways: { efforts: ['low', 'medium', 'high'] } }).model;
+      const NAME = 'own (gpt-6-sol)';
+      const at = (thinking: 'low' | 'high', id?: string): Session => {
+        const session = openSession({ home, project, model: own(thinking), modelName: NAME, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', app: 'sccode test', ...(id === undefined ? {} : { id }) });
+        open.push(session);
+        return session;
+      };
+      const first = at('low');
+      await first.send('One.');
+      first.setModel(own('high'), `${NAME} thinking=high`);
+      await first.send('Two.');
+      await first.close();
+      const again = at('high', first.id);
+      await again.send('Three.');
+      again.setModel(own('medium'), `${NAME} thinking=medium`);
+      await again.send('Four.');
+      expect(sent.map((one) => [one.level, between(one)])).toEqual([['low', []], ['low', ['high']], ['low', ['high']], ['low', ['high', 'medium']]]);
+      for (let n = 1; n < sent.length; n += 1) expect(sent[n]!.input.slice(0, sent[n - 1]!.input.length)).toEqual(sent[n - 1]!.input);
+      expect(again.lines().flatMap((line) => (line.kind === 'model' ? [line.thinking] : []))).toEqual(['low', 'high', 'high', 'medium']);
+      await again.compact();
+      await again.send('Five.');
+      // The handoff is written at the end of the conversation as it was; what comes after it is another beginning.
+      expect(sent.slice(4).map((one) => [one.level, between(one)])).toEqual([['low', ['high', 'medium']], ['medium', []]]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('a handoff has it all before the conversation as it is by then, once; opened again, it goes on from that', async () => {
     const { home, project, session, requests, settled } = world(99);
     await session.send(`Hello: ${WORDS}.`);

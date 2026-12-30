@@ -38,6 +38,14 @@ export interface Told {
   readonly source: Source;
 }
 
+/** How hard a model (`asked`) was asked to think from its answer at `from` in `messages` on, until the next of these that is its own. */
+export interface Thought {
+  readonly by?: string;
+  /** Not there where nothing was said of it. */
+  readonly thinking?: string;
+  readonly from: number;
+}
+
 export interface Context {
   readonly system: string;
   /** What is told of the project and the session before the conversation (`shown`); empty in older records. */
@@ -48,6 +56,8 @@ export interface Context {
   readonly messages: readonly Message[];
   /** The turn the conversation stands at: the last one started, or where an undo pointed. `0` before any. */
   readonly current: number;
+  /** How hard the models were asked to think, since what stands before the conversation was last another; not there before anything was asked. */
+  readonly thought?: readonly Thought[];
   /** The line of the `forgot` in force, whose note stands first in `messages`. */
   readonly forgot?: Source;
   /** What the service last counted on this branch since, the question and its answer; `messages` from `upTo` on came after. */
@@ -192,6 +202,14 @@ interface Reading {
   now(current: number, before: readonly string[]): Context;
 }
 
+/** With one more answer, which stands at `at` in the messages. */
+function thoughtOn(before: Thought[], { asked, thinking }: { readonly asked?: string; readonly thinking?: string }, at: number): Thought[] {
+  const last = before.findLast((one) => one.by === asked);
+  if (last !== undefined && last.thinking === thinking) return before;
+  // One that came to nothing there, and is asked again another way, says nothing.
+  return [...before.filter((one) => one !== last || one.from !== at), { ...(asked === undefined ? {} : { by: asked }), ...(thinking === undefined ? {} : { thinking }), from: at }];
+}
+
 function reading(): Reading {
   let system = '';
   let here = '';
@@ -200,6 +218,7 @@ function reading(): Reading {
   let messages: Message[] = [];
   let forgot: Source | undefined;
   let counted: { readonly tokens: number; readonly upTo: number } | undefined;
+  let thought: Thought[] = [];
   const problems: string[] = [];
   const settings: Record<string, unknown> = {};
   const nested = new Set<string>();
@@ -243,12 +262,15 @@ function reading(): Reading {
           if (line.toolsRemoved !== undefined) tools = tools.filter((tool) => !line.toolsRemoved?.includes(tool.name));
           if (line.toolsAdded !== undefined) tools = [...tools.filter((tool) => !line.toolsAdded?.some((added) => added.name === tool.name)), ...line.toolsAdded];
           told = toldBy(line, source, told, system, here);
+          if ([line.system, line.here, line.tools, line.toolsAdded, line.toolsRemoved].some((its) => its !== undefined)) thought = [];
           break;
         case 'model': {
           // A new answer: whatever the last step left open is closed first.
           closeStep();
           const read = (line.in ?? 0) + (line.cacheRead ?? 0) + (line.cacheWrite ?? 0);
           if (read > 0 && line.estimated !== true && line.handoff !== true) counted = { tokens: read + (line.out ?? 0), upTo: messages.length };
+          // Not where another stood in for it, nor of a question that did not reach its service.
+          if (line.standIn === undefined && line.handoff !== true && (read > 0 || line.thinking !== undefined)) thought = thoughtOn(thought, line, messages.length);
           break;
         }
         case 'said':
@@ -297,7 +319,7 @@ function reading(): Reading {
           const without = new Map(line.without?.map(({ call, note }) => [call, note]));
           const tail = without.size === 0 ? whole : whole.map((message) => (message.role === 'tool' && without.has(message.call) ? { ...message, parts: [{ type: 'text' as const, text: without.get(message.call)! }] } : message));
           messages = [{ role: 'user', who: 'app', parts: [{ type: 'text', text: tail.length === 0 ? line.note : `${line.note}\n\n${KEPT_STEPS}` }], source }, ...tail];
-          [forgot, counted] = [source, undefined];
+          [forgot, counted, thought] = [source, undefined, []];
           break;
         }
         default:
@@ -311,7 +333,7 @@ function reading(): Reading {
       endStep(all, wrong);
       // The answer it counted is the message after.
       const its = counted !== undefined && all[counted.upTo]?.role === 'assistant' ? { ...counted, upTo: counted.upTo + 1 } : counted;
-      return { system, here, tools, ...(told === undefined ? {} : { told }), messages: all, current, ...(forgot === undefined ? {} : { forgot }), ...(its === undefined ? {} : { counted: its }), settings: { ...settings }, problems: wrong };
+      return { system, here, tools, ...(told === undefined ? {} : { told }), messages: all, current, ...(thought.length === 0 ? {} : { thought }), ...(forgot === undefined ? {} : { forgot }), ...(its === undefined ? {} : { counted: its }), settings: { ...settings }, problems: wrong };
     },
   };
 }

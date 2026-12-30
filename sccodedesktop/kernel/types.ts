@@ -16,6 +16,8 @@ export interface Request {
   readonly tokens?: number;
   /** The conversation it is a question of: for a fork the one it came from, which begins with the same. None where it stands alone. */
   readonly conversation?: string;
+  /** How hard this model was asked to think in it until now: each level, from the answer at `from` in `messages` on. */
+  readonly thought?: readonly { readonly thinking?: string; readonly from: number }[];
 }
 
 export interface Cost {
@@ -32,6 +34,8 @@ export interface Cost {
   readonly firstMs?: number;
   /** How long of `ms` it thought, when the service shows that it does. */
   readonly thinkMs?: number;
+  /** How hard it was asked to think, where its service was told. */
+  readonly thinking?: string;
   /** The same question asked before this and not answered, and what that used: not in the counts above. */
   readonly before?: AskedBefore;
   /** Pictures of the conversation that did not go with the question. */

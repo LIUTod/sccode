@@ -206,3 +206,89 @@ describe('a service that does not take it', () => {
     expect(again).toBe(first);
   });
 });
+
+describe('another level of thinking in the middle of a conversation', () => {
+  const six = (level: string, more: Partial<Connection> = {}): Connection => ({ protocol: 'openai_responses', model: 'gpt-6-sol', key: 'k', thinking: level as NonNullable<Connection['thinking']>, ways: { efforts: ['none', 'low', 'medium', 'high', 'xhigh'] }, ...more });
+  const say = (role: 'person' | 'agent', text: string, calls: readonly string[] = []): Message =>
+    role === 'person' ? { role: 'user', who: 'person', parts: [{ type: 'text', text }], source } : { role: 'assistant', parts: text === '' ? [] : [{ type: 'text', text }], calls: calls.map((id) => ({ id, tool: 'shell', args: {} })), source };
+  const came = (call: string): Message => ({ role: 'tool', call, ok: true, parts: [{ type: 'text', text: 'ok' }], source });
+  /** Two questions and their answers, and a third. */
+  const THREE = [say('person', 'One.'), say('agent', '1'), say('person', 'Two.'), say('agent', '2'), say('person', 'Three.')];
+  const put = async (connection: Connection, thought: Asked['thought'], messages = THREE): Promise<unknown> =>
+    await connect(connection, instant).model.ask({ system: 'S', tools: [], messages, conversation: 's-1', ...(thought === undefined ? {} : { thought }) }, new AbortController().signal, () => {});
+  /** The level of the whole, and what is said between, with a word for each message. */
+  const levels = ({ body }: Sent): unknown[] => [body['reasoning']?.effort, ...(body['input'] as Record<string, any>[]).flatMap((one) => (one['type'] === 'configuration_update' ? [one['reasoning']] : one['type'] === 'function_call_output' ? ['came'] : one['role'] === 'user' ? ['said'] : one['role'] === 'assistant' || one['type'] === 'function_call' ? ['answered'] : []))];
+
+  it('stands before the next words, and the whole keeps the one it began with', async () => {
+    const sent = service();
+    expect(await put(six('high'), [{ thinking: 'low', from: 1 }])).toMatchObject({ finish: 'end', cost: { thinking: 'high' } });
+    expect(levels(sent[0]!)).toEqual(['low', 'said', 'answered', 'said', 'answered', { effort: 'high' }, 'said']);
+    // Later: the same, in its place, and what came of it since.
+    await put(six('medium'), [{ thinking: 'low', from: 1 }, { thinking: 'high', from: 3 }]);
+    expect(levels(sent[1]!)).toEqual(['low', 'said', 'answered', { effort: 'high' }, 'said', 'answered', { effort: 'medium' }, 'said']);
+    await put(six('high'), [{ thinking: 'low', from: 1 }, { thinking: 'high', from: 3 }]);
+    expect(levels(sent[2]!)).toEqual(['low', 'said', 'answered', { effort: 'high' }, 'said', 'answered', 'said']);
+  });
+
+  it('unchanged, or nothing known of the ones before: as any question', async () => {
+    const sent = service();
+    await put(six('high'), [{ thinking: 'high', from: 1 }]);
+    await put(six('high'), undefined);
+    await put(six('high'), [{ from: 1 }]);
+    for (const one of sent) expect(levels(one)).toEqual(['high', 'said', 'answered', 'said', 'answered', 'said']);
+  });
+
+  it('changed while a call was out, with no words between: the whole has it from there on', async () => {
+    const sent = service();
+    const messages = [say('person', 'One.'), say('agent', '', ['c1']), came('c1')];
+    await put(six('high'), [{ thinking: 'low', from: 1 }], messages);
+    expect(levels(sent[0]!)).toEqual(['high', 'said', 'answered', 'came']);
+    const later = [...messages, say('agent', 'Done.'), say('person', 'Two.')];
+    await put(six('high'), [{ thinking: 'low', from: 1 }, { thinking: 'high', from: 3 }], later);
+    expect(levels(sent[1]!)).toEqual(['high', 'said', 'answered', 'came', 'answered', 'said']);
+    await put(six('low'), [{ thinking: 'low', from: 1 }, { thinking: 'high', from: 3 }], later);
+    expect(levels(sent[2]!)).toEqual(['high', 'said', 'answered', 'came', 'answered', { effort: 'low' }, 'said']);
+  });
+
+  it('turned on or off: the whole says so', async () => {
+    const sent = service();
+    await put(six('off'), [{ thinking: 'low', from: 1 }]);
+    await put(six('low'), [{ thinking: 'off', from: 1 }]);
+    await put(six('high'), [{ thinking: 'low', from: 1 }, { thinking: 'off', from: 3 }]);
+    expect(sent.map((one) => levels(one).filter((its) => typeof its !== 'string' || !['said', 'answered'].includes(its)))).toEqual([['none'], ['low'], ['high']]);
+  });
+
+  it('only where the service\'s own pages say it is so: not an earlier model, a relay, a sign-in', async () => {
+    const sent = service();
+    const before = [{ thinking: 'low', from: 1 }];
+    await put(six('high', { model: 'gpt-5.6-sol' }), before);
+    await put(six('high', { baseUrl: 'https://relay.example/v1' }), before);
+    await put(six('high', { token: async () => 'signed' }), before);
+    for (const one of sent) expect(levels(one)).toEqual(['high', 'said', 'answered', 'said', 'answered', 'said']);
+    await put(six('high', { model: 'gpt-7' }), before);
+    expect(levels(sent.at(-1)!)).toContainEqual({ effort: 'high' });
+  });
+
+  it('asked without thinking, this question alone: the whole says so, and nothing is said between', async () => {
+    const sent = service((one) => (levels(one)[0] === 'none' ? undefined : { status: 400, message: 'The reasoning_content in the thinking mode must be passed back to the API.' }));
+    expect(await put(six('high'), [{ thinking: 'low', from: 1 }])).toMatchObject({ finish: 'end', cost: { thinking: 'off' } });
+    expect(levels(sent.at(-1)!)).toEqual(['none', 'said', 'answered', 'said', 'answered', 'said']);
+  });
+
+  it('refused: the whole has it at once, and no more is said between', async () => {
+    const between = (one: Sent): boolean => levels(one).some((its) => typeof its === 'object');
+    for (const message of ["Invalid value: 'configuration_update'. Supported values are: 'message', 'reasoning'.", 'Configuration updates are not supported with this model.', "Unknown parameter: 'input[5].reasoning'.", 'Bad request']) {
+      forgetAnswered();
+      const sent = service((one) => (between(one) ? { status: 400, message } : undefined));
+      for (let n = 0; n < 2; n += 1) expect(await put(six('high'), [{ thinking: 'low', from: 1 }])).toMatchObject({ finish: 'end', cost: { thinking: 'high' } });
+      expect(sent.map(between), message).toEqual([true, false, false]);
+      expect(sent.map((one) => levels(one)[0]), message).toEqual(['low', 'high', 'high']);
+    }
+  });
+
+  it('a level refused there gives way to the nearest, there as well', async () => {
+    const sent = service((one) => (levels(one).some((its) => (its as { effort?: string }).effort === 'xhigh') ? { status: 400, message: "Unsupported value: 'xhigh' is not supported with this model. Supported values are: 'low', 'medium', and 'high'. (reasoning.effort)" } : undefined));
+    expect(await put(six('xhigh'), [{ thinking: 'low', from: 1 }])).toMatchObject({ finish: 'end', cost: { thinking: 'high' } });
+    expect(levels(sent.at(-1)!)).toEqual(['low', 'said', 'answered', 'said', 'answered', { effort: 'high' }, 'said']);
+  });
+});
