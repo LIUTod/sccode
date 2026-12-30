@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 
-import type { Answering, Askpass, Prompt } from './askpass.ts';
+import { UNSAID, type Answering, type Askpass, type Prompt } from './askpass.ts';
 import { greetingOf, lookScript, readLook, type Greeting, type Look, type Wanted } from './look.ts';
 
 /**
@@ -75,6 +75,8 @@ export function whyEnded(stderr: string, { isIn, online = inNetwork }: { readonl
   const has = (pattern: RegExp): boolean => lines.some((line) => pattern.test(line));
   const why = (): DialWhy => {
     if (has(/HOST IDENTIFICATION HAS CHANGED/)) return 'changed';
+    // It went on without an answer nobody was asked for.
+    if (!isIn && lines.includes(UNSAID)) return 'other';
     if (has(/Host key verification failed/)) return 'declined';
     if (has(/Permission denied \(|Too many authentication failures|No supported authentication methods/)) return 'denied';
     if (isIn) return 'lost';

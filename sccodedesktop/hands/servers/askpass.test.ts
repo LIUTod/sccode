@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, expect, test } from 'vitest';
 
-import { openAskpass, promptOf, type Askpass, type Prompt } from './askpass.ts';
+import { openAskpass, promptOf, UNSAID, type Askpass, type Prompt } from './askpass.ts';
 
 let open: Askpass | undefined;
 afterEach(() => {
@@ -51,6 +51,26 @@ test.skipIf(!has('ssh-keygen'))('what a key is locked with is asked of the perso
   expect((await opens(key, one.env)).code).toBe(1);
   expect(asked).toHaveLength(before);
 });
+
+test('on Windows an ssh that does not pass on what it asks is told no at once, and why is told', async () => {
+  open = await openAskpass(undefined, process.execPath, 'win32');
+  const asked: string[] = [];
+  const { env } = open.for(async ({ text }) => (asked.push(text), 'secret'));
+  /** As ssh starts it: what it gets itself stays open meanwhile. */
+  const started = (args: readonly string[]): Promise<{ readonly code: number | null; readonly said: string; readonly told: string }> =>
+    new Promise((done) => {
+      const child = spawn(env['SSH_ASKPASS']!, args, { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+      let [said, told] = ['', ''];
+      child.stdout.on('data', (part) => (said += String(part)));
+      child.stderr.on('data', (part) => (told += String(part)));
+      const late = setTimeout(() => child.kill(), 10_000);
+      child.once('close', (code) => (clearTimeout(late), done({ code, said, told })));
+    });
+  expect(await started(["me@web-1.example's password: "])).toEqual({ code: 0, said: 'secret\n', told: '' });
+  expect(asked).toEqual([expect.stringContaining("me@web-1.example's password:")]);
+  expect(await started([])).toEqual({ code: 1, said: '', told: `${UNSAID}\n` });
+  expect(asked).toHaveLength(1);
+}, 30_000);
 
 test('one that does not know the word is told nothing, and nothing is left when it closes', async () => {
   open = await openAskpass();

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { until } from '../../limits.ts';
-import { openAskpass, type Askpass, type Prompt } from './askpass.ts';
+import { openAskpass, UNSAID, type Askpass, type Prompt } from './askpass.ts';
 import { addressIn, knownHosts, nameFor, shownAs, sshConfig } from './config.ts';
 import { dial, inNetwork, whyEnded, type Dial, type DialEvent, type HostKey } from './dial.ts';
 import { madeUpSsh, type MadeUpServer } from './testing.ts';
@@ -179,6 +179,7 @@ describe('a connection', () => {
     expect(why('@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.')).toBe('changed');
     expect(why('Host key verification failed.')).toBe('declined');
     expect(why('me@web: Permission denied (publickey).')).toBe('denied');
+    expect(whyEnded(`${UNSAID}\r\nHost key verification failed.\r\n`, { isIn: false, online: () => true })).toEqual({ why: 'other', said: `${UNSAID}\nHost key verification failed.` });
     expect(why('Timeout, server web not responding.', { isIn: true })).toBe('lost');
     expect(whyEnded('debug1: x\nOpenSSH_9.9\nBad owner or permissions on /home/me/.ssh/config', { isIn: false, online: () => true })).toEqual({ why: 'other', said: 'Bad owner or permissions on /home/me/.ssh/config' });
     const face = (address: string, internal = false) => ({ address, internal }) as never;
