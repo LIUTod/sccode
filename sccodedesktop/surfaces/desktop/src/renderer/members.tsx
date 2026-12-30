@@ -22,6 +22,7 @@ import { FAILURES } from './failures.ts';
 import { AGAIN } from './crewtree.tsx';
 import { t } from './i18n.ts';
 import { keep, keptAt, useKept } from './kept.ts';
+import { askedLine } from './keyed.ts';
 import { Lately } from './lately.tsx';
 import { MemberColumns } from './membercolumns.tsx';
 import { NEARLY, percent, tokens } from './meters.ts';
@@ -113,7 +114,7 @@ export function Awaited({ asking, project }: { readonly asking: Card; readonly p
   if (asking.kind !== 'key') return <>{askedWords(asking)}</>;
   const { text, change } = asking.questions[0];
   const { what, subject } = askedFor(text);
-  const thing = change === undefined ? subject.trim().split('\n')[0] : within(change.path, project);
+  const thing = change === undefined ? askedLine({ what, subject }) : within(change.path, project);
   return (
     <>
       {t(KEY_WHAT[what])} {thing === '' ? null : <code>{thing}</code>}

@@ -8,7 +8,7 @@
 import { changedIn, foundIn, pageIn, placesIn, readIn, wordsOfResult } from '@sccode/session/stepcounts';
 import type { MemberView } from '@sccode/session/protocol';
 import type { CallView } from '@sccode/session/transcript';
-import { goingWords, kindOfStep, longWords, meant } from '@sccode/session/words';
+import { goingWords, kindOfStep, longWords, meant, tellingLine } from '@sccode/session/words';
 
 import { within } from './changed.ts';
 import { t } from './i18n.ts';
@@ -112,6 +112,10 @@ export function printedOf(call: CallView): Printed {
 }
 
 const args = (call: CallView): Record<string, unknown> => (typeof call.args === 'object' && call.args !== null ? (call.args as Record<string, unknown>) : {});
+
+/** So long a command has room in its row. Where the row says all of it, it is not repeated under it. */
+const SAID_WHOLE = 60;
+export const wholeInRow = (command: string): boolean => command.length <= SAID_WHOLE && tellingLine(command) === command.trim();
 
 /** Lines added and taken away, as far as the call itself says; nothing for a file replaced (its change says). */
 export const countsOf = (call: CallView): { readonly added: number; readonly removed: number } | undefined => (call.result?.ok !== true ? undefined : changedIn(kindOfStep(call), args(call), textOfResult(call.result)));

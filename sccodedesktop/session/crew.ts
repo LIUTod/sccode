@@ -20,6 +20,7 @@ import type { Session, SessionEvent } from './session.ts';
 import type { Spoken } from './spoken.ts';
 import { AT_WORK } from './words.ts';
 import { cameOf, wordsOfResult, type Came } from './stepcounts.ts';
+import { telling } from './telling.ts';
 import { transcript, type CallView } from './transcript.ts';
 
 /** What a member's session is opened with: a new one's, or (`id`) one that is there already. */
@@ -236,9 +237,10 @@ function toldIn(lines: readonly Line[], spoken: readonly Spoken[] = []): Told {
   for (const one of spoken) say(one.who, textOf(one), one.joins);
   return { task, ...(first === undefined || first === task ? {} : { first }), ...(latest === undefined ? {} : { latest }) };
 }
-/** A step without what it was given at length and what came back: enough to say what it is and how it stands. */
+/** A step without what it was given at length and what came back: enough to say what it is and how it stands. A long command is told from what it does on. */
 function inBrief(call: CallView): BriefCall {
-  const args = Object.entries((call.args ?? {}) as Record<string, unknown>).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value.slice(0, BRIEF)] as const] : ['number', 'boolean'].includes(typeof value) ? [[name, value] as const] : []));
+  const cut = (name: string, value: string): string => (name === 'command' && value.length > BRIEF ? telling(value) : value).slice(0, BRIEF);
+  const args = Object.entries((call.args ?? {}) as Record<string, unknown>).flatMap(([name, value]) => (typeof value === 'string' ? [[name, cut(name, value)] as const] : ['number', 'boolean'].includes(typeof value) ? [[name, value] as const] : []));
   const { result, gate } = call;
   const came = result?.ok === true ? cameOf(call.tool, call.args, wordsOfResult(result)) : undefined;
   return {

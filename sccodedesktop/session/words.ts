@@ -5,8 +5,11 @@
  * every face runs it, a browser page included.
  */
 
+import { tellingLine } from './telling.ts';
 import { itemsOf } from './todo.ts';
 import type { CallView, TurnView } from './transcript.ts';
+
+export { tellingLine } from './telling.ts';
 
 /** A path inside the project, as the part after it; any other path as it is. Pure: faces run this in a browser. */
 function withinProject(path: string, project: string): string {
@@ -257,7 +260,7 @@ export function meant(call: CallView): readonly CallView[] {
   return [{ ...call, tool: found[1]!, args, nested: [] }];
 }
 
-/** What a call is about, in a few characters: a path within the project, the first line of a command, an address. */
+/** What a call is about, in a few characters: a path within the project, the line of a command that does something, an address. */
 function objectOf(call: CallView, project: string): string {
   const args = (call.args ?? {}) as Record<string, unknown>;
   const text = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -269,7 +272,7 @@ function objectOf(call: CallView, project: string): string {
       return withinProject(text(args['path']), project);
     }
     case 'run':
-      return firstLine(text(args['command']));
+      return tellingLine(text(args['command']));
     case 'python':
       return '';
     case 'ask':

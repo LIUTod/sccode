@@ -146,6 +146,17 @@ describe('following a session', () => {
     expect(follow()(lines).step).toEqual({ tool: 'write', args: { path: '/p/a.ts', content: `${'x'.repeat(199)}…` } });
   });
 
+  it('a long command is told from what it does on, a member\'s too: what comes before that would be all there is room for', () => {
+    const { lines, add } = record();
+    const command = `set -eu\nSHOP=${'/work'.repeat(60)}\ncd "$SHOP"\npnpm test --run`;
+    add({ kind: 'turn-start', n: 1, after: 0, by: 'person' }, { kind: 'call', id: 'c1.1', tool: 'shell', args: { command } }, { kind: 'call', id: 'c1.2', tool: 'shell', args: { command: 'set -eu\npnpm lint' } });
+    expect(follow()(lines).lately?.map((one) => one.args)).toEqual([{ command: 'pnpm test --run' }, { command: 'set -eu\npnpm lint' }]);
+    const head = { kind: 'session', format: 1, id: 'm', project: '/p', app: 'x', parent: { session: 's', call: 'c1', name: 'api' }, from: null } as unknown as Draft;
+    const its = record();
+    its.add(head, ...lines.map(({ at: _at, line: _line, ...fact }) => fact as Draft));
+    expect(membersIn('/p', [{ session: 'm', lines: its.lines }])[0]!.view.lately.map((one) => one.args)).toEqual([{ command: 'pnpm test --run' }, { command: 'set -eu\npnpm lint' }]);
+  });
+
   it('its list: how many are done and the one it is at; refused, it is the one before; gone when all is done and a turn begins', () => {
     const { lines, add } = record();
     const seen = follow();

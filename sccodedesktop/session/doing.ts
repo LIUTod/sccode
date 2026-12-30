@@ -13,6 +13,7 @@ import { answered, metersFrom, noAnswers, type Answers, type Meters } from './me
 import { personIn, saidOf, saying, type PersonSaid } from './personsaid.ts';
 import type { Session } from './session.ts';
 import { cameOf, wordsOfResult, type Came } from './stepcounts.ts';
+import { telling } from './telling.ts';
 import { itemsOf, todoIn, type TodoItem } from './todo.ts';
 import { transcript } from './transcript.ts';
 import { reachOf, verbOf, type Reach, type Verb } from './words.ts';
@@ -112,11 +113,13 @@ const [NEAR, BEFORE] = [6, 2];
 const [WAITS, SPEEDS] = [20, 27];
 
 const cut = (text: string): string => (text.length > CHARACTERS ? `${text.slice(0, CHARACTERS - 1)}…` : text);
+/** A long command from what it does on: what makes ready for it may be all there is room for. */
+const cutCommand = (command: string): string => cut(command.length > CHARACTERS ? telling(command) : command);
 
 function shortened(args: unknown): DoingStep['args'] {
   const short: Record<string, string | number | boolean> = {};
   for (const [name, value] of Object.entries((args ?? {}) as Record<string, unknown>)) {
-    if (typeof value === 'string') short[name] = cut(value);
+    if (typeof value === 'string') short[name] = name === 'command' ? cutCommand(value) : cut(value);
     else if (typeof value === 'number' || typeof value === 'boolean') short[name] = value;
   }
   return short;
@@ -309,7 +312,7 @@ export function doingOf(session: Session, followed: ReturnType<typeof follow>): 
     ...(goal === undefined || use === undefined || !waits ? {} : { goal: { text: goal.text, state: goal.state, budget: goal.budget, used: { turns: use.turns, minutes: use.minutes, tokens: use.tokens }, worked: Math.max(0, Math.round(use.minutes * 60 - (turn === undefined ? 0 : (Date.now() - Date.parse(turn.since)) / 1000))), ...(goal.resumeAt === undefined ? {} : { resumeAt: goal.resumeAt }) } }),
     ...(members.length === 0 ? {} : { members: { working, all: members.length, ...(Object.keys(spent).length === 0 ? {} : { used: spent }) } }),
     ...(limit === undefined ? {} : { budget: { tokens: limit, spent: whole } }),
-    ...(jobs === 0 ? {} : { jobs, ...(behind === undefined ? {} : { behind: { command: cut(behind.command), began: behind.began } }) }),
+    ...(jobs === 0 ? {} : { jobs, ...(behind === undefined ? {} : { behind: { command: cutCommand(behind.command), began: behind.began } }) }),
     ...(resumeAt === undefined ? {} : { resumeAt }),
   };
 }

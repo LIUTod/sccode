@@ -38,7 +38,7 @@ import { useModelTitle } from './modeltitle.ts';
 import { actions, useStore } from './store.ts';
 import { refusalWords, resultWords } from './resultwords.ts';
 import type { Thinking } from './stretches.ts';
-import { countsOf, failuresIn, foundOf, goneOn, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, textOfResult, tookOf, TIMED_MS, wordOf, type StepState } from './stepview.ts';
+import { countsOf, failuresIn, foundOf, goneOn, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, textOfResult, tookOf, TIMED_MS, wholeInRow, wordOf, type StepState } from './stepview.ts';
 import { lastThought, thoughtSeconds } from './thought.ts';
 import { leadOf, stopStep, toBackground, work } from './work.ts';
 
@@ -278,9 +278,6 @@ function Given({ text, language }: { readonly text: string; readonly language: '
 const ON_FILES: ReadonlySet<string> = new Set(['read', 'edit', 'write']);
 const fileIn = (call: CallView): { readonly path: unknown; readonly line: unknown } => ((args) => ({ path: args['path'], line: args['offset'] }))((call.args ?? {}) as Record<string, unknown>);
 
-/** A command this short is whole in its row: it is not repeated under it. */
-const SAID_WHOLE = 60;
-
 function Detail({ session, call, state }: { readonly session: string; readonly call: CallView; readonly state: StepState }) {
   const kind = kindOfStep(call);
   const args = (typeof call.args === 'object' && call.args !== null ? call.args : {}) as Record<string, unknown>;
@@ -297,7 +294,7 @@ function Detail({ session, call, state }: { readonly session: string; readonly c
     const code = typeof args['command'] === 'string' ? args['command'] : typeof args['code'] === 'string' ? args['code'] : (call.argsText ?? '');
     body = (
       <>
-        {code === '' || (kind === 'run' && code.length <= SAID_WHOLE && !code.includes('\n')) ? null : <Given text={code} language={kind === 'python' ? 'python' : 'bash'} />}
+        {code === '' || (kind === 'run' && wholeInRow(code)) ? null : <Given text={code} language={kind === 'python' ? 'python' : 'bash'} />}
         {typeof args['cwd'] === 'string' ? <p className="step-note">{t('在 {folder} 中运行', { folder: args['cwd'] })}</p> : null}
         {refused}
         {own.notRun === undefined ? null : <p className="step-note">{own.notRun}</p>}

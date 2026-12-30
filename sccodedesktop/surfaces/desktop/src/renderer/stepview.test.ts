@@ -8,7 +8,7 @@ import { openHost, transcript, type CallView, type Notice, type Request } from '
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { setPrefs } from './prefs.ts';
-import { approvedOnce, countsOf, endOf, failuresIn, foundOf, goneOn, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, tookOf, wordOf, type BriefStep } from './stepview.ts';
+import { approvedOnce, countsOf, endOf, failuresIn, foundOf, goneOn, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, tookOf, wholeInRow, wordOf, type BriefStep } from './stepview.ts';
 import { posixShell } from '../../../../session/testing.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'sccode-stepview-'));
@@ -245,5 +245,12 @@ describe('steps by their words', () => {
 
   it('time taken', () => {
     expect([240, 1240, 9960, 42_300, 84_000, 3_723_000].map(tookOf)).toEqual(['0.2 秒', '1.2 秒', '10 秒', '42 秒', '1 分 24 秒', '1 小时 2 分']);
+  });
+});
+
+describe('a command under its row', () => {
+  it('is there where the row does not say all of it: long, of several lines, or with a folder or a name before what it does', () => {
+    expect([`echo ${'a'.repeat(60)}`, 'pnpm test\npnpm lint', 'cd app && pnpm test', 'A=1; pnpm test'].map(wholeInRow)).toEqual([false, false, false, false]);
+    expect(['pnpm test', ' ls -la\n', 'cd app', 'set -eu', 'A=1 pnpm test'].map(wholeInRow)).toEqual([true, true, true, true, true]);
   });
 });

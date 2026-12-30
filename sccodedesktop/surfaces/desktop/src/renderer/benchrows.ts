@@ -12,7 +12,7 @@ import { endedWell, endWord } from './endwords.ts';
 import { folderName } from './foldername.ts';
 import { GOAL_STATES, goalPill, goalWhy } from './goalview.ts';
 import { phrase, t } from './i18n.ts';
-import { keyOf } from './keyed.ts';
+import { askedLine, keyOf } from './keyed.ts';
 import { tokens } from './meters.ts';
 import { getPrefs } from './prefs.ts';
 import { causeOf } from './problems.ts';
@@ -50,7 +50,7 @@ function keyWords(text: string): string {
     case 'unconfined':
     case 'print-keys':
     case 'home':
-      return t('请求运行 {what}', { what: firstLine(subject) });
+      return t('请求运行 {what}', { what: askedLine({ what, subject }) });
     case 'write':
     case 'write-outside':
     case 'write-keys':

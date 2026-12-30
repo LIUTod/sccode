@@ -25,6 +25,62 @@ describe('a step', () => {
     expect(step(call('python', { code: 'x = 1' }), project, 'zh')).toEqual({ verb: '运行 Python', object: '' });
     expect(step(call('read', { path: 'C:\\shop\\src\\a.ts' }), 'C:\\shop', 'zh')).toEqual({ verb: '读取', object: 'src\\a.ts' });
   });
+
+  /** What of a command its step says. */
+  const ran = (command: string): string => {
+    const { verb, object } = step(call('shell', { command }), project, 'zh');
+    expect(verb).toBe('运行');
+    return object;
+  };
+  it('a command by the line that does something, not by the shell settings, the folder, the remarks before it', () => {
+    expect(ran('set -eu\npnpm test')).toBe('pnpm test');
+    expect(ran('set -euo pipefail; shopt -s nullglob\n\n  pnpm test --run\npnpm lint')).toBe('pnpm test --run');
+    expect(ran('cd app && pnpm test')).toBe('pnpm test');
+    expect(ran('cd app && pnpm test && pnpm lint')).toBe('pnpm test && pnpm lint');
+    expect(ran('cd "/work/my shop"; cd "$(git rev-parse --show-toplevel)" && ls -la')).toBe('ls -la');
+    expect(ran('cd app || exit 1\nmake')).toBe('make');
+    expect(ran('cd app || { echo "no app"; exit 1; }\nmake')).toBe('make');
+    expect(ran('source ~/.zshrc && . ./env.sh && node x.mjs')).toBe('node x.mjs');
+    expect(ran("set -e\r\ntrap 'rm -rf \"$S\"; exit' EXIT\r\nmake\r\n")).toBe('make');
+    expect(ran('# The types first; it\'s quick\npnpm typecheck')).toBe('pnpm typecheck');
+    expect(ran("#!/bin/sh\ncd app # where it's kept\nmake all")).toBe('make all');
+    // They only begin alike.
+    for (const command of ['cdk deploy', './run.sh', 'setsid node x.mjs', 'set', 'exports --all', 'sources.sh', '(cd app && make)', '[ -d out ] && rm -r out', 'for f in a b; do echo "$f"; done']) expect(ran(command)).toBe(command);
+  });
+  it('a command that names values first by what is run with them; what a command prints is had by running it', () => {
+    expect(ran('S=/tmp/a; zsh $S/one.sh')).toBe('zsh $S/one.sh');
+    expect(ran('A=1 B="two words" # both\nexport C=$A D\nnode x.mjs')).toBe('node x.mjs');
+    expect(ran('SAID="one\ntwo; three && four"\ngit commit -m "$SAID"')).toBe('git commit -m "$SAID"');
+    expect(ran('HERE="$(cd "$(dirname "$0")" && pwd)"\nS=$(mktemp -d)\nN=$((N + 1))\nnode "$HERE/x.mjs"')).toBe('node "$HERE/x.mjs"');
+    expect(ran('NODE_ENV=test pnpm test')).toBe('NODE_ENV=test pnpm test');
+    expect(ran('set -e\nOUT=$(pnpm test 2>&1)\necho "$OUT" | tail -5')).toBe('OUT=$(pnpm test 2>&1)');
+  });
+  it('a command of one line as it is; one that hands over a text by its beginning; one carried on over several lines as one', () => {
+    for (const command of ['', 'pnpm test', 'set -eu', 'cd app', 'A=1', '# nothing yet']) expect(ran(command)).toBe(command);
+    expect(ran("set -e\ncat > a.sh <<'EOF'\nset -eu\necho it's\nEOF\nsh a.sh")).toBe("cat > a.sh <<'EOF'");
+    expect(ran("cd app && python3 - <<'EOF'\nimport os\nEOF")).toBe("python3 - <<'EOF'");
+    expect(ran('docker run \\\n  --rm \\\n  shop')).toBe('docker run --rm shop');
+    expect(ran('CI=1 \\\n  pnpm test')).toBe('CI=1 pnpm test');
+  });
+  it('a command that only makes ready by what of it says most', () => {
+    expect(ran('set -eu\n# Where it is\ncd app\nexport A=1')).toBe('cd app');
+    expect(ran('# Quiet\nset +x')).toBe('# Quiet');
+  });
+  it('a command written for PowerShell in the same way', () => {
+    expect(ran("$ErrorActionPreference = 'Stop'\r\nSet-StrictMode -Version Latest\r\nSet-Location \"C:\\my shop\"\r\nnpm test\r\n")).toBe('npm test');
+    expect(ran('$env:CI = "1"; cd C:\\shop; npm test')).toBe('npm test');
+    expect(ran('cd C:\\shop\\\nnpm test')).toBe('npm test');
+    expect(ran('[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-Content a.txt')).toBe('Get-Content a.txt');
+    expect(ran('$root = Join-Path $PSScriptRoot ".."\nPush-Location $root\nnpm run build')).toBe('npm run build');
+    expect(ran('$r = Invoke-WebRequest https://a.example\n$r.StatusCode')).toBe('$r = Invoke-WebRequest https://a.example');
+    expect(ran('docker run `\r\n  --rm shop')).toBe('docker run --rm shop');
+    for (const command of ['Get-ChildItem | Where-Object { $_.Length -gt 1 }', '& "C:\\Program Files\\x.exe" --help', '$list | Format-Table']) expect(ran(command)).toBe(command);
+  });
+  it('a command of any length in no time', () => {
+    const began = performance.now();
+    for (const piece of ['(', '"$(', '{', "'", '`', 'A=1 ', 'cd a && ', '# a\n', '$x = ', ' \\\n', '&', ';']) ran(piece.repeat(200_000));
+    expect(performance.now() - began).toBeLessThan(1000);
+  });
 });
 
 describe('a step that is over', () => {

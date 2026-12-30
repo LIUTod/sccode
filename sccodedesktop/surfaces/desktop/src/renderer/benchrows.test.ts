@@ -33,6 +33,10 @@ describe('what waits for the person', () => {
       ['g:g', 'goal', 'g', 1, 'which branch?'],
     ]);
   });
+  it('a command of several lines asked for is told by the one that does something; one of one line whole, with the folder it goes to', () => {
+    const questions = ['run: set -eu\ncd app\nrm -rf out', 'reaches beyond this computer: # Up it goes\ngit push', 'run: cd app && rm -rf out', 'write: /p/# notes\n.md'].map((text, n): Question => ({ question: n + 1, session: String(n), kind: 'key', text }));
+    expect(waitingRows({ questions, summaries: [], owed: [] }).map((row) => row.why)).toEqual(['请求运行 rm -rf out', '请求运行 git push', '请求运行 cd app && rm -rf out', '请求写入 /p/# notes']);
+  });
   it('the questions of one step are one row, those of a member another', () => {
     const questions: Question[] = [
       { question: 1, session: 'a', kind: 'answer', text: '保存在哪里？' },
