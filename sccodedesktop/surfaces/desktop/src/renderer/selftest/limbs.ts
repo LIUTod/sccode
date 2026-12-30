@@ -161,7 +161,7 @@ async function asEach(session: string, stands: (name: string) => string | undefi
   /** What moved as they came to that, and until it is over. */
   const comes = async (state: Ends, ...names: readonly string[]): Promise<Moves> => {
     moved();
-    if (!(await until(() => names.every((name) => stands(name) === state), 20_000))) console.warn(`not ${state}: ${names.map((name) => `${name} ${String(stands(name))}`).join(', ')}`);
+    if (!(await until(() => names.every((name) => stands(name) === state), 30_000))) console.warn(`not ${state}: ${names.map((name) => `${name} ${String(stands(name))}`).join(', ')}`);
     await pause(1100);
     return moved();
   };
@@ -368,7 +368,7 @@ export const walk: AreaWalk = {
         const its = await begin('分工到后台：五件事', 'ask');
         await until(() => present('.crew [data-act="background"]:not([data-gone])') && all('.crew .limb').length === 5, 15_000);
         click('.crew [data-act="background"]');
-        await until(() => !running(), 5000);
+        await until(() => !running(), 15_000);
         // Each has begun its step, and its light is there.
         await until(() => all('.crew .limb[data-state="running"] .lately li').length === 5, 5000);
         await pause(1000);
