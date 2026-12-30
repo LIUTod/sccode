@@ -229,6 +229,41 @@ describe('an answer that is no end', () => {
     expect(g.requests).toHaveLength(5);
   });
 
+  /** As a service that marks its messages gives one. */
+  const marked = (phase: string, ...texts: string[]): Answer => ({ ...answer(''), said: texts.map((text) => ({ type: 'text' as const, text, phase })) });
+  const ON_THE_WAY = ['我已经看完两个文件，问题在超时设置。', 'I have read both files; the timeout is the cause.', '接口返回 404，地址里少了版本号。', '配置改好了，还没有跑测试。', '我来看一下日志。'];
+
+  it('words its service marks as said on the way are no end, whatever they say: the turn goes on until an answer that is one', async () => {
+    for (const words of ON_THE_WAY) {
+      const f = fake([() => marked('commentary', words), () => answer('', [{ tool: 'read', args: {} }]), () => marked('final_answer', '改好了，测试通过。')], [hand('read', async () => ({ ok: true, text: 'ok' }))]);
+      expect(await runTurn({ n: 1, after: 0, by: 'person' }, f.world)).toEqual({ reason: 'done' });
+      expect(f.requests).toHaveLength(3);
+      expect(told(f)).toEqual(['That answer was words on the way, as the model service marks them (commentary), with no tool call in it: nothing was done after them. The turn goes on; it ends with an answer that is done, or that waits for the person.']);
+      expect(f.facts.find((fact) => fact.kind === 'said' && fact.who === 'agent')).toMatchObject({ parts: [{ text: words, phase: 'commentary' }] });
+      sound(f.facts);
+    }
+  });
+
+  it('without the mark the same words end it as they did, and so does the answer itself after words on the way', async () => {
+    const ends = async (one: Answer): Promise<number> => {
+      const f = fake([() => one, () => answer('Done.')]);
+      expect(await runTurn({ n: 1, after: 0, by: 'person' }, f.world)).toEqual({ reason: 'done' });
+      return f.requests.length;
+    };
+    for (const words of ON_THE_WAY.slice(0, 4)) expect(await ends(answer(words))).toBe(1);
+    expect(await ends(marked('final_answer', '配置改好了，测试通过。'))).toBe(1);
+    expect(await ends({ ...answer(''), said: [{ type: 'text', text: '看完了。', phase: 'commentary' }, { type: 'think', text: 'So.' }, { type: 'text', text: '问题在超时设置。', phase: 'final_answer' }] })).toBe(1);
+  });
+
+  it('again and again only words on the way: as often as for any other, and the end of the turn says so; while something at work wakes it, it is over', async () => {
+    const way = (): Answer => marked('commentary', ON_THE_WAY[0]!);
+    const f = fake([way, way, way]);
+    expect(await runTurn({ n: 1, after: 0, by: 'person' }, f.world)).toEqual({ reason: 'done', left: 'commentary' });
+    expect(f.requests).toHaveLength(3);
+    const g = fake([way]);
+    expect(await runTurn({ n: 1, after: 0, by: 'person' }, { ...g.world, wakes: () => true })).toEqual({ reason: 'done' });
+  });
+
   it('named a step while something at work wakes it: that is when it takes it, and the turn is over; an empty answer is none all the same', async () => {
     const ended = async (first: string): Promise<readonly [unknown, number]> => {
       const f = fake([() => answer(first), () => answer('Done.')]);

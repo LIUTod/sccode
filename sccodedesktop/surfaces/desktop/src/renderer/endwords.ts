@@ -7,7 +7,7 @@ import { phrase, t } from './i18n.ts';
 export type TurnLeft = NonNullable<TurnView['left']>;
 
 export const ENDS: Readonly<Record<string, string>> = { done: phrase('已完成'), cut: phrase('回复达到输出上限'), stopped: phrase('已停止'), budget: phrase('预算已用完'), lost: phrase('已中断|session'), failed: phrase('失败') };
-const LEFT: Readonly<Record<TurnLeft, string>> = { named: phrase('未执行下一步'), written: phrase('未执行工具调用'), empty: phrase('无最终回复') };
+const LEFT: Readonly<Record<TurnLeft, string>> = { named: phrase('未执行下一步'), written: phrase('未执行工具调用'), empty: phrase('无最终回复'), commentary: phrase('无最终回复') };
 
 export interface Ended {
   readonly state?: string | undefined;

@@ -10,10 +10,14 @@ import type { AskedBefore } from './used.ts';
 export type Who = 'person' | 'agent' | 'lead' | 'app';
 
 export type Part =
-  /** `name`: text the person brought along (a long paste), not words they typed; what it is called where it is shown. */
-  | { readonly type: 'text'; readonly text: string; readonly name?: string }
-  /** The model's thinking; `opaque` is provider data handed back unchanged, not shown to people; `field`: what its service calls it, where that is not the usual name: it goes back under the same. */
-  | { readonly type: 'think'; readonly text: string; readonly opaque?: string; readonly field?: string }
+  /**
+   * `name`: text the person brought along (a long paste), not words they typed; what it is called where it is shown.
+   * Of an answer, where its service tells: `phase`, what it says these words are (`commentary`: said on the way, more is
+   * to come; `final_answer`), and `after`, how many of the answer's calls were written before them. Both go back as they came.
+   */
+  | { readonly type: 'text'; readonly text: string; readonly name?: string; readonly phase?: string; readonly after?: number }
+  /** The model's thinking; `opaque` is provider data handed back unchanged, not shown to people; `field`: what its service calls it, where that is not the usual name: it goes back under the same; `after`: as a text's. */
+  | { readonly type: 'think'; readonly text: string; readonly opaque?: string; readonly field?: string; readonly after?: number }
   /** A picture kept in the session's `files/`; `name`: what it was called where the person took it from. */
   | { readonly type: 'image'; readonly path: string; readonly mime?: string; readonly name?: string }
   /** Any other file: kept in the session's `files/`, or a large one by its place on this computer; `bytes`: how large it is, where it was noted. */
@@ -227,9 +231,9 @@ export type FailureKind = 'key' | 'forbidden' | 'quota' | 'model' | 'address' | 
 
 /**
  * What the last answer of a turn left undone, as far as its form tells (`kernel/noend.ts`): it named a next step, held
- * a call written as words, or had no words at all.
+ * a call written as words, had no words at all, or none but words on the way, as its service marks them (`Part.phase`).
  */
-export type TurnLeft = 'named' | 'written' | 'empty';
+export type TurnLeft = 'named' | 'written' | 'empty' | 'commentary';
 
 export interface TurnEndFact extends At {
   readonly kind: 'turn-end';

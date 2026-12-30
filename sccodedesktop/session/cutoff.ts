@@ -16,6 +16,7 @@ export const LEFT_SAID: Readonly<Record<TurnLeft, string>> = {
   named: 'named a next step, and nothing of that step was done',
   written: 'held a tool call written as words, and nothing of it was run',
   empty: 'had no words',
+  commentary: 'was words on the way, as the model service marks them',
 };
 
 /** What passes, or is over once a limit is: anything else of a service needs something changed first. */

@@ -23,10 +23,20 @@ const ask = async (text: string): Promise<void> => {
   await pause(300);
 };
 const GOES = '.foot [data-act="continue-turn"]';
+const SAYS = '.foot [data-act="say-on"]';
 const TASK = '核对登录日志';
 
 export const walk: AreaWalk = {
   titles: {
+    'ends-way': '模型服務標明「途中的話」，又沒有下一步動作：接著做到有回答',
+    'ends-way-on': '寫著已自動繼續，做了一步，最後是回答',
+    'ends-way-clean': '末尾一行沒有未完成的說明，也沒有「继续」',
+    'ends-stopped': '自己停下的一輪：末尾寫著已停止，有「继续」',
+    'ends-stopped-key': '有「继续」，沒有「重试本轮」',
+    'ends-said-on': '按下去，發出「继续」，新的一輪開始',
+    'ends-said-on-gone': '上一輪的「继续」沒了，新的一輪有了回答',
+    'ends-budget': '預算用完的一輪：有「调整预算」，沒有「继续」',
+    'ends-budget-more': '提高預算以後，才有「继续」',
     'ends-named': '最後的回覆只說了下一步：末尾一行說出來，有「继续」',
     'ends-said': '寫著最後的回覆只說明了下一步，未執行',
     'ends-key': '有「继续」，沒有「重试本轮」',
@@ -49,6 +59,37 @@ export const walk: AreaWalk = {
     'ends-task-day': '今天那一點說的是未做完，不是已完成',
   },
   async run({ step }) {
+    await actions.newSession(bridge.selftestProject);
+    await actions.choose('mode', 'trust');
+    await ask('途中：登录接口为什么超时');
+    await step('ends-way', [
+      ['ends-way-on', () => all('.chat').some((one) => (one.textContent ?? '').includes('回复未完成，已自动继续')) && words('.msg.agent .md').includes('测试通过')],
+      ['ends-way-clean', () => !present(GOES) && !present(SAYS) && !words('.foot').includes('中途说明')],
+    ]);
+
+    typeIn('等待：很慢');
+    await pause(60);
+    keyIn('Enter');
+    await until(running, 5000);
+    await pause(400);
+    await actions.stop(getState().active);
+    await until(() => !running(), 8000);
+    await until(() => present(SAYS), 3000);
+    await step('ends-stopped', [['ends-stopped-key', () => words('.foot').includes('已停止') && all(SAYS).length === 1 && !present('.foot [data-act="retry-turn"]')]]);
+    const turns = all('.msg.person').length;
+    document.querySelector<HTMLElement>(SAYS)?.click();
+    await until(running, 5000);
+    await until(() => !running(), 20_000);
+    await pause(300);
+    await step('ends-said-on', [['ends-said-on-gone', () => all('.msg.person').length === turns + 1 && words('.msg.person').includes('继续') && !present(SAYS)]]);
+
+    await actions.ask({ kind: 'budget', session: getState().active, tokens: 1 });
+    await ask('步骤：预算');
+    const without = present('.foot [data-act="budget"]') && !present(SAYS);
+    await actions.ask({ kind: 'budget', session: getState().active, tokens: null });
+    await until(() => present(SAYS), 3000);
+    await step('ends-budget', [['ends-budget-more', () => without && present(SAYS)]]);
+
     await actions.newSession(bridge.selftestProject);
     await actions.choose('mode', 'trust');
     await ask('未完：看一下登录接口的日志');

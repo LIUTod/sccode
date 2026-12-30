@@ -249,6 +249,28 @@ describe('what comes back', () => {
     expect(live.filter((event) => event.kind === 'delta')).toHaveLength(3);
   });
 
+  it('several messages in one answer stay several, with what the service says each is; coming in, a blank line stands between them', async () => {
+    const parts = (): StreamedMessagePart[] => [
+      { type: 'text', text: 'Both ', phase: 'commentary' },
+      { type: 'text', text: 'files.', phase: 'commentary' },
+      { type: 'function', id: 'x', name: 'shell', arguments: '{}' },
+      { type: 'think', think: 'Then the test.', after: 1 },
+      { type: 'text', text: 'And the ', after: 1, _message: 2 },
+      { type: 'text', text: 'test.', after: 1, _message: 2 },
+      { type: 'text', text: '', phase: 'commentary', after: 1, _message: 2 },
+    ];
+    const said = [{ type: 'text', text: 'Both files.', phase: 'commentary' }, { type: 'think', text: 'Then the test.', after: 1 }, { type: 'text', text: 'And the test.', phase: 'commentary', after: 1 }];
+    const live: ModelLive[] = [];
+    const whole = service([{ parts: parts(), finish: 'tool_calls' }]);
+    expect(await modelOf(whole.provider, instant).ask(request(), new AbortController().signal, (event) => live.push(event))).toMatchObject({ said, finish: 'calls' });
+    expect(live.map((event) => (event.kind === 'delta' && event.part.type === 'text' ? event.part.text : '')).join('')).toBe('Both files.\n\nAnd the test.');
+    // Stopped as the last of it came: the same, as far as it got.
+    const controller = new AbortController();
+    const stopped = service([async function* () { yield* parts(); controller.abort(); yield { type: 'text', text: ' never seen', after: 1, _message: 2 } as StreamedMessagePart; }]);
+    const answer = await modelOf(stopped.provider, instant).ask(request(), controller.signal, () => {});
+    expect('said' in answer ? answer.said : []).toEqual(said);
+  });
+
   it('how long until the first thing came back, and the whole call', async () => {
     const { provider } = service([
       async function* () {
@@ -683,6 +705,45 @@ describe('what is told of the project and the conversation', () => {
     expect(told[1]!.map(([role]) => role)).toEqual(told[0]!.map(([role]) => role));
     expect(told[0]!.at(-1)![1]).toBe('One.');
     expect(told[1]!.at(-1)![1]).toBe('One.\n\n<sccode>News.</sccode>\n\nTwo.');
+  });
+});
+
+describe('what a service says of its messages', () => {
+  const earlier: Said[] = [
+    { role: 'user', who: 'person', parts: [{ type: 'text', text: 'Fix the login.' }], source },
+    {
+      role: 'assistant',
+      parts: [{ type: 'text', text: 'I read both.', phase: 'commentary' }, { type: 'text', text: 'Now the test.', phase: 'commentary', after: 1 }],
+      calls: [{ id: 'c1.1', tool: 'read', args: { path: 'a' } }, { id: 'c1.2', tool: 'read', args: { path: 'b' } }],
+      source,
+    },
+    { role: 'tool', call: 'c1.1', ok: true, parts: [{ type: 'text', text: 'A' }], source },
+    { role: 'tool', call: 'c1.2', ok: true, parts: [{ type: 'text', text: 'B' }], source },
+  ];
+  const bodyOf = async (connection: Connection): Promise<Record<string, unknown>> => {
+    const sent = network([json(400, { error: { message: 'no' } })]);
+    await connect(connection, instant).model.ask(request(earlier), new AbortController().signal, () => {});
+    return sent[0]!.body;
+  };
+
+  it('goes back over the interface that has a place for it, each message and call where it stood', async () => {
+    const input = (await bodyOf({ protocol: 'openai_responses', model: 'gpt-5.6', key: 'k' }))['input'] as Record<string, unknown>[];
+    expect(input.slice(2).map((one) => [one['type'], one['phase'] ?? one['call_id']])).toEqual([
+      ['message', 'commentary'],
+      ['function_call', 'c1_1'],
+      ['message', 'commentary'],
+      ['function_call', 'c1_2'],
+      ['function_call_output', 'c1_1'],
+      ['function_call_output', 'c1_2'],
+    ]);
+  });
+
+  it('and nowhere else: the others would refuse a field they do not know', async () => {
+    for (const protocol of ['openai', 'anthropic', 'google-genai'] as const) {
+      const body = JSON.stringify(await bodyOf({ protocol, model: 'm', baseUrl: 'https://conf.example/v1', key: 'k' }));
+      expect(body).toContain('Now the test.');
+      expect(body).not.toMatch(/commentary|phase|"after"/);
+    }
   });
 });
 

@@ -1,8 +1,8 @@
 /**
  * Whether an answer without a call ends the turn, as far as its form tells: it does, unless it holds nothing, a call
- * written as words, or words that stop at a step they announce. The model takes that step for one under way, and the
- * person is left waiting: what the model is told is only that nothing came of it. Whether the work is done stays the
- * model's to say: asked again, it goes on or ends.
+ * written as words, words its service marks as said on the way, or words that stop at a step they announce. The model
+ * takes that step for one under way, and the person is left waiting: what the model is told is only that nothing came of
+ * it. Whether the work is done stays the model's to say: asked again, it goes on or ends.
  */
 
 import type { TurnLeft } from '@sccode/home/format';
@@ -14,9 +14,14 @@ export function noEnd({ said, written }: Pick<Answer, 'said' | 'written'>): { re
   if (written === true) return { left: 'written', told: 'That answer held a tool call written as words: it reached no tool, and nothing of it was run. The turn goes on.' };
   const text = said.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
   if (text.trim() === '') return { left: 'empty', told: 'That answer came back empty: no words and no tool call. The turn goes on.' };
+  const last = said.findLast((part) => part.type === 'text' && part.text.trim() !== '');
+  if (last?.type === 'text' && last.phase === ON_THE_WAY) return { left: 'commentary', told: 'That answer was words on the way, as the model service marks them (commentary), with no tool call in it: nothing was done after them. The turn goes on; it ends with an answer that is done, or that waits for the person.' };
   if (announces(text)) return { left: 'named', told: 'That answer ended by naming a next step, with no tool call in it: nothing of that step was done. The turn goes on; it ends with an answer that is done, or that waits for the person.' };
   return undefined;
 }
+
+/** What a service calls the words a model says while it works, with more to come (`Part.phase`). */
+const ON_THE_WAY = 'commentary';
 
 /**
  * Whether words end at a step their writer is about to take: at a colon with nothing after it, or in a last sentence

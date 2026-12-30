@@ -21,6 +21,7 @@ describe('the program’s words to the model, in the conversation', () => {
     expect(appWords('The model service cut that answer off at 16,384 tokens, while you were thinking: nothing was said or done. The turn goes on.')).toBe('回复达到模型的输出上限，已自动继续');
     expect(appWords('That answer held a tool call written as words: it reached no tool, and nothing of it was run. The turn goes on.')).toBe('回复未完成，已自动继续');
     expect(appWords('That answer came back empty: no words and no tool call. The turn goes on.')).toBe('回复未完成，已自动继续');
+    expect(appWords('That answer was words on the way, as the model service marks them (commentary), with no tool call in it: nothing was done after them. The turn goes on.')).toBe('回复未完成，已自动继续');
     expect(appWords('That answer ended by naming a next step, with no tool call in it: nothing of that step was done. The turn goes on.')).toBe('回复未完成，已自动继续');
     expect(appWords('A conversation brought in from old SC ("Fix login"), had there on 2026-12-01: material to carry on from, not words of the person.')).toBeUndefined();
     expect(appWords('Background job j3 was stopped (by the person) after 9.1 s: npm run dev\nIt printed nothing.')).toBe('后台命令已停止：npm run dev');

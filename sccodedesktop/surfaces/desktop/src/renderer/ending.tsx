@@ -28,6 +28,7 @@ import { toggleSmallWindow } from './panels.tsx';
 import { getPrefs } from './prefs.ts';
 import { whyOf } from './problems.ts';
 import { openSettings } from './settings/nav.ts';
+import { goOn } from './stageparts.tsx';
 import { useModelTitle } from './modeltitle.ts';
 import { actions, useStore, type Line } from './store.ts';
 import { stepsTold } from './stretches.ts';
@@ -65,10 +66,20 @@ interface FootProps {
 
 /** Whether the person can have the last turn go on: it was cut off, and no goal goes on by itself. */
 const useCanGoOn = (session: string, turn: TurnView, last: boolean): boolean => useStore((state) => last && cutOff(turn) !== undefined && !goesByItself(goalIn(state.sessions[session]?.lines ?? [])));
+/** Whether they can by saying so: they stopped it, or its budget ran out and was changed since. With a goal that stands, going on is the goal's (`goalline.tsx`). */
+const useCanSayOn = (session: string, turn: TurnView, last: boolean): boolean =>
+  useStore((state) => {
+    if (!last || cutOff(turn) !== undefined || (turn.state !== 'stopped' && turn.state !== 'budget')) return false;
+    const lines = state.sessions[session]?.lines ?? [];
+    const goal = goalIn(lines);
+    if (goal !== undefined && goal.state !== 'done') return false;
+    return turn.state === 'stopped' || lines.findLast((line) => (line.kind === 'set' && line.what === 'budget') || line.kind === 'turn-end')?.kind === 'set';
+  });
 
 export const Foot = memo(function Foot({ turn, last, said: told = false, answer }: FootProps) {
   const session = useStore((state) => state.active);
   const goes = useCanGoOn(session, turn, last);
+  const says = useCanSayOn(session, turn, last);
   const took = turn.ended === undefined ? undefined : tookWords(Date.parse(turn.ended) - Date.parse(turn.started), getPrefs().language);
   const steps = stepsTold(turn);
   const line = endedWell(turn) ? [took, ...(steps > 0 ? [t('{n} 步', { n: steps })] : [])].join(' · ') : turnLine({ ...turn, steps }, getPrefs().language);
@@ -80,6 +91,7 @@ export const Foot = memo(function Foot({ turn, last, said: told = false, answer 
         {told ? null : <span>{line}</span>}
         {turn.error === undefined ? null : <span className="ell">{turn.error}</span>}
         {goes ? <GoOnButton look="link" /> : null}
+        {says ? <SayOnButton /> : null}
         {last && turn.state === 'lost' ? <RetryButton look="link" /> : null}
         {turn.state === 'budget' && last ? (
           <button type="button" className="link" data-act="budget" onClick={() => (limited ? openTasks({ page: 'all' }) : toggleSmallWindow('budget'))}>
@@ -118,6 +130,7 @@ function TurnButton({ look, act, title, name, run }: { readonly look: 'link' | '
 }
 const RetryButton = ({ look }: { readonly look: 'link' | 'button' }) => <TurnButton look={look} act="retry-turn" title={t('从中断处重新发送请求')} name={look === 'link' ? t('重试本轮') : t('重试')} run={retryTurn} />;
 const GoOnButton = ({ look }: { readonly look: 'link' | 'button' }) => <TurnButton look={look} act="continue-turn" title={t('开始新一轮，并告知模型中断的时间和原因、没有结果的步骤')} name={t('继续|turn')} run={continueTurn} />;
+const SayOnButton = () => <TurnButton look="link" act="say-on" title={t('发送“继续”')} name={t('继续|turn')} run={(session) => goOn(session, false)} />;
 
 /** The service's own words: a line or two, all of them on a click. */
 function Raw({ text, name }: { readonly text: string; readonly name: string }) {

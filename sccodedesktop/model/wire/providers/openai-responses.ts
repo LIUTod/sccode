@@ -92,6 +92,7 @@ type ResponseOutputItemView =
   | {
       type: 'message';
       content: RawObject[];
+      phase?: string | undefined;
     }
   | {
       type: 'function_call';
@@ -187,6 +188,7 @@ function readResponseOutputItem(
     return {
       type,
       content: readObjectArrayField(item, 'content') ?? [],
+      phase: readStringField(item, 'phase'),
     };
   }
 
@@ -211,6 +213,13 @@ function readResponseOutputItem(
 
   return { type: 'other' };
 }
+
+/** What a message is, where its service says so. */
+const said = (phase: string | undefined): { phase?: string } => (phase === undefined ? {} : { phase });
+/** How many calls the answer had written by then, where it had any. */
+const written = (calls: number): { after?: number } => (calls === 0 ? {} : { after: calls });
+/** Of a second message on: which it is. */
+const apart = (message: number): { _message?: number } => (message < 2 ? {} : { _message: message });
 
 function responseStreamIndex(
   itemId: string | undefined,
@@ -453,6 +462,19 @@ function convertMessage(
   }
 
   const result: ResponseInputItem[] = [];
+  let calls = 0;
+  /** The calls an answer had written by then, where they stood: with its items in another order it is not the answer that was given, and what was read of it before is not found again. */
+  const callsBefore = (after: number): void => {
+    for (; calls < Math.min(after, message.toolCalls.length); calls += 1) {
+      const toolCall = message.toolCalls[calls]!;
+      result.push({
+        arguments: toolCall.arguments ?? '{}',
+        call_id: toolCall.id,
+        name: toolCall.name,
+        type: 'function_call',
+      });
+    }
+  };
 
   // Process content parts
   if (message.content.length > 0) {
@@ -461,10 +483,12 @@ function convertMessage(
     const flushPendingParts = (): void => {
       if (pendingParts.length === 0) return;
       if (role === 'assistant') {
+        const [first] = pendingParts;
         result.push({
           content: contentPartsToOutputItems(pendingParts),
           role,
           type: 'message',
+          ...(first?.type === 'text' && first.phase !== undefined ? { phase: first.phase } : {}),
         });
       } else {
         result.push({
@@ -481,6 +505,11 @@ function convertMessage(
     while (i < n) {
       const part = message.content[i];
       if (part === undefined) break;
+      const after = part.type === 'text' || part.type === 'think' ? (part.after ?? 0) : 0;
+      if (after > calls) {
+        flushPendingParts();
+        callsBefore(after);
+      }
       if (part.type === 'think') {
         // Flush accumulated non-reasoning parts first
         flushPendingParts();
@@ -492,7 +521,7 @@ function convertMessage(
           const nextPart = message.content[i];
           if (nextPart === undefined) break;
           if (nextPart.type !== 'think') break;
-          if (nextPart.encrypted !== encryptedValue || nextPart.field !== part.field) break;
+          if (nextPart.encrypted !== encryptedValue || nextPart.field !== part.field || nextPart.after !== part.after) break;
           texts.push(nextPart.think || '');
           i += 1;
         }
@@ -505,6 +534,8 @@ function convertMessage(
           encrypted_content: encryptedValue,
         });
       } else {
+        // An answer's texts are kept apart only where they were messages of their own.
+        if (role === 'assistant') flushPendingParts();
         pendingParts.push(part);
         i += 1;
       }
@@ -514,15 +545,7 @@ function convertMessage(
     flushPendingParts();
   }
 
-  // Handle tool calls
-  for (const toolCall of message.toolCalls) {
-    result.push({
-      arguments: toolCall.arguments ?? '{}',
-      call_id: toolCall.id,
-      name: toolCall.name,
-      type: 'function_call',
-    });
-  }
+  callsBefore(message.toolCalls.length);
 
   return result;
 }
@@ -611,20 +634,24 @@ export class OpenAIResponsesStreamedMessage implements StreamedMessage {
 
     const output = readObjectArrayField(response, 'output');
     if (output === undefined) return;
+    let calls = 0;
+    let messages = 0;
 
     for (const item of output) {
       const outputItem = readResponseOutputItem(item, 'response.output item');
 
       if (outputItem.type === 'message') {
+        messages += 1;
         for (const contentItem of outputItem.content) {
           if (contentItem['type'] === 'output_text') {
             const text = readStringField(contentItem, 'text');
             if (text !== undefined) {
-              yield { type: 'text', text };
+              yield { type: 'text', text, ...said(outputItem.phase), ...written(calls), ...apart(messages) };
             }
           }
         }
       } else if (outputItem.type === 'function_call') {
+        calls += 1;
         yield {
           type: 'function',
           id: functionCallId(outputItem.callId),
@@ -640,6 +667,7 @@ export class OpenAIResponsesStreamedMessage implements StreamedMessage {
             type: 'think',
             think: text,
             ...(itself ? { field: REASONING_TEXT } : {}),
+            ...written(calls),
           };
           if (outputItem.encryptedContent !== undefined) {
             (thinkPart as { encrypted: string }).encrypted = outputItem.encryptedContent;
@@ -657,6 +685,9 @@ export class OpenAIResponsesStreamedMessage implements StreamedMessage {
     let unindexedFunctionCallArguments: string | undefined;
     /** What came of the reasoning sealed, with the item it belongs to. */
     const sealed = new Set<string>();
+    /** The message whose words come now, and how many calls were written before it. */
+    let message: { readonly n: number; phase: string | undefined; spoke: boolean } = { n: 0, phase: undefined, spoke: false };
+    let calls = 0;
 
     const hasFunctionCallArguments = (streamIndex: number | string | undefined): boolean =>
       streamIndex === undefined
@@ -745,7 +776,8 @@ export class OpenAIResponsesStreamedMessage implements StreamedMessage {
           case 'response.output_text.delta':
           // A refusal comes in events of its own, with no text beside it.
           case 'response.refusal.delta':
-            yield { type: 'text', text: requireStringField(chunk, 'delta', type) };
+            message.spoke = true;
+            yield { type: 'text', text: requireStringField(chunk, 'delta', type), ...said(message.phase), ...written(calls), ...apart(message.n) };
             break;
           case 'response.created':
           case 'response.in_progress': {
@@ -773,7 +805,10 @@ export class OpenAIResponsesStreamedMessage implements StreamedMessage {
             // Responses API `response.id`. Do NOT overwrite `this._id` — it
             // would clobber the real response id (or leave it undefined for
             // tool-call items that have no `item.id`).
+            // Told apart by their order: some give the same item another id with every event.
+            if (item.type === 'message') message = { n: message.n + 1, phase: item.phase, spoke: false };
             if (item.type === 'function_call') {
+              calls += 1;
               // The Responses API routes streaming argument deltas via
               // `item_id`, which matches `item.id` on output_item.added.
               // Preserve the snapshot (when the gateway ships one) so the
@@ -798,8 +833,11 @@ export class OpenAIResponsesStreamedMessage implements StreamedMessage {
             const item = readResponseOutputItem(chunk['item'], `${type}.item`);
             const outputIndex = readNumberField(chunk, 'output_index');
             // Same as output_item.added: `item.id` is not the response id.
-            if (item.type === 'reasoning') {
-              const thinkPart: StreamedMessagePart = { type: 'think', think: '' };
+            if (item.type === 'message' && item.phase !== undefined && item.phase !== message.phase && message.spoke) {
+              message.phase = item.phase;
+              yield { type: 'text', text: '', ...said(item.phase), ...written(calls), ...apart(message.n) };
+            } else if (item.type === 'reasoning') {
+              const thinkPart: StreamedMessagePart = { type: 'think', think: '', ...written(calls) };
               if (item.encryptedContent !== undefined) {
                 (thinkPart as { encrypted: string }).encrypted = item.encryptedContent;
                 sealed.add(item.encryptedContent);
@@ -840,13 +878,13 @@ export class OpenAIResponsesStreamedMessage implements StreamedMessage {
             break;
           }
           case 'response.reasoning_summary_part.added':
-            yield { type: 'think', think: '' };
+            yield { type: 'think', think: '', ...written(calls) };
             break;
           case 'response.reasoning_summary_text.delta':
-            yield { type: 'think', think: requireStringField(chunk, 'delta', type) };
+            yield { type: 'think', think: requireStringField(chunk, 'delta', type), ...written(calls) };
             break;
           case 'response.reasoning_text.delta':
-            yield { type: 'think', think: requireStringField(chunk, 'delta', type), field: REASONING_TEXT };
+            yield { type: 'think', think: requireStringField(chunk, 'delta', type), field: REASONING_TEXT, ...written(calls) };
             break;
           case 'response.completed':
           case 'response.incomplete': {
@@ -863,9 +901,11 @@ export class OpenAIResponsesStreamedMessage implements StreamedMessage {
             }
             this._captureFinishReasonFromResponse(responseObject);
             // Some give what is sealed only here, when the whole answer is done.
+            let before = 0;
             for (const raw of readObjectArrayField(responseObject, 'output') ?? []) {
+              if (raw['type'] === 'function_call') before += 1;
               const encrypted = raw['type'] === 'reasoning' ? readStringField(raw, 'encrypted_content') : undefined;
-              if (encrypted !== undefined && encrypted !== '' && !sealed.has(encrypted)) yield { type: 'think', think: '', encrypted };
+              if (encrypted !== undefined && encrypted !== '' && !sealed.has(encrypted)) yield { type: 'think', think: '', encrypted, ...written(before) };
             }
             break;
           }

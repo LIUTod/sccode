@@ -237,6 +237,13 @@ export const script: Script = (request, kit) => {
   // Names its next step and takes none, however often it is asked on (`selftest/ends.ts`); gone on with, it does.
   if (/^Turn \d+ was cut off .* named a next step/.test(kit.last)) return kit.wait(300).then(() => kit.say('日志中没有错误，登录接口的超时来自刷新令牌的请求。'));
   if (/^(A scheduled task .*)?未完：|^That answer ended by naming a next step/.test(kit.last)) return kit.wait(300).then(() => kit.say('我来看一下登录接口的日志。'));
+  // Words its service marks as said on the way, with no step after them; asked on, it takes one and answers.
+  if (kit.last.startsWith('途中：'))
+    return kit
+      .wait(300)
+      .then(() => kit.say('我已经看完两个文件，问题在超时设置。'))
+      .then((one) => ('said' in one && one.said !== undefined ? { ...one, said: one.said.map((part) => (part.type === 'text' ? { ...part, phase: 'commentary' } : part)) } : one));
+  if (/^That answer was words on the way/.test(kit.last)) return kit.wait(300).then(() => (step === 0 ? kit.call([{ tool: 'shell', args: { command: 'echo "timeout = 30"' } }]) : kit.say('超时改为 30 秒，测试通过。')));
   if (last.startsWith('成员未完')) return step === 0 ? Promise.resolve(kit.call([{ tool: 'member', args: { name: '日志', task: '未完：核对登录接口的日志。' } }, ...(last.includes('两个') ? [{ tool: 'member', args: { name: '令牌', task: '核对刷新令牌的有效期。' } }] : [])])) : kit.say('有成员没有执行它说的下一步。');
   // A turn cut off, gone on with: what the model was told is in front of it.
   if (last.includes('中断：')) return kit.wait(600).then(() => kit.say('已核对：迁移在中断前已完成，未重复执行。索引已重建，测试通过。'));

@@ -35,7 +35,7 @@ export function appWords(text: string): string | undefined {
   const scheduled = /^A scheduled task \([^)]*\)\. No one is watching this run\. ([\s\S]*)$/.exec(text);
   if (scheduled !== null) return t('定时任务：{task}', { task: scheduled[1]!.trim() });
   if (/^The model service cut that answer off/.test(text)) return t('回复达到模型的输出上限，已自动继续');
-  if (/^That answer (?:held a tool call written as words|came back empty|ended by naming a next step)/.test(text)) return t('回复未完成，已自动继续');
+  if (/^That answer (?:held a tool call written as words|came back empty|ended by naming a next step|was words on the way)/.test(text)) return t('回复未完成，已自动继续');
   const limit = dayLimitIn(text);
   if (limit !== undefined) return t('已达到定时任务的每日上限（{n} token），本次运行到此结束', { n: tokens(limit) });
   const restarted = /^sccode stopped at \S+ and started again at \S+; turn (\d+) did not finish\./.exec(text);

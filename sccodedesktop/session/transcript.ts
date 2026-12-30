@@ -127,6 +127,14 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 export const partsOf = (line: { readonly text?: string; readonly parts?: readonly Part[] }): Part[] => (line.parts !== undefined ? [...line.parts] : line.text !== undefined ? [{ type: 'text', text: line.text }] : []);
 
+/** An answer as it reads: what its service gave as several messages is so many paragraphs. */
+function asRead(parts: Part[]): Part[] {
+  const texts = parts.flatMap((part) => (part.type === 'text' && part.text.trim() !== '' ? [part.text] : []));
+  if (texts.length < 2) return parts;
+  const first = parts.findIndex((part) => part.type === 'text');
+  return parts.flatMap((part, at): Part[] => (part.type !== 'text' ? [part] : at === first ? [{ type: 'text', text: texts.join('\n\n') }] : []));
+}
+
 /** The turns from `n` back to the start, along `after`, oldest first. */
 const chainOf = (after: ReadonlyMap<number, number>, n: number): number[] => [...backFrom(after, n)].reverse();
 
@@ -201,7 +209,7 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
           const why = handoffRequest(line.text ?? '');
           if (why !== undefined) wanted ??= { line: line.line, ...(why === 'asked' ? { asked: true as const } : {}) };
         }
-        open.items.push({ kind: 'words', who: line.who, parts: partsOf(line), at: line.at, line: line.line, ...(line.typedAt === undefined ? {} : { typedAt: line.typedAt }), ...(line.stopped === true ? { stopped: true } : {}), ...(line.heard === true ? { heard: true } : {}), ...(line.who !== 'agent' || thinkMs === undefined ? {} : { thinkMs }), ...(line.handoff === true ? { handoff: true } : {}) });
+        open.items.push({ kind: 'words', who: line.who, parts: line.who === 'agent' ? asRead(partsOf(line)) : partsOf(line), at: line.at, line: line.line, ...(line.typedAt === undefined ? {} : { typedAt: line.typedAt }), ...(line.stopped === true ? { stopped: true } : {}), ...(line.heard === true ? { heard: true } : {}), ...(line.who !== 'agent' || thinkMs === undefined ? {} : { thinkMs }), ...(line.handoff === true ? { handoff: true } : {}) });
         if (line.who === 'agent') thinkMs = undefined;
         if (line.who === 'agent' && line.handoff !== true && partsOf(line).some((part) => part.type === 'text' && part.text.trim() !== '')) answered = true;
         work = undefined;

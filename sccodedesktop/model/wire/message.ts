@@ -3,6 +3,10 @@ export type Role = 'system' | 'user' | 'assistant' | 'tool';
 export interface TextPart {
   type: 'text';
   text: string;
+  phase?: string; // What its service says this message is: said on the way, or the answer itself. It goes back with it
+  after?: number; // How many calls of the same answer were written before it, where there were any
+  /** Which of the answer's messages it belongs to: two are never joined. Not kept on a Message. @internal */
+  _message?: number;
 }
 
 export interface ThinkPart {
@@ -10,6 +14,7 @@ export interface ThinkPart {
   think: string;
   encrypted?: string; // Provider-specific reasoning signature
   field?: string; // What it came in, where that is not the usual: the field of a chat message, the kind of a reasoning item's piece
+  after?: number; // As a text's
 }
 
 export interface ImageURLPart {
@@ -127,7 +132,7 @@ export function isToolCallPart(part: StreamedMessagePart): part is ToolCallPart 
  * Merge `source` into `target` in-place for streaming accumulation.
  *
  * Supported combinations:
- * - TextPart + TextPart -> concatenate text
+ * - TextPart + TextPart -> concatenate text (refuse if of two messages)
  * - ThinkPart + ThinkPart -> concatenate think (refuse if target.encrypted already set)
  * - ToolCall + ToolCallPart -> append arguments
  *
@@ -144,7 +149,14 @@ export function isToolCallPart(part: StreamedMessagePart): part is ToolCallPart 
 export function mergeInPlace(target: StreamedMessagePart, source: StreamedMessagePart): boolean {
   // TextPart + TextPart
   if (target.type === 'text' && source.type === 'text') {
+    if (target._message !== source._message) {
+      return false;
+    }
     target.text += source.text;
+    // Some say what a message is only once it is over.
+    if (source.phase !== undefined) {
+      target.phase = source.phase;
+    }
     return true;
   }
 

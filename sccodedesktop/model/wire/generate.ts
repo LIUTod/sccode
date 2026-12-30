@@ -309,6 +309,7 @@ function flushPart(
   toolCallIndexMap: Map<number | string, number>,
 ): void {
   if (isContentPart(part)) {
+    if (part.type === 'text') delete part._message;
     message.content.push(part);
     return;
   }

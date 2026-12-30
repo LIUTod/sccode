@@ -41,11 +41,18 @@ describe('a turn as it reads', () => {
     expect(news(named)).toBe('Turn 1 was cut off at 2026-12-17T09:00:03.000Z: the answer that ended it named a next step, and nothing of that step was done.');
     expect(news(ended({ left: 'written' }))).toContain('held a tool call written as words');
     expect(news(ended({ left: 'empty' }))).toContain('had no words');
+    expect(news(ended({ left: 'commentary' }))).toBe('Turn 1 was cut off at 2026-12-17T09:00:03.000Z: the answer that ended it was words on the way, as the model service marks them.');
+    expect(turnLine(ended({ left: 'commentary' }), 'zh')).toMatch(/^最后的回复只是中途说明，没有最终回复 · /);
     // The answer reached the output limit each time it was asked for the rest of it.
     expect(cutOff(ended({ reason: 'cut' }))).toBe('limit');
     expect(news(ended({ reason: 'cut' }))).toContain('reached the output limit');
     // A record from before says nothing of it.
     expect([ended({}).left, cutOff(ended({}))]).toEqual([undefined, undefined]);
+  });
+
+  it('several messages of one answer read as so many paragraphs, whatever stood between them', () => {
+    const [said] = transcript(record({ kind: 'session', format: 1, id: 's', project: '/p', app: 't', parent: null, from: null }, { kind: 'turn-start', n: 1, after: 0, by: 'person' }, { kind: 'said', who: 'agent', parts: [{ type: 'text', text: 'I read both.', phase: 'commentary' }, { type: 'think', text: 'So.' }, { type: 'text', text: 'Now the test.', phase: 'commentary', after: 1 }] })).turns[0]!.items;
+    expect(said).toMatchObject({ kind: 'words', parts: [{ type: 'text', text: 'I read both.\n\nNow the test.' }, { type: 'think', text: 'So.' }] });
   });
 
   it('cut off by a crash, it is over when it was last at work, not when its record was opened again and mended', () => {

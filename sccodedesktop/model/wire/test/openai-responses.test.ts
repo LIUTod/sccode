@@ -1291,6 +1291,73 @@ describe('OpenAIResponsesChatProvider', () => {
       ]);
     });
 
+    /** What a stream of these events is put together to, as the caller of the provider has it. */
+    async function assembled(events: Array<Record<string, unknown>>): Promise<Message> {
+      const provider = createProvider();
+      ((provider as any)._client.responses as unknown as Record<string, unknown>)['create'] = vi.fn().mockResolvedValue((async function* () { yield* events; })());
+      return (await generate(provider, '', [], [])).message;
+    }
+    const message = (index: number, phase: string | undefined, words: string[], says: 'added' | 'done' = 'added'): Array<Record<string, unknown>> => [
+      { type: 'response.output_item.added', output_index: index, item: { type: 'message', id: `msg_${index}`, role: 'assistant', content: [], ...(says === 'added' && phase !== undefined ? { phase } : {}) } },
+      ...words.map((delta) => ({ type: 'response.output_text.delta', item_id: `msg_${index}`, output_index: index, delta })),
+      { type: 'response.output_item.done', output_index: index, item: { type: 'message', id: `msg_${index}`, role: 'assistant', content: [{ type: 'output_text', text: words.join('') }], ...(phase === undefined ? {} : { phase }) } },
+    ];
+    const reasoning = (index: number, sealed: string): Array<Record<string, unknown>> => [
+      { type: 'response.output_item.added', output_index: index, item: { type: 'reasoning', id: `rs_${index}`, summary: [] } },
+      { type: 'response.reasoning_summary_text.delta', output_index: index, delta: `thought ${index}` },
+      { type: 'response.output_item.done', output_index: index, item: { type: 'reasoning', id: `rs_${index}`, summary: [], encrypted_content: sealed } },
+    ];
+    const call = (index: number, id: string): Array<Record<string, unknown>> => [
+      { type: 'response.output_item.added', output_index: index, item: { type: 'function_call', id: `fc_${index}`, call_id: id, name: 'add', arguments: '' } },
+      { type: 'response.function_call_arguments.delta', output_index: index, item_id: `fc_${index}`, delta: '{}' },
+      { type: 'response.output_item.done', output_index: index, item: { type: 'function_call', id: `fc_${index}`, call_id: id, name: 'add', arguments: '{}' } },
+    ];
+    const completed = { type: 'response.completed', response: { id: 'r', status: 'completed', output: [] } };
+
+    it('what its service says a message is stays with its words, said as it begins or only as it ends; two messages are two', async () => {
+      expect((await assembled([...message(0, 'commentary', ['I read', ' both.']), ...message(1, 'final_answer', ['Done.']), completed])).content).toEqual([
+        { type: 'text', text: 'I read both.', phase: 'commentary' },
+        { type: 'text', text: 'Done.', phase: 'final_answer' },
+      ]);
+      expect((await assembled([...message(0, 'commentary', ['On ', 'it.'], 'done'), completed])).content).toEqual([{ type: 'text', text: 'On it.', phase: 'commentary' }]);
+      // Of one that says nothing of it, nothing is made up, and its messages are two all the same.
+      expect((await assembled([...message(0, undefined, ['One.']), ...message(1, undefined, ['Two.']), completed])).content).toEqual([{ type: 'text', text: 'One.' }, { type: 'text', text: 'Two.' }]);
+    });
+
+    it('goes back as it came: every message with what it is, and each item where it stood among the calls', async () => {
+      const came = await assembled([...reasoning(0, 'seal-0'), ...message(1, 'commentary', ['Both files.']), ...call(2, 'c1'), ...reasoning(3, 'seal-3'), ...message(4, 'commentary', ['And the test.']), ...call(5, 'c2'), completed]);
+      const body = await captureRequestBody(createProvider(), '', [], [came]);
+      const items = body['input'] as Array<Record<string, unknown>>;
+      expect(items.map((one) => [one['type'], one['phase'] ?? one['encrypted_content'] ?? one['call_id']])).toEqual([
+        ['reasoning', 'seal-0'],
+        ['message', 'commentary'],
+        ['function_call', 'c1'],
+        ['reasoning', 'seal-3'],
+        ['message', 'commentary'],
+        ['function_call', 'c2'],
+      ]);
+      // One answered in one go, as every answer kept before was read: its words, then its calls.
+      const before = await captureRequestBody(createProvider(), '', [], [{ role: 'assistant', content: [{ type: 'text', text: 'Both.' }], toolCalls: [{ type: 'function', id: 'c1', name: 'add', arguments: '{}' }] }]);
+      expect(before['input']).toEqual([
+        { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Both.', annotations: [] }] },
+        { type: 'function_call', call_id: 'c1', name: 'add', arguments: '{}' },
+      ]);
+    });
+
+    it('one whole, not streamed, says what its messages are as well', async () => {
+      const stream = new OpenAIResponsesStreamedMessage(
+        { id: 'r', status: 'completed', output: [
+          { type: 'message', phase: 'commentary', content: [{ type: 'output_text', text: 'First' }, { type: 'output_text', text: ' and second.' }] },
+          { type: 'function_call', call_id: 'c1', name: 'add', arguments: '{}' },
+          { type: 'message', phase: 'final_answer', content: [{ type: 'output_text', text: 'Done.' }] },
+        ] },
+        false,
+      );
+      const parts: StreamedMessagePart[] = [];
+      for await (const part of stream) parts.push(part);
+      expect(parts).toMatchObject([{ text: 'First', phase: 'commentary' }, { text: ' and second.', phase: 'commentary' }, { type: 'function', id: 'c1' }, { text: 'Done.', phase: 'final_answer', after: 1 }]);
+    });
+
     it('rejects function_call_arguments.done when it disagrees with streamed deltas', async () => {
       const events = [
         {

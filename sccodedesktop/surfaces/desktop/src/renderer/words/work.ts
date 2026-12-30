@@ -103,6 +103,7 @@ export const words: Readonly<Record<string, string>> = {
   重试本轮: 'Retry turn',
   '从中断处重新发送请求': 'Sends the request again from where it stopped',
   '继续|turn': 'Continue',
+  '发送“继续”': 'Send “Continue”',
   '补充|member': 'Added',
   '继续|member': 'Continued',
   '你|said': 'You',

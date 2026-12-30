@@ -19,7 +19,7 @@ import { unreached } from './proxy.ts';
 import { fieldOf, givenBack, saidOfThinking, wantedBy, wantsOtherwise, type Wanted } from './thinking-back.ts';
 import { APIConnectionError, APIFinishReasonError, APIProviderRateLimitError, APIStatusError } from './wire/errors.ts';
 import { generate, type GenerateResult } from './wire/generate.ts';
-import type { ContentPart, Message, StreamedMessagePart } from './wire/message.ts';
+import { mergeInPlace, type ContentPart, type Message } from './wire/message.ts';
 import type { ChatProvider, StreamedMessage, ThinkingEffort } from './wire/provider.ts';
 import { waysByName, type ThinkingWays } from './wire/thinking.ts';
 import { resolveDefaultMaxTokens } from './wire/providers/anthropic.ts';
@@ -193,7 +193,7 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
       let away: { readonly since: string; readonly tries: number; ms: number } | undefined;
       for (;;) {
         // Each attempt starts empty: nothing of a retried attempt is kept, and what it used is told apart from the next one's (`before`).
-        const written: Part[] = [];
+        const written: ContentPart[] = [];
         const started = Date.now();
         let first: number | undefined;
         const writes = composing();
@@ -210,14 +210,20 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
               first ??= Date.now() - started;
               const writing = writes.heard(part, Date.now());
               if (writing !== undefined) return live(writing);
-              const said = fromStreamed(part);
-              if (said === undefined) return;
-              append(written, said);
-              live({ kind: 'delta', part: said });
+              if (part.type !== 'text' && part.type !== 'think') return;
+              const piece = fromContent(part)!;
+              const spoke = written.some((one) => one.type === 'text' && one.text !== '');
+              // Joined as the finished answer will hold them. A thinking block's signature comes as a later piece with no
+              // words, and ends the block: what follows is another one, signed by itself.
+              const last = written.at(-1);
+              const joined = last !== undefined && mergeInPlace(last, part);
+              if (!joined) written.push(part);
+              // Another message of the same answer: apart from the last one on the screen as well.
+              live({ kind: 'delta', part: !joined && spoke && piece.type === 'text' ? { type: 'text', text: `\n\n${piece.text}` } : piece });
             },
           }, { signal, onStream: (stream) => { opened = stream; }, ...(signed === undefined ? {} : { auth: { apiKey: signed } }) });
           sight.took(pictures);
-          if (signal.aborted) return stopped(written, spent());
+          if (signal.aborted) return stopped(partsOf(written), spent());
           if (result.finishReason !== null) end.marked = true;
           else {
             const last = tries >= retry.retries;
@@ -234,7 +240,7 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
           return outcome;
         } catch (error) {
           const ended = spent();
-          if (written.length > 0) shown = written;
+          if (written.length > 0) shown = partsOf(written);
           if (signal.aborted) return stopped(shown, ended);
           // A request the service answered counts what the service reported, however it ended.
           const cost = opened !== undefined ? { cost: ended } : ended.before === undefined ? {} : { cost: { before: ended.before } };
@@ -365,7 +371,7 @@ const FILLED = 16_000;
  * another time) are thrown as retryable errors, so they take the same path as a broken connection. An answer with no words and no calls stands as what it is: cut, withheld, or empty. `tools`: the names of those it was asked with.
  */
 function outcomeOf(result: GenerateResult, cost: Cost, tools: readonly string[]): Answer | Failure {
-  const came = result.message.content.map(fromContent).filter((part): part is Part => part !== undefined);
+  const came = partsOf(result.message.content);
   const { said, written } = withoutWritten(came, tools);
   const calls: ProposedCall[] = result.message.toolCalls.map((call) => {
     const text = call.arguments ?? '';
@@ -475,9 +481,9 @@ function wrap(content: ContentPart[], tag: string): ContentPart[] {
 function contentOf(part: Part, pictures: Prepared): ContentPart[] {
   switch (part.type) {
     case 'text':
-      return part.text === '' ? [] : [{ type: 'text', text: part.text }];
+      return part.text === '' ? [] : [{ type: 'text', text: part.text, ...(part.phase === undefined ? {} : { phase: part.phase }), ...(part.after === undefined ? {} : { after: part.after }) }];
     case 'think':
-      return [{ type: 'think', think: part.text, ...(part.opaque === undefined ? {} : { encrypted: part.opaque }), ...(part.field === undefined ? {} : { field: part.field }) }];
+      return [{ type: 'think', think: part.text, ...(part.opaque === undefined ? {} : { encrypted: part.opaque }), ...(part.field === undefined ? {} : { field: part.field }), ...(part.after === undefined ? {} : { after: part.after }) }];
     case 'image':
       // A file is read and goes with the question; the session gives absolute paths. Words stand for one that does not go.
       return [pictures.contentOf(part)];
@@ -488,22 +494,8 @@ function contentOf(part: Part, pictures: Prepared): ContentPart[] {
 }
 
 function fromContent(part: ContentPart): Part | undefined {
-  if (part.type === 'text') return { type: 'text', text: part.text };
-  if (part.type === 'think') return { type: 'think', text: part.think, ...(part.encrypted === undefined ? {} : { opaque: part.encrypted }), ...(part.field === undefined ? {} : { field: part.field }) };
+  if (part.type === 'text') return { type: 'text', text: part.text, ...(part.phase === undefined ? {} : { phase: part.phase }), ...(part.after === undefined ? {} : { after: part.after }) };
+  if (part.type === 'think') return { type: 'think', text: part.think, ...(part.encrypted === undefined ? {} : { opaque: part.encrypted }), ...(part.field === undefined ? {} : { field: part.field }), ...(part.after === undefined ? {} : { after: part.after }) };
   return undefined;
 }
-
-function fromStreamed(part: StreamedMessagePart): Part | undefined {
-  if (part.type === 'text' || part.type === 'think') return fromContent(part);
-  return undefined;
-}
-
-/** Streamed pieces of the same kind join into one part, as the finished answer will hold them. */
-function append(parts: Part[], part: Part): void {
-  const last = parts.at(-1);
-  if (last?.type === 'text' && part.type === 'text') parts[parts.length - 1] = { type: 'text', text: last.text + part.text };
-  // A thinking block's signature comes as a later piece with no words, and ends the block: what follows is another one,
-  // signed by itself. Under one signature two could not go back.
-  else if (last?.type === 'think' && last.opaque === undefined && part.type === 'think') parts[parts.length - 1] = { ...last, ...part, text: last.text + part.text };
-  else parts.push(part);
-}
+const partsOf = (content: readonly ContentPart[]): Part[] => content.flatMap((part) => fromContent(part) ?? []);
