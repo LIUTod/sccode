@@ -156,6 +156,7 @@ interface Request {
 /** One running Python, and the table it is shut in to. */
 interface Running {
   readonly child: ChildProcess;
+  readonly began: Date;
   readonly requests: Writable;
   readonly table: string;
   /** The folder the driver saves figures in, as given to it, and where it really is. */
@@ -244,7 +245,7 @@ export function pythonHand(setup: PythonSetup): PythonHand {
       return `Python could not start: ${error instanceof Error ? error.message : String(error)}`;
     }
     guarded(child);
-    const session: Running = { child, requests: child.stdio[3] as Writable, table: JSON.stringify(table), figures, figuresReal, current: undefined, given: 0, between: '' };
+    const session: Running = { child, began: new Date(), requests: child.stdio[3] as Writable, table: JSON.stringify(table), figures, figuresReal, current: undefined, given: 0, between: '' };
     const toOutput = (text: string): void => {
       if (text === '') return;
       if (session.current !== undefined) session.current.take(text);
@@ -416,6 +417,7 @@ export function pythonHand(setup: PythonSetup): PythonHand {
           const whole = output.end();
           const its = jobs!.adopt(ctx.call, code, session.child, true, {
             began,
+            since: session.began,
             moved: by,
             ...(limit === undefined ? {} : { until: interruptedAt(limit) }),
             before: whole.then(({ body, kept }) => (kept === undefined ? { text: body } : { file: kept.absolute })),

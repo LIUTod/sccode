@@ -468,6 +468,35 @@ describe.skipIf(python === undefined)('code a turn waits for no longer', { timeo
     expect(job()!.tail).toMatch(/\(stopped: the person set read-only; Python was ended, its variables are gone, and the next call starts a new session\)\n$/);
   });
 
+  it.skipIf(process.platform === 'win32')('left at work by an sccode that is gone, it is ended as sccode opens again, however long its Python was there before it', async () => {
+    const began = Date.now();
+    // Some sandboxes refuse the program that says when a process began: here it is one of the test's own.
+    const bin = mkdtempSync(join(tmpdir(), 'sccode-ps-'));
+    made.push(bin);
+    writeFileSync(join(bin, 'ps'), `#!/bin/sh\necho '${new Date(began).toUTCString().replace(/^(\w+), (\d+) (\w+) (\d+) (\S+) GMT$/, '$1 $3 $2 $5 $4')}'\n`, { mode: 0o755 });
+    vi.stubEnv('PATH', `${bin}:${process.env['PATH'] ?? ''}`);
+    const { ctx, live } = context(undefined, 'c1.2');
+    const its = setup({ front: { ms: 1, over: () => void seen(() => live.join('').includes('early')).then(() => its.hand.letGo('c1.2')?.go('time')) } });
+    const pid = Number(text(await its.hand.run({ code: 'import os\nos.getpid()' }, context().ctx)));
+    expect(pid).toBeGreaterThan(1);
+    try {
+      vi.useFakeTimers({ toFake: ['Date'], now: began + 60_000 });
+      await its.hand.run({ code: HOLDS }, ctx);
+      expect(new Jobs(its.files, () => undefined).list()).toMatchObject([{ id: 'c1.2', ended: { lost: 'ended' } }]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
+    const runs = (): boolean => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    };
+    await seen(() => !runs());
+  });
+
   it('figures it leaves open are kept, and where is said; a long output is whole in its file', async () => {
     const { over, printed, job, files, project } = await moved(`import matplotlib.pyplot as plt\nprint("x" * 30000)\n${HOLDS}\nplt.figure()\nprint("drawn", end="")`);
     writeFileSync(join(project, 'go'), '');

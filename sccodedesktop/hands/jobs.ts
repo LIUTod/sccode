@@ -69,6 +69,8 @@ export const waitedFor = ({ wake, moved, until, ended }: JobView): boolean => wa
 /** How a command comes to run in the background. */
 export interface Moving {
   readonly began?: Date;
+  /** When its process began, where that was before it did: one Python runs one code after another. */
+  readonly since?: Date;
   readonly moved?: NonNullable<JobView['moved']>;
   /** When it is stopped, having a time of its own. */
   readonly until?: Date;
@@ -95,6 +97,7 @@ interface Entry {
   /** None for one from before sccode last started. */
   readonly child?: ChildProcess;
   readonly stop?: (() => void) | undefined;
+  readonly since?: string | undefined;
   readonly stream?: WriteStream;
   /** Output held back until what came before it is written. */
   held?: string[];
@@ -104,8 +107,8 @@ interface Entry {
   telling?: ReturnType<typeof setTimeout>;
 }
 
-/** What `<id>.json` holds: the view without its tail (the file has it), the process, and why it is being stopped. */
-type Kept = Omit<JobView, 'tail' | 'output'> & { readonly pid?: number; readonly stopping?: string };
+/** What `<id>.json` holds: the view without its tail (the file has it), the process, since when that is there if longer than the command, and why it is being stopped. */
+type Kept = Omit<JobView, 'tail' | 'output'> & { readonly pid?: number; readonly since?: string; readonly stopping?: string };
 
 /** What it is known by, in a line. */
 const lineOf = (command: string): string => {
@@ -139,13 +142,13 @@ export class Jobs {
       } catch {
         continue;
       }
-      const { pid, stopping, ...view } = kept;
+      const { pid, since, stopping, ...view } = kept;
       const output = join(this.#folder, `${view.id}.txt`);
       const tail = tailOf(output);
       const entry: Entry = { view: { ...view, output, bytes: existsSync(output) ? statSync(output).size : view.bytes, tail }, tail, cut: false };
       this.#all.set(view.id, entry);
       if (view.ended !== undefined) continue;
-      entry.view = { ...entry.view, ended: { at: new Date().toISOString(), code: null, signal: null, ...(stopping === undefined ? {} : { stopped: stopping }), lost: endOrphan(pid, view.began) } };
+      entry.view = { ...entry.view, ended: { at: new Date().toISOString(), code: null, signal: null, ...(stopping === undefined ? {} : { stopped: stopping }), lost: endOrphan(pid, since ?? view.began) } };
       this.#keep(entry);
     }
     // By number, as they were started: a folder lists them by letter.
@@ -157,7 +160,7 @@ export class Jobs {
   /** How a job stands, written beside its output; whole or not at all. */
   #keep(entry: Entry): void {
     const { tail: _tail, output: _output, ...view } = entry.view;
-    const kept: Kept = { ...view, ...(entry.child?.pid === undefined ? {} : { pid: entry.child.pid }), ...(entry.stopping === undefined ? {} : { stopping: entry.stopping }) };
+    const kept: Kept = { ...view, ...(entry.child?.pid === undefined ? {} : { pid: entry.child.pid }), ...(entry.since === undefined ? {} : { since: entry.since }), ...(entry.stopping === undefined ? {} : { stopping: entry.stopping }) };
     const path = join(this.#folder, `${view.id}.json`);
     try {
       writeFileSync(`${path}.partial`, JSON.stringify(kept));
@@ -184,6 +187,7 @@ export class Jobs {
       view: { id, command, began: (moving.began ?? started).toISOString(), started: started.toISOString(), ...(moving.moved === undefined ? {} : { moved: moving.moved }), output, bytes: 0, tail: '', wake, ...(moving.until === undefined ? {} : { until: moving.until.toISOString() }) },
       child,
       stop: moving.stop,
+      since: moving.since?.toISOString(),
       stream,
       tail: '',
       cut: false,
