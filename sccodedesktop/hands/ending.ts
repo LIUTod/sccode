@@ -140,6 +140,17 @@ export function noteGroup(shell: string, env: Env, platform: NodeJS.Platform = p
 /** The group of a bash started here, by its own number; undefined when it is not known. */
 export const groupOf = (child: ChildProcess): number | undefined => known.get(child)?.();
 
+// ---------- a command on another machine
+
+/** What this computer's system says of one is only of the ssh it is reached by: it says itself what runs there, and ends it (`far/run.ts`). */
+export interface Elsewhere {
+  readonly remains: () => boolean;
+  readonly emptied: () => Promise<void>;
+  readonly end: (signal: NodeJS.Signals) => void;
+}
+const elsewhere = new WeakMap<ChildProcess, Elsewhere>();
+export const standsElsewhere = (child: ChildProcess, how: Elsewhere): void => void elsewhere.set(child, how);
+
 // ---------- what a shell that has ended left running
 
 /** A program may be ending just as the shell has: what is still there this much later was left (ms). */
@@ -156,6 +167,8 @@ const looking = new WeakMap<ChildProcess, () => void>();
  * other than Git's bash left: nothing says any more that it came from the command.
  */
 export async function remains(child: ChildProcess): Promise<boolean> {
+  const far = elsewhere.get(child);
+  if (far !== undefined) return far.remains();
   if (process.platform !== 'win32') {
     try {
       return child.pid !== undefined && process.kill(-child.pid, 0);
@@ -177,6 +190,8 @@ export async function leaves(child: ChildProcess): Promise<boolean> {
 
 /** Resolved once nothing runs in its group. */
 export async function emptied(child: ChildProcess): Promise<void> {
+  const far = elsewhere.get(child);
+  if (far !== undefined) return far.emptied();
   while (await remains(child)) {
     await new Promise<void>((again) => {
       looking.set(child, again);
@@ -205,6 +220,11 @@ function stepsFor(children: readonly ChildProcess[]): ReturnType<typeof steps> |
  */
 export function killGroup(child: ChildProcess, signal: NodeJS.Signals): Promise<void> {
   if (child.pid === undefined) return Promise.resolve();
+  const far = elsewhere.get(child);
+  if (far !== undefined) {
+    far.end(signal);
+    return Promise.resolve();
+  }
   if (process.platform === 'win32') {
     if (together !== undefined) {
       together.push(child);
