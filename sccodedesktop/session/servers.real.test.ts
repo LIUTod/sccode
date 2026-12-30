@@ -29,7 +29,7 @@ describe.runIf(process.env['CI'] !== undefined && process.platform === 'linux')(
     await new Promise((done) => free.once('listening', done));
     const { port } = free.address() as AddressInfo;
     await new Promise((done) => free.close(done));
-    writeFileSync(join(place, 'sshd_config'), [`ListenAddress 127.0.0.1:${String(port)}`, `HostKey ${join(place, 'host')}`, `AuthorizedKeysFile ${join(place, 'allowed')}`, `PidFile ${join(place, 'pid')}`, 'StrictModes no', 'UsePAM no', 'PasswordAuthentication no', ''].join('\n'));
+    writeFileSync(join(place, 'sshd_config'), [`ListenAddress 127.0.0.1:${String(port)}`, `HostKey ${join(place, 'host')}`, `AuthorizedKeysFile ${join(place, 'allowed')}`, `PidFile ${join(place, 'pid')}`, 'StrictModes no', 'UsePAM no', 'PasswordAuthentication no', 'Subsystem sftp internal-sftp', ''].join('\n'));
     sshd = spawn('/usr/sbin/sshd', ['-D', '-e', '-f', join(place, 'sshd_config')], { stdio: ['ignore', 'ignore', 'pipe'] });
     sshd.on('error', (error) => (said += error.message));
     sshd.stderr!.on('data', (text: Buffer) => (said += text.toString()));
