@@ -244,7 +244,8 @@ describe('the servers', () => {
       await until(() => state('db') === 'ok');
       servers.change('db', { lines: { disk: 0.5 } });
       await until(() => state('db') === 'over');
-      pass(1000);
+      pass(5 * 60_000);
+      await until(() => kinds(servers, 'db').filter((kind) => kind === 'over').length === n + 2);
     }
     expect(asked).toHaveLength(CHECKS_A_DAY);
     expect(asked.slice(1).every((one) => one === 'db over')).toBe(true);
@@ -347,6 +348,36 @@ describe('the servers', () => {
     await until(() => state('db') === 'ok');
     await stand(units(200, 5, 'failed'), 'over', MOST_NOTES + 10);
     expect(asked).toHaveLength(CHECKS_A_DAY);
+  });
+
+  test('what goes to and fro is told once, and again only when it lasts', async () => {
+    const { servers, made, state, pass, news } = begin({ 'db.example': { containers: 'job|Up 2 hours', disk: 0.8 } });
+    servers.add('db.example');
+    await until(() => state('db') === 'ok');
+    const stand = async (containers: string, disk: number, as: string): Promise<void> => {
+      made.set({ 'db.example': { containers, disk } });
+      pass(60_000);
+      await until(() => state('db') === as && servers.one('db')!.services.some(({ is }) => is === 'bad') === containers.includes('Restarting'));
+    };
+    for (let n = 0; n < 4; n += 1) {
+      await stand('job|Restarting (1) 5 seconds ago', 0.8, 'over');
+      await stand('job|Up 3 seconds', 0.8, 'ok');
+    }
+    expect(news).toEqual(['db failed job']);
+    expect(kinds(servers, 'db')).toEqual(['well', 'failed', 'added']);
+    // Down for good this time.
+    await stand('job|Restarting (1) 40 seconds ago', 0.8, 'over');
+    expect(news).toHaveLength(1);
+    pass(5 * 60_000);
+    await until(() => news.length === 2);
+    // The same of a disk about its line.
+    await stand('job|Up 2 minutes', 0.86, 'over');
+    expect(news.slice(2)).toEqual(['db over disk']);
+    await stand('job|Up 3 minutes', 0.84, 'ok');
+    await stand('job|Up 4 minutes', 0.86, 'over');
+    expect(news).toHaveLength(3);
+    pass(5 * 60_000);
+    await until(() => news.length === 4);
   });
 
   test('a server the file does not hold any more is not watched; one written into it is', async () => {

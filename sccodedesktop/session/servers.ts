@@ -170,6 +170,8 @@ export const LOOKED_MS = 15_000;
 const AGAIN_MS = [2_000, 5_000, 15_000, 30_000];
 /** How long a reading is over its line before the person is told; a full disk does not empty by itself. */
 export const LASTS_MS: Readonly<Record<ServerReading, number>> = { cpu: 5 * 60_000, memory: 5 * 60_000, disk: 0 };
+/** What was told of within the hour goes to and fro: it is told again only when it lasts. */
+const [LATELY_MS, LATELY_LASTS_MS] = [3_600_000, 5 * 60_000];
 export const AWAY_MS = 3 * 60_000;
 /** With no reading for longer than this it was not watched. */
 const UNWATCHED_MS = 10 * 60_000;
@@ -277,10 +279,10 @@ export function openServers(setup: ServersSetup): Servers {
     /** What was read last, also once it is away. */
     stood?: { readonly look: Look; readonly busy: number };
     services?: { readonly list: readonly ServiceNow[]; readonly others: number; readonly at: number };
-    /** Since when each reading is over its line, and whether that was told. */
-    over: Partial<Record<ServerReading, { readonly since: number; told: boolean; most?: { readonly name: string; readonly of: number } }>>;
-    /** What failed, and since when. */
-    failed: Map<string, { readonly since: number; readonly of: 'service' | 'container' }>;
+    /** Since when each reading is over its line, whether that lasted, and whether it was told. */
+    over: Partial<Record<ServerReading, { readonly since: number; lasted: boolean; told: boolean; most?: { readonly name: string; readonly of: number } }>>;
+    /** What failed, since when, and whether that was told. */
+    failed: Map<string, { readonly since: number; readonly of: 'service' | 'container'; told: boolean }>;
     away?: { readonly since: number; told: boolean; why: DialWhy; said: string };
     quiet: boolean;
     log: ServerLog;
@@ -348,7 +350,7 @@ export function openServers(setup: ServersSetup): Servers {
     if (failed !== undefined) return { what: 'service', name: failed[0], of: failed[1].of, since: new Date(failed[1].since).toISOString() };
     for (const id of ['disk', 'memory', 'cpu'] as const) {
       const over = one.over[id];
-      if (over?.told === true) return { what: id, since: new Date(over.since).toISOString(), ...(over.most === undefined ? {} : { most: over.most }) };
+      if (over?.lasted === true) return { what: id, since: new Date(over.since).toISOString(), ...(over.most === undefined ? {} : { most: over.most }) };
     }
     return undefined;
   };
@@ -367,6 +369,8 @@ export function openServers(setup: ServersSetup): Servers {
     return session;
   };
 
+  /** The same was told within the hour. */
+  const goesToAndFro = (one: Held, what: string, at: number, line?: number): boolean => one.log.notes.some((it) => ((it.kind === 'over' && it.what === what && it.line === line) || (it.kind === 'failed' && it.name === what)) && at - Date.parse(it.at) < LATELY_MS);
   /** How long each reading is over its line now, and what of that is news. */
   const measure = (one: Held): void => {
     const is = shares(one);
@@ -381,12 +385,13 @@ export function openServers(setup: ServersSetup): Servers {
         if (was.told) note(one, { at: new Date(at).toISOString(), kind: 'back', what: id, line, ms: at - was.since });
         continue;
       }
-      const over = was ?? (one.over[id] = { since: at, told: false });
+      const over = was ?? (one.over[id] = { since: at, lasted: false, told: false });
       if (id !== 'disk') {
         const most = mostOf(id, one.before?.look, one.last.look);
         if (most !== undefined) over.most = most;
       }
-      if (over.told || at - over.since < paces.lasts[id]) continue;
+      over.lasted ||= at - over.since >= paces.lasts[id];
+      if (!over.lasted || over.told || (at - over.since < LATELY_LASTS_MS && goesToAndFro(one, id, at, line))) continue;
       over.told = true;
       news(one, { at: new Date(at).toISOString(), kind: 'over', what: id, line });
     }
@@ -398,14 +403,20 @@ export function openServers(setup: ServersSetup): Servers {
     // Those that were so when it was added, or when sccode last looked, are no news.
     const known = new Set(first ? (one.log.last === undefined ? ailing : one.log.ailing) : one.log.ailing);
     for (const { name, kind, is } of list) {
-      if (is !== 'bad' || known.has(name)) continue;
-      one.failed.set(name, { since: at, of: kind });
+      if (is !== 'bad') continue;
+      if (!one.failed.has(name)) {
+        if (known.has(name)) continue;
+        one.failed.set(name, { since: at, of: kind, told: false });
+      }
+      const failed = one.failed.get(name)!;
+      if (failed.told || (at - failed.since < LATELY_LASTS_MS && goesToAndFro(one, name, at))) continue;
+      failed.told = true;
       news(one, { at: new Date(at).toISOString(), kind: 'failed', name, of: kind });
     }
-    for (const [name, { of }] of one.failed) {
+    for (const [name, { of, told }] of one.failed) {
       if (ailing.includes(name)) continue;
       one.failed.delete(name);
-      note(one, { at: new Date(at).toISOString(), kind: 'well', name, of });
+      if (told) note(one, { at: new Date(at).toISOString(), kind: 'well', name, of });
     }
     one.log = { ...one.log, ailing };
   };
