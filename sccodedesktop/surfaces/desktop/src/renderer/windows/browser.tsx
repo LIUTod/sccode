@@ -7,6 +7,8 @@
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 
+import { standIn } from '@sccode/session/standinpath';
+
 import { hostOf, partsOf } from '../address.ts';
 import { bridge } from '../bridge.ts';
 import { Segmented } from '../controls.tsx';
@@ -16,12 +18,13 @@ import { LineFoot, over, Tabs, toggleSteps, useFills } from '../enlarged.tsx';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { useLate } from '../late.ts';
+import { openOutside } from '../following.ts';
 import { keyInput, modifiersOf, ownKey, placed, type Own } from '../pagehands.ts';
 import { chooseEngine, deed, drawn, ENGINES, failureOf, input, nameOf, onPicture, pages, remember, useBrowser, visit, watch, type BrowserView, type PageView, type StepView } from '../pages.ts';
 import { copiedAnew } from '../picturecopy.ts';
 import { causeOf } from '../problems.ts';
 import { showConversation } from '../panels.tsx';
-import { openPage, showPlace } from '../saved.ts';
+import { showPlace } from '../saved.ts';
 import { useStore } from '../store.ts';
 import { Elsewhere, Follow, middleCloses, More } from '../tabbed.tsx';
 import { ago, clockFull } from '../when.ts';
@@ -437,7 +440,7 @@ function Bar({ page, held, field, session, picking, onPick, onGo }: { readonly p
         <Icon name="pick" />
       </button>
       {web ? (
-        <button type="button" className="icon" data-act="outside" aria-label={t('在系统浏览器中打开')} title={t('在系统浏览器中打开')} onClick={() => void openPage(page.url)}>
+        <button type="button" className="icon" data-act="outside" aria-label={t('在系统浏览器中打开')} title={t('在系统浏览器中打开')} onClick={() => openOutside(page.url, project === undefined ? undefined : standIn(project)?.server)}>
           <Icon name="external" />
         </button>
       ) : null}

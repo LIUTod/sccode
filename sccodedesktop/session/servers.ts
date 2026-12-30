@@ -13,7 +13,7 @@ import { isIP } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { addressIn, busyBetween, dial, FarError, farMachine, FOR_OURS, knownHosts, mostOf, nameFor, onPath, openAskpass, ownChannel, shownAs, sshConfig, wayTo, type Address, type Askpass, type Dial, type DialEvent, type DialWhy, type Environment, type FarMachine, type HostKey, type KnownHost, type Program, type Prompt, type Reached, type ServerLook as Look, type ServiceNow, type Wanted, type Way } from '@sccode/hands';
+import { addressIn, busyBetween, dial, FarError, farMachine, FOR_OURS, knownHosts, mostOf, nameFor, onPath, openAskpass, openPort, ownChannel, shownAs, sshConfig, thereAs, wayTo, type Address, type Askpass, type Dial, type DialEvent, type DialWhy, type Environment, type FarMachine, type HostKey, type KnownHost, type OpenedPort, type Place, type Program, type Prompt, type Reached, type ServerLook as Look, type ServiceNow, type Wanted, type Way } from '@sccode/hands';
 import { addServer, changeServer, isServerName, LINES, readServers, removeServer, renameOver, sameServer, type FarServer, type Home, type KeptServer, type ServerPatch, type ServerReading } from '@sccode/home/store';
 
 import { checksOn, dayHere, dayOf, dropLog, NO_LOG, PART_MS, readLog, withNote, withReading, writeLog, type ServerLog, type ServerNote } from './serverlog.ts';
@@ -88,6 +88,8 @@ export interface ServerView {
   readonly looks: boolean;
   /** The folders of the projects that work with it, the one that did last first. */
   readonly projects: readonly string[];
+  /** Ports of it that stand open on this computer, each with the number it has here. */
+  readonly ports?: readonly { readonly port: number; readonly here: number }[];
   /** No command of a session gets there: see `SessionServer`. */
   readonly apart?: true;
 }
@@ -150,6 +152,8 @@ export interface ServersForSessions {
   wayFor(joined: (server: Pick<SessionServer, 'name' | 'added'>) => boolean): SessionWay;
   /** The one a project lies on (`home/store/far.ts`), for its files and commands: all sessions share it. */
   machine(which: FarServer): FarMachine;
+  /** What else than `localhost` a page there may call that server: its name, and its address within its own network. */
+  itself(which: FarServer): readonly string[];
 }
 export interface SessionWay {
   /** Undefined while there is no server. What is started with it goes by it for as long as it runs. */
@@ -167,6 +171,12 @@ export interface Servers {
   far(name: string): FarServer | undefined;
   /** Whether there is a connection to it now. */
   isUp(which: FarServer): boolean;
+  /** Opens a port of it on this computer, one that is open already as it is; gives the number it has here. */
+  openPort(name: string, port: number): Promise<number>;
+  /** A web address as this computer reaches it: one that is on that server (`localhost` there) by its port, opened here; any other as it is. */
+  openHere(name: string, address: string): Promise<string>;
+  /** By its number here. */
+  closePort(name: string, here: number): void;
   /** Someone looks: read often for a while from now on. */
   near(): void;
   /** The hosts of the person's own ssh settings that are not here yet. */
@@ -320,6 +330,8 @@ export function openServers(setup: ServersSetup): Servers {
 
   interface Held {
     its: KeptServer;
+    /** Those of its ports that stand open on this computer, by their number here. */
+    readonly ports: Map<number, OpenedPort & { readonly place: Place }>;
     /** By its number, so what an old connection still says is passed over. */
     line: number;
     /** The name its connection is reached by for others: each has its own, and it stays as long as the connection. */
@@ -773,7 +785,8 @@ export function openServers(setup: ServersSetup): Servers {
       const one = heldAs({ server, added, to, ...(port === undefined ? {} : { port }) });
       if (one === undefined) throw new FarError('gone', 'it is not among the servers of sccode any more');
       await reached(one);
-      if (one.windows !== undefined) throw new FarError('unsupported', 'it runs Windows, where sccode does not work in a project yet');
+      // Its ports are reached as any other's.
+      if (one.windows !== undefined && before[0] !== '-W') throw new FarError('unsupported', 'it runs Windows, where sccode does not work in a project yet');
       const at = await openGround();
       await open(one, at.folder);
       // Where the connection cannot be shared each signs in for itself, with what the person gave before.
@@ -789,12 +802,41 @@ export function openServers(setup: ServersSetup): Servers {
     machines.set(key, made);
     return made;
   };
+  const farOf = ({ its }: Held): FarServer => ({ server: its.name, added: its.added, to: its.to, ...(its.port === undefined ? {} : { port: its.port }) });
+  /** What else than `localhost` it is there. */
+  const itselfOf = (one: Held): readonly string[] => [one.its.name, ...[ipsOf(one).inner ?? []].flat()];
+  const closePorts = ({ ports }: Held): void => {
+    for (const { close } of ports.values()) close();
+    ports.clear();
+  };
+  /** Under way, so that a port asked for twice at once is opened once. */
+  const opening = new Map<string, Promise<number>>();
+  const openOn = (one: Held, place: Place): Promise<number> => {
+    const had = [...one.ports.values()].find((its) => its.place.host === place.host && its.place.port === place.port);
+    if (had !== undefined) return Promise.resolve(had.here);
+    const name = JSON.stringify([one.its.name, place]);
+    const comes =
+      opening.get(name) ??
+      (async () => {
+        // Which machine it is, is asked at each connection: its address may be changed while the port stands open.
+        const its = await openPort({ join: (to, socket) => machineOf(farOf(one)).ports.join(to, socket) }, place);
+        if (closed || held.get(one.its.name) !== one) {
+          its.close();
+          throw new Error(`there is no server ${one.its.name}`);
+        }
+        one.ports.set(its.here, { ...its, place });
+        changed(one);
+        return its.here;
+      })().finally(() => opening.delete(name));
+    opening.set(name, comes);
+    return comes;
+  };
   /** Those of this one, where it is another machine from now on, or none. */
   const anew = ({ its }: Held): void => {
     for (const [key, machine] of machines) if ((JSON.parse(key) as [string])[0] === its.name) machine.anew();
   };
 
-  const newOne = (its: KeptServer, alias: boolean, log: ServerLog): Held => ({ its, alias, line: 0, tries: 0, ends: 0, step: 'net', over: {}, failed: new Map(), quiet: false, log, wrote: 0 });
+  const newOne = (its: KeptServer, alias: boolean, log: ServerLog): Held => ({ its, ports: new Map(), alias, line: 0, tries: 0, ends: 0, step: 'net', over: {}, failed: new Map(), quiet: false, log, wrote: 0 });
   /** `atOnce`: what sessions have under way there ends as well. */
   const stop = (one: Held, atOnce = false): void => {
     one.line += 1;
@@ -919,6 +961,7 @@ export function openServers(setup: ServersSetup): Servers {
       ...(its.patrol === undefined ? {} : { patrol: its.patrol }),
       looks: its.looks === true,
       projects: its.projects ?? [],
+      ...(one.ports.size === 0 ? {} : { ports: [...one.ports.values()].map(({ place, here }) => ({ port: place.port, here })) }),
       ...(apartNow(one) ? { apart: true } : {}),
     };
   };
@@ -1056,6 +1099,7 @@ export function openServers(setup: ServersSetup): Servers {
       removeServer(home, name);
       stop(one, true);
       anew(one);
+      closePorts(one);
       held.delete(name);
       forget(one);
       dropLog(home, name);
@@ -1074,8 +1118,24 @@ export function openServers(setup: ServersSetup): Servers {
       return standing === undefined || held.size === 0 ? undefined : { program: standing.program, first: setup.ssh?.first ?? [], config: configAt(standing.folder) };
     },
     far(name) {
-      const its = held.get(name)?.its;
-      return its === undefined ? undefined : { server: its.name, added: its.added, to: its.to, ...(its.port === undefined ? {} : { port: its.port }) };
+      const one = held.get(name);
+      return one === undefined ? undefined : farOf(one);
+    },
+    openPort: (name, port) => openOn(must(name), { host: 'localhost', port }),
+    async openHere(name, address) {
+      const one = must(name);
+      const url = new URL(address);
+      const host = /^https?:$/.test(url.protocol) ? thereAs(url.hostname, itselfOf(one)) : undefined;
+      if (host === undefined) return address;
+      const here = await openOn(one, { host, port: Number(url.port) || (url.protocol === 'https:' ? 443 : 80) });
+      url.hostname = 'localhost';
+      url.port = String(here);
+      return url.href;
+    },
+    closePort(name, here) {
+      const one = must(name);
+      one.ports.get(here)?.close();
+      if (one.ports.delete(here)) changed(one);
     },
     isUp(which) {
       const one = heldAs(which);
@@ -1100,6 +1160,10 @@ export function openServers(setup: ServersSetup): Servers {
         });
       },
       machine: machineOf,
+      itself(which) {
+        const one = heldAs(which);
+        return one === undefined ? [which.server] : itselfOf(one);
+      },
       wayFor(joined) {
         const one: Parameters<typeof ways.add>[0] = { joined };
         ways.add(one);
@@ -1144,6 +1208,7 @@ export function openServers(setup: ServersSetup): Servers {
       for (const machine of machines.values()) machine.close();
       for (const one of [...held.values(), ...(coming === undefined ? [] : [coming])]) {
         if (one !== coming) writeLog(home, one.its.name, one.log);
+        closePorts(one);
         stop(one, true);
       }
       void ground?.then((at) => {

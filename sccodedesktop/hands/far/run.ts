@@ -23,6 +23,9 @@ export interface Reached {
   readonly done: () => void;
 }
 
+/** What to ssh stands before and after the server's name; waits until it is connected, or throws why it is not. */
+export type Reach = (before: readonly string[], after: readonly string[]) => Promise<Reached>;
+
 /**
  * What ssh is told to run there, whatever the account's shell is: `sh`, which reads one line and does what it says. That
  * line has nothing in it a shell could take for its own, so no command is too long or has a wrong sign in it.

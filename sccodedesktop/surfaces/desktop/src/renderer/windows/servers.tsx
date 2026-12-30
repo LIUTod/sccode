@@ -22,6 +22,7 @@ import { Icon } from '../icons.tsx';
 import { useDoneThere, type DoneThere } from '../machines.tsx';
 import { handOverTo, useMending } from '../mending.ts';
 import { isFar, signOf } from '../reading.ts';
+import { openPage } from '../saved.ts';
 import { HeadAdd } from '../sections.tsx';
 import { DOT, loadKnown, lookOf, needing, overIn, overLine, projectFor, serverActions, servers, TONE, useServersNear, type ReadingView, type ServerComing, type ServerView } from '../servers.ts';
 import { Level } from '../servermark.tsx';
@@ -180,6 +181,7 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
           </section>
         )}
         <Projects one={one} />
+        <Opened one={one} />
         {(services.length === 0 && one.system === undefined) || one.unread !== undefined ? null : (
           <section>
             <h4>{t('服务和容器')}</h4>
@@ -281,6 +283,55 @@ function Projects({ one: { name, projects } }: { readonly one: ServerView }) {
                 {t('新会话')}
               </button>
               <button type="button" className="icon" data-act="off" aria-label={t('移除 {name}', { name: named.get(path)! })} title={t('从此服务器移除，不影响项目文件')} onClick={() => serverActions.project(name, path, true)}>
+                <Icon name="x" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+/** Its ports on this computer: for the system's browser and other programs here. A session's browser needs none. */
+function Opened({ one: { name, ports = [] } }: { readonly one: ServerView }) {
+  const [typed, type] = useState<string | undefined>();
+  const port = Number(typed);
+  const fits = Number.isInteger(port) && port > 0 && port < 65_536;
+  return (
+    <section className="whole">
+      <div className="sv-head">
+        <h4>{t('端口')}</h4>
+        <button type="button" className="btn quiet small" data-act="port" aria-expanded={typed !== undefined} onClick={() => type(typed === undefined ? '' : undefined)}>
+          {t('转发端口')}
+        </button>
+      </div>
+      {typed === undefined ? null : (
+        <Ask
+          name="port"
+          label={t('服务器上的端口，例如 3000')}
+          value={typed}
+          go={t('转发')}
+          primary
+          invalid={typed !== '' && !fits}
+          onChange={type}
+          onGo={() => void (fits && serverActions.port(name, port).then((is) => is && type(undefined)))}
+        />
+      )}
+      {ports.length === 0 ? (
+        <p className="quiet">{t('转发后，本机的浏览器和其他程序可通过 localhost 访问服务器上的端口。')}</p>
+      ) : (
+        <ul className="sv-projects">
+          {ports.map((its) => (
+            <li key={its.here} data-port={its.port}>
+              <Icon name="link" />
+              <span>
+                <b>{`localhost:${String(its.here)}`}</b>
+                <small>{t('服务器端口 {n}', { n: its.port })}</small>
+              </span>
+              <button type="button" className="btn quiet small" data-act="port-page" onClick={() => void openPage(`http://localhost:${String(its.here)}/`)}>
+                {t('在系统浏览器中打开')}
+              </button>
+              <button type="button" className="icon" data-act="port-off" aria-label={t('停止转发 {name}', { name: `localhost:${String(its.here)}` })} title={t('停止转发')} onClick={() => serverActions.portOff(name, its.here)}>
                 <Icon name="x" />
               </button>
             </li>

@@ -13,6 +13,7 @@ import { failure, type Asking } from './client.ts';
 import { t } from './i18n.ts';
 import { keyOf } from './keyed.ts';
 import { onServer, servers } from './onserver.ts';
+import { openPage } from './saved.ts';
 import { newsWords, notAddedWords, projectNames } from './serverwords.ts';
 import { useEvery } from './still.ts';
 import { actions, getState, notify, onConnected, onNotice } from './store.ts';
@@ -121,6 +122,14 @@ export const serverActions = {
     return (await told({ kind: 'session-servers', session, join: server })) !== undefined;
   },
   unjoin: (session: string, server: string): void => void told({ kind: 'session-servers', session, leave: server }),
+  /** A page on it, in the system's browser. */
+  async page(server: string, address: string): Promise<void> {
+    const answer = await told({ kind: 'server-address', server, address });
+    if (answer !== undefined && 'address' in answer) await openPage(answer.address);
+  },
+  /** A port of it on this computer: whether it is there. */
+  port: async (server: string, port: number): Promise<boolean> => (await told({ kind: 'server-port', server, port })) !== undefined,
+  portOff: (server: string, here: number): void => void told({ kind: 'server-port', server, port: here, off: true }),
   /** A new session, joined to it from the start. */
   begin: (server: string, project: string | undefined): Promise<void> =>
     once(`begin ${server}`, async () => {

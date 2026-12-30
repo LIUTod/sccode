@@ -28,7 +28,13 @@ export interface MadeUpMachine {
   down(why: string | undefined): void;
   /** Every connection there is ends at once. */
   cut(): void;
+  /** What takes connections at its ports: a socket of this computer in place of each. */
+  readonly ports: Map<number, string>;
 }
+/** An ssh with `-W`: joined to that socket, or refused. */
+const JOINS = `const its = process.argv[1] === undefined ? undefined : require('net').connect(process.argv[1]);
+if (its === undefined) { process.stderr.write('channel 0: open failed: connect failed: Connection refused\\nstdio forwarding failed\\n'); process.exitCode = 255; }
+else { process.stdin.pipe(its); its.pipe(process.stdout); its.on('close', () => process.exit(0)); }`;
 
 export function madeUpMachine(name = 'web-1', idle?: number): MadeUpMachine {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-farhost-')));
@@ -40,12 +46,14 @@ export function madeUpMachine(name = 'web-1', idle?: number): MadeUpMachine {
   writeFileSync(door, `#!/bin/sh\necho $$ >> '${pids}'\nif [ "$1" = sftp ]; then exec '${FILE_SERVICE ?? ''}'; fi\nexec /bin/sh -c "$1"\n`, { mode: 0o700 });
   let why: string | undefined;
   const started: string[] = [];
+  const ports = new Map<number, string>();
   const machine = farMachine(
     name,
     async (before, after) => {
       started.push([...before, name, ...after].join(' '));
       const env = { HOME: user, SHELL: '/bin/sh', PATH: process.env['PATH'], SSH_CONNECTION: '192.0.2.1 50000 192.0.2.9 22' };
       if (why !== undefined) return { argv: ['/bin/sh', '-c', `echo '${why}' >&2; exit 255`, 'ssh'], env, done: () => undefined };
+      if (before[0] === '-W') return { argv: [process.execPath, '-e', JOINS, ...[ports.get(Number(before[1]!.replace(/^.*:/, ''))) ?? []].flat()], env, done: () => undefined };
       return { argv: [door, ...after], env, done: () => undefined };
     },
     idle,
@@ -55,6 +63,7 @@ export function madeUpMachine(name = 'web-1', idle?: number): MadeUpMachine {
     folder,
     user,
     started,
+    ports,
     down: (reason) => void (why = reason),
     cut: () => void spawnSync('/bin/sh', ['-c', `for p in $(cat '${pids}' 2>/dev/null); do kill -9 $p; done; : > '${pids}'`], { stdio: 'ignore' }),
   };

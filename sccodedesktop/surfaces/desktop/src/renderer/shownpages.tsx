@@ -23,7 +23,7 @@ export function seePage(id: string, page: ShownPage): void {
   openBrowser();
 }
 /** The browser window, as it was last used; open already, it stays as it is. */
-function openBrowser(): void {
+export function openBrowser(): void {
   const { active, panels, docks } = getState();
   if (panels[active]?.tool !== 'browser' && docks[active]?.open !== 'browser') toggleSmallWindow('browser');
 }

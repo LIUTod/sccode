@@ -52,7 +52,7 @@ function setup(answers: (Answer | (() => Answer))[], more: Partial<SessionSetup>
   };
   const home = openHome(join(root, '.sccode'), APP_SEED);
   const start = (its: Partial<SessionSetup> = {}): Session => {
-    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', servers: { all: () => all, wayFor: (joined) => (routes.push('begun'), { way: () => way, changed: () => routes.push(`joined ${all.filter(joined).map(({ name }) => name).join(', ')}`), close: () => routes.push('closed') }), machine: () => { throw new Error('none here'); } }, ask: async (question) => (asked.push(question), yes), ...more, ...its });
+    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', servers: { itself: ({ server }) => [server], all: () => all, wayFor: (joined) => (routes.push('begun'), { way: () => way, changed: () => routes.push(`joined ${all.filter(joined).map(({ name }) => name).join(', ')}`), close: () => routes.push('closed') }), machine: () => { throw new Error('none here'); } }, ask: async (question) => (asked.push(question), yes), ...more, ...its });
     open.push(session);
     return session;
   };

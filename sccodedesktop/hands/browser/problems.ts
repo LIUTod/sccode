@@ -178,6 +178,11 @@ class Kept {
 }
 
 export class Problems {
+  readonly #meant: (url: string, why: string) => string;
+  /** `meant`: what the browser says of a request that came to nothing, as it is to be told. */
+  constructor(meant: (url: string, why: string) => string = (_url, why) => why) {
+    this.#meant = meant;
+  }
   #now = new Kept();
   /** Since the page began to load anew: what the browser tells again of a page it kept, before that page is there. */
   #next: Kept | undefined;
@@ -217,7 +222,7 @@ export class Problems {
         if (lost !== null) {
           // Asked for by the browser itself, not by the page.
           if (/^https?:\/\/[^/]+\/favicon\.ico$/.test(url!)) return;
-          const why = lost[1] === undefined ? lost[3]! : `${lost[1]} ${lost[2]!}`.trim();
+          const why = lost[1] === undefined ? this.#meant(url!, lost[3]!) : `${lost[1]} ${lost[2]!}`.trim();
           return this.lost(url!, why, networkRequestId !== undefined && networkRequestId === this.#loader);
         }
         if (level === 'error' || level === 'warning') this.#add(level, told(text, placeOf(url, lineNumber)));

@@ -30,7 +30,7 @@ import { showMemory, toggleSmallWindow } from './panels.tsx';
 import { KeptPictures } from './pictures.tsx';
 import { getPrefs } from './prefs.ts';
 import { Inked, Output } from './printed.tsx';
-import { openPage } from './saved.ts';
+import { followLink } from './following.ts';
 import { seePage } from './shownpages.tsx';
 import { useSeconds } from './still.ts';
 import { KeptRule, Refused, StepAnswer } from './stepanswer.tsx';
@@ -211,7 +211,7 @@ function WebHits({ call }: { readonly call: CallView }) {
     <ul className="hits">
       {foundOf(call).map(({ title, url, text }) => (
         <li key={url}>
-          <button type="button" title={url} onClick={() => void openPage(url)}>
+          <button type="button" title={url} onClick={() => followLink(url)}>
             <small>{hostOf(url)}</small>
             <span>
               {title}
@@ -326,7 +326,7 @@ function Detail({ session, call, state }: { readonly session: string; readonly c
       <>
         {typeof args['url'] === 'string' ? (
           <p className="step-note">
-            <a href={args['url']} className="ext" onClick={(event) => (event.preventDefault(), void openPage(String(args['url'])))}>
+            <a href={args['url']} className="ext" onClick={(event) => (event.preventDefault(), followLink(String(args['url'])))}>
               {String(args['url'])}
             </a>
           </p>

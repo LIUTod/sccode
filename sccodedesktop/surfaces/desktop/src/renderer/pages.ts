@@ -157,6 +157,7 @@ export function failureOf(error: string): string {
   const known: readonly (readonly [RegExp, string])[] = [
     [/NAME_NOT_RESOLVED/, t('找不到该网站的地址')],
     [/INTERNET_DISCONNECTED|NETWORK_CHANGED|ADDRESS_UNREACHABLE/, t('网络未连接')],
+    [/PROXY_CONNECTION_FAILED|TUNNEL_CONNECTION_FAILED/, t('未能连接到代理服务器')],
     [/CONNECTION_REFUSED/, t('该网站拒绝了连接')],
     [/TIMED_OUT|did not answer/, t('连接超时')],
     [/CERT_|SSL_/, t('该网站的证书不受信任')],
@@ -164,6 +165,8 @@ export function failureOf(error: string): string {
     [/does not open this file/, t('该文件位于受保护的位置，不允许读取')],
     [/BLOCKED_BY/, t('该地址已被系统策略或网站的安全设置拦截')],
     [/ACCESS_DENIED/, t('系统或安全软件拒绝了对该地址的访问')],
+    [/ is not reached: /, t('未能连接到项目所在的服务器')],
+    [/lets nobody through to its ports/, t('服务器的 SSH 服务未允许访问端口（AllowTcpForwarding）')],
     [/crashed/, t('页面已崩溃')],
     [/closed itself/, t('页面已自行关闭')],
   ];

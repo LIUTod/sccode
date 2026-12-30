@@ -21,6 +21,7 @@ import { CRASHED, LOAD_MS, type About, type Box, type Located, type Page, type S
 import { countsSaid, type Seen } from './browser/problems.ts';
 import { again } from './browser/telling.ts';
 import { asThere } from './disk.ts';
+import type { Passage } from './far/passage.ts';
 import { fenced } from './fence.ts';
 import { PICTURE_BYTES } from './files.ts';
 import { toGate } from './gate.ts';
@@ -59,6 +60,8 @@ export interface BrowserSetup extends AgentSetup {
   /** The browser's own folder (sign-ins kept between sessions): the home's `browser/`. */
   readonly profile: string;
   readonly env?: Env;
+  /** The way its pages go, where that is not this computer's own (`far/passage.ts`). */
+  readonly through?: () => Promise<Passage>;
   /** The browser to run; looked for on this computer by default. */
   readonly executable?: string;
   /** How long an action waits while the person has the pages; 90 s by default. */
@@ -131,7 +134,7 @@ const wayOf = (right: number, down: number): string =>
 export function browserHands(setup: BrowserSetup): BrowserHands {
   const { lock } = setup;
   const loadMs = setup.wait ?? LOAD_MS;
-  const browsing = setup.browsing ?? new Browsing({ profile: setup.profile, ...(setup.env === undefined ? {} : { env: setup.env }), ...(setup.executable === undefined ? {} : { found: { name: 'browser', path: setup.executable } }), ...(setup.patience === undefined ? {} : { patience: setup.patience }) });
+  const browsing = setup.browsing ?? new Browsing({ profile: setup.profile, ...(setup.env === undefined ? {} : { env: setup.env }), ...(setup.through === undefined ? {} : { through: setup.through }), ...(setup.executable === undefined ? {} : { found: { name: 'browser', path: setup.executable } }), ...(setup.patience === undefined ? {} : { patience: setup.patience }) });
   const agent: Agent = browsing.agent({ lock, files: setup.files, ...(setup.name === undefined ? {} : { name: setup.name }), ...(setup.tell === undefined ? {} : { tell: setup.tell }), ...(setup.person === undefined ? {} : { person: setup.person }) });
 
   const proofOf = (page: Page, signal: AbortSignal, part?: string): Promise<string> => {

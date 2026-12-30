@@ -17,7 +17,8 @@ import { isAbsolute, posix, relative, resolve } from 'node:path';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
 import { pathThere } from '../far/disk.ts';
-import { farWhy, type FarMachine } from '../far/machine.ts';
+import type { FarMachine } from '../far/machine.ts';
+import { farWhy } from '../far/why.ts';
 import { FarError } from '../far/sftp.ts';
 import { fenced } from '../fence.ts';
 import { toGate } from '../gate.ts';

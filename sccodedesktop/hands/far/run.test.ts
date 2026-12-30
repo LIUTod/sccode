@@ -77,7 +77,8 @@ test.each(posix)('%s: stopped, it ends with all it started; deaf to that, it is 
   await until(() => /^\d+\n/.test(said.out));
   void killGroup(child, 'SIGTERM');
   await closed;
-  expect(isThere(said.out.trim().split('\n')[0]!)).toBe(false);
+  // Ended, it is there until the system has taken it away.
+  await until(() => !isThere(said.out.trim().split('\n')[0]!));
   const deaf = start(`trap '' TERM; echo $$; while :; do sleep 0.1; done`, { shell });
   await until(() => /^\d+\n/.test(deaf.said.out));
   void killGroup(deaf.child, 'SIGTERM');
@@ -98,7 +99,7 @@ test.skipIf(shells.length === 0)('what it leaves running is known, and ends when
   await emptied(child);
   expect(await remains(child)).toBe(false);
   await until(() => said.closed);
-  expect(isThere(said.out.trim())).toBe(false);
+  await until(() => !isThere(said.out.trim()));
 });
 
 test.skipIf(shells.length === 0)('when the connection breaks the command there ends by itself, and here it is known to be broken', async () => {

@@ -14,6 +14,6 @@ export const script: Script = (request, kit) => {
     if (done === 0) return kit.call([{ tool: 'read', args: { path: 'src/orders.js' } }]);
     if (done === 1) return kit.call([{ tool: 'edit', args: { path: 'src/orders.js', old_string: 'PAGE = 50', new_string: 'PAGE = 20' } }, { tool: 'write', args: { path: 'src/limits.js', content: 'export const MOST = 200;\n' } }]);
     if (done === 3) return kit.call([{ tool: 'shell', args: { command: 'cat src/orders.js && git status --short' } }]);
-    return kit.say('订单列表现在每页 20 条，上限写在 src/limits.js。');
+    return kit.say('订单列表现在每页 20 条，上限写在 src/limits.js。页面在 http://localhost:3000/ 。');
   })();
 };

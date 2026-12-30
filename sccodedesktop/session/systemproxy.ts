@@ -60,6 +60,32 @@ export function followSystem({ kept, env = process.env, said }: { readonly kept:
   };
 }
 
+/** Whether `NO_PROXY` names a host: whole, by the end of its name, with a port, or every one. */
+function isNamed(list: string, host: string, port: string): boolean {
+  return list
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .some((one) => {
+      const [, name = '', only] = /^(.*?)(?::(\d+))?$/.exec(one) ?? [];
+      const its = name.replace(/^\*?\./, '');
+      if (one === '*') return true;
+      return its !== '' && (only === undefined || only === port) && (host === its || (host.endsWith(`.${its}`) && !/^[\d.]+$/.test(host)));
+    });
+}
+/** The proxy an address is reached through from here, by its origin: the one the environment names, else the system's; undefined: directly. */
+export function proxyFor(origin: string, env: Environment = process.env): string | undefined {
+  const { hostname, protocol, port } = new URL(origin);
+  const named = [env['HTTPS_PROXY'], env['https_proxy'], env['HTTP_PROXY'], env['http_proxy']].find((one) => one !== undefined && one !== '');
+  if (named !== undefined) {
+    if (isNamed(env['NO_PROXY'] ?? env['no_proxy'] ?? '', hostname.toLowerCase(), port || (protocol === 'https:' ? '443' : '80'))) return undefined;
+    const whole = /^[a-z\d]+:\/\//i.test(named) ? named : `http://${named}`;
+    return URL.canParse(whole) ? whole : undefined;
+  }
+  const { proxy, unusable } = wayTo(origin);
+  // One of a kind fetch cannot use (SOCKS) is none for a browser's way out.
+  return proxy ?? (unusable !== undefined && /^socks/.test(unusable) ? unusable : undefined);
+}
+
 /** An environment for a program of the person's, with the system's proxy where it names none itself. */
 export function systemEnvironment(env: Environment): Environment {
   const { proxy } = otherWay();

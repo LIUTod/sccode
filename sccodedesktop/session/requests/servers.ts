@@ -29,6 +29,10 @@ export type Requests =
   | { readonly kind: 'server-terminal'; readonly server: string; readonly project: string }
   /** A project of the person's works with it from now on; `off`: no more. */
   | { readonly kind: 'server-project'; readonly server: string; readonly project: string; readonly off?: true }
+  /** A web address on it, as this computer reaches it: its port is opened here for that. */
+  | { readonly kind: 'server-address'; readonly server: string; readonly address: string }
+  /** A port of it is opened on this computer; `off`: closed, by the number it has here. */
+  | { readonly kind: 'server-port'; readonly server: string; readonly port: number; readonly off?: true }
   /** Those a session is joined to, after one was joined or left. `only`: this session alone, its project is not one that works with it. */
   | { readonly kind: 'session-servers'; readonly session: string; readonly join?: string; readonly leave?: string; readonly only?: true };
 
@@ -42,6 +46,8 @@ export type Answers =
   /** Why it is not added, or its address not changed: `address`: it is none; `there`: one with it is there already. */
   | { readonly serverNot?: 'address' | 'there' }
   | { readonly terminal: TerminalView }
+  | { readonly address: string }
+  | { readonly here: number }
   | { readonly joined: readonly string[] }
   | Record<never, never>;
 
@@ -53,7 +59,7 @@ export type Notices =
   | { readonly notice: 'session-servers'; readonly session: string; readonly joined: readonly string[] };
 
 export const servers = (parts: HostParts): HostArea<Requests, Answers> => ({
-  kinds: ['servers', 'server-known', 'server-add', 'server-answer', 'server-change', 'server-do', 'server-checked', 'server-terminal', 'server-project', 'session-servers'],
+  kinds: ['servers', 'server-known', 'server-add', 'server-answer', 'server-change', 'server-do', 'server-checked', 'server-terminal', 'server-project', 'server-address', 'server-port', 'session-servers'],
   async handle(request) {
     const { servers: all } = parts;
     switch (request.kind) {
@@ -101,6 +107,14 @@ export const servers = (parts: HostParts): HostArea<Requests, Answers> => ({
         if (request.off !== true && !existsSync(project)) throw new Error(`the project folder is not there: ${request.project}`);
         all.works(request.server, project, request.off !== true);
         return {};
+      }
+      case 'server-address':
+        return { address: await all.openHere(request.server, request.address) };
+      case 'server-port': {
+        const { server, port } = request;
+        if (request.off === true) return all.closePort(server, port), {};
+        if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error('not a port');
+        return { here: await all.openPort(server, port) };
       }
       case 'session-servers': {
         const session = parts.known(request.session);

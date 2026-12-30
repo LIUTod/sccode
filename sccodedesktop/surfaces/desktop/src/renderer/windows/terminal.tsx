@@ -15,6 +15,7 @@ import { engine } from '../engines.ts';
 import type { TerminalEngine } from '../engines/terminal.ts';
 import { PathName } from '../filechange.tsx';
 import { Confirm } from '../floating.tsx';
+import { followLink } from '../following.ts';
 import { hand } from '../handed.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
@@ -547,6 +548,9 @@ function Screen({ one, session, view, beside = false, finding, covered, onKey, o
   // What the keys do changes with the row; the screen is made once.
   const keyed = useRef(onKey);
   keyed.current = onKey;
+  /** The server it runs on, which `localhost` in it means. */
+  const on = useRef<string | undefined>(undefined);
+  on.current = one?.on;
 
   useEffect(() => {
     let live = true;
@@ -562,6 +566,7 @@ function Screen({ one, session, view, beside = false, finding, covered, onKey, o
         resize: terminals.resize,
         key: (key) => keyed.current(key),
         selected: setSelected,
+        open: (address) => followLink(address, on.current),
         link: onLink,
         touched: (terminal) => terminals.touch(session, terminal),
         found: (at, of) => setFound({ at, of }),

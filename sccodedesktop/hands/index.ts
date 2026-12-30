@@ -7,7 +7,12 @@ export { addressIn, knownHosts, nameFor, shownAs, sshConfig, type Address, type 
 export { openAskpass, type Askpass, type Prompt } from './servers/askpass.ts';
 export { wayTo, type Program, type Way } from './servers/way.ts';
 export { dial, FOR_OURS, type Dial, type DialEvent, type DialWhy, type HostKey } from './servers/dial.ts';
-export { farMachine, farWhy, type FarMachine } from './far/machine.ts';
+export { farMachine, type FarMachine } from './far/machine.ts';
+export { farWhy } from './far/why.ts';
+export { fetchThere } from './far/fetching.ts';
+export { openPort, type OpenedPort } from './far/opened.ts';
+export { openPassage, type Passage, thereAs } from './far/passage.ts';
+export type { NotThrough, Place, Ports } from './far/ports.ts';
 export { farDisk, farLookup } from './far/disk.ts';
 export { given, quoted } from './far/run.ts';
 export { FarError, type FarStat, type Sftp } from './far/sftp.ts';

@@ -1,6 +1,7 @@
 /** The person's servers, asked for by a face: adding one, how it stands, the sessions joined to it, and what sccode looks into by itself. */
 
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -10,7 +11,7 @@ import type { Confinement } from '@sccode/hands';
 import type { Answer, Request as ModelRequest } from '@sccode/kernel';
 
 import { canBeFar } from '../../hands/far/testing.ts';
-import { madeUpSsh, type MadeUpServer } from '../../hands/servers/testing.ts';
+import { madeUpSsh, networkHere, type MadeUpServer } from '../../hands/servers/testing.ts';
 import { until } from '../../limits.ts';
 import { openHost, type Host } from '../host.ts';
 import type { Notice, Request, Response } from '../protocol.ts';
@@ -85,6 +86,40 @@ describe('the servers, asked for', () => {
     expect((await servers()).map(({ name }) => name)).toEqual(['db']);
     expect(await ask({ kind: 'session-servers', session })).toMatchObject({ joined: [] });
     expect(await ask({ kind: 'server-do', server: 'web-1', what: 'retry' })).toMatchObject({ ok: false });
+  }, 30_000);
+
+  it('a port of it is opened on this computer once, told, and closed; an address there by its port here, any other as it is', async () => {
+    const shop = mkdtempSync(join(tmpdir(), 'sccode-shop-'));
+    made.push(shop);
+    const at = process.platform === 'win32' ? `\\\\.\\pipe\\sccode-shop-${String(process.pid)}` : join(shop, 's');
+    const page = createServer((socket) => socket.on('data', () => socket.end('HTTP/1.1 200 OK\r\ncontent-length: 4\r\nconnection: close\r\n\r\nshop')).on('error', () => undefined));
+    await new Promise<void>((done) => page.listen(at, done));
+    const { ask, add, servers, ssh } = await setup({ 'web-1.example': { ports: { '3000': at } } });
+    await add('web-1.example');
+    const opened = async (address: string): Promise<string> => (await ask<{ address: string }>({ kind: 'server-address', server: 'web-1', address })).address;
+    const [first, second] = await Promise.all([opened('http://0.0.0.0:3000/a?b=1#c'), opened('http://web-1:3000/')]);
+    const here = Number(new URL(first!).port);
+    expect([first, second]).toEqual([`http://localhost:${String(here)}/a?b=1#c`, `http://localhost:${String(here)}/`]);
+    expect((await servers())[0]!.ports).toEqual([{ port: 3000, here }]);
+    for (const other of ['https://example.com/a', 'file:///srv/shop/a.html']) expect(await opened(other)).toBe(other);
+    expect(await ask({ kind: 'server-port', server: 'web-1', port: 3000 })).toMatchObject({ ok: true, here });
+    expect(await ask({ kind: 'server-port', server: 'web-1', port: 0 })).toMatchObject({ ok: false });
+    expect(await ask({ kind: 'server-port', server: 'nowhere', port: 80 })).toMatchObject({ ok: false });
+    if (await networkHere()) {
+      expect(await (await fetch(first!)).text()).toBe('shop');
+      expect(readFileSync(ssh.log, 'utf8').split('\n').filter((line) => line.includes('-W localhost:3000'))).toHaveLength(1);
+      // The number is taken here: another stands for it, and what was there stays as it is.
+      const taken = createServer((socket) => socket.end()).listen(0, '127.0.0.1');
+      await new Promise((done) => taken.once('listening', done));
+      const { port } = taken.address() as { port: number };
+      const { here: other } = await ask<{ here: number }>({ kind: 'server-port', server: 'web-1', port });
+      expect(other).not.toBe(port);
+      await ask({ kind: 'server-port', server: 'web-1', port: other, off: true });
+      taken.close();
+    }
+    expect(await ask({ kind: 'server-port', server: 'web-1', port: here, off: true })).toMatchObject({ ok: true });
+    expect((await servers())[0]!.ports).toBeUndefined();
+    page.close();
   }, 30_000);
 
   it('a full disk is told once, and looked into only where the person said so: read-only, joined to that server alone', async () => {

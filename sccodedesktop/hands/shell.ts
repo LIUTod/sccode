@@ -13,7 +13,8 @@ import type { Hand, HandResult } from '@sccode/kernel';
 
 import { Allowed } from './allowed.ts';
 import { emptied, endTogether, killGroup, leaves, noteGroup, remains } from './ending.ts';
-import { farWhy, type FarMachine } from './far/machine.ts';
+import type { FarMachine } from './far/machine.ts';
+import { farWhy } from './far/why.ts';
 import type { FarProcess } from './far/run.ts';
 import { pathThere } from './far/disk.ts';
 import { fromLogin, fromRegistry, keptEnvironment, NOT_FOUND, ownEnvironment, type Environment } from './environment.ts';

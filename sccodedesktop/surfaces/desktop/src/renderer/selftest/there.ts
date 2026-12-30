@@ -5,6 +5,7 @@
  */
 
 import { bridge } from '../bridge.ts';
+import { deed, pages } from '../pages.ts';
 import { closeSmallWindow } from '../panels.tsx';
 import { NO_BACKING, setPrefs } from '../prefs.ts';
 import { lookAtUndo, setView } from '../review.ts';
@@ -54,6 +55,7 @@ export const walk: AreaWalk = {
     'there-wall': '壁紙', 'there-light': '淺色、英文', 'there-narrow': '480 寬',
     'there-session': '選定後開了新會話，標題欄寫著項目在哪台服務器', 'session-there': '項目在 web-3 上', 'session-named': '標題欄有服務器的名字',
     'there-worked': '讀、改、新建、運行命令：在服務器上，沒有詢問', 'there-unasked': '沒有請求批准',
+    'there-page': '回答裡的 localhost 鏈接：在會話的瀏覽器中打開服務器上的頁面', 'page-listed': '打開了一頁，地址是 localhost:3000', 'page-shown': '標題是服務器上那一頁的',
     'there-files': '「文件」：服務器上的文件夾', 'files-listed': '列著新建的文件',
     'there-changes': '「改动」：未提交的兩個文件', 'changes-listed': '兩個文件都列著',
     'there-asked': '影響整台服務器的命令：先詢問', 'asked-first': '寫明在 web-3 上運行命令',
@@ -140,6 +142,12 @@ export const walk: AreaWalk = {
     await said('订单列表每页改为 20 条');
     const unasked = questionsIn(getState(), mine).length === 0;
     await step('there-worked', [['there-unasked', () => unasked]]);
+    const link = (): HTMLElement | undefined => all('.main a.outward').find((its) => (its.textContent ?? '').includes('localhost:3000'));
+    await until(() => link() !== undefined, 8000);
+    link()?.click();
+    await until(() => (pages.get().views[mine]?.pages ?? []).some(({ title }) => title === '订单'), 20_000);
+    await step('there-page', [['page-listed', () => present('.panel.is-browser') && (pages.get().views[mine]?.pages ?? []).some(({ url }) => url === 'http://localhost:3000/')], ['page-shown', () => text('.panel .ttabs').includes('订单')]]);
+    for (const { page } of pages.get().views[mine]?.pages ?? []) await deed(mine, { what: 'close', page });
     actions.showTool(mine, 'files');
     await until(() => all('.fs-tree .tree-row').length > 2, 8000);
     all('.fs-tree .tree-row').find((its) => its.querySelector('.nm')?.textContent === 'src')?.click();

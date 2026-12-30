@@ -25,7 +25,8 @@ import { Icon, type IconName } from './icons.tsx';
 import { lately } from './bytext.ts';
 import { addressOf, csvOf, foldOf, markdownTableOf, mathOf, type AlertKind } from './md.ts';
 import { reducedMotion } from './motion.ts';
-import { openPage, saveText } from './saved.ts';
+import { followLink } from './following.ts';
+import { saveText } from './saved.ts';
 import { blockStates } from './stream.ts';
 import { partsOf, type Note, type Part } from './wordparts.ts';
 import { InLink, WordPicture } from './wordpicture.tsx';
@@ -266,7 +267,7 @@ const outward = (href: string | undefined, children: ReactNode) => (
     className={href !== undefined && /^https?:/i.test(href) ? 'outward' : undefined}
     onClick={(event) => {
       event.preventDefault();
-      if (href !== undefined) void openPage(href);
+      if (href !== undefined) followLink(href);
     }}
   >
     {children}
@@ -305,7 +306,7 @@ function WebPicture({ address, alt }: { readonly address: string; readonly alt: 
   // In a link, the link is what a press opens.
   if (linked) return <span className="md-img-link">{inner}</span>;
   return (
-    <button type="button" className="md-img-link" title={address} onClick={() => void openPage(address)}>
+    <button type="button" className="md-img-link" title={address} onClick={() => followLink(address)}>
       {inner}
     </button>
   );

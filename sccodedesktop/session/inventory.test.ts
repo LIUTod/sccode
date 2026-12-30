@@ -232,11 +232,13 @@ const REQUESTS = [
   'send',
   // The person's servers over ssh: watched by the program, worked on by a session that is joined to one (1.0.6).
   'server-add',
+  'server-address',
   'server-answer',
   'server-change',
   'server-checked',
   'server-do',
   'server-known',
+  'server-port',
   'server-project',
   'server-terminal',
   'servers',

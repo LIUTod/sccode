@@ -8,12 +8,11 @@ import { spawn } from 'node:child_process';
 
 import { NOT_FOUND } from '../environment.ts';
 import { guarded } from '../guard.ts';
-import { farAccount, given, startFar, type FarAccount, type FarProcess, type Reached } from './run.ts';
+import { portsOf, type Ports } from './ports.ts';
+import { farAccount, given, startFar, type FarAccount, type FarProcess, type Reach, type Reached } from './run.ts';
 import { FarError, openSftp, type Sftp } from './sftp.ts';
 import { agentsThere } from './terminal.ts';
-
-/** What to ssh stands before and after the server's name; waits until it is connected, or throws why it is not. */
-export type Reach = (before: readonly string[], after: readonly string[]) => Promise<Reached>;
+import { lastOf } from './why.ts';
 
 export interface Came {
   /** Undefined: the connection broke. */
@@ -34,6 +33,8 @@ export interface FarMachine {
   begin(command: string, folder: string, more?: { readonly env?: Readonly<Record<string, string>>; readonly input?: string | Buffer }): Promise<FarProcess>;
   /** One that is short, and its output whole. */
   ask(command: string, folder: string, more?: { readonly env?: Readonly<Record<string, string>>; readonly ms?: number; readonly input?: string | Buffer }): Promise<Came>;
+  /** Its ports, as it has them itself: `localhost` is that server. */
+  readonly ports: Ports;
   /** Another machine may answer from now on (its address was changed, it was taken away): what was read of this one is forgotten, its channel shut. */
   anew(): void;
   close(): void;
@@ -44,9 +45,6 @@ const FRESH_MS = 5 * 60_000;
 const ASK_MS = 20_000;
 /** What a command of sccode's own prints at most: past it, it is not one of those. */
 const MOST = 64 * 1024 * 1024;
-
-/** The words of ssh that say why, without what it says of itself. */
-const lastOf = (said: string): string => said.trim().split(/\r?\n/).filter((line) => line.trim() !== '' && !/^(?:debug\d|mux_client|ControlSocket|Warning: Permanently added|Connection to .* closed)/.test(line)).at(-1)?.trim() ?? '';
 
 export function farMachine(name: string, reach: Reach, idle = IDLE_MS): FarMachine {
   let channel: Promise<Sftp> | undefined;
@@ -87,6 +85,7 @@ export function farMachine(name: string, reach: Reach, idle = IDLE_MS): FarMachi
 
   const machine: FarMachine = {
     name,
+    ports: portsOf(reach, (command, folder) => machine.ask(command, folder)),
     async files(work, looks) {
       for (let again = false; ; again = true) {
         if (closed) throw new FarError('gone', 'sccode is ending');
@@ -163,9 +162,3 @@ export function farMachine(name: string, reach: Reach, idle = IDLE_MS): FarMachi
   };
   return machine;
 }
-
-/** What went wrong with it, in a few words. */
-export const farWhy = (error: unknown): string => {
-  const said = error instanceof Error ? error.message : String(error);
-  return lastOf(said) || said;
-};

@@ -44,6 +44,8 @@ const FILES: Readonly<Record<string, string>> = {
   'blog/index.html': '<h1>Blog</h1>\n',
   'backup/2026-12-30.sql': '',
 };
+/** What the site serves there, at a port of that server. */
+const ORDERS = `<!doctype html><meta charset="utf-8"><title>订单</title><style>body{font:15px/1.6 system-ui;margin:40px;color:#1d2126;background:#fff}table{border-collapse:collapse;margin-top:16px}td,th{padding:8px 24px 8px 0;text-align:left;border-bottom:1px solid #e3e6ea;font-weight:400}th{color:#69707a}</style><h1>订单</h1><table><tr><th>编号<th>客户<th>金额<tr><td>1042<td>林一<td>128.00<tr><td>1041<td>周南<td>64.50<tr><td>1040<td>何青<td>310.00</table>`;
 let account: string | undefined;
 function accountThere(): string {
   const root = (account = realpathSync.native(mkdtempSync(join(tmpdir(), 'web-3-'))));
@@ -68,7 +70,7 @@ function accountThere(): string {
 let made: ReturnType<typeof madeUpSsh> | undefined;
 /** What the host is given in place of the system's ssh and of the person's own settings for it. */
 export function madeUpServers(): NonNullable<HostSetup['servers']> {
-  made ??= madeUpSsh({ ...WORLD, ...(process.platform === 'win32' ? {} : { 'web-3.shop.test': { ...PLAIN, at: '203.0.113.33', own: '10.0.4.33', cpu: 0.12, memory: 0.35, disk: 0.44, real: accountThere() } }) }, 'Host staging\n  HostName staging.shop.test\n  User deploy\n\nHost nas\n  HostName nas.shop.test\n  User ops\n  Port 2222\n');
+  made ??= madeUpSsh({ ...WORLD, ...(process.platform === 'win32' ? {} : { 'web-3.shop.test': { ...PLAIN, at: '203.0.113.33', own: '10.0.4.33', cpu: 0.12, memory: 0.35, disk: 0.44, real: accountThere(), ports: { '3000': { page: ORDERS } } } }) }, 'Host staging\n  HostName staging.shop.test\n  User deploy\n\nHost nas\n  HostName nas.shop.test\n  User ops\n  Port 2222\n');
   return { ssh: made.ssh, person: made.home, paces: { near: 700, far: 2000, again: [1500], lasts: { cpu: 1500, memory: 1500, disk: 0 } } };
 }
 

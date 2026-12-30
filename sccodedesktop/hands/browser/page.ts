@@ -131,6 +131,10 @@ export interface Keeper {
   rests(page: Page): void;
   /** It had been let go of, and is there again. */
   cameBack(page: Page): void;
+  /** What the browser says of a request that came to nothing, as it is to be told: its pages may go by a way of their own. */
+  meant(url: string, error: string): string;
+  /** The same of an address that was opened, looked into. */
+  whyNot(url: string, error: string): Promise<string>;
   /** Another page's dialog is open, which may keep this one from answering too (pages of one site share a process). */
   blockedBy(page: Page): Page | undefined;
 }
@@ -190,7 +194,7 @@ export class Page {
   /** Which of its documents, one after another, stands here now. */
   document = 0;
   /** What went wrong on it since that document was loaded. */
-  readonly problems = new Problems();
+  readonly problems = new Problems((url, why) => this.#keeper.meant(url, why));
   layout: Layout = { ...VIEW, scale: 1 };
 
   #loading = false;
@@ -817,7 +821,7 @@ export class Page {
     if (/INVALID_AUTH_CREDENTIALS/.test(went.errorText)) {
       this.auth = url;
       this.error = 'it asks for a user name and password (HTTP authentication)';
-    } else this.error = went.errorText;
+    } else this.error = await this.#keeper.whyNot(url, went.errorText);
     this.url = url;
     await this.until(() => !this.#loading, 1000);
     this.#loading = false;

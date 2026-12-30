@@ -56,6 +56,7 @@ import { asTold, changedSections, computerName, foldersTo, gitOf, besideHolds, h
 import { commandNews } from './owncommands.ts';
 import { openOwnRuns } from './ownrun.ts';
 import { farGround } from './farground.ts';
+import { farPages } from './farpages.ts';
 import { restoring, type Otherwise, type Restoring, type StillRunning, type Undone, type UndoPlan } from './restore.ts';
 import { openServices, type ServiceNow } from './services.ts';
 import { openSnapshots, shared, takenIn, type Snapshots, type Taken } from './snapshot.ts';
@@ -545,6 +546,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     place === undefined
       ? undefined
       : farGround({ place, folder: thereIn(project) ?? place.folder, machine: setup.servers?.machine(place) ?? farMachine(place.server, () => Promise.reject(new FarError('gone', 'there are no servers here'))), lines: () => writer.lines() });
+  const pagesThere = far === undefined ? undefined : farPages({ home: setup.home, place: far.place, ports: far.machine.ports, names: () => setup.servers?.itself(far.place) ?? [far.place.server], ...(setup.env === undefined ? {} : { env: setup.env }) });
   // Whose member it is: as it is opened, or as its record says when a face opens a member's session on its own.
   const head = writer.lines()[0];
   const parent = head?.kind === 'session' ? head.parent : null;
@@ -911,7 +913,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const env = setup.env === undefined ? {} : { env: setup.env };
   // The library: hands that live in sccode, called from code through the sccode command (`hands/library.ts`).
   const libraryHands: Hand[] = [
-    webFetchHand({ files: folder.files, lock }),
+    webFetchHand({ files: folder.files, lock, ...(pagesThere === undefined ? {} : { fetch: pagesThere.fetch }) }),
     ...scheduleHands({ home: setup.home, project: belongs, lock, now, ...(setup.timeZone === undefined ? {} : { timeZone: setup.timeZone }) }),
     // A goal is the person's, on the session they work with: a member's turns are part of its lead's.
     // The person asks the session they work with what sccode can do, not a member.
@@ -967,7 +969,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const browser = browserHands({
     lock,
     files: folder.files,
-    profile: join(setup.home.root, 'browser'),
+    profile: pagesThere?.profile ?? join(setup.home.root, 'browser'),
+    ...(pagesThere === undefined ? {} : { through: pagesThere.through }),
     window: setup.face === 'window',
     ...(setup.env === undefined ? {} : { env: setup.env }),
     ...(memberOf === undefined ? {} : { name: memberOf.name }),

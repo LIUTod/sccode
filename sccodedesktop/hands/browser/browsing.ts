@@ -23,6 +23,7 @@ import { Page, VIEW, type Box, type Choices, type Dialog, type Keeper } from './
 import type { HandedOver, Pointed } from './pointing.ts';
 import { Proof, proofSaid, type AsksPerson, type ProofEnd } from './proof.ts';
 import { clearSite, everKept, sitesIn, type SiteView } from './sites.ts';
+import type { Passage } from '../far/passage.ts';
 
 export interface PageView {
   readonly page: number;
@@ -159,6 +160,8 @@ export interface BrowsingSetup {
   readonly patience?: number;
   /** How long the browser may take to answer as it starts, or as a page is asked of it, before it is ended. */
   readonly answers?: number;
+  /** The way its pages go, where that is not this computer's own (`hands/far/passage.ts`). */
+  readonly through?: () => Promise<Passage>;
 }
 
 /** An agent at the pages: a session's own, or a member. */
@@ -351,7 +354,7 @@ export class Browsing implements Owner, Keeper {
     this.#problem = undefined;
     if (this.#chrome === undefined) this.#changed();
     try {
-      this.#chrome = await chromeFor({ found, profile: this.#setup.profile, env: this.#env, ...(this.#setup.answers === undefined ? {} : { answers: this.#setup.answers }) });
+      this.#chrome = await chromeFor({ found, profile: this.#setup.profile, env: this.#env, ...(this.#setup.answers === undefined ? {} : { answers: this.#setup.answers }), ...(this.#setup.through === undefined ? {} : { through: this.#setup.through }) });
       return this.#chrome;
     } catch (error) {
       this.#problem = error instanceof Error ? error.message : String(error);
@@ -360,6 +363,13 @@ export class Browsing implements Owner, Keeper {
       this.#starting -= 1;
       this.#changed();
     }
+  }
+
+  meant(url: string, error: string): string {
+    return this.#chrome?.passage?.meant(url, error) ?? error;
+  }
+  async whyNot(url: string, error: string): Promise<string> {
+    return (await this.#chrome?.passage?.whyNot(url, error)) ?? error;
   }
 
   /** What the browser itself last complained of, when one runs: why a page crashed. */

@@ -8,7 +8,7 @@
 
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 
 import { Cdp, type Params } from './cdp.ts';
@@ -16,6 +16,7 @@ import { versionOf, type Env, type Found } from './find.ts';
 import { identityOf, type Identity } from './identity.ts';
 import { SCREEN } from './page.ts';
 import { Sites } from './sites.ts';
+import type { Passage } from '../far/passage.ts';
 
 /** A page of the browser: its id there, the session it is spoken to in, and what it tells sites of the browser. */
 export interface Attached {
@@ -57,6 +58,8 @@ export interface ChromeSetup {
   readonly env: Env;
   /** How long it may take to answer as it starts, or as a page is asked of it, before it is ended (ms). */
   readonly answers?: number;
+  /** All it opens goes by this, made as it starts and gone with it: the pages of a project on a server. */
+  readonly through?: () => Promise<Passage>;
 }
 
 const ANSWERS_MS = 30_000;
@@ -109,10 +112,10 @@ export async function chromeFor(setup: ChromeSetup): Promise<Chrome> {
   return started;
 }
 
-/** Ends the browser of a profile, if one runs, and waits until it is gone; `why` is told to those whose pages go with it. */
+/** Ends the browser of a profile, if one runs, and those whose profiles are within it, and waits until they are gone; `why` is told to those whose pages go with it. */
 export async function endChrome(profile: string, why?: string): Promise<void> {
-  const there = running.get(profile);
-  if (there !== undefined) await (await there.catch(() => undefined))?.end(why);
+  const those = [...running].flatMap(([one, there]) => (one === profile || one.startsWith(`${profile}${sep}`) ? [there] : []));
+  await Promise.all(those.map(async (there) => (await there.catch(() => undefined))?.end(why)));
 }
 
 export class Chrome {
@@ -122,6 +125,8 @@ export class Chrome {
   readonly identity: Identity;
   /** Which sites were opened in it. */
   readonly sites: Sites;
+  /** The way its pages go, where that is not this computer's own. */
+  readonly passage: Passage | undefined;
   readonly #child: ChildProcess;
   readonly #profile: string;
   readonly #answers: number;
@@ -143,7 +148,8 @@ export class Chrome {
   #opening = 0;
   readonly #said: () => string;
 
-  private constructor(child: ChildProcess, cdp: Cdp, setup: ChromeSetup, version: string, said: () => string) {
+  private constructor(child: ChildProcess, cdp: Cdp, setup: ChromeSetup, version: string, said: () => string, passage: Passage | undefined) {
+    this.passage = passage;
     this.#said = said;
     this.#child = child;
     this.cdp = cdp;
@@ -162,6 +168,7 @@ export class Chrome {
     clear(stage);
     mkdirSync(stage, { recursive: true });
     const known = await versionOf(found);
+    const passage = await setup.through?.();
     const proxy = env['HTTPS_PROXY'] ?? env['https_proxy'] ?? env['HTTP_PROXY'] ?? env['http_proxy'];
     const noProxy = env['NO_PROXY'] ?? env['no_proxy'];
     // The browser's own sandbox stays on: pages are not to be trusted. Only where it cannot run (a container) is it
@@ -187,7 +194,8 @@ export class Chrome {
       '--use-mock-keychain',
       '--password-store=basic',
       `--window-size=${String(SCREEN.width)},${String(SCREEN.height)}`,
-      ...(proxy === undefined || proxy === '' ? [] : [`--proxy-server=${proxy.replace(/\/\/[^@/]*@/, '//')}`, ...(noProxy === undefined || noProxy === '' ? [] : [`--proxy-bypass-list=${noProxy.replaceAll(',', ';')}`])]),
+      // Without this line in its list, `localhost` would be this computer all the same.
+      ...(passage !== undefined ? [`--proxy-server=${passage.address}`, '--proxy-bypass-list=<-loopback>'] : proxy === undefined || proxy === '' ? [] : [`--proxy-server=${proxy.replace(/\/\/[^@/]*@/, '//')}`, ...(noProxy === undefined || noProxy === '' ? [] : [`--proxy-bypass-list=${noProxy.replaceAll(',', ';')}`])]),
       'about:blank',
     ];
     const child = spawn(found.path, args, { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], windowsHide: true });
@@ -204,12 +212,14 @@ export class Chrome {
     }, limit);
     const gone = new Promise<never>((_done, fail) => {
       child.on('error', (error) => {
+        passage?.close();
         clearTimeout(late);
         const why = `the browser could not start: ${error.message}`;
         cdp.end(why);
         fail(new Error(why));
       });
       child.on('exit', (code, signal) => {
+        passage?.close();
         clearTimeout(late);
         const over = (): void => {
           // What the browser itself said when it gave up.
@@ -232,7 +242,7 @@ export class Chrome {
     });
     gone.catch(() => {});
     const { product } = (await Promise.race([cdp.send('Browser.getVersion'), gone])) as { product: string };
-    made = new Chrome(child, cdp, setup, known ?? product.replace(/^[^/]*\//, ''), () => said);
+    made = new Chrome(child, cdp, setup, known ?? product.replace(/^[^/]*\//, ''), () => said, passage);
     await Promise.race([made.#begin(stage), gone]);
     clearTimeout(late);
     return made;

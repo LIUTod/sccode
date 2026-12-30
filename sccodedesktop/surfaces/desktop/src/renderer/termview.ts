@@ -14,7 +14,6 @@ import { bridge } from './bridge.ts';
 import { isDark } from './dress.ts';
 import type { TerminalEngine } from './engines/terminal.ts';
 import { copiedAnew } from './picturecopy.ts';
-import { openPage } from './saved.ts';
 import { cleanPaste, keyFor, typedByHand, wheelGoes, type TermKey } from './termkeys.ts';
 import type { Follow, Told } from './terminals.ts';
 
@@ -42,6 +41,8 @@ export interface ViewSetup {
   /** A key the window keeps for itself (`termkeys.ts`). */
   readonly key: (key: Exclude<TermKey, 'program' | 'system' | 'app' | { readonly send: string }>) => void;
   readonly selected: (selected: Selected | undefined) => void;
+  /** A link was followed. */
+  readonly open: (address: string) => void;
   /** The pointer is over a link, or left it. */
   readonly link: (over: boolean) => void;
   readonly touched: (terminal: string) => void;
@@ -383,7 +384,7 @@ export class TermView {
 
   #open(event: MouseEvent, uri: string): void {
     // With ⌘ (Ctrl elsewhere): a plain click is the program's, or the start of a selection.
-    if ((bridge.platform === 'darwin' ? event.metaKey : event.ctrlKey) && /^https?:\/\//i.test(uri)) void openPage(uri);
+    if ((bridge.platform === 'darwin' ? event.metaKey : event.ctrlKey) && /^https?:\/\//i.test(uri)) this.#setup.open(uri);
   }
 
   /** What programs ask their terminal is answered beside the shell (`hands/terminal/screen.ts`); here it is let go. */

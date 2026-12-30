@@ -5,6 +5,7 @@
  */
 
 import { existsSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs';
+import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -44,6 +45,8 @@ export interface MadeUpServer {
   readonly programs?: Readonly<Record<string, number>>;
   /** A folder of this computer that is the account's own there: files and commands of a project are this computer's own then. */
   readonly real?: string;
+  /** What takes connections there, by its port: a port or a socket of this computer; a page, which it answers with itself; or what ssh says instead of a connection. */
+  readonly ports?: Readonly<Record<string, number | string | { readonly page: string } | { readonly says: string }>>;
   /** What a command run there prints; any other prints nothing. `exit N` as the first line: how it ends. */
   readonly runs?: Readonly<Record<string, string>>;
 }
@@ -55,14 +58,16 @@ const PROGRAM = `
 const FILE_SERVICE = ${JSON.stringify(FILE_SERVICE ?? '')};
 import { appendFileSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
+import { connect } from 'node:net';
 const [, , world, ...argv] = process.argv;
 const its = () => JSON.parse(readFileSync(world, 'utf8'));
 const say = (text) => process.stderr.write(text + '\\n');
-let config, shared, at = 0;
+let config, shared, port, at = 0;
 for (; at < argv.length && argv[at].startsWith('-'); at += 1) {
   if (argv[at] === '--') { at += 1; break; }
   if (argv[at] === '-F') config = argv[at += 1];
   else if (argv[at] === '-o') { const [name, value] = argv[at += 1].split('='); if (name === 'ControlPath') shared = value; }
+  else if (argv[at] === '-W') port = argv[at += 1];
   else if (/^-[pliS]$/.test(argv[at])) at += 1;
 }
 const name = argv[at], command = argv.slice(at + 1).join(' ');
@@ -72,7 +77,7 @@ const blockOf = (path) => { try { return readFileSync(path, 'utf8').split(/\\n(?
 const known = config === undefined ? '' : blockOf(config) + blockOf(/Include "?(.*?)"?\\n/.exec(readFileSync(config, 'utf8'))?.[1] ?? '');
 const host = /HostName (\\S+)/.exec(known)?.[1] ?? name.replace(/^.*@/, '');
 const of = () => its()[host] ?? { down: 'ssh: Could not resolve hostname ' + host + ': nodename nor servname provided, or not known' };
-appendFileSync(world + '.log', JSON.stringify({ host, command: reads ? 'sh' : command }) + '\\n');
+appendFileSync(world + '.log', JSON.stringify({ host, command: port !== undefined ? '-W ' + port : reads ? 'sh' : command }) + '\\n');
 const ask = (prompt) => spawnSync(process.env.SSH_ASKPASS, [prompt], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 const first = of();
 if (first.down !== undefined) { say(first.down); process.exit(255); }
@@ -83,6 +88,24 @@ if (!reads) {
   if (first.password !== undefined && !(through !== undefined && existsSync(through))) {
     const { status, stdout } = process.env.SSH_ASKPASS === undefined ? { status: 1, stdout: '' } : ask('deploy@' + host + "'s password: ");
     if (status !== 0 || stdout.replace(/\\n$/, '') !== first.password) { say('deploy@' + host + ': Permission denied (publickey,password).'); process.exit(255); }
+  }
+  if (port !== undefined) {
+    const to = first.ports?.[port.replace(/^.*:/, '')] ?? { says: 'channel 0: open failed: connect failed: Connection refused\\nstdio forwarding failed' };
+    if (to.page !== undefined) {
+      let asked = '';
+      for await (const chunk of process.stdin) if ((asked += chunk).includes('\\r\\n\\r\\n')) break;
+      const whole = Buffer.from(asked.startsWith('GET /favicon') ? '' : to.page);
+      process.stdout.write('HTTP/1.1 ' + (whole.length === 0 ? '404 Not Found' : '200 OK') + '\\r\\ncontent-type: text/html; charset=utf-8\\r\\ncontent-length: ' + whole.length + '\\r\\nconnection: close\\r\\n\\r\\n');
+      await new Promise((done) => process.stdout.write(whole, done));
+      process.exit(0);
+    }
+    if (typeof to === 'object') { say(to.says); process.exit(255); }
+    const its = connect(to);
+    process.stdin.pipe(its);
+    its.pipe(process.stdout);
+    its.on('error', (error) => { say('channel 0: open failed: connect failed: ' + error.message); process.exit(255); });
+    await new Promise((done) => its.once('close', done));
+    process.exit(0);
   }
   if (first.real !== undefined && (command === 'sftp' || command.startsWith('exec /bin/sh '))) {
     const [program, ...args] = command === 'sftp' ? [FILE_SERVICE] : ['/bin/sh', '-c', command];
@@ -195,3 +218,15 @@ export function madeUpSsh(servers: Readonly<Record<string, MadeUpServer>> = {}, 
     },
   };
 }
+
+/** Whether a program here may use this computer's own network: not where the test itself is shut in. */
+export const networkHere = (): Promise<boolean> =>
+  new Promise((done) => {
+    const server = createServer((socket) => socket.end());
+    const over = (is: boolean): void => (server.close(), done(is));
+    server.once('error', () => done(false));
+    server.listen(0, '127.0.0.1', () => {
+      const socket = connect((server.address() as { port: number }).port, '127.0.0.1');
+      socket.once('connect', () => (socket.destroy(), over(true))).once('error', () => over(false));
+    });
+  });
