@@ -600,6 +600,20 @@ describe('what is going on', () => {
     expect(await ask({ kind: 'doing' })).toMatchObject({ doing: {} });
   });
 
+  it('what begins the next turn by itself once it ends; stopped by the person between turns, that it goes on and nothing follows it', async () => {
+    let asked = 0;
+    const { ask, project, notices } = await setup(() => ((asked += 1) === 1 ? said('', [{ tool: 'shell', args: { command: 'until [ -e go ]; do sleep 0.05; done', background: true, wake: true } }]) : said('It runs.')));
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'mode', session, mode: 'trust' });
+    await ask({ kind: 'send', session, text: 'go' });
+    const told = (): unknown => notices.filter((one) => one.notice === 'doing').at(-1)?.doing;
+    await until(() => notices.some((one) => one.notice === 'doing' && one.doing?.awaits !== undefined));
+    expect(told()).toMatchObject({ awaits: { members: 0, jobs: 1 }, jobs: 1 });
+    await ask({ kind: 'stop', session });
+    await until(() => !JSON.stringify(told()).includes('awaits'));
+    expect(told()).toMatchObject({ jobs: 1 });
+  });
+
   it('its budget and what each member used in this turn, while it runs; and how the turn went once it is over, the files with their lines, after a restart too', async () => {
     let lead = 0;
     const wait = held();

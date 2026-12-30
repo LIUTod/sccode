@@ -199,7 +199,7 @@ export type SessionEvent =
   | { readonly kind: 'live'; readonly event: Live }
   /** `goesOn`: it ended, and something it left at work begins the next when that ends. */
   | { readonly kind: 'turn'; readonly running: boolean; readonly end?: TurnEnd; readonly goesOn?: true }
-  /** Background jobs of this session running now: started, or one ended. */
+  /** Background jobs of this session running now: started, one ended, or their end no longer begins a turn. */
   | { readonly kind: 'jobs'; readonly running: number }
   /** An outside service of this session as it stands now: starting, there, or not, with why. */
   | { readonly kind: 'service'; readonly service: ServiceNow }
@@ -2632,6 +2632,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       return now !== undefined;
     },
     stop() {
+      const wentOn = session.awaits() !== undefined;
       controller?.abort();
       haltInside();
       pressed = true;
@@ -2640,6 +2641,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       if (running === undefined) session.goOnLater(false);
       // Members spend from this session's purse: a stop stops them too.
       crew?.stop();
+      // What is at work is as it was, but its end begins nothing any more: that is told too.
+      if (wentOn) emit({ kind: 'jobs', running: shell.jobs.running() });
     },
     async halt() {
       const turn = running;
