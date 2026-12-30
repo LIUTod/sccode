@@ -441,6 +441,17 @@ describe('the servers', () => {
     expect(news).toEqual(['web-1 away']);
   });
 
+  test('one that can be read only in part has not answered, and is tried again', async () => {
+    const { servers, made, state } = begin({ 'web-1.example': {} });
+    servers.add('web-1.example');
+    await until(() => state('web-1') === 'ok');
+    made.set({ 'web-1.example': { choked: true } });
+    await until(() => state('web-1') === 'away');
+    expect(servers.one('web-1')).toMatchObject({ why: 'silent' });
+    made.set({ 'web-1.example': {} });
+    await until(() => state('web-1') === 'ok');
+  });
+
   test('a server the file does not hold any more is not watched; one written into it is', async () => {
     const { servers, home, state, now } = begin({ 'web-1.example': {}, 'db.example': {} });
     servers.add('web-1.example');

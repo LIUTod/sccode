@@ -16,6 +16,8 @@ export interface MadeUpServer {
   readonly memory?: number;
   readonly disk?: number;
   readonly system?: string;
+  /** It cannot begin a program: what is read there with one is not said. */
+  readonly choked?: true;
   /** Asked for when it signs in; without one, a key lets in. */
   readonly password?: string;
   /** Another host it is reached through asks for a password of its own first. */
@@ -99,7 +101,7 @@ if (command !== 'sh') {
     all += 1000; busy += Math.round(cpu * 1000); sent += 1e6; looks += 1;
     const total = 16e6;
     out(['@' + mark + ' begin', 'cpu ' + busy + ' 0 0 ' + (all - busy) + ' 0 0 0 0', 'cpu0 0 0 0 0', 'cpu1 0 0 0 0', 'MemTotal: ' + total + ' kB', 'MemAvailable: ' + Math.round(total * (1 - memory)) + ' kB', 'up ' + (3628800 + looks) + ' 1',
-      '  eth0: ' + sent * 3 + ' 1 0 0 0 0 0 0 ' + sent + ' 1 0 0 0 0 0 0', '/dev/vda1 1000000 ' + Math.round(disk * 1e6) + ' ' + Math.round((1 - disk) * 1e6) + ' 1% /',
+      '  eth0: ' + sent * 3 + ' 1 0 0 0 0 0 0 ' + sent + ' 1 0 0 0 0 0 0', now.choked === true ? '' : '/dev/vda1 1000000 ' + Math.round(disk * 1e6) + ' ' + Math.round((1 - disk) * 1e6) + ' 1% /',
       ...(wanted.includes('p') ? [...Object.entries(programs).map(([one, bytes]) => 'ps ' + busy + '\\t' + Math.round(bytes / 4096) + '\\t' + one), 'page 4096'] : []),
       ...(wanted.includes('s') ? ['services', now.services ?? 'Id=nginx.service\\nActiveState=active\\nSubState=running\\nNRestarts=0\\nActiveEnterTimestampMonotonic=1000000\\n\\nId=cron.service\\nActiveState=active\\nSubState=running', 'containers', now.containers ?? ''] : []), '@' + mark + ' end']);
   };

@@ -176,11 +176,13 @@ export function dial(setup: DialSetup): Dial {
         began = undefined;
         clearTimeout(timer);
         const look = readLook(lines);
+        // A part of it is missing: no program can be begun there now, say.
+        if (look === undefined) return leave('silent');
         if (next !== undefined) {
           send(next);
           next = undefined;
         }
-        if (look !== undefined) heard({ kind: 'look', look, ms: Math.round(ms) });
+        heard({ kind: 'look', look, ms: Math.round(ms) });
       }
     }
   };
