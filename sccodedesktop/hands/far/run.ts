@@ -5,7 +5,8 @@
  * is gone), the shell ends the command by itself.
  *
  * What the shell says of the command stands between the words of the command's own errors, with a word of this run's own
- * before it: that it began, how it ended, whether something of it runs on.
+ * before it: that it began, how it ended, whether something of it runs on. What stands before the first of them is not
+ * the command's: a server greets who signs in, and the account's start-up files may print something too.
  */
 
 import { type ChildProcess, spawn } from 'node:child_process';
@@ -56,6 +57,7 @@ export const farScript = ({ command, folder, shell, env }: FarCommand, mark: str
     `cd -- ${quoted(folder)} || { say 'done 1'; exit 1; }`,
     ...Object.entries(env).map(([name, value]) => `export ${name}=${quoted(value)}`),
     `c=${quoted(command)}`,
+    `printf '@${mark} began\\n'`,
     'say began',
     'if command -v setsid >/dev/null 2>&1; then',
     `setsid ${shellWords(shell)} "$c" 3<&- 4>&- &`,
@@ -86,8 +88,12 @@ export class Marks {
     this.#mark = Buffer.from(`@${mark} `);
     this.#heard = heard;
   }
+  /** Of what the last call gave back, so much stood before the first mark in it. */
+  before = 0;
   /** What is the command's own of it. */
   take(chunk: Buffer): Buffer {
+    this.before = 0;
+    let first = true;
     let all = this.#held.length === 0 ? chunk : Buffer.concat([this.#held, chunk]);
     const own: Buffer[] = [];
     for (;;) {
@@ -99,6 +105,8 @@ export class Marks {
         return Buffer.concat([...own, all.subarray(0, at)]);
       }
       own.push(all.subarray(0, at));
+      if (first) this.before = own.reduce((sum, part) => sum + part.length, 0);
+      first = false;
       const [word = '', code = '0'] = all.subarray(at + this.#mark.length, end).toString('latin1').split(' ');
       this.#heard(word, Number(code));
       all = all.subarray(end + 1);
@@ -117,6 +125,8 @@ export class Marks {
   }
 }
 
+/** So much of a greeting is kept. */
+const GREETING = 4_000;
 /** With no word from there for so long after it was told to end, the ssh here is ended (ms). */
 const DEAF_MS = 3_000;
 
@@ -134,6 +144,8 @@ export function startFar(reached: Reached, what: FarCommand): FarProcess {
   const stderr = new PassThrough();
   const child = Object.assign(new EventEmitter(), { stdin: null, stdout, stderr, stdio: [null, stdout, stderr], pid: ssh.pid, exitCode: null as number | null, signalCode: null as NodeJS.Signals | null, spawnfile: program!, spawnargs: args, killed: false, kill: () => ssh.kill(), unref: () => ssh.unref(), ref: () => ssh.ref() }) as unknown as ChildProcess & { exitCode: number | null };
   let began = false;
+  /** Printed on either before the command began: only told when it never did. */
+  let greeted = '';
   let code: number | undefined;
   /** Its shell has ended, and something of it runs on. */
   let left = false;
@@ -159,15 +171,32 @@ export function startFar(reached: Reached, what: FarCommand): FarProcess {
       empty();
     }
   });
-  ssh.stdout!.pipe(stdout);
-  ssh.stderr!.on('data', (chunk: Buffer) => {
-    const own = marks.take(chunk);
-    if (own.length > 0 && !stderr.write(own)) {
-      ssh.stderr!.pause();
-      stderr.once('drain', () => ssh.stderr!.resume());
-    }
+  /** Hands on what the command printed, at the pace it is taken. */
+  const hands = (from: NodeJS.ReadableStream, to: PassThrough, own: Buffer): void => {
+    if (own.length === 0 || to.write(own)) return;
+    from.pause();
+    to.once('drain', () => from.resume());
+  };
+  let prints = false;
+  const first = new Marks(mark, () => (prints = true));
+  ssh.stdout!.on('data', (chunk: Buffer) => {
+    if (prints) return hands(ssh.stdout!, stdout, chunk);
+    const own = first.take(chunk);
+    // With the mark come the first words of the command itself.
+    if (prints) hands(ssh.stdout!, stdout, Buffer.concat([own.subarray(first.before), first.rest()]));
   });
-  ssh.stderr!.on('end', () => stderr.end(marks.rest()));
+  ssh.stdout!.on('end', () => stdout.end());
+  ssh.stderr!.on('data', (chunk: Buffer) => {
+    const was = began;
+    const own = marks.take(chunk);
+    if (was) return hands(ssh.stderr!, stderr, own);
+    greeted = (greeted + own.subarray(0, began ? marks.before : undefined).toString('utf8')).slice(-GREETING);
+    if (began) hands(ssh.stderr!, stderr, own.subarray(marks.before));
+  });
+  ssh.stderr!.on('end', () => {
+    const rest = marks.rest();
+    stderr.end(began ? rest : Buffer.concat([Buffer.from(greeted), rest]));
+  });
   ssh.stdin!.on('error', () => undefined);
   ssh.stdin!.write(asLine(farScript(what, mark)));
   ssh.on('error', (error) => {

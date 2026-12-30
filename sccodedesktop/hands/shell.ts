@@ -13,6 +13,9 @@ import type { Hand, HandResult } from '@sccode/kernel';
 
 import { Allowed } from './allowed.ts';
 import { emptied, endTogether, killGroup, leaves, noteGroup, remains } from './ending.ts';
+import { farWhy, type FarMachine } from './far/machine.ts';
+import type { FarProcess } from './far/run.ts';
+import { pathThere } from './far/disk.ts';
 import { fromLogin, fromRegistry, keptEnvironment, NOT_FOUND, ownEnvironment, type Environment } from './environment.ts';
 import { toGate } from './gate.ts';
 import { asWindows, bashOnWindows, withItsTools } from './gitbash.ts';
@@ -49,6 +52,8 @@ export interface ShellSetup {
   readonly defaultTimeout?: number;
   /** How long a turn waits for a command with a longer timeout of the model's. Without it, until that is over. */
   readonly front?: Front;
+  /** The project is on a server, and commands run there; `folder`: its folder there. */
+  readonly far?: { readonly machine: FarMachine; readonly folder: string };
 }
 
 /** How long a turn waits for something that only waits (ms), and who is told once it has: it is let go of then (`LetGo`), with what else the turn waits for. */
@@ -202,8 +207,19 @@ export function shellHand(setup: ShellSetup): ShellHand {
       if (typeof args.command !== 'string' || args.command.trim() === '') return { ok: false, text: 'Give the command to run.' };
       const command = args.command;
       const seen = closes;
-      const cwd = typeof args.cwd === 'string' ? resolve(setup.project, asWindows(fromHome(args.cwd))) : setup.project;
-      if (!existsSync(cwd) || !statSync(cwd).isDirectory()) return { ok: false, text: `There is no folder ${cwd}.` };
+      const { far } = setup;
+      let cwd: string;
+      if (far === undefined) {
+        cwd = typeof args.cwd === 'string' ? resolve(setup.project, asWindows(fromHome(args.cwd))) : setup.project;
+        if (!existsSync(cwd) || !statSync(cwd).isDirectory()) return { ok: false, text: `There is no folder ${cwd}.` };
+      } else {
+        try {
+          // One that is not there is said by the shell there, before the command begins.
+          cwd = typeof args.cwd === 'string' ? await pathThere(far.machine, far.folder, args.cwd) : far.folder;
+        } catch (error) {
+          return { ok: false, text: `Not run: ${far.machine.name} cannot be reached: ${farWhy(error)}.` };
+        }
+      }
       // A timeout the model gave is its decision: the command is stopped then. Without one, past the default it goes on as a job.
       const own = typeof args.timeout === 'number' && Number.isFinite(args.timeout);
       // More than there can be is mostly milliseconds: a command that hangs would hold the turn for an hour.
@@ -213,13 +229,14 @@ export function shellHand(setup: ShellSetup): ShellHand {
       if (args.background === true && jobs.running() >= MOST_JOBS) return { ok: false, text: `Not started: ${String(MOST_JOBS)} commands of this session run in the background, the most there can be at once. jobs.list shows them, jobs.stop ends one.` };
 
       const library = typeof setup.library === 'function' ? setup.library() : setup.library;
-      const unconfined = args.unconfined === true;
-      const named = foldersNamed(args.writable, setup.project);
+      // Nothing shuts a command in there, so there is nothing to open to it.
+      const unconfined = far === undefined && args.unconfined === true;
+      const named = foldersNamed(far === undefined ? args.writable : undefined, setup.project);
       if ('not' in named) return { ok: false, text: `Not run: ${named.not}` };
       const opens = unconfined ? [] : named.folders;
       const steps: Action[] = [
         ...opens.filter((folder) => !['writable', 'scratch'].includes(writeVerdict(folder, setup.lock.places))).map((path) => ({ kind: 'write', path, folder: true }) as const),
-        { kind: 'run', command, unconfined, shell: { cwd, ...(dialect === undefined ? {} : { dialect }) }, ...(library === undefined ? {} : { library: true as const }), ...(opens.length === 0 ? {} : { opens }) },
+        { kind: 'run', command, unconfined, shell: { cwd, ...(far !== undefined ? { dialect: 'posix' as const } : dialect === undefined ? {} : { dialect }) }, ...(library === undefined || far !== undefined ? {} : { library: true as const }), ...(opens.length === 0 ? {} : { opens }) },
       ];
       // One decision is recorded for the call: the refusal, or the person's word when they were asked, or the rule.
       let decision!: Decision;
@@ -235,6 +252,48 @@ export function shellHand(setup: ShellSetup): ShellHand {
       await ctx.gate(toGate(decision));
       if (!decision.allow) return { ok: false, text: `Not run. ${decision.note ?? 'The lock said no.'}` };
 
+      const late = (): void => void jobs.stop(ctx.call, 'it ran past its time');
+      const asJob = (child: ChildProcess, more: Pick<Running, 'refused' | 'broke'>): Promise<HandResult> =>
+        startJob(child, { signal: ctx.signal, wake, ...more, ...(own ? { late: { after: timeout, stop: late } } : {}) }, (its) => jobs.adopt(ctx.call, command, its, wake));
+      const inFront = (child: ChildProcess, more: Pick<Running, 'refused' | 'broke' | 'mayLeave'>): Promise<HandResult> =>
+        run(child, {
+          timeout,
+          // The model waited for this one, and had no say in `wake`: its end is what it waits for.
+          adopt: (its, moving) => jobs.adopt(ctx.call, command, its, true, moving),
+          stops: own,
+          late,
+          ...(setup.front === undefined ? {} : { front: setup.front }),
+          linger: setup.linger ?? 1500,
+          signal: ctx.signal,
+          files: setup.files,
+          call: ctx.call,
+          live: ctx.live,
+          ...more,
+          left: (its, began) => {
+            if (closes !== seen) return void killGroup(its, 'SIGKILL');
+            const job = jobs.adopt(ctx.call, command, its, false, { began, moved: 'left' });
+            void emptied(its).then(() => job.end(null, null));
+          },
+          running: (held) => {
+            running.set(ctx.call, held);
+            return () => void running.delete(ctx.call);
+          },
+        });
+      if (far !== undefined) {
+        let its: FarProcess;
+        try {
+          its = await far.machine.start(command, cwd);
+        } catch (error) {
+          return { ok: false, text: `Not run: ${far.machine.name} cannot be reached: ${farWhy(error)}.` };
+        }
+        // Stopped or closed while it was being reached.
+        if (ctx.signal.aborted || closes !== seen) {
+          void killGroup(its.child, 'SIGKILL');
+          return { ok: false, text: `Not run: ${ctx.signal.aborted ? 'stopped' : closedFor}.` };
+        }
+        const broke = (): string | undefined => brokenOff(its.broke(), far.machine.name);
+        return args.background === true ? asJob(its.child, { broke }) : inFront(its.child, { broke, mayLeave: true });
+      }
       const line = commandLine(shell, command, library !== undefined && process.platform === 'win32', library?.way());
       const table = within ?? setup.lock.places;
       if (opens.length > 0) madeFor(opens);
@@ -247,35 +306,10 @@ export function shellHand(setup: ShellSetup): ShellHand {
       // Closed since it began (turned read-only while the person was asked, say): the decision was for before.
       if (closes !== seen) return { ok: false, text: `Not run: ${closedFor}.` };
       const env = library === undefined ? base : library.environment(base, ctx.call);
-      if (args.background === true) return startJob(argv, { cwd, env, verbatim: line.verbatim, signal: ctx.signal, wake, ...(refused === undefined ? {} : { refused }), ...(own ? { late: { after: timeout, stop: () => void jobs.stop(ctx.call, 'it ran past its time') } } : {}) }, (child) => jobs.adopt(ctx.call, command, child, wake, own ? { until: new Date(Date.now() + timeout * 1000) } : {}));
-      return run(argv, {
-        cwd,
-        env,
-        verbatim: line.verbatim,
-        timeout,
-        // The model waited for this one, and had no say in `wake`: its end is what it waits for.
-        adopt: (child, moving) => jobs.adopt(ctx.call, command, child, true, moving),
-        stops: own,
-        late: () => void jobs.stop(ctx.call, 'it ran past its time'),
-        ...(setup.front === undefined ? {} : { front: setup.front }),
-        linger: setup.linger ?? 1500,
-        signal: ctx.signal,
-        files: setup.files,
-        call: ctx.call,
-        live: ctx.live,
-        ...(refused === undefined ? {} : { refused }),
-        // On Windows a program is started to look: only for a command that says it leaves something (`&`).
-        mayLeave: process.platform !== 'win32' || LEAVES.test(command),
-        left: (child, began) => {
-          if (closes !== seen) return void killGroup(child, 'SIGKILL');
-          const job = jobs.adopt(ctx.call, command, child, false, { began, moved: 'left' });
-          void emptied(child).then(() => job.end(null, null));
-        },
-        running: (held) => {
-          running.set(ctx.call, held);
-          return () => void running.delete(ctx.call);
-        },
-      });
+      const child = started(argv, { cwd, env, verbatim: line.verbatim });
+      const more = refused === undefined ? {} : { refused };
+      // On Windows a program is started to look: only for a command that says it leaves something (`&`).
+      return args.background === true ? asJob(child, more) : inFront(child, { ...more, mayLeave: process.platform !== 'win32' || LEAVES.test(command) });
     },
 
     jobs,
@@ -319,9 +353,6 @@ interface Held {
 }
 
 interface Running {
-  readonly cwd: string;
-  readonly env: Environment;
-  readonly verbatim: boolean;
   /** Seconds it may take; absent: as long as it takes. */
   readonly timeout?: number;
   readonly linger: number;
@@ -334,6 +365,8 @@ interface Running {
   readonly left?: (child: ChildProcess, began: Date) => void;
   /** What is said of an output in which the lock's refusal shows. */
   readonly refused?: (text: string) => string | undefined;
+  /** Why it ended when that was not its own doing: the way to the machine it ran on is gone. */
+  readonly broke?: () => string | undefined;
   /** Whether what it left is looked for when nothing holds its output open. */
   readonly mayLeave?: boolean;
   /** Makes it a job: moved to the background, the call comes back with what it printed so far. Absent: it stays. */
@@ -357,11 +390,12 @@ const FIRST_QUIET_MS = 200;
 /** So many of a session's commands may be started in the background beside each other: each stays until it ends. */
 const MOST_JOBS = 16;
 
-/**
- * Starts `argv` as a background job: the call comes back with the job's id, where its output goes, and what it printed
- * in its first moment — the address a server listens on, or why it did not start — so that no step is spent on looking.
- */
-function startJob(argv: readonly string[], how: { readonly cwd: string; readonly env: Environment; readonly verbatim: boolean; readonly signal: AbortSignal; /** Its end begins a turn. */ readonly wake: boolean; readonly refused?: Running['refused']; /** The seconds the model gave it, and how it is stopped when they are over. */ readonly late?: { readonly after: number; readonly stop: () => void } }, adopt: (child: ChildProcess) => JobHook): Promise<HandResult> {
+/** What is said of a command whose connection ended before it did. */
+const brokenOff = (when: ReturnType<FarProcess['broke']>, name: string): string | undefined =>
+  when === undefined ? undefined : when === 'before' ? `not run: ${name} could not be reached` : `the connection to ${name} broke while it ran: it is ended there once the server notices, and what it had done by then stands`;
+
+/** Starts a program of this computer for a command: the leader of a process group of its own, so a stop ends everything it started. */
+function started(argv: readonly string[], how: { readonly cwd: string; readonly env: Environment; readonly verbatim: boolean }): ChildProcess {
   const noted = noteGroup(argv[0]!, how.env);
   const child = spawn(argv[0]!, argv.slice(1), {
     cwd: how.cwd,
@@ -373,6 +407,14 @@ function startJob(argv: readonly string[], how: { readonly cwd: string; readonly
   });
   noted.of(child);
   begun(child);
+  return child;
+}
+
+/**
+ * Has what was just started go on as a background job: the call comes back with the job's id, where its output goes, and what it printed
+ * in its first moment — the address a server listens on, or why it did not start — so that no step is spent on looking.
+ */
+function startJob(child: ChildProcess, how: Pick<Running, 'signal' | 'refused' | 'broke'> & { /** Its end begins a turn. */ readonly wake: boolean; /** The seconds the model gave it, and how it is stopped when they are over. */ readonly late?: { readonly after: number; readonly stop: () => void } }, adopt: (child: ChildProcess) => JobHook): Promise<HandResult> {
   const job = adopt(child);
   const late = how.late === undefined ? undefined : setTimeout(how.late.stop, how.late.after * 1000);
   const out = Output.decoder();
@@ -416,7 +458,7 @@ function startJob(argv: readonly string[], how: { readonly cwd: string; readonly
       clearTimeout(late);
       job.take(out.end());
       job.take(err.end());
-      void endJob(job, child, code, signal).then(() => {
+      void endJob(job, child, code, signal, how.broke?.()).then(() => {
         ended = true;
         back();
       });
@@ -425,27 +467,16 @@ function startJob(argv: readonly string[], how: { readonly cwd: string; readonly
 }
 
 /** The shell of a job has ended, and its output with it: the job's end is told. What it left running stays in its place until that has ended too. */
-async function endJob(job: JobHook, child: ChildProcess, code: number | null, signal: NodeJS.Signals | null): Promise<void> {
+async function endJob(job: JobHook, child: ChildProcess, code: number | null, signal: NodeJS.Signals | null, broke?: string): Promise<void> {
+  if (broke !== undefined) return job.end(null, null, undefined, broke);
   if (!(await leaves(child))) return job.end(code, signal);
   job.leave(code, signal);
   void emptied(child).then(() => job.end(null, null));
 }
 
-/** Runs `argv`, and comes back with its output as it was: whole when short; start, end and a file when long. */
-export function run(argv: readonly string[], how: Running): Promise<HandResult> {
+/** Comes back with the output of what was just started as it was: whole when short; start, end and a file when long. */
+function run(child: ChildProcess, how: Running): Promise<HandResult> {
   return new Promise((done) => {
-    const noted = noteGroup(argv[0]!, how.env);
-    const child = spawn(argv[0]!, argv.slice(1), {
-      cwd: how.cwd,
-      env: noted.env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      // Its own process group, so a stop ends everything it started.
-      detached: process.platform !== 'win32',
-      windowsHide: true,
-      windowsVerbatimArguments: how.verbatim,
-    });
-    noted.of(child);
-    begun(child);
     const output = new Output(how.files, how.call, how.live);
     const began = new Date();
     const since = performance.now();
@@ -551,6 +582,7 @@ export function run(argv: readonly string[], how: Running): Promise<HandResult> 
       else if (error !== undefined) notes.push(`(could not run: ${error.message})`);
       else if (ended === 'timeout') notes.push(`(stopped after ${String(how.timeout)} s: it ran past its time)`);
       else if (ended === 'stopped') notes.push(because === undefined ? '(stopped)' : `(stopped: ${because})`);
+      else if (how.broke?.() !== undefined) notes.push(`(${how.broke()!})`);
       else if (signal !== null) notes.push(`(ended by ${signal})`);
       else if (code !== 0) notes.push(`(exit code ${String(code)})`);
       if (lingering) notes.push('(the shell exited; something it started is still running, and what it prints from now on is not collected)');
@@ -577,7 +609,7 @@ export function run(argv: readonly string[], how: Running): Promise<HandResult> 
       gone();
       job.take(out.end());
       job.take(err.end());
-      void endJob(job, child, code, signal);
+      void endJob(job, child, code, signal, how.broke?.());
     };
     const close = async (code: number | null, signal: NodeJS.Signals | null): Promise<void> => {
       if (itself() && how.mayLeave === true && (await leaves(child)) && itself()) leave(true);
@@ -622,10 +654,15 @@ export function run(argv: readonly string[], how: Running): Promise<HandResult> 
  */
 export async function personsCommand(
   command: string,
-  how: { readonly cwd: string; readonly files: string; readonly shell: string; readonly env?: Environment; readonly way?: Way | undefined; /** Names its unfinished output. */ readonly name: string; readonly live: (text: string) => void; readonly signal: AbortSignal },
+  how: { readonly cwd: string; readonly files: string; readonly shell: string; readonly env?: Environment; readonly way?: Way | undefined; readonly far?: ShellSetup['far']; /** Names its unfinished output. */ readonly name: string; readonly live: (text: string) => void; readonly signal: AbortSignal },
 ): Promise<HandResult> {
+  if (how.far !== undefined) {
+    const { machine, folder } = how.far;
+    const its = await machine.start(command, folder);
+    return run(its.child, { linger: 1500, signal: how.signal, files: how.files, call: how.name, live: how.live, broke: () => brokenOff(its.broke(), machine.name) });
+  }
   const line = commandLine(how.shell, command, false, how.way);
   const its = withItsTools(how.shell, how.env ?? (await personsEnvironment(how.shell)));
   const env = how.way === undefined ? its : ahead(its, how.way.bin);
-  return run(line.argv, { cwd: how.cwd, env, verbatim: line.verbatim, linger: 1500, signal: how.signal, files: how.files, call: how.name, live: how.live });
+  return run(started(line.argv, { cwd: how.cwd, env, verbatim: line.verbatim }), { linger: 1500, signal: how.signal, files: how.files, call: how.name, live: how.live });
 }

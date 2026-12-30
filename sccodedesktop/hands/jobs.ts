@@ -56,7 +56,7 @@ export interface JobView {
    * `lost`: sccode stopped while it ran, and it ended with it, at a time not seen; `unknown`: on this system it cannot be
    * told whether it still runs.
    */
-  readonly ended?: { readonly at: string; readonly code: number | null; readonly signal: string | null; readonly stopped?: string; readonly error?: string; readonly lost?: 'ended' | 'unknown' };
+  readonly ended?: { readonly at: string; readonly code: number | null; readonly signal: string | null; readonly stopped?: string; readonly error?: string; /** It ran on another machine, and the way there ended before it did. */ readonly broke?: string; readonly lost?: 'ended' | 'unknown' };
 }
 
 /**
@@ -89,7 +89,7 @@ export interface JobHook {
   until(at: Date): void;
   /** Its shell has ended, and something it started runs on: how the command ended is told now, and what it left stays, until `end`. */
   leave(code: number | null, signal: NodeJS.Signals | null): void;
-  end(code: number | null, signal: NodeJS.Signals | null, error?: string): void;
+  end(code: number | null, signal: NodeJS.Signals | null, error?: string, broke?: string): void;
 }
 
 interface Entry {
@@ -251,12 +251,12 @@ export class Jobs {
         for (const listener of this.#listeners) listener(over.view, `${newsOf(over)}\nSomething it started is still running: jobs.list shows it, jobs.stop ends it.`);
         this.#tell(entry);
       },
-      end: (code, signal, error) => {
+      end: (code, signal, error, broke) => {
         if (entry.view.ended !== undefined) return;
         void whole.then(() => stream.end());
         entry.view = {
           ...entry.view,
-          ended: { at: new Date().toISOString(), code, signal, ...(entry.stopping === undefined ? {} : { stopped: entry.stopping }), ...(error === undefined ? {} : { error }) },
+          ended: { at: new Date().toISOString(), code, signal, ...(entry.stopping === undefined ? {} : { stopped: entry.stopping }), ...(error === undefined ? {} : { error }), ...(broke === undefined ? {} : { broke }) },
         };
         this.#keep(entry);
         const news = newsOf(entry);
@@ -394,6 +394,7 @@ export function endOf(view: JobView): string {
   if (ended.lost === 'ended') return ended.stopped === undefined ? 'ended when sccode stopped' : `was stopped (${ended.stopped})`;
   if (ended.error !== undefined) return `could not run (${ended.error})${after}`;
   if (ended.stopped !== undefined) return `was stopped (${ended.stopped})${after}`;
+  if (ended.broke !== undefined) return `ended${after}: ${ended.broke}`;
   if (view.moved === 'left') return `ended${after}`;
   return ended.signal === null ? `ended with exit code ${String(ended.code)}${after}` : `was ended by ${ended.signal}${after}`;
 }

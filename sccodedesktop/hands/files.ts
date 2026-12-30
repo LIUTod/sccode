@@ -9,7 +9,8 @@
  * - `edit` replaces text that appears exactly once (or everywhere, when asked); that is its own guard.
  *
  * What the model cannot see in what it reads, the program keeps for it: a file's `\r\n` line endings, its byte-order
- * mark, its permissions, the encoding it is written in (`encoding.ts`). The touching itself is `disk.ts`.
+ * mark, its permissions, the encoding it is written in (`encoding.ts`). The touching itself is `disk.ts`, or for a
+ * project on a server `far/disk.ts`.
  */
 
 import { readdirSync, statSync } from 'node:fs';
@@ -18,7 +19,8 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { Change } from '@sccode/home/format';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
-import { asThere, identities, oneAtATime, readRegular, writeReplacing, type Identity } from './disk.ts';
+import { asThere, identities, oneAtATime, readRegular, writeReplacing, type Identity, type Opened } from './disk.ts';
+import { FarError } from './far/sftp.ts';
 import { bytesOf, sameAgain, textIn, type Written } from './encoding.ts';
 import { toGate } from './gate.ts';
 import { asWindows } from './gitbash.ts';
@@ -27,10 +29,46 @@ import type { Decision, Lock, Proposed } from './lock/lock.ts';
 import { fromHome, real, writeVerdict } from './lock/places.ts';
 import { firstOf } from './output.ts';
 
+/** Where the files are. Every path but the one given to `at` is as `at` gave it back: this computer's, or one of it that stands for another machine's. */
+export interface Disk {
+  /** Where a path of the model's leads, links followed: what the lock judges and `Change` names. */
+  at(path: string): string | Promise<string>;
+  /** The same as the model knows it. */
+  named(path: string): string;
+  /** The names in a folder, those of folders with a `/`; `file` when it is none, undefined when nothing is there. */
+  entries(path: string): readonly string[] | 'file' | undefined | Promise<readonly string[] | 'file' | undefined>;
+  open(path: string, limit: number): Opened | Promise<Opened>;
+  /** Puts `contents` in the place of what is there; why not, when it could not be done. */
+  replace(path: string, contents: Buffer, old: { readonly mode: number } | undefined, decision: Decision): Promise<string | undefined>;
+}
+
+/** This computer's disk, for a session in `project`. */
+export function ownDisk({ lock, project }: Pick<FilesSetup, 'lock' | 'project'>): Disk {
+  /** The hidden files as they were when the session began, and as they are now: renaming them does not unhide them. */
+  const hiddenAtStart = identities(lock.places.unreadable);
+  const hidden = (): Identity[] => [...hiddenAtStart, ...identities(lock.places.unreadable)];
+  return {
+    at: (path) => real(asThere(resolve(project, asWindows(fromHome(path))))),
+    named: (path) => path,
+    entries(path) {
+      try {
+        if (!statSync(path).isDirectory()) return 'file';
+      } catch {
+        return undefined;
+      }
+      return readdirSync(path, { withFileTypes: true }).map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name));
+    },
+    open: (path, limit) => readRegular(path, hidden(), limit),
+    replace: (path, contents, old, decision) => writeReplacing(path, contents, { confinement: lock.confinement, within: decision.within ?? lock.places, ...(old === undefined ? {} : { mode: old.mode }) }),
+  };
+}
+
 export interface FilesSetup {
   readonly lock: Lock;
   /** What relative paths are relative to. */
   readonly project: string;
+  /** Where the files are; this computer's disk by default. */
+  readonly disk?: Disk;
   /** The session's `files/`: earlier versions and pictures are kept here. */
   readonly files: string;
   /** Whether this whole text is in front of the model already: printed by a command, say. */
@@ -174,15 +212,12 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
     const lines = together([...(had?.hash === hash ? (had.lines ?? []) : []), ...read]);
     seen.set(path, lines[0]?.[0] === 1 && lines[0][1] >= of ? { hash } : { hash, lines });
   };
-  const at = (path: string): string => real(asThere(resolve(setup.project, asWindows(fromHome(path)))));
+  const disk = setup.disk ?? ownDisk(setup);
   /** A path of the project as the model may write it: from the project. Another, whole. */
   const inside = (path: string): string => {
     const from = relative(real(setup.project), path);
-    return from === '' || from.startsWith('..') || isAbsolute(from) ? path : from.split(sep).join('/');
+    return from === '' || from.startsWith('..') || isAbsolute(from) ? disk.named(path) : from.split(sep).join('/');
   };
-  /** The hidden files as they were when the session began, and as they are now: renaming them does not unhide them. */
-  const hiddenAtStart = identities(setup.lock.places.unreadable);
-  const hidden = (): Identity[] => [...hiddenAtStart, ...identities(setup.lock.places.unreadable)];
 
   /** Asks the lock; stopped while asking means no decision is recorded. */
   const gate = async (action: Parameters<Lock['check']>[0], ctx: HandContext): Promise<Decision | 'stopped'> => {
@@ -203,11 +238,7 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
     } catch (error) {
       return `it could not be kept for an undo: ${error instanceof Error ? error.message : String(error)}`;
     }
-    const refused = await writeReplacing(path, contents, {
-      confinement: setup.lock.confinement,
-      within: decision.within ?? setup.lock.places,
-      ...(old === undefined ? {} : { mode: old.mode }),
-    });
+    const refused = await disk.replace(path, contents, old, decision);
     if (refused !== undefined) return refused;
     // Put in from the model's own words, or changed in a file it had seen whole: all of it is known to it.
     if (whole || (old !== undefined && seen.get(path)?.hash === hashOf(old.bytes) && seen.get(path)?.lines === undefined)) seen.set(path, { hash: hashOf(contents) });
@@ -233,32 +264,27 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
     async run(raw, ctx): Promise<HandResult> {
       const args = raw as { path?: unknown; offset?: unknown; limit?: unknown };
       if (typeof args.path !== 'string' || args.path === '') return { ok: false, text: 'Give the path to read.' };
-      const path = at(args.path);
-      const decision = await gate({ kind: 'read', path }, ctx);
+      const its = await disk.at(args.path);
+      const path = disk.named(its);
+      const decision = await gate({ kind: 'read', path: its }, ctx);
       if (decision === 'stopped') return { ok: false, text: 'Not read: stopped.' };
       if (!decision.allow) return { ok: false, text: `Not read. ${decision.note ?? 'The lock said no.'}` };
 
-      let folder = false;
-      try {
-        folder = statSync(path).isDirectory();
-      } catch {
-        return { ok: false, text: `There is no file ${path}.` };
-      }
-      if (folder) {
-        const entries = readdirSync(path, { withFileTypes: true })
-          .map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name))
-          .sort();
+      const there = await disk.entries(its);
+      if (there === undefined) return { ok: false, text: `There is no file ${path}.` };
+      if (there !== 'file') {
+        const entries = [...there].sort();
         const shown = entries.slice(0, FOLDER_ENTRIES);
         const more = entries.length - shown.length;
         return { ok: true, text: `${path} is a folder with ${String(entries.length)} entries:\n${shown.join('\n')}${more > 0 ? `\n(${String(more)} more)` : ''}` };
       }
 
-      const opened = readRegular(path, hidden(), READ_BYTES);
+      const opened = await disk.open(its, READ_BYTES);
       if (opened.kind === 'missing') return { ok: false, text: `There is no file ${path}.` };
       if (opened.kind === 'refused') return { ok: false, text: `Not read: ${path}: ${opened.why}.` };
       const bytes = opened.bytes;
       const hash = hashOf(bytes);
-      const known = (): void => void seen.set(path, { hash });
+      const known = (): void => void seen.set(its, { hash });
       const picture = PICTURES.find((kind) => kind.magic(bytes));
       if (picture !== undefined) {
         known();
@@ -282,16 +308,16 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
       for (const line of lines.slice(first - 1, first - 1 + most)) {
         const start = firstOf(line, LINE_CHARACTERS);
         const cut = start === line ? line : `${start} [… ${String(line.length - start.length)} more characters]`;
-        const its = Buffer.byteLength(cut) + 1;
-        if (shown.length > 0 && size + its > READ_TEXT) break;
+        const bytes = Buffer.byteLength(cut) + 1;
+        if (shown.length > 0 && size + bytes > READ_TEXT) break;
         shown.push(cut);
         const at = first + shown.length - 1;
         if (cut === line) read.push([at, at]);
-        size += its;
+        size += bytes;
       }
       const last = first + shown.length - 1;
       const whole = first === 1 && last === lines.length;
-      saw(path, hash, read, lines.length);
+      saw(its, hash, read, lines.length);
       const facts = [...(whole ? [] : [`lines ${String(first)}–${String(last)} of ${String(lines.length)}`]), ...(decoded.encoding === 'utf-8' ? [] : [`written in ${named(decoded)}`])];
       return { ok: true, text: numbered(shown, first) + (facts.length === 0 ? '' : `\n(${facts.join('; ')})`) };
     },
@@ -315,32 +341,32 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
       const args = raw as { path?: unknown; content?: unknown };
       if (typeof args.path !== 'string' || args.path === '') return { ok: false, text: 'Give the path to write.' };
       if (typeof args.content !== 'string') return { ok: false, text: 'Give the content to write.' };
-      const path = at(args.path);
+      const its = await disk.at(args.path);
+      const path = disk.named(its);
       const contents = args.content;
+      const now = await disk.open(its, PROPOSED_BYTES);
       const proposed = (): Proposed | undefined => {
-        const now = readRegular(path, hidden(), PROPOSED_BYTES);
         if (now.kind === 'refused' || contents.length > PROPOSED_BYTES) return undefined;
         const before = now.kind === 'file' ? decode(now.bytes)?.text : undefined;
         return now.kind === 'file' && before === undefined ? undefined : { ...(before === undefined ? {} : { before }), after: contents };
       };
       // No one is asked about a text the file's encoding cannot hold.
-      if (writeVerdict(path, setup.lock.places) === 'writable') {
-        const now = readRegular(path, hidden(), PROPOSED_BYTES);
+      if (writeVerdict(its, setup.lock.places) === 'writable') {
         const bytes = now.kind === 'file' ? encode(contents, decode(now.bytes) ?? UTF8, path) : undefined;
         if (typeof bytes === 'string') return { ok: false, text: `Not written: ${bytes}.` };
       }
-      const decision = await gate({ kind: 'write', path, proposed }, ctx);
+      const decision = await gate({ kind: 'write', path: its, proposed }, ctx);
       if (decision === 'stopped') return { ok: false, text: 'Not written: stopped.' };
       if (!decision.allow) return { ok: false, text: `Not written. ${decision.note ?? 'The lock said no.'}` };
 
-      return oneAtATime(path, async () => {
+      return oneAtATime(its, async () => {
         if (ctx.signal.aborted) return { ok: false, text: 'Not written: stopped.' };
-        const opened = readRegular(path, hidden(), READ_BYTES);
+        const opened = await disk.open(its, READ_BYTES);
         if (opened.kind === 'refused') return { ok: false, text: `Not written: ${path}: ${opened.why}.` };
         let content = contents;
         const kept: string[] = [];
         if (opened.kind === 'file') {
-          const last = seen.get(path);
+          const last = seen.get(its);
           const was = decode(opened.bytes);
           const now = was?.text;
           // Read by a command (`cat`) is read: what counts is that its text, as it is now, is in front of the model.
@@ -350,7 +376,7 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
             return { ok: false, text: `Not written: ${path} has ${String(linesOf(now ?? '').length)} lines, and ${read === '' ? 'you have not read them' : `you have read only ${read}`}.` };
           }
           if (last?.hash !== hashOf(opened.bytes) && !there) {
-            const facts = `${String(opened.bytes.length)} bytes, last changed ${statSync(path).mtime.toISOString()}`;
+            const facts = `${String(opened.bytes.length)} bytes, last changed ${opened.changed.toISOString()}`;
             return { ok: false, text: last === undefined ? `Not written: ${path} exists (${facts}), and you have not read it.` : `Not written: ${path} has changed since you last read or wrote it (${facts}).` };
           }
           if (was !== undefined && was.encoding !== 'utf-8') kept.push(`${named(was)} encoding`);
@@ -362,14 +388,14 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
           if (was?.bom === true) content = content.startsWith(BOM) ? content.slice(1) : content;
           const bytes = encode(content, was ?? UTF8, path);
           if (typeof bytes === 'string') return { ok: false, text: `Not written: ${bytes}.` };
-          const change = await put(path, opened, bytes, decision, true);
+          const change = await put(its, opened, bytes, decision, true);
           if (typeof change === 'string') return { ok: false, text: `Not written: ${path}: ${change}.` };
           const also = kept.length === 0 ? '' : `; its ${kept.join(', ').replace(/, (?=[^,]*$)/, ' and ')} kept`;
-          return { ok: true, text: `Replaced ${inside(path)} (${lineCount(content)}${also}).`, changed: [change] };
+          return { ok: true, text: `Replaced ${inside(its)} (${lineCount(content)}${also}).`, changed: [change] };
         }
-        const change = await put(path, undefined, Buffer.from(content, 'utf8'), decision, true);
+        const change = await put(its, undefined, Buffer.from(content, 'utf8'), decision, true);
         if (typeof change === 'string') return { ok: false, text: `Not written: ${path}: ${change}.` };
-        return { ok: true, text: `Created ${inside(path)} (${lineCount(content)}).`, changed: [change] };
+        return { ok: true, text: `Created ${inside(its)} (${lineCount(content)}).`, changed: [change] };
       });
     },
   };
@@ -396,35 +422,30 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
       if (typeof args.old_string !== 'string' || args.old_string === '') return { ok: false, text: 'Give old_string: the text to replace.' };
       if (typeof args.new_string !== 'string') return { ok: false, text: 'Give new_string: what replaces it.' };
       if (args.old_string === args.new_string) return { ok: false, text: 'old_string and new_string are the same: nothing would change.' };
-      const path = at(args.path);
+      const its = await disk.at(args.path);
+      const path = disk.named(its);
       const wanted = { ...args, old_string: args.old_string, new_string: args.new_string };
-      const asItWillBe = (): ReturnType<typeof remade> | undefined => {
-        const now = readRegular(path, hidden(), PROPOSED_BYTES);
-        return now.kind === 'file' ? remade(now.bytes, path, wanted) : undefined;
-      };
+      const now = await disk.open(its, PROPOSED_BYTES);
+      const will = now.kind === 'file' ? remade(now.bytes, path, wanted) : undefined;
       // Text that is not there is said at once: no one is asked about a change that cannot be made.
-      if (writeVerdict(path, setup.lock.places) === 'writable') {
-        const will = asItWillBe();
-        if (typeof will === 'string') return { ok: false, text: will };
-      }
+      if (typeof will === 'string' && writeVerdict(its, setup.lock.places) === 'writable') return { ok: false, text: will };
       const proposed = (): Proposed | undefined => {
-        const will = asItWillBe();
         return will === undefined || typeof will === 'string' ? undefined : { before: will.was.text, after: will.made.next };
       };
-      const decision = await gate({ kind: 'write', path, proposed }, ctx);
+      const decision = await gate({ kind: 'write', path: its, proposed }, ctx);
       if (decision === 'stopped') return { ok: false, text: 'Not changed: stopped.' };
       if (!decision.allow) return { ok: false, text: `Not changed. ${decision.note ?? 'The lock said no.'}` };
 
-      return oneAtATime(path, async () => {
+      return oneAtATime(its, async () => {
         if (ctx.signal.aborted) return { ok: false, text: 'Not changed: stopped.' };
-        const opened = readRegular(path, hidden(), READ_BYTES);
+        const opened = await disk.open(its, READ_BYTES);
         if (opened.kind === 'missing') return { ok: false, text: `There is no file ${path}.` };
         if (opened.kind === 'refused') return { ok: false, text: `Not changed: ${path}: ${opened.why}.` };
         const will = remade(opened.bytes, path, wanted);
         if (typeof will === 'string') return { ok: false, text: will };
         const { made, contents } = will;
         const { next, replacement } = made;
-        const change = await put(path, opened, contents, decision, false);
+        const change = await put(its, opened, contents, decision, false);
         if (typeof change === 'string') return { ok: false, text: `Not changed: ${path}: ${change}.` };
 
         // The changed lines of the first place, with three lines around them.
@@ -434,12 +455,32 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
         const top = Math.max(1, start - 3);
         const bottom = Math.min(all.length, Math.max(end, start) + 3, top + 39);
         const count = made.count > 1 ? ` in ${String(made.count)} places; the first:` : ':';
-        return { ok: true, text: `Edited ${inside(path)}${count}\n${numbered(all.slice(top - 1, bottom), top)}`, changed: [change] };
+        return { ok: true, text: `Edited ${inside(its)}${count}\n${numbered(all.slice(top - 1, bottom), top)}`, changed: [change] };
       });
     },
   };
 
-  return { read, write, edit };
+  const orStopped = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> =>
+    new Promise((done, fail) => {
+      const over = (): void => fail(new FarError('gone', 'stopped'));
+      if (signal.aborted) over();
+      signal.addEventListener('abort', over, { once: true });
+      void work.then(done, fail).finally(() => signal.removeEventListener('abort', over));
+    });
+  /** On another machine, what is asked of it may come to nothing: said as a result like any other. */
+  const reaching = (hand: Hand, not: string): Hand => ({
+    ...hand,
+    async run(raw, ctx) {
+      try {
+        // Reading is not waited for once it is stopped; what may have been written is.
+        return await (hand === read ? orStopped(hand.run(raw, ctx), ctx.signal) : hand.run(raw, ctx));
+      } catch (error) {
+        if (!(error instanceof FarError)) throw error;
+        return { ok: false, text: `${not}: ${ctx.signal.aborted ? 'stopped' : error.message}.` };
+      }
+    },
+  });
+  return setup.disk === undefined ? { read, write, edit } : { read: reaching(read, 'Not read'), write: reaching(write, 'Not written'), edit: reaching(edit, 'Not changed') };
 }
 
 /** When the text is not there exactly but is there with other spacing, where and how it reads. */

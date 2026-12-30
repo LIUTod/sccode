@@ -47,6 +47,16 @@ test.each(shells)('whatever the shell of the account is (%s), the command is run
   expect(broke()).toBeUndefined();
 });
 
+test.skipIf(shells.length === 0)('what the server says as it lets in, and what start-up files print, is not of the command', async () => {
+  const greets = { argv: ['/bin/sh', '-c', 'echo "Welcome to web-1" >&2; echo "hello from .bashrc"; printf "no line end"; exec /bin/sh -c "$0"'], env: process.env, done: () => undefined };
+  const far = startFar(greets, { command: 'echo out; echo err >&2', folder: '/', shell: '/bin/sh', env: {} });
+  let [out, err] = ['', ''];
+  far.child.stdout!.on('data', (text: Buffer) => (out += String(text)));
+  far.child.stderr!.on('data', (text: Buffer) => (err += String(text)));
+  await new Promise((done) => far.child.once('close', done));
+  expect([out, err]).toEqual(['out\n', 'err\n']);
+});
+
 test.skipIf(shells.length === 0)('a command of any length gets there, and what it prints comes as it is printed', async () => {
   const long = 'x'.repeat(90_000);
   const { said, closed } = start(`c=${long}; echo \${#c}; sleep 0.4; echo after`);

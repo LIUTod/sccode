@@ -63,7 +63,7 @@ export function identities(paths: readonly string[]): Identity[] {
 }
 
 export type Opened =
-  | { readonly kind: 'file'; readonly bytes: Buffer; readonly mode: number }
+  | { readonly kind: 'file'; readonly bytes: Buffer; readonly mode: number; readonly changed: Date }
   | { readonly kind: 'missing' }
   | { readonly kind: 'refused'; readonly why: string };
 
@@ -104,7 +104,7 @@ export function readRegular(path: string, hidden: readonly Identity[], limit: nu
     if (!stat.isFile()) return { kind: 'refused', why: isNot(stat) };
     if ([stat, ...foldersOf(path)].some((one) => hidden.some((secret) => secret.dev === one.dev && secret.ino === one.ino))) return { kind: 'refused', why: 'sccode keeps its keys and what its browser holds out of reach' };
     if (stat.size > limit) return { kind: 'refused', why: `it is ${String(stat.size)} bytes, more than this hand reads (${String(limit)})` };
-    return { kind: 'file', bytes: readFileSync(fd), mode: Number(stat.mode) & 0o7777 };
+    return { kind: 'file', bytes: readFileSync(fd), mode: Number(stat.mode) & 0o7777, changed: new Date(Number(stat.mtimeMs)) };
   } finally {
     closeSync(fd);
   }

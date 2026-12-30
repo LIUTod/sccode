@@ -61,6 +61,8 @@ export interface Where {
   readonly user?: string;
   /** More places the person said may be written. */
   readonly alsoWritable?: readonly string[];
+  /** The project lies on a server: what stands here for that one's root (`home/store/far.ts`), the project in it. */
+  readonly far?: string;
 }
 
 /**
@@ -173,11 +175,15 @@ export function placesFor(where: Where): Places {
   const user = where.user ?? homedir();
   const home = real(where.home);
   const project = real(where.project);
-  const repository = repositoryOver(project, user, real);
+  // What is above the folder that stands for one on a server is sccode's own.
+  const repository = where.far === undefined ? repositoryOver(project, user, real) : undefined;
+  const far = where.far === undefined ? undefined : real(where.far);
   return {
     writable: [project, join(home, OWN), ...CACHES.flatMap((cache) => ownFolder(join(user, cache))), ...systemCaches().flatMap(ownFolder), ...(repository?.writable ?? []), ...(where.alsoWritable ?? []).map(real)],
     ...(repository === undefined ? {} : { kept: repository.kept }),
-    scratch: temporary().flatMap(ownFolder),
+    // The rest of the server is no wall for lying in the home here: it is asked about, like all outside a project.
+    ...(far === undefined ? {} : { kept: [far] }),
+    scratch: [...temporary().flatMap(ownFolder), ...(far === undefined ? [] : ['tmp', join('var', 'tmp')].map((name) => join(far, name)))],
     walls: [home],
     fixed: above(home),
     unreadable: UNREADABLE.map((name) => join(home, name)),
