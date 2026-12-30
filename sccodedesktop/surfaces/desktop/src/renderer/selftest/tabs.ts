@@ -381,7 +381,7 @@ export const walk: AreaWalk = {
     'tabs-archived': '從標籤歸檔：標籤跟著收走，有「撤銷」', 'tabs-renamed': '回車後標籤換了名，焦點在標籤上', 'tabs-away': '會話在「已归档」，標籤沒了',
     'tabs-archive-undone': '按「撤銷」', 'tabs-back-too': '會話和標籤都回來',
     'rail-tips': '左邊的圖標：旁邊是名稱和快捷鍵',
-    'rail-named': '每個都有名稱給讀屏，提示裡也有',
+    'rail-named': '每個都有名稱給讀屏，提示裡也有', 'rail-ssh': '服務器那一個寫 SSH，中英文一樣',
     'rail-keys': '工作台、會話、設置寫著快捷鍵，也告訴讀屏',
     'tabs-keys-listed': '設置 → 關於：快捷鍵裡有這兩條',
     'tabs-keys-shown': '兩條都在，照這個系統寫',
@@ -547,6 +547,7 @@ export const walk: AreaWalk = {
     const shown = (id: string): string => rail(id)?.querySelector('.tip')?.textContent ?? '';
     await step('rail-tips', [
       ['rail-named', () => all('.rail [data-rail]').length === 9 && all('.rail [data-rail]').every((one) => (one.getAttribute('aria-label') ?? '') !== '' && (one.querySelector('.name')?.textContent ?? '') !== '' && (one.querySelector<HTMLElement>('.name')?.scrollWidth ?? 99) <= 56)],
+      ['rail-ssh', () => rail('servers')?.querySelector('.name')?.textContent === 'SSH' && rail('servers')?.getAttribute('aria-label') === 'SSH'],
       ['rail-keys', () => shown('bench') === (mac ? '⌘1' : 'Ctrl+1') && shown('sessions') === (mac ? '⌘K' : 'Ctrl+K') && shown('settings') === (mac ? '⌘,' : 'Ctrl+,') && rail('sessions')?.getAttribute('aria-keyshortcuts') === (mac ? 'Meta+K' : 'Control+K')],
     ]);
 

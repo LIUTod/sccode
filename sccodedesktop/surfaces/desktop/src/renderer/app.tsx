@@ -369,7 +369,8 @@ const RAIL: readonly { readonly id: typeof BENCH | Tool; readonly icon: IconName
   { id: 'tasks', icon: 'calendar', label: phrase('任务|window') },
   { id: 'memory', icon: 'book', label: phrase('记忆') },
   { id: 'skills', icon: 'bolt', label: phrase('技能') },
-  { id: 'servers', icon: 'server', label: phrase('服务器') },
+  // The same in both languages.
+  { id: 'servers', icon: 'server', label: 'SSH' },
 ];
 const SETTINGS = { id: 'settings', icon: 'sliders', label: phrase('设置') } as const;
 /** A way of its own to one section of the settings, over their button. */
