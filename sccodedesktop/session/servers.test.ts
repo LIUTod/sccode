@@ -250,6 +250,20 @@ describe('the servers', () => {
     expect(asked.slice(1).every((one) => one === 'db over')).toBe(true);
   });
 
+  test.skipIf(process.platform === 'win32')('a command goes through the open connection of its server still, once another server is removed', async () => {
+    const { servers, state } = begin({ 'old.example': {}, 'db.example': { password: 'made-up', runs: { uptime: 'up 3 days\n' } } }, {}, openHome(mkdtempSync('/tmp/sccode-'), '')); // The path of a socket has to be short.
+    servers.add('old.example');
+    await until(() => state('old') === 'ok');
+    servers.add('db.example');
+    await until(() => servers.coming()?.asks !== undefined);
+    servers.answer(undefined, 'made-up');
+    await until(() => state('db') === 'ok');
+    const uptime = (): string => execFileSync(join(servers.forSessions.way()!.bin, 'ssh'), ['db', 'uptime'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    expect(uptime()).toBe('up 3 days\n');
+    servers.remove('old');
+    expect(uptime()).toBe('up 3 days\n');
+  });
+
   test('a server the file does not hold any more is not watched; one written into it is', async () => {
     const { servers, home, state, now } = begin({ 'web-1.example': {}, 'db.example': {} });
     servers.add('web-1.example');

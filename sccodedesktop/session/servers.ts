@@ -260,6 +260,8 @@ export function openServers(setup: ServersSetup): Servers {
     its: KeptServer;
     /** By its number, so what an old connection still says is passed over. */
     line: number;
+    /** The name its connection is reached by for others: each has its own, and it stays as long as the connection. */
+    shared?: string;
     dial?: Dial;
     alias: boolean;
     tries: number;
@@ -291,6 +293,7 @@ export function openServers(setup: ServersSetup): Servers {
   let coming: Held | undefined;
   /** What the person gave to get in, by what was asked, while sccode runs. */
   const given = new Map<string, string>();
+  let connections = 0;
 
   const openGround = () =>
     (ground ??= (async () => {
@@ -313,9 +316,9 @@ export function openServers(setup: ServersSetup): Servers {
     })());
   const configAt = (folder: string): string => join(folder, 'config');
   /** Where others go through the connection of one: a short name, for a socket's path may not be long. */
-  const sharedOf = (folder: string, one: Held): string | undefined => {
-    if (process.platform === 'win32') return undefined;
-    const path = join(folder, `c${String([...held.values()].includes(one) ? [...held.values()].indexOf(one) : held.size)}-${one.its.added.replace(/\D/g, '').slice(-9)}`);
+  const sharedOf = (folder: string, { shared }: Held): string | undefined => {
+    if (process.platform === 'win32' || shared === undefined) return undefined;
+    const path = join(folder, shared);
     // ssh adds 17 characters while it makes it; 104 is the most a socket's path may be on macOS.
     return Buffer.byteLength(path) > 84 ? undefined : path;
   };
@@ -552,6 +555,7 @@ export function openServers(setup: ServersSetup): Servers {
       return heard(one, line, { kind: 'ended', why: 'other', said: error instanceof Error ? error.message : String(error) });
     }
     if (closed || one.line !== line) return;
+    one.shared = `c${String((connections += 1))}`;
     writeConfig(at.folder);
     const shared = sharedOf(at.folder, one);
     one.dial = dial({
