@@ -126,10 +126,13 @@ export const walk: AreaWalk = {
 
     // One past the line of its handoff is there for a moment only: it is told so here, as the service would.
     const real = bench.get().doing;
-    const full = Object.fromEntries(
-      Object.entries(real).map(([session, one], n) => [session, one.meters === undefined ? one : { ...one, meters: { ...one.meters, context: { used: [184_000, 96_000, 52_000][n] ?? 9000, window: 200_000 }, model: ['deep', 'near', 'side'][n % 3]!, waits: one.meters.waits.map(([at, ms]) => [at, ms * (n === 2 ? 9 : 1)] as const) } }]),
-    ) as Doings;
+    const measured = Object.entries(real).filter(([, one]) => one.meters !== undefined);
+    const full = {
+      ...real,
+      ...Object.fromEntries(measured.map(([session, one], n) => [session, { ...one, meters: { ...one.meters!, context: { used: [184_000, 96_000, 52_000][n] ?? 9000, window: 200_000 }, model: ['deep', 'near', 'side'][n % 3]!, waits: one.meters!.waits.map(([at, ms]) => [at, ms * (n === 2 ? 9 : 1)] as const) } }])),
+    } as Doings;
     const keep = window.setInterval(() => bench.set({ doing: full }), 30);
+    await until(() => all('.gg-level.over').length === 1 && all('.gg-row.late').length === 1, 6000);
     await pause(900);
     const over = { count: all('.gg-level.over').length, first: all('.gg-row .gg-level')[0]?.classList.contains('over'), late: all('.gg-row.late').length };
     await step('gauges-full', [
