@@ -149,6 +149,8 @@ test.each(shells)('%s: what can only be read and has no room is full as it was m
   expect(await disk([root, cd, rom], mounted)).toMatchObject({ at: '/' });
   // One that can be written is full, and one that can only be read has room: both count.
   expect(await disk([root, cd, data], [...mounted, '/dev/vdb /data ext4 rw,nodev 0 0'])).toMatchObject({ at: '/data' });
+  // Made read-only by the system for an error of the disk, and full.
+  expect(await disk([root, data], [...mounted, '/dev/vdb /data ext4 ro,nodev 0 0'])).toMatchObject({ at: '/data' });
   expect(await disk([root, '/dev/vdc 100 90 10 90% /old'], [...mounted, '/dev/vdc /old ext4 ro,nodev 0 0'])).toMatchObject({ at: '/old' });
   // Nothing else is there: it is told as it is, rather than nothing at all.
   expect(await disk(['/dev/sr0 700 700 0 100% /'], ['/dev/sr0 / iso9660 ro 0 0'])).toMatchObject({ at: '/' });

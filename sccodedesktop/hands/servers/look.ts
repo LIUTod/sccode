@@ -33,7 +33,7 @@ echo "up $(cat ${proc}/uptime)"
 grep ':' ${proc}/net/dev
 { df -kPl 2>/dev/null || df -kP / 2>/dev/null; } | grep '^/'
 df -kP / 2>/dev/null | tail -n 1 | sed 's/^/root /'
-sed -n 's/^[^ ]* \\([^ ]*\\) [^ ]* ro[, ].*/ro \\1/p' ${proc}/mounts 2>/dev/null
+sed -n 's/^[^ ]* \\([^ ]*\\) \\([^ ]*\\) ro[, ].*/ro \\2 \\1/p' ${proc}/mounts 2>/dev/null
 case $wanted in *p*)
 cat ${proc}/[0-9]*/stat 2>/dev/null | awk '{ from = index($0, "("); if (from == 0 || !match($0, /\\) [A-Za-z] /)) next; name = substr($0, from + 1, RSTART - from - 1); split(substr($0, RSTART + 2), f, " "); cpu[name] += f[12] + f[13]; mem[name] += f[22] } END { for (name in cpu) print "ps " cpu[name] "\\t" mem[name] "\\t" name }'
 echo "page $(getconf PAGESIZE 2>/dev/null)";;
@@ -161,14 +161,14 @@ export function readLook(lines: readonly string[]): Look | undefined {
   const free = memory['MemAvailable'] ?? (memory['MemFree'] ?? 0) + (memory['Buffers'] ?? 0) + (memory['Cached'] ?? 0);
   // `df` in 1024-byte blocks: device, all, used, free, share, where. What is free is without what only root may use, so
   // the two together are what there is for the others: as `df` reckons its share.
-  const onlyRead = new Set(before.flatMap((line) => (line.startsWith('ro /') ? [line.slice(3).replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCharCode(Number.parseInt(code, 8)))] : [])));
+  /** Where what is made whole and only read is mounted: discs, and pictures of a system. */
+  const images = new Set(before.flatMap((line) => /^ro (?:iso9660|udf|squashfs|erofs|cramfs|romfs) (\/.*)$/.exec(line)?.[1]?.replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCharCode(Number.parseInt(code, 8))) ?? []));
   const disks = before.flatMap((line) => {
     const [, device, , used, left, , where] = /^(?:root )?(\S.*?)\s+(\d+)\s+(\d+)\s+(-?\d+)\s+(\S+)\s+(\/.*)$/.exec(line) ?? [];
     if (device === undefined || /^\/dev\/loop/.test(device) || /^\/(?:boot|snap)\b/.test(where!)) return [];
     return [{ used: kilobytes(used), all: kilobytes(used) + Math.max(0, kilobytes(left)), at: where! }];
   });
-  // The picture of a disc, or of a system: it holds what it was made with, and nothing can be put there or taken away.
-  const asMade = ({ used, all, at: where }: (typeof disks)[number]): boolean => used === all && onlyRead.has(where);
+  const asMade = ({ used, all, at: where }: (typeof disks)[number]): boolean => used === all && images.has(where);
   const disk = disks.filter((one) => one.all > 0).sort((a, b) => Number(asMade(a)) - Number(asMade(b)) || b.used / b.all - a.used / a.all)[0];
   if (disk === undefined) return undefined;
   const net = { down: 0, up: 0 };
