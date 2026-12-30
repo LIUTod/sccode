@@ -65,7 +65,7 @@ describe('background jobs', () => {
     const { session, requests, project } = setup([() => shell({ command: 'set -e\nwhile [ ! -e go ]; do sleep 0.05; done; echo built', background: true }), () => said('It runs; I will look later.'), () => said('The build is done.')]);
     await session.send('Build it in the background.');
     writeFileSync(join(project, 'go'), '');
-    expect(resultOf(session.lines(), 'c1.1')).toMatch(/^Running in the background as job c1\.1\. What it prints goes to .*jobs[\\/]c1\.1\.txt; you are told when it ends\.$/);
+    expect(resultOf(session.lines(), 'c1.1')).toMatch(/^Running in the background as job c1\.1\. What it prints goes to .*jobs[\\/]c1\.1\.txt; you are told when it ends, in this turn or with the next one: none begins for it\.$/);
     await until(() => readFileSync(join(session.folder.files, 'jobs', 'c1.1.txt'), 'utf8').includes('built'));
     // Its shell ends after what it prints, on a busy computer a while after; then a moment for a turn that should not begin.
     await until(() => session.jobList()[0]?.ended !== undefined);
@@ -88,9 +88,9 @@ describe('background jobs', () => {
       () => said('That one did not start.'),
     ]);
     await session.send('Start both.');
-    expect(resultOf(session.lines(), 'c1.1')).toMatch(/^Running in the background as job c1\.1\. What it prints goes to .*c1\.1\.txt; you are told when it ends\.\nSo far it printed:\nlistening on 4173$/);
+    expect(resultOf(session.lines(), 'c1.1')).toMatch(/^Running in the background as job c1\.1\. What it prints goes to .*c1\.1\.txt; you are told when it ends, in this turn or with the next one: none begins for it\.\nSo far it printed:\nlistening on 4173$/);
     // On a slow computer what it printed is here a while before its end is, which may then come after the turn: it is told with what is said next.
-    expect(resultOf(session.lines(), 'c1.2')).toMatch(/^Running in the background as job c1\.2\. What it prints goes to .*c1\.2\.txt; (it has ended since, as told next\.|you are told when it ends\.\nSo far it printed:\nport taken)$/);
+    expect(resultOf(session.lines(), 'c1.2')).toMatch(/^Running in the background as job c1\.2\. What it prints goes to .*c1\.2\.txt; (it has ended since, as told next\.|you are told when it ends, in this turn or with the next one: none begins for it\.\nSo far it printed:\nport taken)$/);
     await until(() => session.jobList().some((job) => job.id === 'c1.2' && job.ended !== undefined));
     if (appSaid(session.lines()).length === 0) await session.send('And the second?');
     expect(appSaid(session.lines())[0]).toMatch(/^Background job c1\.2 ended with exit code 3 after \d+ s: .*\nIts output .*\nIt ended with:\nport taken$/);

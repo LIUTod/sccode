@@ -467,6 +467,24 @@ describe('what a turn that is over goes on after, by itself', { timeout: atLeast
   });
 });
 
+describe('a command started there says when its end is told, and that is when it is', { timeout: atLeast(3 * LONG_MS) }, () => {
+  it.each([
+    ['a turn asked for', { wake: true }, 'by a turn of its own if none runs then', 2],
+    ['none asked for', {}, 'in this turn or with the next one: none begins for it', 1],
+  ])('%s', async (_what, more, when, begun) => {
+    const { session, project } = setup([() => said('', [shell({ command: 'while [ ! -e go ]; do sleep 0.05; done', background: true, ...more })]), () => said('It runs.')]);
+    await session.send('Go.');
+    expect(textOf(session, 'c1.1')).toMatch(new RegExp(`^Running in the background as job c1\\.1\\. What it prints goes to .*; you are told when it ends, ${when}\\.$`));
+    writeFileSync(join(project, 'go'), '');
+    await until(() => session.jobs() === 0, LONG_MS);
+    if (begun === 1) await after(200);
+    else await until(() => turns(session) === 2 && !session.running, LONG_MS);
+    expect([turns(session), news(session).length]).toEqual([begun, begun - 1]);
+    await session.send('And now?');
+    expect(news(session)).toEqual([expect.stringMatching(/^Background job c1\.1 ended with exit code 0 after \d+ s: /)]);
+  });
+});
+
 describe('moved there, it ends with what it belongs to', { timeout: atLeast(3 * LONG_MS) }, () => {
   it('set read-only, the command is ended, and the model is told with what the person says next', async () => {
     const { session } = setup([() => said('', [shell({ command: HOLDS, timeout: 60 })]), () => said('It goes on.')], undefined, FRONT);

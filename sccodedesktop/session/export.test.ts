@@ -717,6 +717,7 @@ describe('how what a step left at work in the background ended', () => {
   const shown = (...lines: string[]): string => ['', '```', ...lines, '```'].map((line) => (line === '' ? '' : `  ${line}`)).join('\n');
   it.each([
     ['a command', 'shell', RUNS, '在后台运行', 'Running in the background'],
+    ['a command, as told since', 'shell', RUNS.replace(/\.$/, ', in this turn or with the next one: none begins for it.'), '在后台运行', 'Running in the background'],
     ['and the line it printed at once', 'shell', `${RUNS}\nSo far it printed:\nready on 8080`, '在后台运行：ready on 8080', 'Running in the background: ready on 8080'],
     ['or several', 'shell', `${RUNS}\nSo far it printed:\nready\non 8080`, `在后台运行\n${shown('ready', 'on 8080')}`, `Running in the background\n${shown('ready', 'on 8080')}`],
     ['with a time of its own', 'shell', `Running in the background as job c1.1. What it prints goes to /tmp/a; b/c1.1.txt; it is stopped after 60 s, and ${TOLD}.`, '在后台运行', 'Running in the background'],

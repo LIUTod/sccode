@@ -382,7 +382,7 @@ describe('ending what is left', () => {
     // Longer than a shell takes to start there, and than the answer waits for what is printed first.
     const limit = windows ? 4 : 1;
     const began = await hand.run({ command: 'echo up; sleep 30', background: true, timeout: limit }, context('c1.1').ctx);
-    expect(began.text).toMatch(/^Running in the background as job c1\.1\. What it prints goes to .*; it is stopped after [14] s, and you are told when it ends\.\nSo far it printed:\nup$/);
+    expect(began.text).toMatch(/^Running in the background as job c1\.1\. What it prints goes to .*; it is stopped after [14] s, and you are told when it ends, in this turn or with the next one: none begins for it\.\nSo far it printed:\nup$/);
     await hand.run({ command: `sleep ${String(limit * 2)} > /dev/null 2>&1 & echo up`, background: true, timeout: limit }, context('c1.2').ctx);
     await vi.waitFor(() => expect(hand.jobs.running()).toBe(0), { timeout: NOTICED_MS });
     expect(news).toHaveLength(3);

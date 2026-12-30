@@ -244,7 +244,7 @@ export function shellHand(setup: ShellSetup): ShellHand {
       // Closed since it began (turned read-only while the person was asked, say): the decision was for before.
       if (closes !== seen) return { ok: false, text: `Not run: ${closedFor}.` };
       const env = library === undefined ? base : library.environment(base, ctx.call);
-      if (args.background === true) return startJob(argv, { cwd, env, verbatim: line.verbatim, signal: ctx.signal, ...(refused === undefined ? {} : { refused }), ...(own ? { late: { after: timeout, stop: () => void jobs.stop(ctx.call, 'it ran past its time') } } : {}) }, (child) => jobs.adopt(ctx.call, command, child, wake, own ? { until: new Date(Date.now() + timeout * 1000) } : {}));
+      if (args.background === true) return startJob(argv, { cwd, env, verbatim: line.verbatim, signal: ctx.signal, wake, ...(refused === undefined ? {} : { refused }), ...(own ? { late: { after: timeout, stop: () => void jobs.stop(ctx.call, 'it ran past its time') } } : {}) }, (child) => jobs.adopt(ctx.call, command, child, wake, own ? { until: new Date(Date.now() + timeout * 1000) } : {}));
       return run(argv, {
         cwd,
         env,
@@ -358,7 +358,7 @@ const MOST_JOBS = 16;
  * Starts `argv` as a background job: the call comes back with the job's id, where its output goes, and what it printed
  * in its first moment — the address a server listens on, or why it did not start — so that no step is spent on looking.
  */
-function startJob(argv: readonly string[], how: { readonly cwd: string; readonly env: Environment; readonly verbatim: boolean; readonly signal: AbortSignal; readonly refused?: Running['refused']; /** The seconds the model gave it, and how it is stopped when they are over. */ readonly late?: { readonly after: number; readonly stop: () => void } }, adopt: (child: ChildProcess) => JobHook): Promise<HandResult> {
+function startJob(argv: readonly string[], how: { readonly cwd: string; readonly env: Environment; readonly verbatim: boolean; readonly signal: AbortSignal; /** Its end begins a turn. */ readonly wake: boolean; readonly refused?: Running['refused']; /** The seconds the model gave it, and how it is stopped when they are over. */ readonly late?: { readonly after: number; readonly stop: () => void } }, adopt: (child: ChildProcess) => JobHook): Promise<HandResult> {
   const noted = noteGroup(argv[0]!, how.env);
   const child = spawn(argv[0]!, argv.slice(1), {
     cwd: how.cwd,
@@ -388,7 +388,7 @@ function startJob(argv: readonly string[], how: { readonly cwd: string; readonly
       const began = `Running in the background as job ${job.id}. What it prints goes to ${job.output}; `;
       // Told of as every job that ends is, before the next question: with how it ended, and its last lines.
       if (ended) return done({ ok: true, text: `${began}it has ended since, as told next.` });
-      done({ ok: true, text: `${began}${how.late === undefined ? '' : `it is stopped after ${String(how.late.after)} s, and `}you are told when it ends.${printed.trim() === '' ? '' : `\nSo far it printed:\n${said(lastOf(printed.trimEnd(), KEEP_HEAD), [how.refused?.(printed) ?? ''])}`}` });
+      done({ ok: true, text: `${began}${how.late === undefined ? '' : `it is stopped after ${String(how.late.after)} s, and `}you are told when it ends, ${how.wake ? 'by a turn of its own if none runs then' : 'in this turn or with the next one: none begins for it'}.${printed.trim() === '' ? '' : `\nSo far it printed:\n${said(lastOf(printed.trimEnd(), KEEP_HEAD), [how.refused?.(printed) ?? ''])}`}` });
     };
     const most = setTimeout(back, FIRST_MS);
     how.signal.addEventListener('abort', back, { once: true });
