@@ -21,6 +21,7 @@ import { renameOver, startedAt } from '@sccode/home/store';
 import type { Hand, HandResult } from '@sccode/kernel';
 
 import { firstOf, KEEP_FILE_BYTES, lastOf } from './output.ts';
+import { tellingLine } from './telling.ts';
 
 /** How much of the end of a job's output its news and its view carry. */
 const TAIL_CHARACTERS = 2_000;
@@ -106,8 +107,9 @@ interface Entry {
 /** What `<id>.json` holds: the view without its tail (the file has it), the process, and why it is being stopped. */
 type Kept = Omit<JobView, 'tail' | 'output'> & { readonly pid?: number; readonly stopping?: string };
 
-const firstLine = (command: string): string => {
-  const line = command.trim().split('\n')[0] ?? '';
+/** What it is known by, in a line. */
+const lineOf = (command: string): string => {
+  const line = tellingLine(command);
   return line.length > 120 ? `${firstOf(line, 119)}…` : line;
 };
 const seconds = (from: string, to: string): string => String(Math.round((Date.parse(to) - Date.parse(from)) / 1000));
@@ -394,10 +396,10 @@ export function endOf(view: JobView): string {
 
 function newsOf(entry: Entry): string {
   const { view } = entry;
-  if (view.moved === 'left') return `Background job ${view.id} (left running by a command that had exited) ${endOf(view)}: ${firstLine(view.command)}\nWhat it printed was not collected.`;
+  if (view.moved === 'left') return `Background job ${view.id} (left running by a command that had exited) ${endOf(view)}: ${lineOf(view.command)}\nWhat it printed was not collected.`;
   const kept = `Its output (${String(view.bytes)} bytes${entry.cut ? `, cut at ${String(KEEP_FILE_BYTES / 1024 / 1024)} MiB` : ''}) is in ${view.output}.`;
   const tail = entry.tail.trimEnd();
-  return `Background job ${view.id} ${endOf(view)}: ${firstLine(view.command)}\n${kept}${tail === '' ? ' It printed nothing.' : `\nIt ended with:\n${tail}`}`;
+  return `Background job ${view.id} ${endOf(view)}: ${lineOf(view.command)}\n${kept}${tail === '' ? ' It printed nothing.' : `\nIt ended with:\n${tail}`}`;
 }
 
 /** The jobs in the library: `jobs.list` and `jobs.stop`. */
@@ -417,7 +419,7 @@ export function jobHands(jobs: Jobs): Hand[] {
           .map((job) => {
             const state = job.ended === undefined ? `running for ${seconds(job.started, now)} s` : endOf(job).replace(/^was /, '');
             const left = job.moved === 'left' ? ' · left running by a command that had exited: what it prints is not collected' : '';
-            return `${job.id} · ${state} · ${firstLine(job.command)}${left}${left !== '' && job.bytes === 0 ? '' : ` · output: ${job.output} (${String(job.bytes)} bytes)`}`;
+            return `${job.id} · ${state} · ${lineOf(job.command)}${left}${left !== '' && job.bytes === 0 ? '' : ` · output: ${job.output} (${String(job.bytes)} bytes)`}`;
           })
           .join('\n'),
       };

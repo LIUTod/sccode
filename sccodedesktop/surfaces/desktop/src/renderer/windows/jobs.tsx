@@ -6,6 +6,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
+import { tellingLine } from '@sccode/session/words';
+
 import { settled } from '../ansi.ts';
 import { clock } from '../clock.ts';
 import { Empty, Hint, Segmented } from '../controls.tsx';
@@ -79,7 +81,7 @@ function Row({ job, now, elsewhere }: { readonly job: Job; readonly now: number;
       <div className="body">
         <div className="line">
           <span className="grow object ell" title={job.command}>
-            {job.command.trim().split('\n')[0]}
+            {tellingLine(job.command)}
           </span>
           <span className={bad ? 'st bad' : 'st'}>{word}</span>
         </div>

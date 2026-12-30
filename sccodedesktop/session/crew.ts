@@ -10,6 +10,7 @@ import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { Allowed, endOf, inside, real, waitedFor } from '@sccode/hands';
+import { telling, tellingLine } from '@sccode/hands/telling';
 import { mends, type FailureKind, type Line, type Part, type TurnLeft, type TurnReason } from '@sccode/home/format';
 import { listSessions, readRecord, sessionFolder, type Home } from '@sccode/home/store';
 import type { Front, JobView, LetGo } from '@sccode/hands';
@@ -20,7 +21,6 @@ import type { Session, SessionEvent } from './session.ts';
 import type { Spoken } from './spoken.ts';
 import { AT_WORK } from './words.ts';
 import { cameOf, wordsOfResult, type Came } from './stepcounts.ts';
-import { telling } from './telling.ts';
 import { transcript, type CallView } from './transcript.ts';
 
 /** What a member's session is opened with: a new one's, or (`id`) one that is there already. */
@@ -406,7 +406,7 @@ export function openCrew(setup: CrewSetup): Crew {
     const none = answer === '' && end.reason === 'done' ? ` It wrote no last answer${before === '' ? '' : '; what follows is what it said on the way'}.` : end.left === undefined || end.left === 'empty' ? '' : ` Its last answer ${LEFT_SAID[end.left]}.`;
     const left = member.session === undefined ? [] : atWork(member.session);
     const then = left.some((job) => job.wake) && end.reason !== 'stopped' ? ' It goes on when that ends, and you are told.' : '';
-    const runs = left.length === 0 ? '' : ` Still running in its background: ${left.map((job) => `${job.id} (${firstLine(job.command).slice(0, 80)})`).join(', ')}.${then}`;
+    const runs = left.length === 0 ? '' : ` Still running in its background: ${left.map((job) => `${job.id} (${tellingLine(job.command).slice(0, 80)})`).join(', ')}.${then}`;
     const words = answer === '' ? before : answer;
     return `${head}${none}${runs}${words === '' ? '' : `\n\n${words}`}`;
   };
@@ -438,7 +438,7 @@ export function openCrew(setup: CrewSetup): Crew {
       if (event.kind === 'job' && event.job.wake && event.job.ended !== undefined && member.goesOn && !session.running && !waitsFor(session) && !closing) {
         member.goesOn = false;
         const { job } = event;
-        setup.tell(`Member ${member.name} did not go on: ${job.id} ${endOf(job)}: ${firstLine(job.command)}`, false, member.given);
+        setup.tell(`Member ${member.name} did not go on: ${job.id} ${endOf(job)}: ${tellingLine(job.command).slice(0, 200)}`, false, member.given);
       }
       if (event.kind !== 'turn' || event.running || event.end === undefined || closing) return;
       const { end } = event;

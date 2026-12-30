@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 
 import type { PlannedFile, UndoPlan } from '@sccode/session/requests/changes';
 import type { Transcript } from '@sccode/session/transcript';
+import { tellingLine } from '@sccode/session/words';
 
 import { bridge } from './bridge.ts';
 import { ofTurns } from './changed.ts';
@@ -90,7 +91,7 @@ function StillOn({ jobs, stopping, disabled, onChange }: { readonly jobs: readon
         {jobs.map((job) => (
           <Tick key={keyOf(job)} on={stopping.has(keyOf(job))} disabled={disabled} onChange={() => onChange(toggled(stopping, keyOf(job)))}>
             <span>{t('撤销前停止')}</span>
-            <code title={job.command}>{job.command.trim().split('\n')[0]}</code>
+            <code title={job.command}>{tellingLine(job.command)}</code>
             {job.member === undefined ? null : <span className="why">{t('成员 {name}', { name: job.member })}</span>}
           </Tick>
         ))}

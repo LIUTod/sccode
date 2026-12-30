@@ -62,7 +62,7 @@ const resultOf = (lines: readonly Line[], call: string): string => {
 describe('background jobs', () => {
   it('started in the background: the call comes back in a moment; its end is news before the next question', async () => {
     // It ends when the test says so, after the turn that started it: no race with that turn.
-    const { session, requests, project } = setup([() => shell({ command: 'while [ ! -e go ]; do sleep 0.05; done; echo built', background: true }), () => said('It runs; I will look later.'), () => said('The build is done.')]);
+    const { session, requests, project } = setup([() => shell({ command: 'set -e\nwhile [ ! -e go ]; do sleep 0.05; done; echo built', background: true }), () => said('It runs; I will look later.'), () => said('The build is done.')]);
     await session.send('Build it in the background.');
     writeFileSync(join(project, 'go'), '');
     expect(resultOf(session.lines(), 'c1.1')).toMatch(/^Running in the background as job c1\.1\. What it prints goes to .*jobs[\\/]c1\.1\.txt; you are told when it ends\.$/);

@@ -6,6 +6,7 @@
  */
 
 import { waitedFor, type JobView } from '@sccode/hands';
+import { telling } from '@sccode/hands/telling';
 import { paidFor, type Line, type TurnBy } from '@sccode/home/format';
 
 import { goesByItself, type Goal, type NextGoal } from './goal.ts';
@@ -13,7 +14,6 @@ import { answered, metersFrom, noAnswers, type Answers, type Meters } from './me
 import { personIn, saidOf, saying, type PersonSaid } from './personsaid.ts';
 import type { Awaited, Session } from './session.ts';
 import { cameOf, wordsOfResult, type Came } from './stepcounts.ts';
-import { telling } from './telling.ts';
 import { itemsOf, todoIn, type TodoItem } from './todo.ts';
 import { transcript } from './transcript.ts';
 import { reachOf, verbOf, type Reach, type Verb } from './words.ts';

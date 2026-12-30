@@ -1,6 +1,7 @@
 /**
- * What a command is known by where there is room for a line of it: the line that does something. A command often makes
- * ready first (the shell's own settings, the folder, names given values, remarks), and none of that says what it is for.
+ * What a command, or code in Python, is known by where there is room for a line of it: the line that does something. It
+ * often makes ready first (the shell's own settings, what is brought in, the folder, names given values, remarks), and
+ * none of that says what it is for.
  * Pure, and bounded however long the command: a step is put into words each time it is drawn. It decides nothing: what a
  * command may do is read by the lock (`hands/lock/reading.ts`).
  */
@@ -8,7 +9,7 @@
 /** So much of a command is looked through. */
 const LOOKED = 4000;
 
-const CLOSES: Readonly<Record<string, string>> = { '"': '"', "'": "'", '(': ')', '{': '}' };
+const CLOSES: Readonly<Record<string, string>> = { '"': '"', "'": "'", '(': ')', '[': ']', '{': '}' };
 
 /** Past the piece of a command at `at`: what is quoted, in brackets or escaped is one, as any other character is. */
 function past(text: string, at: number): number {
@@ -43,6 +44,10 @@ const SETTING = /^(?:#|set\s+[-+])/i;
 const PLACE = /^(?:shopt|trap|cd|pushd|popd|source|\.|unset|set-location|push-location|pop-location|set-strictmode|chcp)(?:\s|$)/i;
 /** A name or a setting of PowerShell's, given a value that no command is run for but one that says where or when. */
 const GIVEN = /^(?:\$[\w:.]+|\[[\w.]+\]::\w+)\s*\+?=\s*(?:["'$@[\d-]|(?:get-date|get-location|join-path|resolve-path|split-path)\b)/i;
+/** In Python, what is brought in; and names given a value that is written out, with nothing called for it. */
+const BROUGHT = /^(?:import\s+[A-Za-z_][\w.]*(?:\s+as\s+\w+)?(?:\s*,\s*[A-Za-z_][\w.]*(?:\s+as\s+\w+)?)*|from\s+[\w.]+\s+import\s[\s\S]+)$/;
+const WRITTEN = /^[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*(?:\s*:\s*[\w[\], .|]+)?\s+=\s+(?:[rbfu]{0,2}["']|[[({\d-]|(?:True|False|None)\b)/i;
+const CALLS = /[\w\])]\(/;
 /** What a command prints, taken for a value; the few that only say where or when are not told from a value written out. */
 const TAKEN = /\$\((?!\(|\s*(?:basename|cd|command -v|date|dirname|git rev-parse|mktemp|pwd|realpath|uname|which)\b)|`/;
 
@@ -59,7 +64,8 @@ function onlyNames(said: string): boolean {
   return true;
 }
 
-const onlyReadies = (said: string): boolean => SETTING.test(said) || PLACE.test(said) || GIVEN.test(said) || (onlyNames(said) && !TAKEN.test(said));
+const onlyReadies = (said: string): boolean =>
+  SETTING.test(said) || PLACE.test(said) || GIVEN.test(said) || BROUGHT.test(said) || (WRITTEN.test(said) && !CALLS.test(said)) || (onlyNames(said) && !TAKEN.test(said));
 
 /** A command from the first statement that does something on. Where all of it makes ready: from the first that is no setting and no remark, else whole. A line carried on with the next is one with it. */
 export function telling(command: string): string {

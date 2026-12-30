@@ -5,7 +5,7 @@
  */
 
 import type { CallView, TurnView } from '@sccode/session/transcript';
-import { meant } from '@sccode/session/words';
+import { meant, tellingLine } from '@sccode/session/words';
 
 import { phrase } from './i18n.ts';
 
@@ -30,7 +30,7 @@ const wordOf = (call: CallView, picture: boolean): string => {
 };
 const fromOf = (call: CallView): string => {
   const command = (call.args as { command?: unknown } | null)?.command;
-  return call.tool === 'shell' && typeof command === 'string' ? (command.trim().split('\n')[0] ?? '') : call.tool;
+  return call.tool === 'shell' && typeof command === 'string' ? tellingLine(command) : call.tool;
 };
 
 export function keptIn(turns: readonly TurnView[]): KeptFile[] {

@@ -5,11 +5,12 @@
  * every face runs it, a browser page included.
  */
 
-import { tellingLine } from './telling.ts';
+import { tellingLine } from '@sccode/hands/telling';
+
 import { itemsOf } from './todo.ts';
 import type { CallView, TurnView } from './transcript.ts';
 
-export { tellingLine } from './telling.ts';
+export { tellingLine } from '@sccode/hands/telling';
 
 /** A path inside the project, as the part after it; any other path as it is. Pure: faces run this in a browser. */
 function withinProject(path: string, project: string): string {

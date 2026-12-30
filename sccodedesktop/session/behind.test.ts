@@ -439,7 +439,7 @@ describe('Python code, by the same rule', { timeout: atLeast(3 * LONG_MS) }, () 
     expect(session.awaits()).toEqual({ members: 0, jobs: 1 });
     writeFileSync(join(project, 'go'), '');
     await idle(session, 2);
-    expect(news(session)).toEqual([expect.stringMatching(/^Background job c1\.1 ended with exit code 0 after \d+ s: import os, time\n.*\nIt ended with:\nearly\n42\n\(the session and its variables are kept\)$/)]);
+    expect(news(session)).toEqual([expect.stringMatching(/^Background job c1\.1 ended with exit code 0 after \d+ s: print\("early", flush=True\)\n.*\nIt ended with:\nearly\n42\n\(the session and its variables are kept\)$/)]);
     expect(textOf(session, 'c2.1')).toBe('41');
     expect(check(session.lines()).broken).toEqual([]);
   });
