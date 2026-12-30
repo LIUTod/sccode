@@ -218,7 +218,7 @@ export type SessionEvent =
   /** One of its members' sessions says something (`crew.ts`). */
   | { readonly kind: 'member'; readonly member: string; readonly event: SessionEvent };
 
-/** The words and what goes with them, as one said line holds them. */
+/** The words and what goes with them, as one said line holds them: the text first, then the pictures and files. */
 export const withParts = (text: string, parts: readonly Part[] | undefined): { text: string } | { parts: Part[] } =>
   parts === undefined || parts.length === 0 ? { text } : { parts: [...(text === '' ? [] : [{ type: 'text' as const, text }]), ...parts] };
 
@@ -2095,7 +2095,6 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const mayBegin = (): boolean => running !== undefined || !letLie();
   /** Whether the end of this one does: not when the person ended it. */
   const wakesUp = (job: JobView): boolean => job.wake && !endedQuietly.has(job.id) && mayBegin();
-  /** The words and what goes with them, as one said line holds them: the text first, then the pictures and files. */
   /**
    * Facts for the model, written just before a question (so they never keep a turn going): how much of a budget is
    * left, at half, a quarter and a tenth; and whether the person is there, when that changed while it worked. Numbers
