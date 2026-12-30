@@ -233,11 +233,15 @@ export function stageLines(stage: HTMLElement, shape: Shape = STAGE): Lines {
     }
     const ways = new Map(places.lines.map((one) => [one.node, one]));
     lights = lights.filter((light) => {
-      const its = ways.get(light.node)?.points;
+      const its = ways.get(light.node);
       const t = (now - light.from) / ON_WAY_MS;
-      if (its === undefined || t >= 1.35) return false;
-      if (t < 0) return true;
-      const points = light.back ? its.toReversed() : its;
+      if (its?.points === undefined) return false;
+      if (t >= 0.92 && !light.told) {
+        light.told = true;
+        shine(light.back ? lead : its.card, way, light.back);
+      }
+      if (t < 0 || t >= 1.35) return t < 0;
+      const points = light.back ? its.points.toReversed() : its.points;
       const went = t >= 1 ? 1 : t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
       const head = went * (points.length - 1);
       const fades = t < 1 ? 1 : 1 - (t - 1) / 0.35;
@@ -260,10 +264,6 @@ export function stageLines(stage: HTMLElement, shape: Shape = STAGE): Lines {
       pen.beginPath();
       pen.arc(x, y, 12, 0, 7);
       pen.fill();
-      if (t >= 0.92 && !light.told) {
-        light.told = true;
-        shine(light.back ? lead : ways.get(light.node)!.card, way, light.back);
-      }
       return true;
     });
     pen.globalAlpha = 1;

@@ -132,6 +132,18 @@ describe('a light', () => {
     heard.sight(true);
     expect([its.pass(20), ends, halo]).toEqual([1, [[68, 126], [68, 186]], []]);
   });
+  it('lights what it comes to once, also where no frame could be drawn as it came', () => {
+    const its = staged(2);
+    its.pass(1);
+    its.lines.light('s0');
+    its.pass(80);
+    expect(its.cards.map(({ shone }) => shone.length)).toEqual([1, 0]);
+    its.lines.light('s1');
+    its.pass(10);
+    now += 900;
+    its.pass(2);
+    expect(its.cards.map(({ shone }) => shone.length)).toEqual([1, 1]);
+  });
   it('one that sets out later than now', () => {
     const its = staged(1);
     its.pass(1);
