@@ -346,9 +346,10 @@ export const walk: AreaWalk = {
       kept &&= inside();
     }
     (focused as HTMLElement | null)?.focus();
+    // A program another area left at work in a terminal has a line of its own among them.
     await step('platform-quit', [
       ['platform-quit-reached', () => whole('.modal')],
-      ['quit-lines', () => shown && [...document.querySelectorAll('.quit .list strong')].map((one) => one.textContent).join('|').startsWith(`运行中 ${running} 个会话|待处理 2 项`)],
+      ['quit-lines', () => shown && [...document.querySelectorAll('.quit .list strong')].map((one) => one.textContent).join('|').replace(/\|终端中运行的程序 \d+ 个/, '').startsWith(`运行中 ${running} 个会话|待处理 2 项`)],
       ['quit-at-once', () => atOnce],
       ['quit-focus', () => focused?.textContent === '退出'],
       ['quit-tab', () => kept],

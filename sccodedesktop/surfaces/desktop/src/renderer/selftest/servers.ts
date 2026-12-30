@@ -9,6 +9,7 @@ import { NO_BACKING, setPrefs } from '../prefs.ts';
 import { serverActions, servers, type ServerView } from '../servers.ts';
 import { bench } from '../bench.ts';
 import { actions, BENCH, getState } from '../store.ts';
+import { terminals, terms } from '../terminals.ts';
 import { aligned } from './aligned.ts';
 import { daylight, hang, painted } from './hang.ts';
 import { approveAll, box, keyIn, pause, present, press, setField, sizeTo, typeIn, until, whole, type AreaWalk } from './kit.ts';
@@ -399,6 +400,13 @@ export const walk: AreaWalk = {
     await step('servers-bench-thin', [['thin-fits', across], ['page-fits', () => whole('.gg-box')]]);
     setPrefs({ language: 'zh' });
     await sizeTo(1280, 860);
+    // Nothing of these stays for the areas after this one. Where there is no sandbox, the session begun by itself has asked for
+    // what nobody there could allow, and would wait for the person on the workbench.
+    for (const its of terms.get().all) if (its.on === web) terminals.close(its.id);
+    if (begun !== undefined) {
+      if (getState().summaries.find(({ id }) => id === begun)?.running === true) await actions.stop(begun);
+      await actions.ask({ kind: 'keep-session', session: begun, archived: true });
+    }
     actions.togglePanel('servers');
     serverActions.act(web, 'remove');
     await until(() => servers.get().list.length === 0, 8000);

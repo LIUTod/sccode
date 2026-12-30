@@ -208,13 +208,15 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await step('one-sent', [['draft-key', () => back && kept], ['one-said', () => said && field() === null && footSeen() && getState().active === BENCH], ['say-high', () => boxOf('.b-below').top === under]]);
   await until(() => times(alone, '先看第二处') > 0, 12_000);
   const once = times(alone, '先看第二处') === 1;
+  // Its turn ends about now, and with it the instruments above are one line: over before what is below them is measured.
+  await until(() => getState().sessions[alone]?.running !== true, 30_000);
+  await pause(600);
   // ---------- a picture let go over it
   const shot = await drawnFile('配置页.png', 900, 600, '#3d6fd6', '#101a30');
   const held = window.setInterval(() => drag('dragover', [shot], document.querySelector('.st-box .st-lead')!), 100);
   await until(() => present('.st-box[data-to]'), 1000);
   await step('one-over', [['sent-once', () => once], ['over-marked', () => present('.st-box[data-to]') && !present('.drop-veil')]]);
   window.clearInterval(held);
-  // Measured here: its turn may have ended since, and with it the instruments above are one line.
   const justNow = boxOf('.b-below').top;
   drag('drop', [shot], document.querySelector('.st-box .st-lead')!);
   await until(() => all('.st-say .with-rail > *').length === 1, 4000);
