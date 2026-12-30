@@ -1,0 +1,237 @@
+/**
+ * The members in the conversation (`crewtree.tsx`): a line grows to one as it is given its task, a light goes to it then
+ * and with each step it begins, and back once it has ended; each once, and nothing for what had happened before it was
+ * looked at. The lights themselves are `stagelines.ts`.
+ */
+
+import type { MemberView } from '@sccode/session/protocol';
+import type { CallView } from '@sccode/session/transcript';
+import { createElement } from 'react';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { openPage, PageElement, type Page } from './pagekit.ts';
+import { answers, attach, heard, type Port } from './storekit.ts';
+
+/** The lights that were asked for: to whom, `back` or in so many ms. */
+const { lit } = vi.hoisted(() => ({ lit: [] as string[] }));
+vi.mock('./stagelines.ts', () => ({
+  stageLines: () => ({
+    draw: () => undefined,
+    close: () => undefined,
+    light: (node: string, back = false, after = 0) => void lit.push(`${node} ${back ? 'back' : String(Math.round(after))}`),
+  }),
+}));
+const lights = (): readonly string[] => lit.splice(0);
+/** What came into sight: of whom, which part of it, in how many ms. */
+let moves: string[] = [];
+const moved = (): readonly string[] => moves.splice(0);
+
+let page: Page;
+let port: Port;
+let act: (does: () => Promise<void>) => Promise<void>;
+/** `live`: the turn that gave the tasks is under way; `came`: the row they are in came while the conversation was in view. */
+let draw: (calls: readonly CallView[], how?: { readonly live?: boolean; readonly came?: boolean }) => Promise<void>;
+let leave: () => Promise<void>;
+
+const now = (): string => new Date().toISOString();
+const later = (ms: number): Promise<void> => act(async () => void vi.advanceTimersByTime(ms));
+const call = (name: string, more: Partial<CallView> = {}): CallView => ({ id: name, tool: 'member', args: { name, task: `Look at ${name}.` }, nested: [], began: now(), ...more });
+const member = (name: string, more: Partial<MemberView> = {}): MemberView => ({ session: `s-${name}`, name, call: name, task: `Look at ${name}.`, working: true, began: now(), steps: 0, tokens: 0, cached: 0, edited: [], lately: [], ...more });
+const over = (one: MemberView, more: Partial<MemberView> = {}): MemberView => ({ ...one, working: false, ended: 'done', over: now(), ...more });
+/** What the member came back with. */
+const back = (name: string): Partial<CallView> => ({ result: { ok: true, ms: 1000, text: `Member ${name}: done, 2 steps.\n\nAll of it.`, session: `s-${name}` } });
+const step = (id: string): MemberView['lately'][number] => ({ id, tool: 'read', args: { path: '/work/a.ts' }, nested: [], began: now() });
+const told = (members: readonly MemberView[]): Promise<void> => act(async () => port.give({ notice: 'members', session: 'a', members, beside: 0 }));
+const all = (selector: string): PageElement[] => page.root.querySelectorAll(selector);
+const states = (): readonly string[] => all('.limb').map(({ dataset }) => `${dataset['member']!} ${dataset['state']!}`);
+
+beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'], now: Date.UTC(2026, 0, 2) });
+  page = openPage();
+  PageElement.prototype['animate'] = function (this: PageElement, _: unknown, { delay = 0, pseudoElement }: { readonly delay?: number; readonly pseudoElement?: string }) {
+    const limb = this.closest('.limb');
+    if (limb !== null) moves.push(`${limb.dataset['member']!} ${pseudoElement ?? (this.getAttribute('class') ?? this.tagName).split(' ')[0]!} ${String(Math.round(delay))}`);
+  };
+  heard.clear();
+  Object.assign(window, { addEventListener: (type: string, listener: (event: unknown) => void) => heard.set(type, (heard.get(type) ?? new Set()).add(listener)) });
+  ({ act } = await import('react'));
+  const { createRoot } = await import('react-dom/client');
+  const { CrewTree } = await import('./crewtree.tsx');
+  const { Came } = await import('./came.ts');
+  port = attach();
+  await answers(port);
+  let root: ReturnType<typeof createRoot> | undefined;
+  leave = async () => {
+    await act(async () => root?.unmount());
+    root = undefined;
+  };
+  draw = async (calls, { live = true, came = true } = {}) => {
+    root ??= createRoot(page.root as never);
+    await act(async () => root!.render(createElement(Came, { value: came }, createElement(CrewTree, { session: 'a', project: '/work', name: calls[0]!.id, calls, live }))));
+  };
+}, 60_000);
+beforeEach(() => told([]));
+afterEach(async () => {
+  await leave();
+  await later(2000);
+  [lights(), moved()];
+});
+afterAll(() => {
+  delete PageElement.prototype['animate'];
+  page.end();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('members given their tasks while the conversation is looked at', () => {
+  it('a line grows to each, one after another, its row comes with it, and a light goes to it', async () => {
+    await draw([call('Ada'), call('Bo'), call('Cy')]);
+    // What comes down to the next (`::after`) is all but there as its corner (`::before`) begins: one line, not two pieces of it.
+    expect(moved().filter((one) => one.includes('::'))).toEqual(['Ada ::before 0', 'Ada ::after 30', 'Bo ::before 110', 'Bo ::after 140', 'Cy ::before 220']);
+    expect(lights()).toEqual(['Ada 0', 'Bo 140', 'Cy 280']);
+    await told([member('Ada'), member('Bo'), member('Cy')]);
+    await later(3000);
+    expect([moved(), lights()]).toEqual([[], []]);
+  });
+
+  it('nor sooner after one another where they are told of one by one', async () => {
+    await draw([call('Ada')]);
+    await later(10);
+    await draw([call('Ada'), call('Bo')]);
+    expect(moved()).toEqual(['Ada ::before 0', 'Ada branch-row 140', 'Ada branch-line 140', 'Ada limb-steps 140', 'Ada ::after 20', 'Bo ::before 100', 'Bo branch-row 240', 'Bo branch-line 240', 'Bo limb-steps 240']);
+    expect(lights()).toEqual(['Ada 0', 'Bo 130']);
+  });
+
+  it('the first of them stays where it is as a second comes, and as all have ended', async () => {
+    await draw([call('Ada')]);
+    const [ada] = all('.limb');
+    await later(1000);
+    [moved(), lights()];
+    await draw([call('Ada'), call('Bo')]);
+    expect(all('.limb')[0]).toBe(ada);
+    expect(moved()).toEqual(['Ada ::after 0', 'Bo ::before 80', 'Bo branch-row 220', 'Bo branch-line 220', 'Bo limb-steps 220']);
+    await told([over(member('Ada')), over(member('Bo'))]);
+    expect([all('.limb')[0], states()]).toEqual([ada, ['Ada done', 'Bo done']]);
+  });
+
+  it('the more there are, the closer they follow: of very many none waits longer than a moment', async () => {
+    await draw(Array.from({ length: 15 }, (_, n) => call(`m${String(n)}`)));
+    const inMs = (told: readonly string[]): readonly number[] => told.map((one) => Number(one.split(' ').at(-1)));
+    const [grew, went] = [inMs(moved().filter((one) => one.includes('::before'))), inMs(lights())];
+    expect([grew.length, grew.slice(0, 5), grew.at(-1)]).toEqual([15, [0, 110, 220, 275, 303], 330]);
+    expect([went.length, went.slice(0, 5), went.at(-1)]).toEqual([15, [0, 140, 280, 350, 385], 420]);
+  });
+
+  it('one that is not waited for: its call is answered before it is told of, which is no end of it', async () => {
+    await draw([call('Ada')]);
+    await draw([call('Ada', { result: { ok: true, text: 'Member Ada is working on it; you are told when it ends.', session: 's-Ada' } })]);
+    expect(states()).toEqual(['Ada given']);
+    await told([member('Ada')]);
+    expect([lights(), states()]).toEqual([['Ada 0'], ['Ada running']]);
+    await told([over(member('Ada'))]);
+    expect([lights(), states()]).toEqual([['Ada back'], ['Ada done']]);
+  });
+
+  it('a second task to one that has ended is a line of its own', async () => {
+    const [first, then] = [call('Ada', back('Ada')), { ...call('again'), args: { to: 'Ada', task: 'Look again.' } }];
+    await draw([call('Ada')]);
+    await told([over(member('Ada'))]);
+    await draw([first]);
+    await later(1000);
+    [moved(), lights()];
+    await told([member('Ada', { call: 'Ada', task: 'Look again.', latest: { who: 'lead', text: 'Look again.', joins: false } })]);
+    await draw([first, then]);
+    expect([moved().filter((one) => one.includes('::')), states()]).toEqual([['Ada ::after 0', 'Ada ::before 80'], ['Ada done', 'Ada running']]);
+    expect(lights()).toEqual(['again 0']);
+  });
+
+  it('where less movement is asked for they are there, and nothing moves', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    await draw([call('Ada'), call('Bo')]);
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    expect([moved(), states()]).toEqual([[], ['Ada running', 'Bo running']]);
+  });
+});
+
+describe('members at work', () => {
+  it('a light for each step, once; back as one has ended, also the last of them; none at rest', async () => {
+    const [ada, bo] = [member('Ada'), member('Bo')];
+    await draw([call('Ada'), call('Bo')]);
+    await told([ada, bo]);
+    lights();
+    await told([{ ...ada, steps: 1, lately: [step('1')] }, bo]);
+    expect(lights()).toEqual(['Ada 0']);
+    await told([{ ...ada, steps: 1, tokens: 900, lately: [step('1')] }, { ...bo, tokens: 40 }]);
+    await later(5000);
+    expect(lights()).toEqual([]);
+    await told([over(ada), bo]);
+    expect(lights()).toEqual(['Ada back']);
+    await told([over(ada), over(bo, { ended: 'failed' })]);
+    expect(lights()).toEqual(['Bo back']);
+    await later(5000);
+    expect([lights(), states()]).toEqual([[], ['Ada done', 'Bo failed']]);
+  });
+
+  it('those at work before they are looked at stand there; from then on a light for what they do', async () => {
+    const [ada, bo] = [member('Ada', { lately: [step('1')] }), member('Bo')];
+    await told([ada, bo]);
+    await draw([call('Ada'), call('Bo')], { came: false });
+    expect([moved(), lights(), states()]).toEqual([[], [], ['Ada running', 'Bo running']]);
+    await told([{ ...ada, lately: [step('1'), step('2')] }, bo]);
+    expect(lights()).toEqual(['Ada 0']);
+    await draw([call('Ada'), call('Bo'), call('Cy')], { came: false });
+    expect([moved().filter((one) => one.startsWith('Cy ::')), lights()]).toEqual([['Cy ::before 80'], ['Cy 0']]);
+  });
+
+  it('a step comes in under those before it; the first takes the place of the words over it, and none does again as they are opened', async () => {
+    const [ada, rows] = [member('Ada'), (): readonly string[] => all('.lately li').map((one) => `${one.dataset['state'] ?? 'none yet'}${one.dataset['new'] === undefined ? '' : ', comes in'}`)];
+    await draw([call('Ada')]);
+    await told([ada]);
+    expect(rows()).toEqual(['none yet']);
+    await told([{ ...ada, lately: [step('1')] }]);
+    expect(rows()).toEqual(['running']);
+    await told([{ ...ada, lately: [step('1'), step('2')] }]);
+    expect(rows()).toEqual(['running', 'running, comes in']);
+    await leave();
+    await draw([call('Ada')], { came: false });
+    expect(rows()).toEqual(['running', 'running']);
+  });
+
+  it('as one ends its steps fold away as they were, and what came of it opens in their place', async () => {
+    const ada = member('Ada', { steps: 1, lately: [step('1')] });
+    const under = (): readonly string[] => [...all('.limb-steps').map((one) => `${one.dataset['over'] === undefined ? '' : 'over'}: ${one.textContent}`), ...all('.branch-said').map((one) => one.textContent)];
+    await told([ada]);
+    await draw([call('Ada')], { came: false });
+    const [steps] = under();
+    expect([steps, under()]).toEqual([expect.stringMatching(/^: .+a\.ts$/), [steps]]);
+    await told([over(ada, { last: 'All of it.' })]);
+    expect(under()).toEqual([`over${steps!}`, 'All of it.']);
+    await later(200);
+    expect(under()).toEqual(['over: ', 'All of it.']);
+    // One that had ended before has none that fold away.
+    await leave();
+    await draw([call('Ada')], { came: false });
+    expect(under()).toEqual(['All of it.']);
+  });
+
+  it('nothing of it is shown again as they are folded and opened, nor for one that came while they were folded', async () => {
+    await draw([call('Ada'), call('Bo')]);
+    await later(1000);
+    [moved(), lights()];
+    const press = async (): Promise<void> => {
+      await act(async () => all('.crew-head')[0]!.click());
+      await later(500);
+    };
+    await press();
+    await draw([call('Ada'), call('Bo'), call('Cy')]);
+    expect(all('.limb')).toHaveLength(0);
+    await press();
+    expect([states(), moved(), lights()]).toEqual([['Ada running', 'Bo running', 'Cy running'], [], []]);
+  });
+
+  it('nor where the turn they were given their tasks in is over', async () => {
+    await told([member('Ada')]);
+    await draw([call('Ada', { result: { ok: true, text: 'Member Ada is working on it; you are told when it ends.', session: 's-Ada' } })], { live: false });
+    expect([moved(), lights(), states()]).toEqual([[], [], ['Ada running']]);
+  });
+});

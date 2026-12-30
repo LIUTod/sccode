@@ -4,7 +4,7 @@
  * arriving at an even pace, and the questions waiting for the person where they came up.
  */
 
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { foundOf } from '@sccode/session/found';
 import { handoffFrom, transcript, type CallView, type Item, type TurnView } from '@sccode/session/transcript';
@@ -12,6 +12,7 @@ import { step } from '@sccode/session/words';
 
 import { appWords, goalBegun } from './appwords.ts';
 import { Asked, askedText } from './asked.tsx';
+import { Came } from './came.ts';
 import { turnsThatChanged, type TurnThatChanged } from './changed.ts';
 import { clock } from './clock.ts';
 import { CrewTree, wordsOfCrew } from './crewtree.tsx';
@@ -243,9 +244,6 @@ const Answer = memo(function Answer({ session, said, turn, aside = false, from =
 const FRAME_MS = 1000 / 60;
 /** Drawing words that took this long leaves too little of a frame for the rest. */
 const HEAVY_MS = 5;
-
-/** Whether the row the words are in came while its conversation was in view; elsewhere (`aside.tsx`) it did. */
-const Came = createContext(true);
 
 /**
  * The model's words: one row from the first streamed character to the record. What has arrived is
@@ -992,6 +990,8 @@ function Whole({ id }: { readonly id: string }) {
     seen.set(id, places);
     return { places, fresh };
   }, [id, entries]);
+  // Each is new once: scrolled out of sight and back to, it stands there.
+  useEffect(() => fresh.clear(), [fresh]);
   /** Rows new since the last time are drawn with the conversation itself when they came while another was in view. */
   const drawnOnce = useRef(false);
   useEffect(() => void (drawnOnce.current = true), []);

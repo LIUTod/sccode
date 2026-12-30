@@ -1,6 +1,11 @@
 /* members at the same time, a branch each (crewtree.tsx, lately.tsx) */
 
-.crew { min-width: 0; font-size: 13px; color: var(--fg-2); }
+.crew { position: relative; min-width: 0; font-size: 13px; color: var(--fg-2); }
+/* 線上的光和工作台是同一種畫法（stagelines.ts）：派出時走到新成員，成員每開始一步走到它，結束時走回來。每一幀重畫的只有這一條，和線一樣寬 */
+.crew-ink { position: absolute; top: 0; left: 0; width: 48px; height: 100%; pointer-events: none; text-decoration-color: var(--accent-mark); }
+.crew-from { display: block; height: 0; }
+:is(.crew-head, .branch-row) { position: relative; }
+.limb-glow { position: absolute; inset: 0; border-radius: var(--r-row); opacity: 0; pointer-events: none; background: radial-gradient(220px 40px at var(--gx, 0) var(--gy, 50%), color-mix(in srgb, var(--accent-mark) 20%, transparent), transparent); }
 .crew-head { display: flex; gap: 6px; width: 100%; height: var(--h-line); line-height: var(--h-line); padding: 0 12px 0 8px; border: 0; border-radius: var(--r-well); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; transition: color var(--t-press) linear; }
 .crew-head:is(:hover, :active) { color: var(--fg); }
 button:is(.crew-head, .branch-line):active:not(:disabled) { transform: none; }
@@ -26,10 +31,13 @@ button:is(.crew-head, .branch-line):active:not(:disabled) { transform: none; }
 @container app (max-width: 619px) { .crew-behind > span { display: none; } }
 
 /* 主幹從箭頭正下方往下，每個成員一條分支；最後一條分支之後沒有線。線和點都用邊框畫：高對比主題會抹掉背景色。線不透明：兩段相疊處不會更重 */
-.branches { --limb: color-mix(in srgb, var(--fg) 18%, var(--solid-window)); list-style: none; margin: 0; padding: 0 0 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.branches { --limb: color-mix(in srgb, var(--fg) 18%, var(--solid-window)); isolation: isolate; list-style: none; margin: 0; padding: 0 0 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .limb { position: relative; min-width: 0; padding-left: 24px; }
 .limb::before { content: ""; position: absolute; left: 14.5px; top: -2px; width: 10px; height: 16px; border: solid var(--limb); border-width: 0 0 1px 1px; border-bottom-left-radius: var(--r-chip); pointer-events: none; }
 .limb:not(:last-child)::after { content: ""; position: absolute; left: 14.5px; top: -2px; bottom: 0; width: 0; border-left: 1px solid var(--limb); pointer-events: none; }
+/* 正在做的那一條是強調色，等人的是等待的顏色：不看光也知道誰在做 */
+.limb:is([data-state="running"], [data-state="waiting"])::before { z-index: 1; border-color: color-mix(in srgb, var(--accent-mark) 62%, var(--solid-window)); }
+.limb[data-state="waiting"]:not(:has(.dot.answer))::before { border-color: var(--wait-mark); }
 .branch-row { display: flex; align-items: baseline; min-width: 0; gap: 8px; padding-right: 12px; }
 /* A row of little room is the name's, the time's and the question's; the way to its work is cut before they are. */
 .branch-row > .link { flex: none; font-size: 12px; font-weight: 400; color: var(--fg-3); }
@@ -48,16 +56,15 @@ button:is(.crew-head, .branch-line):active:not(:disabled) { transform: none; }
 .branch-whole { display: grid; gap: 8px; justify-items: start; margin: 4px 12px 8px 24px; color: var(--fg); user-select: text; }
 .branch-given { margin: 0; color: var(--fg-3); font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* 只有一個：沒有主幹，和別的行一樣從左邊開始 */
-.crew.crew-one > .branches { padding: 4px 0; }
-.crew.crew-one .limb { padding-left: 4px; }
-.crew.crew-one .limb::before { content: none; }
+/* 只有一個：沒有「幾個成員」那一行，分支從上文直接接下來 */
+.crew.crew-one .branches { padding: 4px 0; }
 .branch-again { flex: none; color: var(--fg-2); font-size: 12px; }
 
 /* 在做的幾步：最多三行，只往下長，第四步起整列上移一行；亮著的只有正在做的那一步 */
 .lately { max-height: 66px; margin: 0 12px 8px 24px; overflow: hidden; }
 .lately ol { list-style: none; margin: 0; padding: 0; }
-.lately li { display: flex; align-items: baseline; gap: 6px; height: 22px; line-height: 22px; min-width: 0; color: var(--fg-3); font-size: 12px; animation: lately-in var(--t-open) var(--ease-out); }
+.lately li { display: flex; align-items: baseline; gap: 6px; height: 22px; line-height: 22px; min-width: 0; color: var(--fg-3); font-size: 12px; }
+.lately li[data-new] { animation: lately-in var(--t-open) var(--ease-out); }
 .lately li.now { color: var(--fg); }
 /* 光暈在這幾行裡會被切掉半圈：點自己夠了 */
 .lately .dot::after { display: none; }
@@ -67,6 +74,11 @@ button:is(.crew-head, .branch-line):active:not(:disabled) { transform: none; }
 .lately .verb { flex: none; }
 .lately .on { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; line-height: 16px; }
 @keyframes lately-in { from { opacity: 0; height: 0; } }
+/* 做完的收起，和它的回答展開同一條曲線、同一段時間：下面的行只往一個方向走，不先讓開再退回 */
+.limb-steps { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; }
+.limb-steps[data-over] { grid-template-rows: 0fr; opacity: 0; animation: limb-steps-over var(--t-open) var(--ease-out); }
+.limb-steps[data-over] > * { min-height: 0; overflow: hidden; }
+@keyframes limb-steps-over { from { grid-template-rows: 1fr; opacity: 1; } }
 
 @media (max-width: 640px) { .branch-files { display: none; } }
-@media (prefers-reduced-motion: reduce) { .lately li { animation: none; } .crew-chev { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .lately li[data-new], .limb-steps[data-over] { animation: none; } .crew-chev { transition: none; } }
