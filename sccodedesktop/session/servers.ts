@@ -56,6 +56,8 @@ export interface ServerView {
   /** What it calls itself within its own network, where that is another. */
   readonly inner?: string;
   readonly system?: string;
+  /** How it stands cannot be read, though it is there and commands run on it: its system is none of those known here, or the account may not (`said`: in that system's words). */
+  readonly unread?: 'system' | 'rights';
   readonly cores?: number;
   /** Seconds since it was started. */
   readonly up?: number;
@@ -134,6 +136,9 @@ export interface SessionServer {
   /** The folders of the projects that work with it. */
   readonly projects?: readonly string[];
   readonly system?: string;
+  /** It runs Windows; and what reads a command sent there (`cmd`, `powershell`), once that is known. */
+  readonly windows?: true;
+  readonly shell?: string;
   /** When the person added it. */
   readonly added: string;
   /** It lets sccode in by what the person typed, and this system's ssh cannot share that way: no command gets there. */
@@ -202,7 +207,7 @@ export const CHECKS_A_DAY = 3;
 const PATROL_LATE_MS = 12 * 3_600_000;
 const SERVICES_MS = 60_000;
 /** What no new try will mend: it waits for the person. */
-const STAYS: ReadonlySet<DialWhy> = new Set(['ssh', 'changed', 'declined', 'denied', 'system']);
+const STAYS: ReadonlySet<DialWhy> = new Set(['ssh', 'changed', 'declined', 'denied']);
 
 /** The system's ssh. On Windows its own before one that came with another program: only its own signs in by the system's keys. */
 function systemSsh(env: Environment): string {
@@ -300,6 +305,12 @@ export function openServers(setup: ServersSetup): Servers {
     key?: HostKey;
     asks?: ServerAsks & { readonly settle: (value: string | undefined) => void };
     system?: string;
+    /** It was found to run Windows: it is dialled as such from then on. */
+    windows?: true;
+    shell?: string;
+    unread?: { readonly why: 'system' | 'rights'; readonly said: string };
+    /** It answered last over this connection, though its state cannot be read. */
+    there?: { readonly at: number; readonly ms: number };
     /** Where it is reached, by ssh's own word; and what it calls itself. */
     at?: string;
     own?: string;
@@ -516,6 +527,10 @@ export function openServers(setup: ServersSetup): Servers {
         break;
       case 'ready':
         one.system = event.system;
+        if (event.shell === undefined) delete one.shell;
+        else one.shell = event.shell;
+        if (event.unread === undefined) delete one.unread;
+        else one.unread = event.unread;
         if (event.ip !== undefined) one.own = event.ip;
         one.tries = 0;
         delete one.before;
@@ -542,11 +557,7 @@ export function openServers(setup: ServersSetup): Servers {
         one.before = before;
         one.last = { look, at, busy, ms: event.ms, net: { down: Math.max(0, (look.net.down - before.look.net.down) / seconds), up: Math.max(0, (look.net.up - before.look.net.up) / seconds) } };
         one.stood = { look, busy };
-        if (one.away !== undefined) {
-          const { since, told } = one.away;
-          delete one.away;
-          if (told) note(one, { at: new Date(at).toISOString(), kind: 'again', ms: at - since });
-        }
+        isBack(one, at);
         if (one === coming && !settle(one)) return changed(one);
         one.log = withReading(one.log, new Date(at), shares(one)!);
         measure(one);
@@ -559,7 +570,19 @@ export function openServers(setup: ServersSetup): Servers {
         later(one);
         break;
       }
+      case 'there':
+        one.there = { at: time(), ms: event.ms };
+        isBack(one, one.there.at);
+        if (one === coming && !settle(one)) return changed(one);
+        later(one);
+        break;
+      case 'turn':
+        if (event.windows) one.windows = true;
+        else delete one.windows;
+        void connect(one, true);
+        return;
       case 'late':
+        delete one.there;
         delete one.last;
         delete one.before;
         one.away = { ...(one.away ?? { since: time(), from: time(), told: false }), why: 'silent', said: '' };
@@ -570,6 +593,7 @@ export function openServers(setup: ServersSetup): Servers {
         clearTimeout(one.next);
         delete one.dial;
         delete one.asks;
+        delete one.there;
         delete one.last;
         delete one.before;
         one.step = 'net';
@@ -588,6 +612,12 @@ export function openServers(setup: ServersSetup): Servers {
       }
     }
     changed(one);
+  };
+  const isBack = (one: Held, at: number): void => {
+    if (one.away === undefined) return;
+    const { since, told } = one.away;
+    delete one.away;
+    if (told) note(one, { at: new Date(at).toISOString(), kind: 'again', ms: at - since });
   };
   /** One that cannot be reached is news once that lasts; not while this computer is in no network itself. */
   const awayFor = (one: Held): void => {
@@ -633,7 +663,8 @@ export function openServers(setup: ServersSetup): Servers {
     };
   };
 
-  async function connect(one: Held): Promise<void> {
+  /** `turned`: the connection before found out what it runs. */
+  async function connect(one: Held, turned = false): Promise<void> {
     clearTimeout(one.again);
     one.dial?.close();
     one.asks?.settle(undefined);
@@ -654,6 +685,8 @@ export function openServers(setup: ServersSetup): Servers {
       ...(setup.ssh === undefined ? {} : { first: setup.ssh.first }),
       name: one.its.name,
       config: configAt(at.folder),
+      ...(one.windows === undefined ? {} : { windows: one.windows }),
+      sure: turned,
       ...(shared === undefined ? {} : { shared }),
       env: at.env,
       askpass: at.askpass,
@@ -672,6 +705,7 @@ export function openServers(setup: ServersSetup): Servers {
     one.asks?.settle(undefined);
     one.dial?.close(atOnce);
     delete one.dial;
+    delete one.there;
     delete one.last;
     delete one.before;
     delete one.away;
@@ -726,7 +760,7 @@ export function openServers(setup: ServersSetup): Servers {
           // Another machine, for all that is known: what was read and given there was of the one before. What happened to it stays.
           forget(had);
           stop(had);
-          for (const key of ['at', 'own', 'system', 'key', 'stood', 'services'] as const) delete had[key];
+          for (const key of ['at', 'own', 'system', 'windows', 'shell', 'unread', 'key', 'stood', 'services'] as const) delete had[key];
           const { parts: _parts, last: _last, ailing: _ailing, ...log } = had.log;
           had.log = { ...NO_LOG, ...log };
         }
@@ -755,10 +789,10 @@ export function openServers(setup: ServersSetup): Servers {
   /** Let in by what the person typed, where a second connection cannot go through the first. */
   const apartNow = ({ by }: Held): boolean => process.platform === 'win32' && by !== undefined && by !== 'publickey';
   const viewOf = (one: Held): ServerView => {
-    const { its, last, away, services, asks, stood } = one;
+    const { its, last, there, away, services, asks, stood, unread } = one;
     const is = stood === undefined ? undefined : sharesIn(stood);
     const trouble = troubleOf(one);
-    const state = its.paused !== undefined ? 'off' : away !== undefined ? 'away' : last === undefined ? 'comes' : trouble !== undefined ? 'over' : 'ok';
+    const state = its.paused !== undefined ? 'off' : away !== undefined ? 'away' : last === undefined && there === undefined ? 'comes' : trouble !== undefined ? 'over' : 'ok';
     const its_ = (id: ServerReading): Pick<ReadingView, 'used' | 'all' | 'at'> => (stood === undefined || id === 'cpu' ? {} : id === 'memory' ? stood.look.memory : stood.look.disk);
     const parts = one.log.parts.at(-1);
     return {
@@ -766,7 +800,9 @@ export function openServers(setup: ServersSetup): Servers {
       address: shownAs(its),
       ...ipsOf(one),
       ...(one.system === undefined ? {} : { system: one.system }),
+      ...(unread === undefined ? {} : { unread: unread.why, ...(unread.said === '' || away !== undefined ? {} : { said: unread.said }) }),
       ...(stood === undefined ? {} : { cores: stood.look.cores }),
+      ...(there === undefined ? {} : { delay: there.ms }),
       ...(last === undefined ? {} : { up: last.look.up, delay: last.ms, net: last.net }),
       state,
       ...(away === undefined ? {} : { since: new Date(away.since).toISOString(), why: away.why, ...(away.said === '' ? {} : { said: away.said }) }),
@@ -857,8 +893,12 @@ export function openServers(setup: ServersSetup): Servers {
       const was = isNear();
       lookedAt = time();
       if (was) return;
-      for (const one of held.values()) if (one.dial !== undefined && one.last !== undefined && time() - one.last.at >= paces.near) ask(one);
-      for (const one of held.values()) if (one.last !== undefined && time() - one.last.at < paces.near) later(one, paces.near);
+      for (const one of held.values()) {
+        const at = one.last?.at ?? one.there?.at;
+        if (one.dial === undefined || at === undefined) continue;
+        if (time() - at >= paces.near) ask(one);
+        else later(one, paces.near);
+      }
     },
     known: () => knownHosts(person).filter((host) => ![...held.values()].some(({ its }) => its.name === host.name || (its.to === host.to && its.port === host.port))),
     add(typed, its) {

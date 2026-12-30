@@ -16,6 +16,10 @@ export interface MadeUpServer {
   readonly memory?: number;
   readonly disk?: number;
   readonly system?: string;
+  /** It runs Windows: its first words say so, there is no `sh`, and it is read by its PowerShell. `hidden`: they do not say so. */
+  readonly windows?: true | 'hidden';
+  /** How it stands cannot be read; what the system said, when it is for want of rights. */
+  readonly unread?: string;
   /** Where it is reached; null: through another program, and ssh does not know. And what it calls itself. */
   readonly at?: string | null;
   readonly own?: string | null;
@@ -56,17 +60,18 @@ for (; at < argv.length && argv[at].startsWith('-'); at += 1) {
   else if (/^-[pliS]$/.test(argv[at])) at += 1;
 }
 const name = argv[at], command = argv.slice(at + 1).join(' ');
+const reads = command === 'sh' || command.startsWith('powershell -NoLogo');
 const blockOf = (path) => { try { return readFileSync(path, 'utf8').split(/\\n(?=Host )/).find((one) => one.startsWith('Host ' + name + '\\n')) ?? ''; } catch { return ''; } };
 // By the settings it is given, else by those of the person that they take in.
 const known = config === undefined ? '' : blockOf(config) + blockOf(/Include "?(.*?)"?\\n/.exec(readFileSync(config, 'utf8'))?.[1] ?? '');
 const host = /HostName (\\S+)/.exec(known)?.[1] ?? name.replace(/^.*@/, '');
 const of = () => its()[host] ?? { down: 'ssh: Could not resolve hostname ' + host + ': nodename nor servname provided, or not known' };
-appendFileSync(world + '.log', JSON.stringify({ host, command: command === 'sh' ? 'sh' : command }) + '\\n');
+appendFileSync(world + '.log', JSON.stringify({ host, command: reads ? 'sh' : command }) + '\\n');
 const ask = (prompt) => spawnSync(process.env.SSH_ASKPASS, [prompt], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 const first = of();
 if (first.down !== undefined) { say(first.down); process.exit(255); }
 const print = 'SHA256:p2QmXc7Rk1vT9dLw4ZbNf8sYh3GjUe6AqKo5xMiVtBE';
-if (command !== 'sh') {
+if (!reads) {
   // Through the connection that is there, nothing is asked again.
   const through = /ControlPath "?(.*?)"?\\n/.exec(known)?.[1];
   if (first.password !== undefined && !(through !== undefined && existsSync(through))) { say('deploy@' + host + ': Permission denied (publickey,password).'); process.exit(255); }
@@ -76,6 +81,8 @@ if (command !== 'sh') {
   process.exitCode = code === null ? 0 : Number(code[1]);
 } else {
   say('debug1: Connection established.');
+  if (first.through !== undefined) say('debug1: Executing proxy command: exec ssh -W ' + host + ' ' + first.through.host);
+  say('debug1: Remote protocol version 2.0, remote software version ' + (first.windows === true ? 'OpenSSH_for_Windows_9.5' : 'OpenSSH_9.6'));
   say('debug1: Server host key: ssh-ed25519 ' + print);
   if (first.unknown === true) {
     const { status, stdout } = ask("The authenticity of host '" + host + "' can't be established.\\nED25519 key fingerprint is " + print + '.\\nAre you sure you want to continue connecting (yes/no/[fingerprint])? ');
@@ -97,12 +104,15 @@ if (command !== 'sh') {
   const by = first.password === undefined ? 'publickey' : 'password';
   if (first.older === true) say('debug1: Authentication succeeded (' + by + ').');
   say('Authenticated to ' + host + ' (' + (first.at === null ? 'via proxy' : '[' + (first.at ?? '192.0.2.9') + ']:22') + ')' + (first.older === true ? '' : ' using "' + by + '"') + '.');
+  // The turn-about is told by the first words before anything is asked; here, by the shell that is not there.
+  if ((command === 'sh') !== (first.windows === undefined)) { say(command === 'sh' ? "'sh' is not recognized as an internal or external command," : 'sh: 1: powershell: not found'); process.exit(command === 'sh' ? 1 : 127); }
   let had = '', mark, busy = 0, all = 0, sent = 0, looks = 0;
   const out = (lines) => process.stdout.write(lines.filter((one) => one !== undefined && one !== '').join('\\n') + '\\n');
   const look = (wanted) => {
     const now = of();
     if (now.down !== undefined) { say(now.down); process.exit(255); }
     const { cpu = 0.1, memory = 0.4, disk = 0.3, programs = { node: 5e8 } } = now;
+    if (now.unread !== undefined) return out(['@' + mark + ' begin', '@' + mark + ' end']);
     all += 1000; busy += Math.round(cpu * 1000); sent += 1e6; looks += 1;
     const total = 16e6;
     out(['@' + mark + ' begin', 'cpu ' + busy + ' 0 0 ' + (all - busy) + ' 0 0 0 0', 'cpu0 0 0 0 0', 'cpu1 0 0 0 0', 'MemTotal: ' + total + ' kB', 'MemAvailable: ' + Math.round(total * (1 - memory)) + ' kB', 'up ' + (3628800 + looks) + ' 1',
@@ -114,12 +124,12 @@ if (command !== 'sh') {
     had += text;
     if (mark === undefined) {
       const begins = /@(\\w+) ready/.exec(had);
-      const script = had.lastIndexOf('\\nsccode_look\\n');
+      const script = Math.max(had.lastIndexOf('\\nsccode_look\\n'), had.lastIndexOf('\\nsccodeBegin\\n'));
       if (begins === null || script === -1) return;
       mark = begins[1];
       had = had.slice(script + 13);
       const [os, version = ''] = (of().system ?? 'Debian 12').split(' ');
-      out(['Welcome to ' + host, '@' + mark + ' here', 'NAME="' + os + '"', 'VERSION_ID="' + version + '"', 'ip' + (first.own === null ? '' : ' 192.0.2.1 50000 ' + (first.own ?? '192.0.2.9') + ' 22'), '@' + mark + ' ready']);
+      out(['Welcome to ' + host, '@' + mark + ' here', ...(first.windows === undefined ? ['NAME="' + os + '"', 'VERSION_ID="' + version + '"'] : ['caption Microsoft ' + (of().system ?? 'Windows Server 2022') + ' Datacenter', 'shell cmd.exe']), of().unread === undefined ? '' : 'unread ' + of().unread, 'ip' + (first.own === null ? '' : ' 192.0.2.1 50000 ' + (first.own ?? '192.0.2.9') + ' 22'), '@' + mark + ' ready']);
     }
     const lines = had.split('\\n');
     had = lines.pop();

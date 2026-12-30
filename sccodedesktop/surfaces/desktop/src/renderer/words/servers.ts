@@ -52,7 +52,6 @@ export const words: Readonly<Record<string, string>> = {
   指纹已改变: 'Fingerprint changed',
   指纹未确认: 'Fingerprint not confirmed',
   登录被拒绝: 'Login refused',
-  系统不受支持: 'System not supported',
   '连接使用系统的 OpenSSH。安装后重试。': 'Connections use the system’s OpenSSH. Install it, then retry.',
   '网络恢复后自动重新连接。': 'It reconnects by itself once the network is back.',
   '地址 {at} 无法解析。检查拼写和 DNS 设置。': 'The address {at} does not resolve. Check its spelling and the DNS settings.',
@@ -63,7 +62,6 @@ export const words: Readonly<Record<string, string>> = {
   '{at} 的指纹与本机记录的不一致。服务器重装或更换后会出现；原因不明时可能有人冒充这台服务器。核实后运行 ssh-keygen -R 删除旧记录，再重试。': 'The fingerprint of {at} is not the one recorded on this computer. That happens after a server is reinstalled or replaced; with no known reason, something else may be posing as it. Once verified, remove the old record with ssh-keygen -R and retry.',
   '指纹确认后才能连接。': 'It connects only after the fingerprint is confirmed.',
   '{at} 没有接受本机的密钥或输入的密码。': '{at} accepted neither the keys of this computer nor the password entered.',
-  '支持 Linux 服务器。此服务器的系统不同，或缺少读取状态所需的命令。': 'Linux servers are supported. This one runs another system, or lacks the commands its status is read with.',
   '已登录，但读取状态没有响应。': 'Logged in, but reading its status got no answer. ',
   '与 {at} 的连接已断开。': 'The connection to {at} was lost. ',
   '连接 {at} 未成功。': 'Connecting to {at} did not succeed. ',
@@ -167,4 +165,7 @@ export const words: Readonly<Record<string, string>> = {
   '使用系统的 SSH 连接。服务器上不安装任何内容，也不需要 root 权限。': 'Connects with the system’s SSH. Nothing is installed on the server, and root is not needed.',
   '本机 SSH 配置中的主机': 'Hosts in this computer’s SSH settings',
   '仅读取名称和地址，不读取私钥。': 'Only names and addresses are read, no private keys.',
+  '已连接，状态不可读取': 'Connected, state not readable',
+  '登录的账号没有读取系统状态的权限，因此没有读数、阈值和巡检。会话和终端可正常使用。': 'The account signed in may not read the state of the system, so there are no readings, thresholds or checks. Sessions and terminals work.',
+  '{system} 的状态无法读取，因此没有阈值和巡检。会话和终端可正常使用。': 'The state of {system} cannot be read, so there are no thresholds or checks. Sessions and terminals work.',
 };

@@ -136,6 +136,33 @@ describe('the servers', () => {
     expect(readFileSync(servers.reach()!.config, 'utf8')).toContain('Host web-1\n  HostName web-1.example\n  User deploy\n');
   });
 
+  test('one that runs Windows is found out as it is added, and asks for its password once', async () => {
+    const { servers, state, made } = begin({ 'win.example': { windows: true, password: 'made-up-word', memory: 0.5, unknown: true }, 'bsd.example': { system: 'FreeBSD 14.2', unread: '' } });
+    expect(servers.add('win.example')).toBeUndefined();
+    await until(() => servers.coming()?.asks?.kind === 'print');
+    servers.answer(undefined, 'yes');
+    await until(() => servers.coming()?.asks?.kind === 'password');
+    servers.answer(undefined, 'made-up-word');
+    await until(() => state('win') === 'ok');
+    expect(servers.one('win')).toMatchObject({ system: 'Windows Server 2022', by: 'password' });
+    expect(servers.one('win')!.readings).toHaveLength(3);
+    // It is known now: reached again, it is not taken for another first.
+    const dialled = (): number => readFileSync(made.log, 'utf8').split('\n').length;
+    const before = dialled();
+    servers.retry('win');
+    await until(() => dialled() > before && state('win') === 'ok');
+    expect(dialled()).toBe(before + 1);
+
+    // One not known here is added, stands well, and is told of when it is away.
+    expect(servers.add('bsd.example')).toBeUndefined();
+    await until(() => state('bsd') === 'ok');
+    expect(servers.one('bsd')).toMatchObject({ system: 'FreeBSD 14.2', unread: 'system', readings: [], services: [] });
+    made.set({ 'bsd.example': { down: 'ssh: connect to host bsd.example port 22: Connection refused' } });
+    await until(() => state('bsd') === 'away');
+    made.set({ 'bsd.example': { system: 'FreeBSD 14.2', unread: '' } });
+    await until(() => state('bsd') === 'ok');
+  });
+
   test("a key not known yet and a password wait for the person, and what they gave is written nowhere", async () => {
     const { servers, state, home, made } = begin({ 'db.example': { unknown: true, password: 'made-up-word' } });
     servers.add('db.example');

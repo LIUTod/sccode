@@ -68,7 +68,7 @@ describe('a connection', () => {
     open = askpass = undefined;
   });
 
-  async function dialled(server: MadeUpServer, answers: (string | undefined)[] = [], patienceMs?: number) {
+  async function dialled(server: MadeUpServer, answers: (string | undefined)[] = [], patienceMs?: number, taken: { readonly windows?: boolean; readonly sure?: boolean } = {}) {
     const made = madeUpSsh({ 'web-1.example': server });
     askpass = await openAskpass();
     const config = join(made.home, 'config');
@@ -86,11 +86,45 @@ describe('a connection', () => {
       askpass,
       answer: async (prompt, key) => (asked.push({ prompt, key }), answers.shift()),
       heard: (event) => events.push(event),
+      ...taken,
       ...(patienceMs === undefined ? {} : { patienceMs }),
     });
     const kinds = (): string[] => events.map(({ kind }) => kind);
     return { made, events, asked, open, kinds, shared, ended: () => events.find((one) => one.kind === 'ended') };
   }
+
+  test('one that runs Windows is found out by its first words, before anything is asked, and dialled as that', async () => {
+    const first = await dialled({ windows: true, password: 'made-up', cpu: 0.25 }, ['made-up']);
+    await until(() => first.kinds().includes('turn'));
+    expect(first.events).toEqual([{ kind: 'turn', windows: true }]);
+    expect(first.asked).toEqual([]);
+    const second = await dialled({ windows: true, password: 'made-up', cpu: 0.25, memory: 0.5 }, ['made-up'], undefined, { windows: true, sure: true });
+    second.open.look(['s']);
+    await until(() => second.kinds().includes('look'));
+    expect(second.events[3]).toEqual({ kind: 'ready', system: 'Windows Server 2022', shell: 'cmd', ip: '192.0.2.9' });
+  });
+
+  test('one that did not say so is found out by the shell that is not there; and one that is no Windows, taken for that', async () => {
+    const hidden = await dialled({ windows: 'hidden' });
+    await until(() => hidden.kinds().includes('ended') || hidden.kinds().includes('turn'));
+    expect(hidden.kinds()).toEqual(['reached', 'in', 'at', 'ended']);
+    const other = await dialled({}, [], undefined, { windows: true });
+    await until(() => other.kinds().includes('ended') || other.kinds().includes('turn'));
+    expect(other.events.at(-1)).toEqual({ kind: 'turn', windows: false });
+    // It was turned about once: what it says now is why.
+    const sure = await dialled({}, [], undefined, { windows: true, sure: true });
+    await until(() => sure.kinds().includes('ended'));
+    expect(sure.ended()).toMatchObject({ why: 'silent' });
+  });
+
+  test('one whose state cannot be read is there, look after look', async () => {
+    const { open, kinds, events } = await dialled({ system: 'FreeBSD 14.2', unread: '' });
+    open.look();
+    await until(() => kinds().includes('there'));
+    expect(events.find(({ kind }) => kind === 'ready')).toMatchObject({ system: 'FreeBSD 14.2', unread: { why: 'system', said: '' } });
+    open.look();
+    await until(() => kinds().filter((kind) => kind === 'there').length === 2);
+  });
 
   test('is told as it comes about, and is asked how the server stands', async () => {
     const { open, events, kinds, made, asked, shared } = await dialled({ cpu: 0.25, memory: 0.5 });

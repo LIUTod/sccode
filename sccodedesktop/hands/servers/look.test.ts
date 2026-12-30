@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -156,10 +156,96 @@ test.each(shells)('%s: what can only be read and has no room is full as it was m
   expect(await disk(['/dev/sr0 700 700 0 100% /'], ['/dev/sr0 / iso9660 ro 0 0'])).toMatchObject({ at: '/' });
 });
 
-test.skipIf(shells.length === 0)('a machine that is no Linux says what it is, and nothing else', () => {
+/** One whose `uname` says another name, and that has no `/proc`. */
+const another = (name: string): ReturnType<typeof madeUpServer> => {
   const server = madeUpServer();
-  const said = execFileSync('/bin/sh', { input: lookScript('m1', join(server.root, 'nowhere')), env: server.env, encoding: 'utf8' });
-  expect(said).toMatch(/^@m1 other \w+\n$/);
+  writeFileSync(join(server.root, 'bin/uname'), `#!/bin/sh\n[ "$1" = -r ] && echo 14.2-RELEASE || echo ${name}\n`, { mode: 0o755 });
+  return { ...server, proc: join(server.root, 'nowhere') };
+};
+test.each(shells)('%s: a system not known here says what it is, and is there all the same', async (shell) => {
+  const its = atWork(shell, another('FreeBSD'));
+  expect(greetingOf(await its.until('@m1 ready\n'))).toEqual({ system: 'FreeBSD 14.2-RELEASE', ip: '192.0.2.9', unread: { why: 'system', said: '' } });
+  for (let n = 0; n < 2; n += 1) {
+    its.send('ps');
+    await its.until('@m1 begin\n');
+    expect(await its.until('@m1 end\n')).toEqual(['']);
+  }
+  expect(await its.end()).toBe(0);
+});
+test.each(shells)('%s: a shell that was brought to Windows says so, and is not taken for a Linux by what it has under /proc', async (shell) => {
+  const server = madeUpServer();
+  const its = atWork(shell, { ...another('MINGW64_NT-10.0-20348'), proc: server.proc });
+  expect(await its.until('@m1 windows\n')).toEqual(['']);
+  expect(await its.end()).toBe(0);
+});
+
+const MAC: Readonly<Record<string, string>> = {
+  uname: 'echo Darwin',
+  sw_vers: 'echo 15.7',
+  sysctl: "case $2 in hw.ncpu) echo 4;; hw.memsize) echo 17179869184;; kern.boottime) echo \"{ sec = $(($(date +%s) - 86400)), usec = 5 } Tue Dec 29 10:00:00 2026\";; esac",
+  iostat: "printf '      cpu    load average\\n us sy id   1m   5m   15m\\n  9  9 82  1.0 1.0 1.0\\n 20  5 75  1.0 1.0 1.0\\n'",
+  vm_stat: "printf 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\\nPages free:                 100000.\\nPages active:               300000.\\nPages purgeable:              24288.\\nFile-backed pages:          137856.\\n'",
+  netstat: "printf 'Name       Mtu   Network       Address            Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll\\nlo0        16384 <Link#1>                           5     0    7777777       5     0    7777777     0\\nen0        1500  <Link#11>   aa:bb:cc:dd:ee:ff     10     0    5000000       9     0     700000     0\\nen0        1500  192.168.1     192.168.1.8       10     -    5000000       9     -     700000     -\\nutun4*     1380  <Link#20>                          3     0    4000000       2     0    4000000     0\\n'",
+  df: "printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/disk3s1s1 1000 260 100 73%% /\\n/dev/disk3s6 1000 900 100 90%% /System/Volumes/VM\\n/dev/disk3s5 1000 700 100 88%% /System/Volumes/Data\\n/dev/disk5s1 50 50 0 100%% /Volumes/An installer\\n/dev/disk6s1 1000 100 900 10%% /Volumes/Backup\\n'",
+  mount: "printf '/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)\\n/dev/disk5s1 on /Volumes/An installer (hfs, local, nodev, nosuid, read-only)\\n/dev/disk6s1 on /Volumes/Backup (apfs, local)\\n'",
+  ps: "printf '  1:02.50 2048 /usr/local/bin/node\\n  0:07.50 1024 /opt/my tool/node\\n 01:00:00 512 /Applications/An App.app/Contents/MacOS/An App\\n'",
+  launchctl: `case "$2" in
+system) printf 'system = {\\n\\ttype = system\\n\\tservices = {\\n\\t\\t     310      - \\tcom.apple.logd\\n\\t\\t     512      - \\torg.nginx.nginx\\n\\t\\t       0      1 \\tcom.shop.worker\\n\\t\\t       0     78 \\tcom.shop.once\\n\\t\\t       0      0 \\tcom.shop.rests\\n\\t}\\n\\n\\tunmanaged processes = {\\n\\t\\t 9 9 com.shop.no\\n\\t}\\n}\\n';;
+system/com.shop.worker) printf 'system/com.shop.worker = {\\n\\tstate = not running\\n\\tproperties = keepalive | runatload\\n}\\n';;
+system/*) printf 'x = {\\n\\tproperties = runatload\\n}\\n';;
+*) echo 'Could not find domain' >&2; exit 113;;
+esac`,
+};
+test.each(shells)('%s reads a Mac by its own programs', async (shell) => {
+  const server = { ...madeUpServer(), proc: '/nowhere' };
+  for (const [name, text] of Object.entries(MAC)) writeFileSync(join(server.root, 'bin', name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+  const its = atWork(shell, server);
+  expect(greetingOf(await its.until('@m1 ready\n'))).toEqual({ system: 'macOS 15.7', ip: '192.0.2.9' });
+  const looks = [];
+  for (const wanted of ['ps', '']) {
+    if (looks.length > 0) await new Promise((wait) => setTimeout(wait, 1100));
+    its.send(`${wanted}.`);
+    await its.until('@m1 begin\n');
+    looks.push(readLook(await its.until('@m1 end\n'))!);
+  }
+  const [first, second] = looks as [NonNullable<ReturnType<typeof readLook>>, NonNullable<ReturnType<typeof readLook>>];
+  expect(first).toMatchObject({ cores: 4, memory: { used: 17179869184 - 262144 * 16384, all: 17179869184 }, disk: { used: 700 * 1024, all: 800 * 1024, at: '/' }, net: { down: 5_000_000, up: 700_000 } });
+  expect(Math.abs(first.up - 86_400)).toBeLessThan(10);
+  expect(first.programs!.get('node')).toEqual({ ticks: 7000, memory: 3072 * 1024 });
+  expect(first.programs!.get('An App')).toEqual({ ticks: 360_000, memory: 512 * 1024 });
+  expect(first.services!.list.filter(({ kind }) => kind === 'service')).toEqual([{ name: 'com.shop.worker', kind: 'service', is: 'bad' }, { name: 'org.nginx.nginx', kind: 'service', is: 'ok' }]);
+  expect(first.services!.list.some(({ kind }) => kind === 'container')).toBe(true);
+  expect(busyBetween(first, second)).toBeCloseTo(0.25);
+  await its.end();
+});
+
+test('what a server that runs Windows says is read as that', () => {
+  const said = (lines: string) => greetingOf(lines.split('\n'));
+  expect(said('caption Microsoft Windows Server 2022 Datacenter\nshell cmd.exe\nip 192.0.2.1 50000 192.0.2.9 22')).toEqual({ system: 'Windows Server 2022', shell: 'cmd', ip: '192.0.2.9' });
+  expect(said('caption Microsoft Windows 11 专业版\nshell powershell.exe').system).toBe('Windows 11');
+  expect(said('caption Microsoft® Windows Server® 2008 R2 Standard').system).toBe('Windows Server 2008 R2');
+  expect(said('unread Access is denied.\ncaption ')).toEqual({ system: 'Windows', unread: { why: 'rights', said: 'Access is denied.' } });
+
+  const look = (idle: number, all: number): string[] => `cores 4\ncpu ${String(all - idle)} 0 0 ${String(idle)}\nMemTotal: 1000 kB\nMemAvailable: 250 kB\nup 60\ndisk 700 300 C:\ndisk 100 900 D:\nnic 500 60 1 Intel(R) Ethernet\nnic 500 60 1 Hyper-V Virtual Ethernet Adapter\nps 90\t4096\tnode\npage 1\nservices\nsvc ok 60 1 nginx\nsvc ok 60 0 Dhcp\nsvc ok 60 0 W3SVC\nsvc ok 60 1 VMTools\nsvc bad - 0 Spooler\nsvc bad - 1 shop worker\ncontainers\nweb|Up 3 days`.split('\n');
+  const [first, second] = [readLook(look(1000, 2000))!, readLook(look(1750, 3000))!];
+  expect(first).toMatchObject({ cores: 4, memory: { used: 750 * 1024, all: 1000 * 1024 }, disk: { used: 700, all: 1000, at: 'C:' }, net: { down: 500, up: 60 } });
+  expect(first.services).toEqual({
+    others: 2,
+    list: [
+      { name: 'Spooler', kind: 'service', is: 'bad' },
+      { name: 'shop worker', kind: 'service', is: 'bad' },
+      { name: 'web', kind: 'container', is: 'ok', up: 259_200 },
+      { name: 'nginx', kind: 'service', is: 'ok', up: 60 },
+      { name: 'W3SVC', kind: 'service', is: 'ok', up: 60 },
+    ],
+  });
+  expect(busyBetween(first, second)).toBeCloseTo(0.25);
+  // Two clocks: at rest it may come to a little less than nothing, and that is nothing. Much less is another start.
+  expect(busyBetween(first, readLook(look(2005, 3000))!)).toBe(0);
+  expect(busyBetween(first, readLook(look(2500, 3000))!)).toBeUndefined();
+  // Every card it has belongs to the network of its guests: the one that leads out counts.
+  const host = readLook(look(0, 10).map((line) => line.replace('Intel(R) Ethernet', 'Hyper-V Virtual Ethernet Adapter #2').replace(/^nic 500 60 1 Hyper-V Virtual Ethernet Adapter$/, 'nic 9 9 0 Hyper-V Virtual Ethernet Adapter')));
+  expect(host!.net).toEqual({ down: 500, up: 60 });
 });
 
 test('what goes through an interface of its own and then through the card is counted once', () => {

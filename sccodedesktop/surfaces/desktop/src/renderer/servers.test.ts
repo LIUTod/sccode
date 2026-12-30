@@ -97,7 +97,7 @@ describe('the servers in the window', () => {
 
   it('every reason, note and piece of news has words, in both languages', async () => {
     const { setPrefs, noteWords, newsWords, serviceWords, shortWhy, whyWords } = await opened();
-    const whys = ['ssh', 'offline', 'name', 'route', 'timeout', 'refused', 'closed', 'changed', 'declined', 'denied', 'lost', 'system', 'silent', 'other', undefined] as const;
+    const whys = ['ssh', 'offline', 'name', 'route', 'timeout', 'refused', 'closed', 'changed', 'declined', 'denied', 'lost', 'silent', 'other', undefined] as const;
     const at = SINCE;
     const notes = [
       { at, kind: 'added' }, { at, kind: 'over', what: 'disk', line: 0.85 }, { at, kind: 'back', what: 'cpu', line: 0.9, ms: 60_000 }, { at, kind: 'failed', name: 'nginx', of: 'service' }, { at, kind: 'well', name: 'api', of: 'container' },

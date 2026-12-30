@@ -1,32 +1,22 @@
 /**
- * What is read on a server, and how. A shell there is given this script on its input: it says how the server stands,
- * once for each line it is sent, and ends with the connection. It only reads: nothing is written there, nothing is
+ * What is read on a server, and how. A shell there is given a script on its input: it says how the server stands, once
+ * for each line it is sent, and ends with the connection. It only reads: nothing is written there, nothing is
  * installed, no port is opened, and it asks for no more rights than the account has that signed in.
  *
- * The account's login shell may be any, and may print a greeting: the script is read by `sh`, and what counts stands
- * between marks with a word of this connection's own.
+ * On Linux, macOS and other systems of their kind it is read by `sh`, whatever the account's login shell is; on Windows
+ * by the PowerShell that comes with it (`lookwindows.ts`), which says the same in the same lines. The login shell may
+ * print a greeting: what counts stands between marks with a word of this connection's own.
  */
 
 /** What else is wanted with a look: `p`, which programs use the most; `s`, the services and containers. */
 export type Wanted = 'p' | 's';
 
 /**
- * The script. All of it is one function, called in its last line, so the shell has read it to its end before it reads
+ * The script for `sh`. It is functions, called in its last line, so the shell has read it to its end before it reads
  * what it is sent. A list of disks that another machine holds could wait for that machine without an end: only this
- * one's own are asked for.
+ * one's own are asked for. A system it cannot read says its name, and is there all the same.
  */
-export const lookScript = (mark: string, proc = '/proc', release = '/etc/os-release'): string => `sccode_look() {
-LC_ALL=C; export LC_ALL
-if [ ! -r ${proc}/stat ] || [ ! -r ${proc}/meminfo ]; then echo "@${mark} other $(uname -s 2>/dev/null)"; return; fi
-echo "@${mark} here"
-# One that gives no answer is not waited for, where that can be said.
-limit=; timeout 1 true </dev/null 2>/dev/null && limit='timeout 5'
-grep -E '^(NAME|VERSION_ID)=' ${release} 2>/dev/null
-echo "ip $SSH_CONNECTION"
-echo "@${mark} ready"
-while read -r wanted; do
-echo "@${mark} begin"
-{
+export const lookScript = (mark: string, proc = '/proc', release = '/etc/os-release'): string => `sccode_linux() {
 grep '^cpu' ${proc}/stat
 grep -E '^(MemTotal|MemFree|MemAvailable|Buffers|Cached):' ${proc}/meminfo
 echo "up $(cat ${proc}/uptime)"
@@ -34,19 +24,74 @@ grep ':' ${proc}/net/dev
 { df -kPl 2>/dev/null || df -kP / 2>/dev/null; } | grep '^/'
 df -kP / 2>/dev/null | tail -n 1 | sed 's/^/root /'
 sed -n 's/^[^ ]* \\([^ ]*\\) \\([^ ]*\\) ro[, ].*/ro \\2 \\1/p' ${proc}/mounts 2>/dev/null
-case $wanted in *p*)
+case $1 in *p*)
 cat ${proc}/[0-9]*/stat 2>/dev/null | awk '{ from = index($0, "("); if (from == 0 || !match($0, /\\) [A-Za-z] /)) next; name = substr($0, from + 1, RSTART - from - 1); split(substr($0, RSTART + 2), f, " "); cpu[name] += f[12] + f[13]; mem[name] += f[22] } END { for (name in cpu) print "ps " cpu[name] "\\t" mem[name] "\\t" name }'
 echo "page $(getconf PAGESIZE 2>/dev/null)";;
 esac
-case $wanted in *s*)
-late=; units=; held=
-if command -v systemctl >/dev/null 2>&1; then
-units=$($limit systemctl list-units --type=service --state=running,failed,activating --plain --no-legend --no-pager 2>/dev/null) || [ $? -lt 124 ] || late=1
+}
+sccode_linux_services() {
+command -v systemctl >/dev/null 2>&1 || return 0
+units=$(sccode_within systemctl list-units --type=service --state=running,failed,activating --plain --no-legend --no-pager 2>/dev/null) || [ $? -lt 124 ] || return 124
 units=$(printf '%s\\n' "$units" | awk '{ print $1 }')
-[ -z "$units" ] || units=$($limit systemctl show --no-pager -p Id,ActiveState,SubState,NRestarts,ActiveEnterTimestampMonotonic -- $units 2>/dev/null) || [ $? -lt 124 ] || late=1
+[ -z "$units" ] || sccode_within systemctl show --no-pager -p Id,ActiveState,SubState,NRestarts,ActiveEnterTimestampMonotonic -- $units 2>/dev/null
+}
+# macOS counts nothing up that it would tell: how busy it is, is measured for a second, and stands for the time since the last look.
+sccode_mac() {
+now=$(date +%s)
+cores=$(sysctl -n hw.ncpu)
+idle=$(iostat -n 0 -w 1 -c 2 2>/dev/null | tail -n 1 | awk '{ print $3 }')
+case $cores$idle in ''|*[!0-9]*) return;; esac
+all=$((now * cores * 100))
+busy=$((\${busy:-0} + (all - \${was:-$all}) * (100 - idle) / 100))
+was=$all
+echo "cores $cores"
+echo "cpu $busy 0 0 $((all - busy))"
+vm_stat | awk -v all="$(sysctl -n hw.memsize)" '/page size of/ { for (i = 1; i < NF; i++) if ($i == "of") page = $(i + 1) } /^(Pages free|File-backed pages|Pages purgeable):/ { left += $3 } END { if (page > 0) printf "MemTotal: %.0f kB\\nMemAvailable: %.0f kB\\n", all / 1024, left * page / 1024 }'
+echo "up $((now - $(sysctl -n kern.boottime | sed 's/^[^0-9]*\\([0-9]*\\).*/\\1/')))"
+netstat -ibn | awk '$3 ~ /^<Link/ { sub(/[*]$/, "", $1); printf "%s: %s 0 0 0 0 0 0 0 %s 0\\n", $1, $(NF - 4), $(NF - 1) }'
+df -kPl 2>/dev/null | grep '^/' | grep -Ev ' /System/Volumes/(VM|Preboot|Update|xarts|iSCPreboot|Hardware)(/|$)' | sed 's# /System/Volumes/Data$# /#'
+mount | sed -n 's/^.* on \\(\\/Volumes\\/.*\\) (.*read-only.*$/ro image \\1/p'
+case $1 in *p*)
+ps -A -o time= -o rss= -o comm= 2>/dev/null | awk '{ n = split($1, part, ":"); took = 0; for (i = 1; i <= n; i++) took = took * 60 + part[i]; its = $2; $1 = ""; $2 = ""; sub(/^ +/, ""); sub(/.*\\//, ""); cpu[$0] += took * 100; mem[$0] += its * 1024 } END { for (name in cpu) printf "ps %.0f\\t%.0f\\t%s\\n", cpu[name], mem[name], name }'
+echo 'page 1';;
+esac
+}
+# Those that are not the system's own. One that ended with a fault has failed when it is one that is to run always.
+sccode_mac_services() {
+for domain in system "user/$(id -u)" "gui/$(id -u)"; do
+launchctl print "$domain" 2>/dev/null | awk '/^\\tservices = [{]/ { on = 1; next } on && /^\\t[}]/ { on = 0 } on && NF >= 3 && $3 !~ /^(com[.]apple[.]|application[.]|0x)/ { print $1, $2, $3 }' | while read -r pid is label; do
+if [ "$pid" != 0 ]; then echo "svc ok - 1 $label"
+else case $is in 0|*[!0-9-]*|-) ;; *) launchctl print "$domain/$label" 2>/dev/null | grep -q 'properties = .*keepalive' && echo "svc bad - 1 $label";; esac
 fi
-if command -v docker >/dev/null 2>&1; then held=$($limit docker ps -a --format '{{.Names}}|{{.Status}}' 2>/dev/null) || [ $? -lt 124 ] || late=1; fi
-[ -n "$late" ] || printf 'services\\n%s\\ncontainers\\n%s\\n' "$units" "$held";;
+done
+done
+}
+sccode_look() {
+LC_ALL=C; export LC_ALL
+system=$(uname -s 2>/dev/null)
+# A shell that another program brought to Windows: what it has under /proc is only a part.
+case $system in MINGW*|MSYS*|CYGWIN*) echo "@${mark} windows"; return;; esac
+# One that gives no answer is not waited for, where that can be said.
+sccode_within() { "$@"; }
+if timeout 1 true </dev/null 2>/dev/null; then sccode_within() { timeout 5 "$@"; }
+elif perl -e 1 </dev/null 2>/dev/null; then sccode_within() { perl -e 'alarm 5; exec @ARGV' "$@"; }
+fi
+echo "@${mark} here"
+if [ -r ${proc}/stat ] && [ -r ${proc}/meminfo ]; then reads=linux; grep -E '^(NAME|VERSION_ID)=' ${release} 2>/dev/null
+elif [ "$system" = Darwin ]; then reads=mac; PATH=$PATH:/usr/local/bin:/opt/homebrew/bin; echo NAME=macOS; echo "VERSION_ID=$(sw_vers -productVersion)"
+else reads=; echo "NAME=$system"; echo "VERSION_ID=$(uname -r 2>/dev/null)"; echo unread
+fi
+echo "ip $SSH_CONNECTION"
+echo "@${mark} ready"
+while read -r wanted; do
+echo "@${mark} begin"
+[ -z "$reads" ] || {
+sccode_$reads "$wanted"
+case $wanted in *s*)
+late=; held=
+its=$(sccode_\${reads}_services) || [ $? -lt 124 ] || late=1
+if command -v docker >/dev/null 2>&1; then held=$(sccode_within docker ps -a --format '{{.Names}}|{{.Status}}' 2>/dev/null) || [ $? -lt 124 ] || late=1; fi
+[ -n "$late" ] || printf 'services\\n%s\\ncontainers\\n%s\\n' "$its" "$held";;
 esac
 } </dev/null
 echo "@${mark} end"
@@ -92,21 +137,39 @@ export interface Greeting {
   readonly system: string;
   /** Its address, as the connection has it. */
   readonly ip?: string;
+  /** What reads a command sent there, on Windows: `cmd`, `powershell`. */
+  readonly shell?: string;
+  /** How it stands cannot be read, though commands run there. `system`: it is none of those known here; `rights`: the account may not, in the words of that system. */
+  readonly unread?: { readonly why: 'system' | 'rights'; readonly said: string };
 }
 
-/** `Debian GNU/Linux` and `12`: `Debian 12`. */
+/** `Debian GNU/Linux` and `12`: `Debian 12`; `Microsoft Windows Server 2022 Datacenter`: `Windows Server 2022`. */
 export function greetingOf(lines: readonly string[]): Greeting {
+  const after = (word: string): string | undefined => lines.find((line) => line === word || line.startsWith(`${word} `))?.slice(word.length + 1).trim();
   const said = (name: string): string => /^(["']?)(.*)\1$/.exec(lines.find((line) => line.startsWith(`${name}=`))?.slice(name.length + 1).trim() ?? '')?.[2] ?? '';
-  const system = `${said('NAME').replace(/\s+(?:GNU\/)?Linux\b/, '')} ${said('VERSION_ID')}`.trim();
-  const ip = lines.find((line) => line.startsWith('ip '))?.split(/\s+/)[3];
-  return { system: system === '' ? 'Linux' : system, ...(ip === undefined || ip === '' ? {} : { ip }) };
+  const caption = after('caption')?.replace(/[®™]|\((?:R|TM)\)/gi, '');
+  const system = caption === undefined ? `${said('NAME').replace(/\s+(?:GNU\/)?Linux\b/, '')} ${said('VERSION_ID')}`.trim() : (/Windows(?: Server)?(?: (?:Vista|\d[\d.]*)(?: R2)?)?/.exec(caption)?.[0] ?? 'Windows');
+  const ip = after('ip')?.split(/\s+/)[2];
+  const [shell, unread] = [after('shell'), after('unread')];
+  return {
+    system: system === '' ? 'Linux' : system,
+    ...(ip === undefined || ip === '' ? {} : { ip }),
+    ...(shell === undefined || shell === '' ? {} : { shell: shell.replace(/\.exe$/i, '').toLowerCase() }),
+    ...(unread === undefined ? {} : { unread: { why: unread === '' ? 'system' : 'rights', said: unread } }),
+  };
 }
 
 /** Those a system brings along, whatever the server is for: named only when one is not well. */
 const SYSTEMS =
   /^(?:systemd-.*|getty@.*|serial-getty@.*|user@.*|user-runtime-dir@.*|dbus(?:-broker)?|crond?|anacron|atd|r?syslog(?:-ng)?|rsyslogd|sshd?|sshd?@.*|polkit|networkd-dispatcher|NetworkManager.*|networking|wpa_supplicant|firewalld|ufw|multipathd|snapd.*|ModemManager|udisks2|upower|unattended-upgrades|accounts-daemon|chronyd?|ntpd?|ntpsec|irqbalance|packagekit|fwupd.*|qemu-guest-agent|open-vm-tools|vmtoolsd|vgauth|cloud-.*|containerd|docker|auditd|tuned|thermald|rtkit-daemon|acpid|smartd|lvm2-.*|mdmonitor|iscsid?|rpcbind|gssproxy|sssd.*|nscd|haveged|rngd|kdump|apport|whoopsie|amazon-ssm-agent|snap\.amazon-ssm-agent.*|google-.*|gce-.*|waagent|walinuxagent|hv-.*|aliyun.*|AssistDaemon|aegis|cloudmonitor|tat_agent|YDService)$/;
+/** The same on Windows, of those that are not in its own folder; and those in it that a server is for. */
+const WINDOWS_SYSTEMS = /^(?:VMTools|VGAuthService|vm3dservice|VBoxService|QEMU.*|qemu-ga|spice-agent|vdservice|cloudbase-init|AmazonSSMAgent|AWSLiteAgent|Ec2Config|WindowsAzure.*|RdAgent|GCEAgent|google_osconfig_agent|WinDefend|WdNisSvc|MDCoreSvc|webthreatdefsvc|Sense|edgeupdatem?|MicrosoftEdge.*|gupdatem?|Google(?:Update|Chrome).*|sshd|ssh-agent|docker|com\.docker\.service|ClickToRunSvc|AliyunService|AliYunDun.*|CloudMonitor|Tencent.*|YDService)$/i;
+const WINDOWS_ROLES = /^(?:W3SVC|FTPSVC|DNS|DHCPServer|NTDS|vmms)$/i;
 /** Interfaces that only pass on what another one of the same machine carries. */
-const INNER = /^(?:lo|docker\d*|podman|lxc|br-|br\d|vmbr|fw(?:br|ln|pr)|veth|virbr|cni|flannel|cali|tunl|kube|vnet|vxlan|vlan|ifb|dummy|bond|team|tap|tun|wg|tailscale|zt|ppp)|\.\d+$/;
+const INNER = /^(?:lo|gif|stf|utun|awdl|llw|anpi|ap\d|bridge\d|feth|vmenet|docker\d*|podman|lxc|br-|br\d|vmbr|fw(?:br|ln|pr)|veth|virbr|cni|flannel|cali|tunl|kube|vnet|vxlan|vlan|ifb|dummy|bond|team|tap|tun|wg|tailscale|zt|ppp)|\.\d+$/;
+
+/** The same on Windows, by what an adapter calls itself: that of a guest is a network adapter of its host, not a virtual one. */
+const INNER_ADAPTERS = /virtual|multiplexor|loopback|tunnel|\bTAP-|wintun|wireguard|\bVPN\b|npcap|bluetooth|teredo|isatap|6to4/i;
 
 const kilobytes = (text: string | undefined): number => Number(text ?? 0) * 1024;
 
@@ -121,6 +184,18 @@ function containerOf(name: string, status: string): Service | undefined {
   return { name, kind, is: status.includes('(unhealthy)') ? 'wait' : 'ok', ...(up === undefined ? {} : { up }) };
 }
 
+/** Those of macOS and Windows, a line for each: `svc ok 3600 1 name`, how it is, for how long, and whether it is not the system's own. */
+function namedOf(lines: readonly string[]): { readonly list: readonly Service[]; readonly others: number } {
+  const list: Service[] = [];
+  let others = 0;
+  for (const line of lines) {
+    const [, is, up, apart, name] = /^svc (ok|bad) (-|\d+) ([01]) (.+)$/.exec(line) ?? [];
+    if (name === undefined) continue;
+    if (is === 'ok' && (apart === '0' ? !WINDOWS_ROLES.test(name) : WINDOWS_SYSTEMS.test(name))) others += 1;
+    else list.push({ name, kind: 'service', is: is === 'ok' ? 'ok' : 'bad', ...(is === 'ok' && up !== '-' ? { up: Number(up) } : {}) });
+  }
+  return { list, others };
+}
 /** What `systemctl show` prints: a block for each, its properties a line. */
 function unitsOf(lines: readonly string[], up: number): { readonly list: readonly Service[]; readonly others: number } {
   const list: Service[] = [];
@@ -162,12 +237,16 @@ export function readLook(lines: readonly string[]): Look | undefined {
   // `df` in 1024-byte blocks: device, all, used, free, share, where. What is free is without what only root may use, so
   // the two together are what there is for the others: as `df` reckons its share.
   /** Where what is made whole and only read is mounted: discs, and pictures of a system. */
-  const images = new Set(before.flatMap((line) => /^ro (?:iso9660|udf|squashfs|erofs|cramfs|romfs) (\/.*)$/.exec(line)?.[1]?.replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCharCode(Number.parseInt(code, 8))) ?? []));
+  const images = new Set(before.flatMap((line) => /^ro (?:image|iso9660|udf|squashfs|erofs|cramfs|romfs) (\/.*)$/.exec(line)?.[1]?.replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCharCode(Number.parseInt(code, 8))) ?? []));
   const disks = before.flatMap((line) => {
     const [, device, , used, left, , where] = /^(?:root )?(\S.*?)\s+(\d+)\s+(\d+)\s+(-?\d+)\s+(\S+)\s+(\/.*)$/.exec(line) ?? [];
     if (device === undefined || /^\/dev\/loop/.test(device) || /^\/(?:boot|snap)\b/.test(where!)) return [];
     return [{ used: kilobytes(used), all: kilobytes(used) + Math.max(0, kilobytes(left)), at: where! }];
   });
+  for (const line of before) {
+    const [, used, left, where] = /^disk (\d+) (\d+) (.+)$/.exec(line) ?? [];
+    if (where !== undefined) disks.push({ used: Number(used), all: Number(used) + Number(left), at: where });
+  }
   const asMade = ({ used, all, at: where }: (typeof disks)[number]): boolean => used === all && images.has(where);
   const disk = disks.filter((one) => one.all > 0).sort((a, b) => Number(asMade(a)) - Number(asMade(b)) || b.used / b.all - a.used / a.all)[0];
   if (disk === undefined) return undefined;
@@ -179,18 +258,28 @@ export function readLook(lines: readonly string[]): Look | undefined {
     net.down += numbers[0]!;
     net.up += numbers[8]!;
   }
+  // Where all it has are virtual (a host whose cards belong to its guests' network), those that lead out.
+  const adapters = before.flatMap((line) => {
+    const [, down, up, leads, name] = /^nic (\d+) (\d+) ([01]) (.*)$/.exec(line) ?? [];
+    return name === undefined ? [] : [{ down: Number(down), up: Number(up), leads: leads === '1', own: !INNER_ADAPTERS.test(name) }];
+  });
+  for (const { down, up } of adapters.some(({ own }) => own) ? adapters.filter(({ own }) => own) : adapters.filter(({ leads }) => leads)) {
+    net.down += down;
+    net.up += up;
+  }
   const page = Number(before.find((line) => line.startsWith('page '))?.slice(5)) || 4096;
   const ps = before.flatMap((line) => {
     const [, cpu, pages, name] = /^ps (\S+)\t(\S+)\t(.*)$/.exec(line) ?? [];
     return name === undefined ? [] : [[name, { ticks: Number(cpu), memory: Number(pages) * page }] as const];
   });
-  const units = services === -1 ? undefined : unitsOf(lines.slice(services + 1, containers === -1 ? undefined : containers), up);
+  const told = lines.slice(services + 1, containers === -1 ? undefined : containers);
+  const units = services === -1 ? undefined : told.some((line) => line.startsWith('svc ')) ? namedOf(told) : unitsOf(told, up);
   const held = containers === -1 ? [] : lines.slice(containers + 1).flatMap((line) => (line.includes('|') ? (containerOf(line.slice(0, line.indexOf('|')), line.slice(line.indexOf('|') + 1)) ?? []) : []));
   const rank = { bad: 0, wait: 1, ok: 2 };
   return {
     // Waiting for a disk is not work: it counts as idle, as `top` has it.
     clock: { busy: all - ticks[3]! - (ticks[4] ?? 0), all },
-    cores: Math.max(1, processors.length - 1),
+    cores: Number(before.find((line) => line.startsWith('cores '))?.slice(6)) || Math.max(1, processors.length - 1),
     memory: { used: Math.max(0, total - free), all: total },
     disk,
     net,
@@ -200,11 +289,14 @@ export function readLook(lines: readonly string[]): Look | undefined {
   };
 }
 
-/** The share of the processors that was at work between two looks; undefined when no time passed, or it was started again meanwhile. */
+/**
+ * The share of the processors that was at work between two looks; undefined when no time passed, or it was started again
+ * meanwhile. Where all and idle time come from two clocks (Windows), one at rest may seem to have done a little less than nothing.
+ */
 export function busyBetween(before: Look, now: Look): number | undefined {
   const all = now.clock.all - before.clock.all;
   const busy = now.clock.busy - before.clock.busy;
-  return all <= 0 || busy < 0 ? undefined : Math.min(1, busy / all);
+  return all <= 0 || busy < all * -0.02 ? undefined : Math.min(1, Math.max(0, busy / all));
 }
 
 /** The program that uses the most of what is over its line, by its name; `of`: the share of the processors, or bytes. */

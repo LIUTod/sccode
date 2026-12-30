@@ -2,6 +2,9 @@
  * One connection to a server, held open for as long as it is watched: ssh with the shell that reads how it stands
  * (`look.ts`). What ssh says while it signs in is read, so it can be told how far it is, and why it came to nothing.
  * It ends with this process: its input closes, and the shell on the server comes to its end.
+ *
+ * Which shell that is has to be said before the way in is open. A server's first words to ssh tell when it runs
+ * Windows: where it was taken for another, or the other way about, that is told (`turn`), to be dialled anew.
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -11,14 +14,15 @@ import { networkInterfaces } from 'node:os';
 
 import { UNSAID, type Answering, type Askpass, type Prompt } from './askpass.ts';
 import { greetingOf, lookScript, readLook, type Greeting, type Look, type Wanted } from './look.ts';
+import { lookOnWindows, WINDOWS_READER, windowsScript } from './lookwindows.ts';
 
 /**
  * Why there is no connection. `ssh`: this computer has no ssh; `offline`: it is in no network; `name`: no such address;
  * `route`, `timeout`, `refused`, `closed`: how far it got; `changed`: the server shows another key than it did;
  * `declined`: the person did not take its key; `denied`: it did not let them in; `lost`: it was there and is not now;
- * `system`: it is no Linux; `silent`: it let them in, and nothing came.
+ * `silent`: it let them in, and nothing came.
  */
-export type DialWhy = 'ssh' | 'offline' | 'name' | 'route' | 'timeout' | 'refused' | 'closed' | 'changed' | 'declined' | 'denied' | 'lost' | 'system' | 'silent' | 'other';
+export type DialWhy = 'ssh' | 'offline' | 'name' | 'route' | 'timeout' | 'refused' | 'closed' | 'changed' | 'declined' | 'denied' | 'lost' | 'silent' | 'other';
 
 /** The key a server shows: its kind and its print, `ED25519` and `SHA256:…`. */
 export interface HostKey {
@@ -36,6 +40,10 @@ export type DialEvent =
   | ({ readonly kind: 'ready' } & Greeting)
   /** One look; `ms`: how long the way there and back took. */
   | { readonly kind: 'look'; readonly look: Look; readonly ms: number }
+  /** The same of one whose state cannot be read (`unread`): it is there. */
+  | { readonly kind: 'there'; readonly ms: number }
+  /** It runs Windows, or does not, and was dialled as the other: this connection is over, and no reason to tell of. */
+  | { readonly kind: 'turn'; readonly windows: boolean }
   /** It is there, but did not say in time how it stands, or not all of it. The connection stays, and may yet tell. */
   | { readonly kind: 'late' }
   | { readonly kind: 'ended'; readonly why: DialWhy; readonly said: string };
@@ -54,6 +62,9 @@ export interface DialSetup {
   /** The name it is reached by in `config`. */
   readonly name: string;
   readonly config: string;
+  /** What it is taken to run; `sure`: found out by the connection before, and not to be turned about again. */
+  readonly windows?: boolean;
+  readonly sure?: boolean;
   /** Where others may go through this connection; not on Windows, whose ssh cannot. */
   readonly shared?: string;
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -91,6 +102,9 @@ export function whyEnded(stderr: string, { isIn, online = inNetwork }: { readonl
   return { why: why(), said };
 }
 
+/** How the ssh services made for Windows call themselves. */
+const FOR_WINDOWS = /for_Windows|WinSSHD|Bitvise/i;
+
 const LOOK_MS = 20_000;
 /** With no answer for so long after that, the shell there is taken to be stuck, and another connection is made. */
 const STUCK_MS = 10 * 60_000;
@@ -98,7 +112,7 @@ const STUCK_MS = 10 * 60_000;
 const [SAID, MOST] = [16_384, 1_048_576];
 
 export function dial(setup: DialSetup): Dial {
-  const { name, config, shared, heard, patienceMs = LOOK_MS } = setup;
+  const { name, config, shared, heard, windows = false, sure = false, patienceMs = LOOK_MS } = setup;
   const mark = `sccode${randomBytes(6).toString('hex')}`;
   let over = false;
   let isIn = false;
@@ -106,6 +120,9 @@ export function dial(setup: DialSetup): Dial {
   let stderr = '';
   let closing: DialWhy | undefined;
   let child: ChildProcess | undefined;
+  /** By its own word; the last one said is that of the server itself, not of one on the way there. */
+  let saysWindows = false;
+  let isThrough = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const answering: Answering = async (prompt) => {
@@ -124,6 +141,17 @@ export function dial(setup: DialSetup): Dial {
     clearTimeout(timer);
     asked.done();
     heard({ kind: 'ended', why, said });
+  };
+  /** Undefined where that was tried before, or nothing speaks for it. */
+  const turned = (to: boolean): boolean => {
+    if (over || sure || to === windows) return false;
+    over = true;
+    clearTimeout(timer);
+    asked.done();
+    child?.stdin?.destroy();
+    child?.kill();
+    heard({ kind: 'turn', windows: to });
+    return true;
   };
   const leave = (why: DialWhy): void => {
     closing ??= why;
@@ -147,6 +175,7 @@ export function dial(setup: DialSetup): Dial {
   let rest = '';
   let lines: string[] = [];
   let greeted = false;
+  let unread = false;
   let within = false;
   /** When the look under way was asked for, and what the next is to have. */
   let began: number | undefined;
@@ -155,32 +184,34 @@ export function dial(setup: DialSetup): Dial {
   const send = (wanted: Iterable<Wanted>): void => {
     began = performance.now();
     wait();
-    child?.stdin?.write(`${[...wanted].join('')}.\n`);
+    child?.stdin?.write(windows ? lookOnWindows([...wanted]) : `${[...wanted].join('')}.\n`);
   };
   const line = (text: string): void => {
     if (!text.startsWith(`@${mark} `)) {
       if (within) lines.push(text);
       return;
     }
-    const [what, more] = text.slice(mark.length + 2).split(' ');
-    switch (what) {
-      case 'other':
-        end('system', more ?? '');
-        return leave('system');
+    switch (text.slice(mark.length + 2)) {
+      case 'windows':
+        if (!turned(true)) leave('silent');
+        return;
       case 'here':
         within = true;
         lines = [];
         return;
-      case 'ready':
+      case 'ready': {
         greeted = true;
         within = false;
         clearTimeout(timer);
-        heard({ kind: 'ready', ...greetingOf(lines) });
+        const greeting = greetingOf(lines);
+        unread = greeting.unread !== undefined;
+        heard({ kind: 'ready', ...greeting });
         if (next !== undefined) {
           send(next);
           next = undefined;
         }
         return;
+      }
       case 'begin':
         ms = began === undefined ? 0 : performance.now() - began;
         within = true;
@@ -190,13 +221,13 @@ export function dial(setup: DialSetup): Dial {
         within = false;
         began = undefined;
         clearTimeout(timer);
-        const look = readLook(lines);
+        const look = unread ? undefined : readLook(lines);
         if (next !== undefined) {
           send(next);
           next = undefined;
         }
         // A part of it is missing: no program can be begun there now, say.
-        heard(look === undefined ? { kind: 'late' } : { kind: 'look', look, ms: Math.round(ms) });
+        heard(unread ? { kind: 'there', ms: Math.round(ms) } : look === undefined ? { kind: 'late' } : { kind: 'look', look, ms: Math.round(ms) });
       }
     }
   };
@@ -204,6 +235,13 @@ export function dial(setup: DialSetup): Dial {
   // ---------- what ssh says of itself
   let half = '';
   const account = (text: string): void => {
+    if (/^debug1: (?:Executing proxy command|Setting implicit ProxyCommand)/.test(text)) isThrough = true;
+    const version = /^debug1: Remote protocol version \S+, remote software version (.*)$/.exec(text)?.[1];
+    if (version !== undefined) {
+      saysWindows = FOR_WINDOWS.test(version);
+      // Before its key is looked at or anything asked. Through another host the first to speak is that one.
+      if (saysWindows && !isThrough && turned(true)) return;
+    }
     const print = /^debug1: Server host key: (\S+) (\S+)/.exec(text);
     if (print !== null) {
       key = { kind: print[1]!.replace(/^(?:sk-)?(?:ssh-|ecdsa-sha2-)|@openssh\.com$/g, '').replace(/^nistp\d+$/, 'ecdsa').toUpperCase(), print: print[2]! };
@@ -233,7 +271,7 @@ export function dial(setup: DialSetup): Dial {
     'PermitLocalCommand=no',
     ...(shared === undefined ? [] : ['ControlMaster=yes', 'ControlPersist=no', `ControlPath=${shared.replaceAll('%', '%%')}`]),
   ];
-  const argv = [...(setup.first ?? []), '-F', config, '-v', '-T', '-x', ...options.flatMap((one) => ['-o', one]), '--', name, 'sh'];
+  const argv = [...(setup.first ?? []), '-F', config, '-v', '-T', '-x', ...options.flatMap((one) => ['-o', one]), '--', name, windows ? WINDOWS_READER : 'sh'];
   try {
     // Apart from any terminal, so an ssh that would ask there asks as it is told to.
     child = spawn(setup.ssh, argv, { env: { ...setup.env, ...asked.env }, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32', windowsHide: true });
@@ -242,7 +280,7 @@ export function dial(setup: DialSetup): Dial {
     return { look: () => undefined, close: () => void (over = true) };
   }
   child.stdin!.on('error', () => undefined);
-  child.stdin!.write(lookScript(mark));
+  child.stdin!.write(windows ? windowsScript(mark) : lookScript(mark));
   child.stdout!.setEncoding('utf8').on('data', (text: string) => {
     if (over) return;
     rest += text;
@@ -260,6 +298,8 @@ export function dial(setup: DialSetup): Dial {
   child.on('error', (error) => end((error as NodeJS.ErrnoException).code === 'ENOENT' ? 'ssh' : 'other', error.message));
   child.on('close', () => {
     if (shared !== undefined) rmSync(shared, { force: true });
+    // Let in, and the shell it was asked for is not there.
+    if (isIn && !greeted && closing === undefined && (windows || saysWindows) && turned(!windows)) return;
     const { why, said } = whyEnded(stderr, { isIn: greeted });
     end(closing ?? (why === 'other' && isIn ? 'silent' : why), said);
   });

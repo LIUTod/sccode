@@ -20,7 +20,7 @@ import { handOverTo, useMending } from '../mending.ts';
 import { HeadAdd } from '../sections.tsx';
 import { DOT, loadKnown, lookOf, needing, overIn, overLine, projectFor, serverActions, servers, TONE, useServersNear, type ReadingView, type ServerComing, type ServerView } from '../servers.ts';
 import { Level } from '../servermark.tsx';
-import { aboutOf, ASKED, askLine, askedToLook, lasted, lineOf, linksOf, NAMES, noteWords, projectNames, rate, reachedAt, serviceWords, share, shortWhy, span, triesAgain, troubleTitle, troubleWords, whyWords } from '../serverwords.ts';
+import { aboutOf, ASKED, askLine, askedToLook, lasted, lineOf, linksOf, NAMES, noteWords, projectNames, rate, reachedAt, serviceWords, share, shortWhy, span, triesAgain, unreadWords, troubleTitle, troubleWords, whyWords } from '../serverwords.ts';
 import { useSeconds } from '../still.ts';
 import { useStore } from '../store.ts';
 import { dayAndTime } from '../when.ts';
@@ -147,6 +147,15 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
         {reached || state === 'off' ? null : <Chain name={name} links={linksOf(one)} calls={false} />}
         {asks === undefined ? <Trouble one={one} project={project} /> : <Asked name={name} address={address} asks={asks} known />}
         {one.apart === true ? <p className="quiet whole">{t('以密码登录时，Windows 的 SSH 不能共享连接：可监测状态和打开终端，会话无法运行命令。改用密钥登录后可用。')}</p> : null}
+        {one.unread === undefined || !reached ? null : (
+          <div className="ext-why calm whole" data-is="unread">
+            <div>
+              <b>{t('已连接，状态不可读取')}</b>
+              <p>{unreadWords(one)}</p>
+            </div>
+            {one.unread === 'rights' && one.said !== undefined ? <Raw text={one.said} /> : null}
+          </div>
+        )}
         {shown === undefined ? null : (
           <section className={late ? 'sv-well whole late' : 'sv-well whole'} aria-label={t('读数')}>
             <div className="sv-rows">
@@ -166,7 +175,7 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
           </section>
         )}
         <Projects one={one} />
-        {services.length === 0 && one.system === undefined ? null : (
+        {(services.length === 0 && one.system === undefined) || one.unread !== undefined ? null : (
           <section>
             <h4>{t('服务和容器')}</h4>
             <ul className="sv-things">
@@ -201,7 +210,7 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
             })}
           </ul>
         </section>
-        <section className="whole">
+        {one.unread !== undefined ? null : <section className="whole">
           <h4>{t('巡检和通知')}</h4>
           <div className="sv-set">
             <span>
@@ -225,7 +234,7 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
               onChange={(value) => change({ looks: value === 'look' ? true : null })}
             />
           </div>
-        </section>
+        </section>}
       </div>
     </div>
   );
@@ -416,11 +425,12 @@ function Trouble({ one, project }: { readonly one: ServerView; readonly project:
 }
 /** What ssh said, as it said it, where the words here do not say it all. */
 const Said = ({ by: { why, said } }: { readonly by: Pick<ServerView, 'why' | 'said'> }) =>
-  said === undefined || why === undefined || !['other', 'closed', 'changed', 'denied', 'system'].includes(why) ? null : (
-    <pre className="out" tabIndex={0} aria-label={t('原始输出')}>
-      {said}
-    </pre>
-  );
+  said === undefined || why === undefined || !['other', 'closed', 'changed', 'denied'].includes(why) ? null : <Raw text={said} />;
+const Raw = ({ text }: { readonly text: string }) => (
+  <pre className="out" tabIndex={0} aria-label={t('原始输出')}>
+    {text}
+  </pre>
+);
 /** The session in which sccode looks into it by itself, as the person set it to: for as long as that goes on. */
 function useWatched({ notes }: ServerView): string | undefined {
   const doing = bench.use((now) => now.doing);

@@ -54,7 +54,6 @@ const SHORT: Readonly<Record<DialWhy, string>> = {
   declined: phrase('指纹未确认'),
   denied: phrase('登录被拒绝'),
   lost: phrase('连接中断'),
-  system: phrase('系统不受支持'),
   silent: phrase('没有响应'),
   other: phrase('无法连接'),
 };
@@ -84,8 +83,6 @@ export function whyWords(why: DialWhy | undefined, address: string): string {
       return t('指纹确认后才能连接。');
     case 'denied':
       return t('{at} 没有接受本机的密钥或输入的密码。', { at });
-    case 'system':
-      return t('支持 Linux 服务器。此服务器的系统不同，或缺少读取状态所需的命令。');
     case 'silent':
       return t('已登录，但读取状态没有响应。');
     case 'lost':
@@ -95,7 +92,10 @@ export function whyWords(why: DialWhy | undefined, address: string): string {
   }
 }
 /** Those that are tried again by themselves; the others wait for the person. */
-export const triesAgain = (why: DialWhy | undefined): boolean => !['ssh', 'changed', 'declined', 'denied', 'system'].includes(why ?? '');
+export const triesAgain = (why: DialWhy | undefined): boolean => !['ssh', 'changed', 'declined', 'denied'].includes(why ?? '');
+/** One that is there, and whose state cannot be read. */
+export const unreadWords = ({ unread, system }: Pick<ServerView, 'unread' | 'system'>): string =>
+  unread === 'rights' ? t('登录的账号没有读取系统状态的权限，因此没有读数、阈值和巡检。会话和终端可正常使用。') : t('{system} 的状态无法读取，因此没有阈值和巡检。会话和终端可正常使用。', { system: system ?? '' });
 export const notAddedWords = (why: 'address' | 'there'): string => (why === 'there' ? t('此服务器已添加') : t('地址无法识别，格式为 用户@地址，可加 -p 端口'));
 
 const kindOf = (of: ServiceNow['kind']): string => (of === 'container' ? t('容器') : t('服务'));
@@ -134,6 +134,7 @@ export function lineOf(one: ServerView, at = false): string {
   if (one.state === 'over') return troubleLine(one);
   if (at) return t('会话正在使用');
   if (one.ip !== undefined && one.ip !== one.name) return one.ip;
+  if (one.unread !== undefined) return t('已连接，状态不可读取');
   const [cpu, memory] = [one.readings.find(({ id }) => id === 'cpu'), one.readings.find(({ id }) => id === 'memory')];
   return cpu === undefined || memory === undefined ? t('正在读取') : `CPU ${share(cpu.of)} · ${t('内存|line')} ${share(memory.of)}`;
 }
