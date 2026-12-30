@@ -114,7 +114,7 @@ test.each(shells)('%s: a service manager that gives no answer holds up nothing e
   const program = (name: string, text: string): void => writeFileSync(join(server.root, 'bin', name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
   program('docker', 'exec sleep 60');
   // As on Linux: a program is ended after its time, and that is told by 124.
-  program('timeout', `limit=$1; shift; "$@" & its=$!; ( sleep 0.3; kill $its 2>/dev/null ) >/dev/null & wait $its; code=$?; [ $code = 143 ] && code=124; exit $code`);
+  program('timeout', `limit=$1; shift; "$@" & its=$!; ( sleep 3; kill $its 2>/dev/null ) >/dev/null & wait $its; code=$?; [ $code = 143 ] && code=124; exit $code`);
   const its = atWork(shell, server);
   await its.until('@m1 ready\n');
   its.send('s');
