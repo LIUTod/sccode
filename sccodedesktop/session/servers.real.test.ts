@@ -114,6 +114,10 @@ describe.runIf(process.env['CI'] !== undefined && process.platform !== 'win32')(
     await expect(get(`http://localhost:${String(shut)}/`)).rejects.toMatchObject({ cause: { message: 'the ssh service of farm lets nobody through to its ports (AllowTcpForwarding in its sshd_config)' } });
     // From this computer's own browser: by a port here.
     expect(await (await fetch(await one.openHere('farm', `http://0.0.0.0:${String(open)}/b`))).text()).toMatch(/^localhost:\d+\/b$/);
+    // It is among those that are listed there, with the program that has it.
+    one.listens('farm');
+    await until(() => one.one('farm')?.listens !== undefined);
+    expect(one.one('farm')!.listens!.find(({ port }) => port === open)?.by, JSON.stringify(one.one('farm')!.listens)).toBeTruthy();
   });
 
   test('a project there: its folder is chosen, a session works in it, its changes are committed there', { timeout: atLeast(120_000) }, async () => {
