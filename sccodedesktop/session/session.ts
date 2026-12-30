@@ -830,16 +830,18 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   }
   /** The servers it is joined to (`servers.ts`), by name, as the record says them; a member's are its lead's. */
   let joined: readonly string[] = Array.isArray(settings['servers']) ? (settings['servers'] as unknown[]).filter((name) => typeof name === 'string') : [];
-  /** When that was last said: a server added since is another, also under the name of one that was taken away. */
-  let joinedAt = Date.parse(writer.lines().findLast((line) => line.kind === 'set' && line.what === 'servers')?.at ?? '');
+  /** When that was last said, or it went on from another session: a server added since is another, also under the name of one that was taken away. */
+  let joinedAt = Date.parse((writer.lines().findLast((line) => line.kind === 'set' && line.what === 'servers') ?? writer.lines()[0])?.at ?? '');
   const isJoined = ({ name, added }: Pick<SessionServer, 'name' | 'added'>): boolean => joined.includes(name) && !(Date.parse(added) > joinedAt);
+  /** Never before one of them was added, by a clock that was ahead then. */
+  const joinsAt = (at: number): number => Math.max(at, ...(setup.servers?.all() ?? []).flatMap(({ name, added }) => (joined.includes(name) ? [Date.parse(added) || 0] : [])));
   const joinedNow = (): readonly string[] => {
     const all = joined.length === 0 ? [] : (setup.servers?.all() ?? []);
     return joined.filter((name) => all.every((one) => one.name !== name || isJoined(one)));
   };
   if (setup.id === undefined && setup.from === undefined && memberOf === undefined && (setup.joins ?? []).length > 0) {
     joined = [...new Set(setup.joins)];
-    joinedAt = Date.parse(write({ kind: 'set', what: 'servers', to: joined, by: 'app' }).at);
+    joinedAt = joinsAt(Date.parse(write({ kind: 'set', what: 'servers', to: joined, by: 'app' }).at));
   }
   /** Those of the person's there are now. */
   const serversNow = (): readonly SessionServer[] => {
@@ -1965,7 +1967,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     if (its.length === was.length && its.every((name, at) => was[at] === name)) return;
     const came = only ? [] : its.filter((name) => !was.includes(name));
     joined = its;
-    joinedAt = now().getTime();
+    joinedAt = joinsAt(now().getTime());
     route?.changed();
     set('servers', its);
     emit({ kind: 'servers', servers: session.servers(), ...(came.length === 0 ? {} : { came }) });

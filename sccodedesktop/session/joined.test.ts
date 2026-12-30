@@ -156,6 +156,16 @@ describe('a session and the servers', () => {
     expect(again.servers()).toEqual(['web-1', 'db']);
     await again.send('and now?');
     expect(told(requests[4]!)).toContain('db (other.example)');
+    // One that goes on from it as a session of its own is joined to the same, and no more than it to another of the name.
+    const fork = start({ from: { session: again.id, turn: 1 } });
+    expect(fork.servers()).toEqual(['web-1', 'db']);
+    all[0] = { ...all[0]!, added: new Date(Date.now() + 60_000).toISOString() };
+    expect([fork.servers(), again.servers()]).toEqual([['db'], ['db']]);
+    all[0] = { ...all[0], added: '2026-12-01T00:00:00Z' };
+    // Added while the clock of this computer was ahead: a yes holds all the same.
+    all.push({ name: 'ahead', address: 'ahead.example', hosts: ['ahead.example'], added: new Date(Date.now() + 8 * 3_600_000).toISOString() });
+    expect(again.joinServer('ahead')).toBe(true);
+    expect(again.servers()).toEqual(['web-1', 'db', 'ahead']);
   }, 20_000);
 
   it('a new one begins joined to those it is given', async () => {
