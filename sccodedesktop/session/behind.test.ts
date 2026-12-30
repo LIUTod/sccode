@@ -345,6 +345,22 @@ describe('what a turn that is over goes on after, by itself', { timeout: atLeast
     expect(turns(session)).toBe(2);
   });
 
+  it('nothing after a stop that came while a turn was wound up, whole as it is in the record', async () => {
+    const slow = { take: () => after(300), told: async () => {}, instructed: () => undefined, lost: async () => [], close: async () => {}, leftOut: async () => new Set(), why: () => undefined, glance: async () => undefined, contents: async () => new Map(), tooBig: async () => [] } as unknown as NonNullable<SessionSetup['snapshots']>;
+    const { session, project } = setup([() => said('', [shell({ command: HOLDS, background: true, wake: true })]), () => said('It runs.')], undefined, { snapshots: slow });
+    const turn = session.send('Go.');
+    await until(() => session.lines().some((line) => line.kind === 'turn-end'), LONG_MS);
+    expect(session.running).toBe(true);
+    session.stop();
+    await turn;
+    expect(session.lines().findLast((line) => line.kind === 'turn-end')).toMatchObject({ reason: 'done' });
+    expect(awaits(session)).toBeUndefined();
+    writeFileSync(join(project, 'go'), '');
+    await until(() => session.jobs() === 0, LONG_MS);
+    await after(200);
+    expect([turns(session), session.running]).toEqual([1, false]);
+  });
+
   it('nothing with nothing left to spend: the turn that began would be over before it asked the model', async () => {
     const { session } = setup([() => said('', [shell({ command: HOLDS, timeout: 60 })])], undefined, FRONT);
     // Two questions of eleven each.

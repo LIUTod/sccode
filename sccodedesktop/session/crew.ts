@@ -149,9 +149,9 @@ export interface Crew {
   awaited(stands: (call: string) => boolean): number;
   /** Of members whose end the lead was never told, sccode having stopped or been closed first: what became of each, and the call that gave its work. */
   untold(): readonly { readonly text: string; readonly call: string }[];
-  /** Stops one member, or every one at work. */
+  /** Stops one member, or every one at work: one that waits for a command of its own does not go on when that ends. */
   stop(member?: string): void;
-  /** Stops every one at work, and waits until they have stopped. */
+  /** The same for every one, and waits until they have stopped. */
   halt(): Promise<void>;
   close(): Promise<void>;
 }
@@ -699,8 +699,8 @@ export function openCrew(setup: CrewSetup): Crew {
         for (const goOn of one.goOn) goOn();
       };
     },
-    wakes: () => read !== undefined && [...read.values()].some((one) => (one.wake || one.goesOn) && one.session !== undefined && (one.session.running || atWork(one.session).some(waitedFor))),
-    awaited: (stands) => [...(read?.values() ?? [])].filter((one) => (one.wake || one.goesOn) && one.session !== undefined && (one.session.running || waitsFor(one.session)) && stands(one.given)).length,
+    wakes: () => read !== undefined && [...read.values()].some((one) => (one.wake || one.goesOn) && one.session !== undefined && (one.session.running || (one.session.awaits() !== undefined && atWork(one.session).some(waitedFor)))),
+    awaited: (stands) => [...(read?.values() ?? [])].filter((one) => (one.wake || one.goesOn) && one.session !== undefined && (one.session.running || one.session.awaits() !== undefined) && stands(one.given)).length,
     untold() {
       const lines = setup.lines();
       const calls = new Set(lines.flatMap((line) => (line.kind === 'call' && line.tool === 'member' ? [line.id] : [])));
@@ -725,10 +725,12 @@ export function openCrew(setup: CrewSetup): Crew {
       });
     },
     stop(id) {
-      for (const one of this.sessions()) if (one.running && (id === undefined || one.id === id)) one.stop();
+      for (const one of this.sessions()) if ((one.running || waitsFor(one)) && (id === undefined || one.id === id)) one.stop();
     },
     async halt() {
-      await Promise.all(this.sessions().filter((one) => one.running).map((one) => one.halt()));
+      const all = this.sessions();
+      for (const one of all) if (!one.running && waitsFor(one)) one.stop();
+      await Promise.all(all.filter((one) => one.running).map((one) => one.halt()));
     },
     async close() {
       closing = true;

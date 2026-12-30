@@ -1187,7 +1187,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
           },
           label: (name) => (name === undefined ? next().speaking : `${name} (${setup.modelChoices?.list().find((one) => one.name === name)?.model ?? name})`),
           front,
-          tell: (told, wake, call) => tell(told, wake, call),
+          tell: (told, wake, call) => tell(told, wake && mayBegin(), call),
           heard: (member, event) => emit({ kind: 'member', member, event }),
         });
   /**
@@ -2059,8 +2059,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const beside = (): boolean => shell.jobs.list().some((job) => job.wake && job.ended === undefined && stands(job.id));
   /** Whether something at work, or ended just now, begins the next turn. Not a command that went to the background by its time and has none of its own: it may never end. */
   const comesBack = (): boolean => waking() || news.some((one) => one.wake && stands(one.call));
-  /** The person ended the last turn themselves: nothing it left at work begins another. */
+  /** The person ended the last turn themselves, or what was to follow it: nothing it left at work begins another. */
   const letLie = (): boolean => {
+    if (pressed) return true;
     const last = writer.lines().findLast((line) => line.kind === 'turn-end');
     return last?.kind === 'turn-end' && last.reason === 'stopped';
   };
@@ -2090,8 +2091,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
   /** Background commands whose end begins no turn: the person ended them. */
   const endedQuietly = new Set<string>();
-  /** Whether the end of this one begins a turn, or goes on in the one at work. */
-  const wakesUp = (job: JobView): boolean => job.wake && !endedQuietly.has(job.id) && (running !== undefined || !letLie());
+  /** Whether something that ends now begins a turn, or goes on in the one at work. */
+  const mayBegin = (): boolean => running !== undefined || !letLie();
+  /** Whether the end of this one does: not when the person ended it. */
+  const wakesUp = (job: JobView): boolean => job.wake && !endedQuietly.has(job.id) && mayBegin();
   /** The words and what goes with them, as one said line holds them: the text first, then the pictures and files. */
   /**
    * Facts for the model, written just before a question (so they never keep a turn going): how much of a budget is
@@ -2631,7 +2634,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     stop() {
       controller?.abort();
       haltInside();
-      pressed = running !== undefined;
+      pressed = true;
       // Between its turns there is no turn to stop, but what goes on is the goal.
       holdGoal();
       if (running === undefined) session.goOnLater(false);
@@ -2924,7 +2927,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   let closing = false;
   /** The turn under way was ended by closing, not by the person. */
   let cutByClosing = false;
-  /** The person stopped the turn at work, whether or not it had ended by then. */
+  /** The person has stopped it since its last turn began, whether or not that had ended by then. */
   let pressed = false;
   shell.jobs.onChange(() => emit({ kind: 'jobs', running: shell.jobs.running() }));
   shell.jobs.onJob((job) => emit({ kind: 'job', job }));
