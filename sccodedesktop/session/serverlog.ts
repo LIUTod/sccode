@@ -47,6 +47,8 @@ export interface ServerLog {
   readonly ailing: readonly string[];
   /** The day it was last looked through at its time (`2026-12-30`). */
   readonly patrolled?: string;
+  /** How often the agent was given it to look into, on the day that was last. Of the notes only the latest are kept. */
+  readonly checked?: { readonly day: string; readonly times: number };
 }
 export const NO_LOG: ServerLog = { parts: [], notes: [], ailing: [] };
 
@@ -63,7 +65,15 @@ export function withReading(log: ServerLog, at: Date, of: Sums): ServerLog {
   const next = { n, count: now.count + 1, sums: { cpu: now.sums.cpu + of.cpu, memory: now.sums.memory + of.memory, disk: now.sums.disk + of.disk } };
   return { ...log, last: at.toISOString(), parts: [...log.parts.filter((one) => one.n < n && one.n > n - PARTS), next] };
 }
-export const withNote = (log: ServerLog, note: ServerNote): ServerLog => ({ ...log, notes: [note, ...log.notes].slice(0, MOST_NOTES) });
+const twoOf = (n: number): string => String(n).padStart(2, '0');
+/** The day it is here. */
+export const dayHere = (at: Date): string => `${String(at.getFullYear())}-${twoOf(at.getMonth() + 1)}-${twoOf(at.getDate())}`;
+export const checksOn = ({ checked }: ServerLog, day: string): number => (checked?.day === day ? checked.times : 0);
+export function withNote(log: ServerLog, note: ServerNote): ServerLog {
+  const day = dayHere(new Date(note.at));
+  const checks = note.kind === 'check' || (note.kind === 'patrol' && note.session !== undefined);
+  return { ...log, notes: [note, ...log.notes].slice(0, MOST_NOTES), ...(checks ? { checked: { day, times: checksOn(log, day) + 1 } } : {}) };
+}
 
 /** The day up to now, a mean for each part of it; null where nothing was read. */
 export function dayOf(log: ServerLog, id: ServerReading, now: Date): (number | null)[] {
@@ -79,13 +89,14 @@ const isNumber = (value: unknown): value is number => typeof value === 'number' 
 /** What is kept; one that cannot be read begins anew. */
 export function readLog(home: Home, name: string): ServerLog {
   try {
-    const { parts, notes, last, ailing, patrolled } = JSON.parse(readFileSync(file(home, name), 'utf8')) as Partial<ServerLog>;
+    const { parts, notes, last, ailing, patrolled, checked } = JSON.parse(readFileSync(file(home, name), 'utf8')) as Partial<ServerLog>;
     return {
       parts: (parts ?? []).filter((one) => isNumber(one?.n) && isNumber(one.count) && one.count > 0 && READINGS.every((id) => isNumber(one.sums?.[id]))),
       notes: (notes ?? []).filter((one) => typeof one?.kind === 'string' && typeof one.at === 'string'),
       ...(typeof last === 'string' ? { last } : {}),
       ailing: (ailing ?? []).filter((one) => typeof one === 'string'),
       ...(typeof patrolled === 'string' ? { patrolled } : {}),
+      ...(typeof checked?.day === 'string' && isNumber(checked.times) ? { checked: { day: checked.day, times: checked.times } } : {}),
     };
   } catch {
     return NO_LOG;

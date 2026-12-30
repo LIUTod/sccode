@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import { addressIn, busyBetween, dial, knownHosts, mostOf, nameFor, onPath, openAskpass, ownChannel, shownAs, sshConfig, wayTo, type Address, type Askpass, type Dial, type DialEvent, type DialWhy, type Environment, type HostKey, type KnownHost, type Prompt, type Reached, type ServerLook as Look, type ServiceNow, type Wanted, type Way } from '@sccode/hands';
 import { addServer, changeServer, isServerName, LINES, readServers, removeServer, type Home, type KeptServer, type ServerPatch, type ServerReading } from '@sccode/home/store';
 
-import { dayOf, dropLog, NO_LOG, PART_MS, readLog, withNote, withReading, writeLog, type ServerLog, type ServerNote } from './serverlog.ts';
+import { checksOn, dayHere, dayOf, dropLog, NO_LOG, PART_MS, readLog, withNote, withReading, writeLog, type ServerLog, type ServerNote } from './serverlog.ts';
 
 export type { DialWhy, HostKey, KnownHost, ServerNote, ServerReading, ServiceNow };
 
@@ -188,7 +188,6 @@ function systemSsh(env: Environment): string {
 }
 
 const READINGS: readonly ServerReading[] = ['cpu', 'memory', 'disk'];
-const dayHere = (at: Date): string => `${String(at.getFullYear())}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Those a text names, by name or address, each as a word of its own: who said yes to the text said yes to them. */
@@ -362,8 +361,7 @@ export function openServers(setup: ServersSetup): Servers {
   };
   /** The agent is given it to look into, so often a day at most. */
   const checks = (one: Held, about: 'over' | 'patrol'): string | undefined => {
-    const today = dayHere(now());
-    if (one.log.notes.filter((it) => (it.kind === 'check' || (it.kind === 'patrol' && it.session !== undefined)) && dayHere(new Date(it.at)) === today).length >= CHECKS_A_DAY) return undefined;
+    if (checksOn(one.log, dayHere(now())) >= CHECKS_A_DAY) return undefined;
     const session = setup.check?.(one.its, about);
     if (session !== undefined && about === 'over') note(one, { at: now().toISOString(), kind: 'check', session });
     return session;

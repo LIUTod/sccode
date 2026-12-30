@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { madeUpSsh, type MadeUpServer } from '../hands/servers/testing.ts';
 import { until } from '../limits.ts';
-import { dayOf, NO_LOG, PART_MS, PARTS, readLog, withReading } from './serverlog.ts';
+import { dayOf, MOST_NOTES, NO_LOG, PART_MS, PARTS, readLog, withReading } from './serverlog.ts';
 import { AWAY_MS, CHECKS_A_DAY, LASTS_MS, openServers, type Servers, type ServersSetup } from './servers.ts';
 
 describe('what is kept of a server', () => {
@@ -320,6 +320,33 @@ describe('the servers', () => {
     await until(() => servers.coming() === undefined);
     expect(readServers(home)).toMatchObject([{ to: 'other.example' }]);
     expect(state('web-1')).toBeUndefined();
+  });
+
+  test('so often a day is so often, however much else happens that day', async () => {
+    const asked: string[] = [];
+    const { servers, made, state, pass, start, news } = begin({ 'db.example': {} }, { check: ({ name }) => (asked.push(name), `s${String(asked.length)}`) });
+    pass(new Date().setHours(12, 0, 0, 0) - Date.now()); // Its day does not end meanwhile.
+    servers.add('db.example');
+    await until(() => state('db') === 'ok');
+    servers.change('db', { looks: true });
+    const units = (from: number, count: number, is: string): string => Array.from({ length: count }, (_, n) => `Id=job${String(from + n)}.service\nActiveState=${is}`).join('\n\n');
+    const stand = async (services: string, as: string, told: number): Promise<void> => {
+      made.set({ 'db.example': { services } });
+      pass(60_000);
+      await until(() => state('db') === as && news.length === told);
+    };
+    await stand(units(0, MOST_NOTES, 'failed'), 'over', MOST_NOTES);
+    await stand(units(0, MOST_NOTES, 'active'), 'ok', MOST_NOTES);
+    expect(kinds(servers, 'db')).not.toContain('check');
+    await stand(units(100, 5, 'failed'), 'over', MOST_NOTES + 5);
+    expect(asked).toHaveLength(CHECKS_A_DAY);
+    // Nor does it begin anew with sccode.
+    await stand(units(100, 5, 'active'), 'ok', MOST_NOTES + 5);
+    servers.close();
+    start();
+    await until(() => state('db') === 'ok');
+    await stand(units(200, 5, 'failed'), 'over', MOST_NOTES + 10);
+    expect(asked).toHaveLength(CHECKS_A_DAY);
   });
 
   test('a server the file does not hold any more is not watched; one written into it is', async () => {
