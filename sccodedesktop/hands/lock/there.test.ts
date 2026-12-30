@@ -24,6 +24,31 @@ describe('which servers a command goes to', () => {
     expect(farIn("db = connect('db')", [WEB, DB])).toBeUndefined();
   });
 
+  test('behind what starts it, through another, to several by a variable, in code, and by any spelling of the address', () => {
+    for (const line of [
+      'sshpass -p made-up ssh db reboot', 'sudo -u deploy ssh db reboot', 'timeout -s KILL 10 ssh db reboot', 'setsid ssh db reboot', 'watch -n 5 ssh db uptime', "watch 'ssh db uptime'", 'xargs -n1 ssh db < list', 'autossh -M 0 -f db', 'mosh deploy@db', 'ssh-copy-id -i k.pub deploy@db.example',
+      'for h in db other; do ssh $h reboot; done', 'H=db; ssh "deploy@$H" reboot', 'echo db | xargs -I{} ssh {} reboot',
+      'ssh -J db other reboot', 'ssh -o ProxyJump=deploy@db.example:22 other reboot', "ssh -o 'ProxyCommand=ssh -W %h:%p db' other reboot", 'ssh -o HostName=db.example other reboot', 'scp -J db a other:/b', "ssh other 'ssh db reboot'",
+      'ssh -fNL 5432:localhost:5432 db', 'ssh -vp 22 db reboot', 'ssh DB.Example reboot', 'ssh deploy@[fd00::4] reboot', 'ssh fd00::4 reboot', 'scp a [fd00::4]:/b',
+      'bash <<EOF\nssh db reboot\nEOF', `python3 -c 'import os; os.system("ssh db reboot")'`, `node -e 'require("child_process").execSync("ssh db reboot")'`, "tmux new -d 'ssh db reboot'",
+      'git clone deploy@db.example:/srv/r.git', 'git clone --depth 1 ssh://deploy@db.example/srv/r.git', 'git push db:/srv/r main', 'docker -H ssh://deploy@db ps', 'DOCKER_HOST=ssh://db docker ps',
+    ])
+      expect(farIn(line, [WEB, { ...DB, hosts: [...DB.hosts, 'fd00::4'] }], shell)?.servers.map(({ name }) => name), line).toEqual(['db']);
+    expect(far("ssh web-1 'ssh db reboot'")?.servers.map(({ name }) => name)).toEqual(['web-1', 'db']);
+    expect(far('for h in web-1 db; do ssh $h uptime; done')?.servers).toHaveLength(2);
+    for (const line of ['git commit -m "ssh to db"', 'grep -rn "ssh db" docs', 'git push origin db:main', 'git log --grep="ssh db"', 'cat <<EOF > notes.md\nssh db\nEOF', 'scp db.sql other:/tmp/', "ssh other 'systemctl restart db'", 'ssh-keygen -R db', 'for h in db; do echo $h; done; ssh other uptime', 'ls db && ssh-add -l', 'psql -h localhost db']) expect(far(line), line).toBeUndefined();
+  });
+
+  test('of several behind one address, the one at the port that is said', () => {
+    const [first, second]: LockServer[] = [{ name: 'nat-1', hosts: ['nat.example'], port: 2201, joined: true }, { name: 'nat-2', hosts: ['nat.example'], port: 2202, joined: false }];
+    const to = (line: string) => farIn(line, [first!, second!], shell)?.servers.map(({ name }) => name);
+    expect(to('ssh -p 2202 root@nat.example reboot')).toEqual(['nat-2']);
+    expect(to('ssh -p2201 root@nat.example reboot')).toEqual(['nat-1']);
+    expect(to('scp -P 2202 a root@nat.example:/b')).toEqual(['nat-2']);
+    expect(to('ssh ssh://root@nat.example:2202 reboot')).toEqual(['nat-2']);
+    expect(to('ssh nat-2 reboot')).toEqual(['nat-2']);
+  });
+
   test('what only looks there', () => {
     for (const there of ['df -h', 'free -m', 'uptime', 'ps aux --sort=-%mem | head -20', 'ps -eo pid,comm,rss', 'top -b -n 1 | head -30', 'systemctl status nginx --no-pager -l', 'systemctl list-units --type=service --state=failed', 'systemctl --failed', 'systemctl show -p MemoryCurrent worker', 'sudo journalctl -u worker -n 50 --no-pager', 'journalctl -u worker --since "1 hour ago" | grep -i error', 'docker ps -a', 'docker logs --tail 100 api', 'docker stats --no-stream', 'docker compose logs api', 'ss -tlnp', 'ip addr', 'tail -n 100 /var/log/nginx/error.log', 'crontab -l', 'cd /srv && git status', 'du -sh /var/log', 'dmesg -T | tail -20'])
       expect(far(saidFromHere('ssh web-1', there))?.looks, there).toBe(true);

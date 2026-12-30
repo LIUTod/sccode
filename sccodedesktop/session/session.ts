@@ -867,7 +867,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
           servers: {
             all: () => {
               const its = new Set(setup.leadServers?.joined() ?? joined);
-              return setup.servers!.all().map(({ name, hosts }) => ({ name, hosts, joined: its.has(name) }));
+              return setup.servers!.all().map(({ name, hosts, port }) => ({ name, hosts, ...(port === undefined ? {} : { port }), joined: its.has(name) }));
             },
             join: (names) => (setup.leadServers === undefined ? setServers([...joined, ...names]) : setup.leadServers.join(names)),
           },

@@ -123,6 +123,8 @@ export interface SessionServer {
   readonly address: string;
   /** What else it is called in a command: its address, and names of it in the person's ssh settings. */
   readonly hosts: readonly string[];
+  /** Where it listens there, when that is not 22. */
+  readonly port?: number;
   readonly system?: string;
   /** It lets sccode in by what the person typed, and this system's ssh cannot share that way: no command gets there. */
   readonly apart?: true;
@@ -793,9 +795,11 @@ export function openServers(setup: ServersSetup): Servers {
         return [...held.values()].map((one) => {
           const { its, alias } = one;
           const bare = (to: string): string => to.slice(to.lastIndexOf('@') + 1);
-          const itself = alias ? bare(theirs.find(({ name }) => name === its.name)?.to ?? its.to) : bare(its.to);
+          const own = alias ? theirs.find(({ name }) => name === its.name) : undefined;
+          const itself = bare(own?.to ?? its.to);
+          const port = own?.port ?? its.port;
           const hosts = [...new Set([itself, ...theirs.filter(({ to, port }) => bare(to) === itself && (alias || (port ?? 22) === (its.port ?? 22))).map(({ name }) => name)])].filter((host) => host !== its.name);
-          return { name: its.name, address: shownAs(its), hosts, ...(one.system === undefined ? {} : { system: one.system }), ...(apartNow(one) ? { apart: true } : {}) };
+          return { name: its.name, address: shownAs(its), hosts, ...(port === undefined ? {} : { port }), ...(one.system === undefined ? {} : { system: one.system }), ...(apartNow(one) ? { apart: true } : {}) };
         });
       },
       way: () => (held.size === 0 ? undefined : standing?.way),

@@ -208,14 +208,14 @@ describe('the servers', () => {
 
   test("the hosts of the person's own settings are offered by their names, and one of them is reached by those", async () => {
     const { servers, made, state } = begin({ '192.0.2.8': {} });
-    writeFileSync(join(made.home, '.ssh/config'), 'Host staging\n  HostName 192.0.2.8\n  User ops\n  IdentityFile ~/.ssh/work\n');
-    expect(servers.known()).toEqual([{ name: 'staging', to: 'ops@192.0.2.8' }]);
+    writeFileSync(join(made.home, '.ssh/config'), 'Host staging\n  HostName 192.0.2.8\n  User ops\n  Port 2222\n  IdentityFile ~/.ssh/work\n');
+    expect(servers.known()).toEqual([{ name: 'staging', to: 'ops@192.0.2.8', port: 2222 }]);
     expect(servers.add('staging', true)).toBeUndefined();
     await until(() => state('staging') === 'ok');
     // What theirs says of it is not said again: the key it names stays in force.
     expect(readFileSync(servers.reach()!.config, 'utf8')).toMatch(/^Host staging\n(?: {2}Control.*\n)*\nHost \*\n/);
     expect(servers.known()).toEqual([]);
-    expect(servers.forSessions.all()).toMatchObject([{ name: 'staging', hosts: ['192.0.2.8'] }]);
+    expect(servers.forSessions.all()).toMatchObject([{ name: 'staging', hosts: ['192.0.2.8'], port: 2222 }]);
   });
 
   test('looked through at its time once a day; the agent is given it only when something is found, and not without end', async () => {

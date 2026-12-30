@@ -60,7 +60,7 @@ export function looksThere(words: readonly Word[]): boolean {
 /** Which of the words after `ssh` is the host, whatever the options are: the first that is none, nor the value of one. */
 export function hostAt(words: readonly Word[]): number {
   let at = 0;
-  while (words[at]?.text.startsWith('-') === true) at += /^-[bcDEeFIiJLlmOopQRSWw]$/.test(words[at]!.text) ? 2 : 1;
+  while (words[at]?.text.startsWith('-') === true) at += /^-[46AaCfGgKkMNnqsTtVvXxYy]*[BbcDEeFIiJLlmOoPpQRSWw]$/.test(words[at]!.text) ? 2 : 1;
   return at;
 }
 
