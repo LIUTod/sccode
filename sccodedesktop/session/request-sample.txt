@@ -1,5 +1,5 @@
 ######## macOS
-Bytes: 16,361, of them the system text 5,477, the tools 7,913, the project and the session 1,689, the turn 1,186.
+Bytes: 16,345, of them the system text 5,477, the tools 7,897, the project and the session 1,689, the turn 1,186.
 
 ==== the request, besides what follows
 {"model":"made-up","stream":true,"stream_options":{"include_usage":true}}
@@ -108,7 +108,7 @@ Run Python in a session that keeps its variables between calls. The value of a l
   },
   "timeout": {
    "type": "number",
-   "description": "Seconds before it is interrupted: 120 by default, at most 3600."
+   "description": "Seconds before it is interrupted, at most 3600."
   }
  },
  "required": [
@@ -440,7 +440,7 @@ Edited src/cart.js:
      3	}
 
 ######## Linux: what differs
-Bytes: 16,365, of them the system text 5,486, the tools 7,913, the project and the session 1,684, the turn 1,186.
+Bytes: 16,349, of them the system text 5,486, the tools 7,897, the project and the session 1,684, the turn 1,186.
 ---- system
 - - This computer: macOS 26.5 (arm64); commands run in zsh.
 - - sccode's home is /Users/ada/.sccode; nothing there can be written except your skills folder.
@@ -461,7 +461,7 @@ Bytes: 16,365, of them the system text 5,486, the tools 7,913, the project and t
 + - The project: /home/ada/shop, a git repository on branch main.
 
 ######## Windows: what differs
-Bytes: 16,347, of them the system text 5,433, the tools 7,913, the project and the session 1,719, the turn 1,186.
+Bytes: 16,331, of them the system text 5,433, the tools 7,897, the project and the session 1,719, the turn 1,186.
 ---- system
 - - This computer: macOS 26.5 (arm64); commands run in zsh.
 - - Commands run in a system sandbox: they can write in the project, temporary folders and tool caches. Writing anywhere else is refused, including a program's own folder in the user's home. writable opens the folders it names, unconfined all but sccode's home; both ask the person.
@@ -484,7 +484,7 @@ Bytes: 16,347, of them the system text 5,433, the tools 7,913, the project and t
 + - The project: C:\Users\Ada\shop, a git repository on branch main.
 
 ######## a member, on macOS: what differs
-Bytes: 12,942, of them the system text 4,116, the tools 5,353, the project and the session 2,191, the turn 1,186.
+Bytes: 12,926, of them the system text 4,116, the tools 5,337, the project and the session 2,191, the turn 1,186.
 ---- system
 - - The person reads this session in the sccode window, where answers are drawn as Markdown: tables, task lists, alerts (> [!NOTE], > [!TIP], > [!WARNING], > [!CAUTION]), math in $…$ and $$…$$; mermaid code blocks are drawn as diagrams. A file of the project named in inline code (`src/a.ts:42`) opens at that line when clicked. A question put with ask comes up as a card, its options chosen with one key; one written in an answer is only text.
 - - The person can open terminals in that window, numbered together with yours (terminal.open). You can read theirs, not type into them; they see yours, and take one over by typing in it.

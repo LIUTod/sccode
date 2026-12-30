@@ -345,8 +345,8 @@ interface Running {
   readonly running?: (held: Held) => () => void;
 }
 
-/** Where a command is to be stopped as soon as it is no longer waited for, stopping it comes first by so much (ms). */
-const STOPS_FIRST_MS = 100;
+/** Where something is to be stopped as soon as it is no longer waited for, stopping it comes first by so much (ms). */
+export const STOPS_FIRST_MS = 100;
 
 /** How long the call that starts a job stays for its first output at most, and for how long nothing more is printed then (ms). */
 const FIRST_MS = 1500;

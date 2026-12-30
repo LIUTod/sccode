@@ -3,12 +3,13 @@
  * background. Every hand a call reaches is run through here with a stop of its own, set off with the turn's; what the
  * person did is said in the call's result, so the model knows it was not the command that ended.
  *
- * A step that only waits, for commands and members, holds its turn for two minutes at most (`Front`). Then it is let go
- * of: they go on, each call comes back with how far it is, and the end of each is told as of any that was not waited
- * for. Any other call is waited for whole: a file is never half written.
+ * A step that only waits, for commands, members or Python, holds its turn for two minutes at most (`Front`). Then it is
+ * let go of: they go on, each call comes back with how far it is, and the end of each is told as of any that was not
+ * waited for. Any other call is waited for whole: a file is never half written.
  *
  * What the person says meanwhile is heard before the next question, and that waits for the step: for it, a step that
- * only waits is let go of soon after. What they have read now is not waited with: the same, at once.
+ * only waits is let go of soon after. What they have read now is not waited with: the same, at once. Python has its two
+ * minutes all the same (`PythonHand.letGo`).
  */
 
 import type { LetGo } from '@sccode/hands';

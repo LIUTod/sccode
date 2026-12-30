@@ -1,4 +1,4 @@
-/** What only waits, for commands and members, holds a turn for two minutes at most: then it goes on in the background as it is. */
+/** What only waits, for commands, members or Python, holds a turn for two minutes at most: then it goes on in the background as it is. */
 
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -421,5 +421,78 @@ describe('moved there, it ends with what it belongs to', { timeout: atLeast(3 * 
     await again.send('Where were we?');
     await again.send('And now?');
     expect(news(again).map((text) => text.split('\n')[0]).sort()).toEqual([expect.stringMatching(/^Background job c1\.2 (?:was stopped|ended when sccode stopped|was running when sccode stopped)/), expect.stringMatching(/^Member api: lost \(sccode stopped while it worked\), 0 steps\./)]);
+  });
+});
+
+describe('Python code, by the same rule', { timeout: atLeast(3 * LONG_MS) }, () => {
+  const python = (code: string, more: Record<string, unknown> = {}) => ({ tool: 'python', args: { code, ...more } });
+  const PY = 'import os, time\nkept = 41\nprint("early", flush=True)\nwhile not os.path.exists("go"):\n    time.sleep(0.02)\nkept + 1';
+  const idle = async (session: Session, n: number): Promise<void> => void (await until(() => turns(session) === n && !session.running, LONG_MS));
+
+  it('without a time of its own it goes on in the background, not interrupted; its end begins a turn, and the next code has its variables', async () => {
+    const { session, project } = setup([() => said('', [python(PY)]), () => said('It goes on.'), () => said('', [python('kept')])], undefined, FRONT);
+    expect(await within(session.send('Work it out.'))).toEqual({ reason: 'done' });
+    // With what it printed by then: nothing, where Python takes longer to start.
+    expect(textOf(session, 'c1.1')).toMatch(/^(?:early\n)?\(still running after \d+ s: it goes on in the background as job c1\.1; its whole output is in .*c1\.1\.txt, and you are told when it ends, by a turn of its own if none runs then; until then this Python runs nothing else\)$/);
+    expect(session.lines().find((line) => line.kind === 'result')).toMatchObject({ ok: true, job: true });
+    expect(session.jobList()).toMatchObject([{ id: 'c1.1', moved: 'time', wake: true }]);
+    expect(session.awaits()).toEqual({ members: 0, jobs: 1 });
+    writeFileSync(join(project, 'go'), '');
+    await idle(session, 2);
+    expect(news(session)).toEqual([expect.stringMatching(/^Background job c1\.1 ended with exit code 0 after \d+ s: import os, time\n.*\nIt ended with:\nearly\n42\n\(the session and its variables are kept\)$/)]);
+    expect(textOf(session, 'c2.1')).toBe('41');
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('with a time of its own it is interrupted then all the same, and that is told', async () => {
+    const { session } = setup([() => said('', [python(PY, { timeout: 2 })]), () => said('It goes on.'), () => said('', [python('kept')])], undefined, FRONT);
+    expect(await within(session.send('Work it out.'))).toEqual({ reason: 'done' });
+    expect(textOf(session, 'c1.1')).toContain(' it is interrupted after 2 s, and you are told when it ends');
+    await idle(session, 2);
+    expect(news(session)).toEqual([expect.stringMatching(/^Background job c1\.1 was stopped \(it ran past its time\) after [^]*KeyboardInterrupt\n\(interrupted after 2 s: it ran past its time; the session and its variables are kept\)$/)]);
+    expect(textOf(session, 'c2.1')).toBe('41');
+  });
+
+  it('what the same answer has after it is not begun; code asked for while it is at work is told so at once, and has no other Python begun for it', async () => {
+    const { session, project } = setup([() => said('', [python(PY), python('print("after")')]), () => said('', [python('kept = 0')]), () => said('It is at work.')], undefined, FRONT);
+    expect(await within(session.send('Work it out.'))).toEqual({ reason: 'done' });
+    expect(textOf(session, 'c1.2')).toBe('Not run: it was to come after c1.1, which goes on in the background.');
+    expect(textOf(session, 'c1.3')).toMatch(/^Not run: Python is at work on job c1\.1, for \d+ s by now, and runs one piece of code at a time\. You are told when that ends; jobs\.stop interrupts it, and the variables are kept\.$/);
+    writeFileSync(join(project, 'go'), '');
+    await idle(session, 2);
+    expect(news(session)).toEqual([expect.stringContaining('It ended with:\nearly\n42')]);
+  });
+
+  it.each([
+    ['jobs.stop', async ({ session }: ReturnType<typeof setup>) => void (await session.send('Stop it.'))],
+    ['the person, in the list of what runs', async ({ session }: ReturnType<typeof setup>) => void session.stopJob('c1.1')],
+    ['going back to before its turn', async ({ session }: ReturnType<typeof setup>) => void (await session.undo(0, [], { stop: [{ session: session.id, job: 'c1.1' }] }))],
+  ])('stopped by %s, it is interrupted, and the next code has its variables', async (way, stop) => {
+    const lead: Step[] = [() => said('', [python(PY)]), () => said('It goes on.')];
+    const its = setup(lead, undefined, FRONT);
+    const { session } = its;
+    await within(session.send('Work it out.'));
+    await until(() => session.jobList()[0]!.tail.includes('early'), LONG_MS);
+    if (way === 'jobs.stop') lead.push(() => said('', [shell({ command: `sccode call jobs.stop '{"id":"c1.1"}'` })]));
+    await stop(its);
+    await until(() => session.jobs() === 0 && !session.running, LONG_MS);
+    expect(session.jobList()[0]).toMatchObject({ ended: { stopped: way === 'jobs.stop' ? 'by you' : 'by the person' }, tail: expect.stringMatching(/KeyboardInterrupt\n\(stopped; the session and its variables are kept\)\n$/) as unknown });
+    lead.push(() => said('', [python('kept')]));
+    await session.send('And now?');
+    expect(session.lines().findLast((line) => line.kind === 'result')).toMatchObject({ ok: true, text: '41' });
+  });
+
+  it('closed with the session, it ends with it; opened again, that is told, and Python is a new one', async () => {
+    const { session, how } = setup([() => said('', [python(PY)]), () => said('It goes on.')], undefined, FRONT);
+    await within(session.send('Work it out.'));
+    expect(session.jobs()).toBe(1);
+    await session.close();
+    let asked = 0;
+    const again = openSession({ ...how, id: session.id, frontMs: LONG_MS, model: { ask: async () => ((asked += 1) === 1 ? said('', [python('kept')]) : said('Gone.')) } });
+    open.push(again);
+    expect(again.jobs()).toBe(0);
+    await again.send('Where were we?');
+    expect(news(again)).toEqual([expect.stringMatching(/^Background job c1\.1 was stopped \(the session ended\)/)]);
+    expect(again.lines().findLast((line) => line.kind === 'result')).toMatchObject({ ok: false, text: expect.stringContaining("NameError: name 'kept' is not defined") as unknown });
   });
 });

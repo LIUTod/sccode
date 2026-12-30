@@ -704,7 +704,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     return holding(answer, [...callsOf(insideOf.getStore()).flatMap((call) => [shell.hold(call), python.hold(call)]), ...(setup.leadHolds === undefined ? [] : [setup.leadHolds()])]);
   };
   /** A picture being drawn: it does not use up the time the model gave the command that has it drawn. The turn waits for that command no longer than for any other. */
-  const spared = <T>(drawn: Promise<T>): Promise<T> => holding(drawn, callsOf(insideOf.getStore()).flatMap((call) => [shell.spare(call), python.hold(call)]));
+  const spared = <T>(drawn: Promise<T>): Promise<T> => holding(drawn, callsOf(insideOf.getStore()).flatMap((call) => [shell.spare(call), python.spare(call)]));
   /** The model answering now, without the thinking level a `set model` adds: who the model's words are written as. */
   let speaking: string | undefined = setup.modelName ?? modelOf(settings['model']);
   /** The model as it was last chosen, with its thinking level: the one the record says is in use. */
@@ -886,7 +886,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   let library: Library | undefined;
   const shellPath = setup.shell ?? defaultShell();
   /** Each call's own stop, for the person (`steps.ts`). */
-  const steps = openSteps((call) => shell.background(call) || crew?.background(call) === true, (call) => shell.letGo(call) ?? crew?.letGo(call), setup.letGoMs);
+  const steps = openSteps((call) => shell.background(call) || crew?.background(call) === true, (call) => shell.letGo(call) ?? python.letGo(call) ?? crew?.letGo(call), setup.letGoMs);
   const front: Front = { ms: setup.frontMs ?? FRONT_MS, over: () => steps.timeUp() };
   const shell = shellHand({ lock, project, files: folder.files, ...env, shell: shellPath, library: () => library, front, ...(setup.defaultTimeout === undefined ? {} : { defaultTimeout: setup.defaultTimeout }) });
   libraryHands.push(...jobHands(shell.jobs));
@@ -916,7 +916,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   // Terminals (`hands/terminal/`): this session's own, and the person's to read. A member reads them, and opens none.
   const terminals = setup.terminals ?? new Terminals();
   libraryHands.push(...terminalHands({ lock, terminals, project, session: id, shell: shellPath, ...env, place: join(setup.home.root, 'run', 'shell'), ...(memberOf === undefined ? {} : { reads: true }) }));
-  const python = pythonHand({ lock, project, files: folder.files, ...env, library: () => library });
+  const python = pythonHand({ lock, project, files: folder.files, ...env, library: () => library, background: { front, jobs: shell.jobs } });
   const { read: readHand, write: writeHand, edit } = fileHands({ lock, project, files: folder.files, shown: (text) => inFront(text) });
   const ask: Hand = {
     name: 'ask',

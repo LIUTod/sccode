@@ -71,6 +71,8 @@ export interface Moving {
   readonly moved?: NonNullable<JobView['moved']>;
   /** When it is stopped, having a time of its own. */
   readonly until?: Date;
+  /** How it is ended, where that is not by ending its process: code in Python, which goes on after it. */
+  readonly stop?: () => void;
   /** What it printed before: written first, so that its file holds all of its output. */
   readonly before?: Promise<{ readonly text: string } | { readonly file: string }>;
 }
@@ -91,6 +93,7 @@ interface Entry {
   view: JobView;
   /** None for one from before sccode last started. */
   readonly child?: ChildProcess;
+  readonly stop?: (() => void) | undefined;
   readonly stream?: WriteStream;
   /** Output held back until what came before it is written. */
   held?: string[];
@@ -178,6 +181,7 @@ export class Jobs {
     const entry: Entry = {
       view: { id, command, began: (moving.began ?? started).toISOString(), started: started.toISOString(), ...(moving.moved === undefined ? {} : { moved: moving.moved }), output, bytes: 0, tail: '', wake, ...(moving.until === undefined ? {} : { until: moving.until.toISOString() }) },
       child,
+      stop: moving.stop,
       stream,
       tail: '',
       cut: false,
@@ -278,6 +282,10 @@ export class Jobs {
       entry.stopping = why;
       // Before it is seen to end: when sccode itself is ending, there may be no one left to see it.
       this.#keep(entry);
+    }
+    if (entry.stop !== undefined) {
+      entry.stop();
+      return 'stopping';
     }
     this.#kill(child, 'SIGTERM');
     setTimeout(() => {

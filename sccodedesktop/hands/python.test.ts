@@ -5,17 +5,20 @@ import { StringDecoder } from 'node:string_decoder';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { HandContext, HandResult } from '@sccode/kernel';
 
 import { atLeast } from '../limits.ts';
+import { killGroup } from './ending.ts';
+import { Jobs, waitedFor } from './jobs.ts';
 import type { Confinement } from './lock/confine.ts';
 import { lockOf, type Mode } from './lock/lock.ts';
 import { placesFor, readOnly, real, type Places } from './lock/places.ts';
 import { hashOf } from './keep.ts';
 import { findPython } from './findpython.ts';
 import { pythonHand, Scanner, type PythonHand } from './python.ts';
+import { FRONT_MS, type Front } from './shell.ts';
 import { takeAway } from './testing.ts';
 
 const made: string[] = [];
@@ -27,7 +30,7 @@ afterAll(async () => {
 
 const python = findPython(process.env);
 
-function setup(options: { mode?: () => Mode; answer?: boolean; python?: string; grace?: number; platform?: NodeJS.Platform; confinement?: Confinement } = {}) {
+function setup(options: { mode?: () => Mode; answer?: boolean; python?: string; grace?: number; platform?: NodeJS.Platform; confinement?: Confinement; front?: Front } = {}) {
   const root = real(mkdtempSync(join(tmpdir(), 'sccode-python-')));
   made.push(root);
   const project = join(root, 'project');
@@ -44,18 +47,44 @@ function setup(options: { mode?: () => Mode; answer?: boolean; python?: string; 
   };
   const places = placesFor({ project, home: join(root, 'home') });
   const lock = lockOf({ places, confinement, mode: options.mode ?? (() => 'ask'), ask: async () => options.answer });
-  const hand = pythonHand({ lock, project, files, env: process.env, grace: options.grace ?? 1000, ...(options.python === undefined ? {} : { python: options.python }), ...(options.platform === undefined ? {} : { platform: options.platform }) });
+  const jobs = new Jobs(files, (child, signal) => void killGroup(child, signal));
+  const hand = pythonHand({ lock, project, files, env: process.env, grace: options.grace ?? 1000, ...(options.python === undefined ? {} : { python: options.python }), ...(options.platform === undefined ? {} : { platform: options.platform }), ...(options.front === undefined ? {} : { background: { jobs, front: options.front } }) });
   hands.push(hand);
-  return { hand, project, files, tables, places };
+  return { hand, jobs, project, files, tables, places };
 }
 
-function context(signal = new AbortController().signal) {
+function context(signal = new AbortController().signal, call = 'c1.1') {
   const gates: unknown[] = [];
   const live: string[] = [];
-  const ctx: HandContext = { signal, call: 'c1.1', gate: (decision) => void gates.push(decision), live: (text) => live.push(text) };
+  const ctx: HandContext = { signal, call, gate: (decision) => void gates.push(decision), live: (text) => live.push(text) };
   return { ctx, gates, live };
 }
 const text = (result: HandResult): string => result.text ?? '';
+
+/** A stand-in for matplotlib's pyplot, with the four calls the session makes: enough to follow the whole path. A figure is a picture with its number at the end. */
+function drawsIn(project: string): void {
+  mkdirSync(join(project, 'matplotlib'));
+  writeFileSync(join(project, 'matplotlib', '__init__.py'), '');
+  writeFileSync(
+    join(project, 'matplotlib', 'pyplot.py'),
+    [
+      'PNG = bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])',
+      'open_figures = []',
+      'class Figure:',
+      '    def __init__(self, number): self.number = number',
+      '    def savefig(self, path, **options): open(path, "wb").write(PNG + bytes([self.number]))',
+      'def figure(number=None):',
+      '    if number is None:',
+      '        number = len(open_figures) + 1',
+      '        open_figures.append(number)',
+      '    return Figure(number)',
+      'def get_fignums(): return list(open_figures)',
+      'def close(which): open_figures.clear()',
+      '',
+    ].join('\n'),
+  );
+}
+const png = (n: number): Buffer => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, n]);
 
 describe('finding the end of a request in a stream', () => {
   it('a token split anywhere across chunks is found; the text around it comes through whole, in order', () => {
@@ -260,29 +289,8 @@ describe.skipIf(python === undefined)('python', () => {
 
   it('modules in the project import; figures left open come back as pictures', async () => {
     const { hand, project, files } = setup();
-    // A stand-in for matplotlib's pyplot, with the four calls the session makes: enough to follow the whole path.
-    mkdirSync(join(project, 'matplotlib'));
-    writeFileSync(join(project, 'matplotlib', '__init__.py'), '');
-    writeFileSync(
-      join(project, 'matplotlib', 'pyplot.py'),
-      [
-        'PNG = bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])',
-        'open_figures = []',
-        'class Figure:',
-        '    def __init__(self, number): self.number = number',
-        '    def savefig(self, path, **options): open(path, "wb").write(PNG + bytes([self.number]))',
-        'def figure(number=None):',
-        '    if number is None:',
-        '        number = len(open_figures) + 1',
-        '        open_figures.append(number)',
-        '    return Figure(number)',
-        'def get_fignums(): return list(open_figures)',
-        'def close(which): open_figures.clear()',
-        '',
-      ].join('\n'),
-    );
+    drawsIn(project);
     const drawn = await hand.run({ code: 'import matplotlib.pyplot as plt\nplt.figure(); plt.figure()\nprint("drawn")' }, context().ctx);
-    const png = (n: number): Buffer => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, n]);
     expect(drawn).toEqual({
       ok: true,
       parts: [
@@ -375,5 +383,164 @@ describe.skipIf(python === undefined)('python', () => {
   it('no Python: says so plainly', async () => {
     const { hand } = setup({ python: '/does/not/exist/python3' });
     expect(text(await hand.run({ code: '1' }, context().ctx))).toMatch(/^\(Python could not start: spawn \/does\/not\/exist\/python3 ENOENT\)$/);
+  });
+});
+
+/** The computer's own clock, where a test has one of its own: what Python does takes a moment of this. */
+const really = globalThis.setTimeout;
+const seen = async (is: () => boolean): Promise<void> => {
+  for (const end = process.uptime() + atLeast(10_000) / 1000; !is(); ) {
+    if (process.uptime() > end) throw new Error(`never came to be: ${String(is)}`);
+    await new Promise((done) => really(done, 5));
+  }
+};
+
+describe.skipIf(python === undefined)('code a turn waits for no longer', { timeout: atLeast(30_000) }, () => {
+  /** Code that prints, and goes on until there is a file `go`. */
+  const HOLDS = 'import os, time\nkept = 41\nprint("early", flush=True)\nwhile not os.path.exists("go"):\n    time.sleep(0.02)\nprint("late")\nkept + 1';
+  /** The turn waits for it a moment, and lets go of it once it has printed: how soon that is, is the computer's. */
+  const moved = async (code = HOLDS, { grace, signal }: { readonly grace?: number; readonly signal?: AbortSignal } = {}) => {
+    const { ctx, live } = context(signal);
+    const its = setup({ ...(grace === undefined ? {} : { grace }), front: { ms: 1, over: () => void seen(() => live.join('').includes('early')).then(() => its.hand.letGo('c1.1')?.go('time')) } });
+    drawsIn(its.project);
+    const result = await its.hand.run({ code }, ctx);
+    const job = () => its.jobs.list()[0];
+    return { ...its, result, job, over: () => seen(() => job()?.ended !== undefined), printed: () => readFileSync(job()!.output, 'utf8'), next: (code: string) => its.hand.run({ code }, context(undefined, 'c1.2').ctx) };
+  };
+
+  it('goes on as it is, not interrupted: what it prints and how it ends are a background job\'s, and the session is as it left it', async () => {
+    const { result, job, over, printed, next, project } = await moved();
+    expect(result.ok).toBe(true);
+    expect(text(result)).toMatch(/^early\n\(still running after \d+ s: it goes on in the background as job c1\.1; its whole output is in .*c1\.1\.txt, and you are told when it ends, by a turn of its own if none runs then; until then this Python runs nothing else\)$/);
+    expect(job()).toMatchObject({ id: 'c1.1', command: HOLDS, moved: 'time', wake: true });
+    // It may never end, as a command without a time of its own.
+    expect([job()!.until, waitedFor(job()!)]).toEqual([undefined, false]);
+    writeFileSync(join(project, 'go'), '');
+    await over();
+    expect(job()!.ended).toMatchObject({ code: 0, signal: null });
+    expect(job()!.ended).not.toHaveProperty('stopped');
+    await seen(() => printed() === 'early\nlate\n42\n(the session and its variables are kept)\n');
+    expect(await next('kept')).toEqual({ ok: true, text: '41' });
+  });
+
+  it('an error in it is told with its traceback, and that the session is there', async () => {
+    const { job, over, next, project } = await moved(`${HOLDS}\n1 / 0`);
+    writeFileSync(join(project, 'go'), '');
+    await over();
+    expect(job()!.ended).toMatchObject({ code: 1 });
+    expect(job()!.tail).toMatch(/ZeroDivisionError: division by zero\n\(the session and its variables are kept\)\n$/);
+    expect(await next('kept')).toEqual({ ok: true, text: '41' });
+  });
+
+  it('while it is at work, other code is told so at once: neither run, nor put to anyone, nor given a session of its own', async () => {
+    const { hand, tables, project, over } = await moved();
+    const { ctx, gates } = context(undefined, 'c1.2');
+    const other = await hand.run({ code: 'kept = 0' }, ctx);
+    expect(other).toEqual({ ok: false, text: expect.stringMatching(/^Not run: Python is at work on job c1\.1, for \d+ s by now, and runs one piece of code at a time\. You are told when that ends; jobs\.stop interrupts it, and the variables are kept\.$/) as unknown });
+    expect([gates, tables.length]).toEqual([[], 1]);
+    writeFileSync(join(project, 'go'), '');
+    await over();
+    expect(await hand.run({ code: 'kept' }, context(undefined, 'c1.3').ctx)).toEqual({ ok: true, text: '41' });
+  });
+
+  it('stopped, it is interrupted and the variables are kept; one that does not heed that is ended with its session, and both are said', async () => {
+    const { jobs, job, over, next } = await moved();
+    expect([jobs.stop('c1.1', 'by you'), jobs.stop('c1.1', 'by the person')]).toEqual(['stopping', 'stopping']);
+    await over();
+    expect(job()!.ended).toMatchObject({ stopped: 'by you' });
+    expect(job()!.tail).toMatch(/KeyboardInterrupt\n\(stopped; the session and its variables are kept\)\n$/);
+    expect(await next('kept')).toEqual({ ok: true, text: '41' });
+    const heedless = await moved(`import signal\nsignal.signal(signal.SIGINT, signal.SIG_IGN)\n${HOLDS}`, { grace: 300 });
+    heedless.jobs.stop('c1.1', 'by you');
+    await heedless.over();
+    expect(heedless.job()!.tail).toMatch(/\(it did not stop when interrupted, so Python was ended; its variables are gone, and the next call starts a new session\)\n$/);
+    expect(text(await heedless.next('kept'))).toContain("NameError: name 'kept' is not defined");
+  });
+
+  it('a stop of the turn does not reach it any more; closed, it ends with its session, and that is said', async () => {
+    const stop = new AbortController();
+    const { hand, job, over } = await moved(HOLDS, { signal: stop.signal });
+    stop.abort();
+    await new Promise((done) => really(done, 300));
+    expect(job()!.ended).toBeUndefined();
+    hand.close('the person set read-only');
+    await over();
+    expect(job()!.tail).toMatch(/\(stopped: the person set read-only; Python was ended, its variables are gone, and the next call starts a new session\)\n$/);
+  });
+
+  it('figures it leaves open are kept, and where is said; a long output is whole in its file', async () => {
+    const { over, printed, job, files, project } = await moved(`import matplotlib.pyplot as plt\nprint("x" * 30000)\n${HOLDS}\nplt.figure()\nprint("drawn", end="")`);
+    writeFileSync(join(project, 'go'), '');
+    await over();
+    const kept = join(files, `${hashOf(png(1))}.png`);
+    expect(readFileSync(kept).equals(png(1))).toBe(true);
+    await seen(() => printed().endsWith(')\n'));
+    expect(printed()).toBe(`${'x'.repeat(30_000)}\nearly\nlate\ndrawn\n(a figure it left open is in ${kept})\n(the session and its variables are kept)\n`);
+    expect(job()!.tail).toContain(kept);
+  });
+
+  describe('by a clock of the test\'s own', () => {
+    beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] }));
+    afterEach(() => void vi.useRealTimers());
+    const MINUTE = 60_000;
+    /** `told`: when the turn had waited for it as long as it does, in minutes. */
+    const begin = async (args: { readonly timeout?: number }) => {
+      const from = Date.now();
+      const told: number[] = [];
+      // This clock runs ahead of the computer's: an interrupt has a minute of it to be heeded in.
+      const its = setup({ grace: MINUTE, front: { ms: FRONT_MS, over: () => told.push((Date.now() - from) / MINUTE) } });
+      const { ctx, live } = context();
+      const result = its.hand.run({ code: HOLDS, ...args }, ctx).then(text);
+      await seen(() => live.join('').includes('early'));
+      const job = () => its.jobs.list()[0];
+      return { ...its, told, result, from, job, letGo: () => its.hand.letGo('c1.1'), over: () => seen(() => (vi.advanceTimersByTime(20), job()?.ended !== undefined)) };
+    };
+
+    it('two minutes, where it has a longer time of its own; it is not let go of before, and at its time it is interrupted all the same', async () => {
+      const { told, result, letGo, job, over, from } = await begin({ timeout: 600 });
+      vi.advanceTimersByTime(2 * MINUTE - 1);
+      expect([told, letGo()]).toEqual([[], undefined]);
+      vi.advanceTimersByTime(1);
+      expect([told, letGo()?.over]).toEqual([[2], true]);
+      letGo()!.go('time');
+      expect(await result).toMatch(/\(still running after 120 s: it goes on in the background as job c1\.1; its whole output is in .*, it is interrupted after 600 s, and you are told when it ends, /);
+      expect(job()).toMatchObject({ moved: 'time', until: new Date(from + 10 * MINUTE).toISOString() });
+      expect([waitedFor(job()!), letGo()]).toEqual([true, undefined]);
+      vi.advanceTimersByTime(8 * MINUTE - 1);
+      await new Promise((done) => really(done, 100));
+      expect(job()!.ended).toBeUndefined();
+      vi.advanceTimersByTime(1);
+      await over();
+      expect(job()!.ended).toMatchObject({ stopped: 'it ran past its time' });
+      expect(job()!.tail).toMatch(/KeyboardInterrupt\n\(interrupted after 600 s: it ran past its time; the session and its variables are kept\)\n$/);
+    });
+
+    it('what the person takes to answer something it asks is of neither time; what is drawn for it is not of its own', async () => {
+      const { told, result, letGo, job, hand, from } = await begin({ timeout: 600 });
+      vi.advanceTimersByTime(MINUTE);
+      const goOn = hand.hold('c1.1');
+      vi.advanceTimersByTime(3 * MINUTE);
+      goOn();
+      const drawn = hand.spare('c1.1');
+      vi.advanceTimersByTime(MINUTE - 1);
+      expect([told, letGo()]).toEqual([[], undefined]);
+      vi.advanceTimersByTime(1);
+      expect(told).toEqual([5]);
+      letGo()!.go('time');
+      // When it is interrupted is not known while its time stands still.
+      expect(await result).toMatch(/still running after 300 s: it goes on in the background as job c1\.1; its whole output is in \S+, and you are told/);
+      drawn();
+      expect(job()!.until).toBe(new Date(from + 14 * MINUTE).toISOString());
+    });
+
+    it('its own time as long as that, or shorter: it is interrupted then, and never was in the background', async () => {
+      const { told, result, job, jobs } = await begin({ timeout: 120 });
+      vi.advanceTimersByTime(2 * MINUTE);
+      let came = '';
+      void result.then((words) => (came = words));
+      await seen(() => (vi.advanceTimersByTime(10), came !== ''));
+      expect(came).toMatch(/\(interrupted after 120 s: it ran past its time; the session and its variables are kept\)$/);
+      expect([told, job(), jobs.running()]).toEqual([[], undefined, 0]);
+    });
   });
 });

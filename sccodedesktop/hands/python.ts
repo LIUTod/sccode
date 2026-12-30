@@ -4,6 +4,10 @@
  * new one, and says so. A timeout or a stop interrupts the code and keeps the session; if the code does not stop, the
  * session is ended, and that is said too. Figures left open by matplotlib come back as pictures.
  *
+ * Code that a turn has waited for as long as it does goes on in the background, as one of the session's jobs
+ * (`jobs.ts`): what it prints goes on into that one's file, and its end is told. Until then the session has no room for
+ * other code, and what is asked of it is told so.
+ *
  * The session runs `python-driver.py`: requests go in on descriptor 3, output comes out as it happens, and a token
  * on each stream marks the end of a request.
  */
@@ -26,6 +30,7 @@ import { PICTURE_BYTES } from './files.ts';
 import { findPython } from './findpython.ts';
 import { toGate } from './gate.ts';
 import { guarded } from './guard.ts';
+import type { JobHook, Jobs } from './jobs.ts';
 import type { Library } from './library.ts';
 import { keep } from './keep.ts';
 import type { Lock } from './lock/lock.ts';
@@ -33,7 +38,7 @@ import type { Places } from './lock/places.ts';
 import { lastOf, Output, said } from './output.ts';
 import { paced } from './pace.ts';
 import { endTogether, killGroup } from './ending.ts';
-import { personsEnvironment, type Environment } from './shell.ts';
+import { personsEnvironment, STOPS_FIRST_MS, type Environment, type Front, type LetGo, type Mover } from './shell.ts';
 
 export interface PythonSetup {
   readonly lock: Lock;
@@ -50,11 +55,21 @@ export interface PythonSetup {
   readonly library?: Library | (() => Library | undefined);
   /** The system it interrupts Python as: by a signal, or on Windows, which has none, by a message to the driver. */
   readonly platform?: NodeJS.Platform;
+  /** How long a turn waits for code, and where it goes on after that. Without it, code is waited for until it is over. */
+  readonly background?: { readonly front: Front; readonly jobs: Jobs };
 }
 
 export interface PythonHand extends Hand {
-  /** The clock of the code a call runs stands still until what this returns is called. */
+  /**
+   * How the code a call runs is let go of, to go on as a job: a time the model gave it stays its time. Undefined until
+   * the turn has waited for it as long as it does, whatever else asks for the turn: what comes next is mostly for the
+   * same session, which runs one piece of code at a time.
+   */
+  letGo(call: string): LetGo | undefined;
+  /** It has the person asked something: its clocks stand still until what this returns is called, in the background too. */
   hold(call: string): () => void;
+  /** The same of its own time alone, for what is not to use that up: a turn waits for it no longer. */
+  spare(call: string): () => void;
   /**
    * Ends Python at once, threads and all: when the sccode session closes, or turns read-only (it was started under a
    * table that writes). With a reason, a call running now says it; a call the lock let through before does not start.
@@ -62,7 +77,6 @@ export interface PythonHand extends Hand {
   close(why?: string): void;
 }
 
-const DEFAULT_TIMEOUT_S = 120;
 /** How long after an interrupt what the code waits for is woken, so that it is looked at. */
 const WAKES_MS = [50, 500] as const;
 const MAX_TIMEOUT_S = 3600;
@@ -123,7 +137,8 @@ interface Status {
 }
 
 interface Request {
-  readonly output: Output;
+  /** Takes what it prints: for its result, or, once it is a job, into that one's file. */
+  readonly take: (text: string) => void;
   outDone: boolean;
   errDone: boolean;
   status?: Status;
@@ -131,7 +146,11 @@ interface Request {
   ended?: string;
   finish: () => void;
   readonly call: string;
-  readonly allowed: Allowed;
+  /** When it was given (`performance.now()`). */
+  readonly since: number;
+  readonly letGo: () => LetGo | undefined;
+  readonly hold: () => () => void;
+  readonly spare: () => () => void;
 }
 
 /** One running Python, and the table it is shut in to. */
@@ -150,6 +169,8 @@ interface Running {
   /** It ended, and how; the next request starts a new session and says so. */
   gone?: string;
 }
+
+const secondsSince = (since: number): string => String(Math.round((performance.now() - since) / 1000));
 
 /** A figure's name as the driver gives it: `<request>-<index>.png`. */
 const FIGURE_NAME = /^\d+-\d+\.png$/;
@@ -226,7 +247,7 @@ export function pythonHand(setup: PythonSetup): PythonHand {
     const session: Running = { child, requests: child.stdio[3] as Writable, table: JSON.stringify(table), figures, figuresReal, current: undefined, given: 0, between: '' };
     const toOutput = (text: string): void => {
       if (text === '') return;
-      if (session.current !== undefined) session.current.output.take(text);
+      if (session.current !== undefined) session.current.take(text);
       else session.between = lastOf(session.between + text, BETWEEN_CHARACTERS);
     };
     const out = new Scanner(token, Output.decoder(), toOutput, (status) => {
@@ -280,6 +301,14 @@ export function pythonHand(setup: PythonSetup): PythonHand {
     return session;
   };
 
+  const at = (call: string): Request | undefined => (running?.current?.call === call ? running.current : undefined);
+  /** What other code is told while the session is at work on some that no turn waits for any more. */
+  const taken = (): HandResult | undefined => {
+    const its = running?.current;
+    if (its === undefined) return undefined;
+    return { ok: false, text: `Not run: Python is at work on job ${its.call}, for ${secondsSince(its.since)} s by now, and runs one piece of code at a time. You are told when that ends; jobs.stop interrupts it, and the variables are kept.` };
+  };
+
   return {
     name: 'python',
     description:
@@ -289,7 +318,7 @@ export function pythonHand(setup: PythonSetup): PythonHand {
       type: 'object',
       properties: {
         code: { type: 'string' },
-        timeout: { type: 'number', description: `Seconds before it is interrupted: ${String(DEFAULT_TIMEOUT_S)} by default, at most ${String(MAX_TIMEOUT_S)}.` },
+        timeout: { type: 'number', description: `Seconds before it is interrupted, at most ${String(MAX_TIMEOUT_S)}.` },
       },
       required: ['code'],
       additionalProperties: false,
@@ -303,7 +332,10 @@ export function pythonHand(setup: PythonSetup): PythonHand {
       const seen = closes;
       // More than there can be is mostly milliseconds.
       if (typeof args.timeout === 'number' && args.timeout > MAX_TIMEOUT_S) return { ok: false, text: `Not run: timeout is in seconds, ${String(MAX_TIMEOUT_S)} at most.` };
-      const timeout = Math.max(typeof args.timeout === 'number' && Number.isFinite(args.timeout) ? args.timeout : DEFAULT_TIMEOUT_S, 1);
+      // A time the model gave is its decision: the code is interrupted then, in the background too. Without one it goes on there until it ends.
+      const timeout = typeof args.timeout === 'number' && Number.isFinite(args.timeout) ? Math.max(args.timeout, 1) : undefined;
+      const busy = taken();
+      if (busy !== undefined) return busy;
 
       const decision = await setup.lock.check({ kind: 'run', command: code, unconfined: false }, ctx.signal);
       if (ctx.signal.aborted) return { ok: false, text: 'Not run: stopped.' };
@@ -340,6 +372,12 @@ export function pythonHand(setup: PythonSetup): PythonHand {
 
       const result = await new Promise<HandResult>((done) => {
         const output = new Output(setup.files, ctx.call, ctx.live);
+        const began = new Date();
+        const since = performance.now();
+        /** The job it became, once the turn had waited for it as long as it does. */
+        let job: JobHook | undefined;
+        /** Whether what it printed last ended its line. */
+        let lineOver = true;
         let interrupted: 'timeout' | 'stopped' | undefined;
         let killer: NodeJS.Timeout | undefined;
         const wakes: NodeJS.Timeout[] = [];
@@ -359,19 +397,57 @@ export function pythonHand(setup: PythonSetup): PythonHand {
             void killGroup(session.child, 'SIGKILL');
           }, setup.grace ?? 3000);
         };
-        const allowed = new Allowed(timeout * 1000, () => interrupt('timeout'));
+        const { front: waits, jobs } = setup.background ?? {};
+        /** Its own time, in the background too. */
+        const limit = timeout === undefined ? undefined : new Allowed(timeout * 1000, () => (job === undefined ? interrupt('timeout') : void jobs?.stop(ctx.call, 'it ran past its time')));
+        /** How long the turn waits for it. */
+        const front = waits === undefined ? undefined : new Allowed(waits.ms + (timeout !== undefined && timeout * 1000 <= waits.ms ? STOPS_FIRST_MS : 0), waits.over);
+        const interruptedAt = (its: Allowed): Date => new Date(Date.now() + its.left());
+        const holding = (...clocks: readonly (Allowed | undefined)[]): (() => void) => {
+          const goOn = clocks.map((clock) => clock?.hold());
+          return () => {
+            for (const one of goOn) one?.();
+            if (limit !== undefined) job?.until(interruptedAt(limit));
+          };
+        };
         const onAbort = (): void => interrupt('stopped');
+        /** It goes on as a job, and the call comes back with what it printed so far. */
+        const toBackground = (by: Mover): void => {
+          const whole = output.end();
+          const its = jobs!.adopt(ctx.call, code, session.child, true, {
+            began,
+            moved: by,
+            ...(limit === undefined ? {} : { until: interruptedAt(limit) }),
+            before: whole.then(({ body, kept }) => (kept === undefined ? { text: body } : { file: kept.absolute })),
+            stop: () => interrupt(limit?.over === true ? 'timeout' : 'stopped'),
+          });
+          job = its;
+          front?.end();
+          ctx.signal.removeEventListener('abort', onAbort);
+          const so = Date.now() - began.getTime();
+          // Counted as the time before it is, with what its own stood still for; not known while it does.
+          const until = limit === undefined || limit.held ? '' : ` it is interrupted after ${String(Math.round((so + limit.left()) / 1000))} s,`;
+          const told = [...notes.splice(0), `(still running after ${String(Math.round(so / 1000))} s: it goes on in the background as job ${its.id}; its whole output is in ${its.output},${until} and you are told when it ends, by a turn of its own if none runs then; until then this Python runs nothing else)`];
+          void whole.then(({ body, kept }) => done({ ok: true, text: said(body, told), ...(kept === undefined ? {} : { file: kept.path }) }));
+        };
 
         const request: Request = {
-          output,
+          take: (text) => {
+            lineOver = text.endsWith('\n');
+            (job ?? output).take(text);
+          },
           outDone: false,
           errDone: false,
           call: ctx.call,
-          allowed,
+          since,
+          letGo: () => (job !== undefined || interrupted !== undefined || front?.over !== true ? undefined : { began: since, over: true, go: toBackground }),
+          hold: () => holding(limit, front),
+          spare: () => holding(limit),
           finish: () => {
             if (session.current !== request) return;
             session.current = undefined;
-            allowed.end();
+            limit?.end();
+            front?.end();
             clearTimeout(killer);
             for (const wake of wakes) clearTimeout(wake);
             ctx.signal.removeEventListener('abort', onAbort);
@@ -389,12 +465,20 @@ export function pythonHand(setup: PythonSetup): PythonHand {
               }
               try {
                 const kept = keep(setup.files, bytes, '.png');
-                pictures.push({ type: 'image', path: kept.path, mime: 'image/png' });
+                if (job === undefined) pictures.push({ type: 'image', path: kept.path, mime: 'image/png' });
+                else notes.push(`(a figure it left open is in ${kept.absolute})`);
               } catch (error) {
                 notes.push(`(a figure could not be kept: ${path}: ${error instanceof Error ? error.message : String(error)})`);
               }
             }
             const ok = status?.ok === true && interrupted === undefined && request.ended === undefined;
+            if (job !== undefined) {
+              // An end told as a command's is, and not one of the session's: that is said where nothing else says it.
+              if (interrupted === undefined && request.ended === undefined) notes.push('(the session and its variables are kept)');
+              job.take(`${lineOver ? '' : '\n'}${notes.join('\n')}\n`);
+              job.end(ok ? 0 : 1, null);
+              return;
+            }
             void output.end().then(({ body, kept }) => {
               const text = said(body, notes);
               const file = kept === undefined ? {} : { file: kept.path };
@@ -405,7 +489,7 @@ export function pythonHand(setup: PythonSetup): PythonHand {
         session.current = request;
         session.given += 1;
         if (session.between !== '') {
-          output.take(`(printed since the last call)\n${session.between}`);
+          request.take(`(printed since the last call)\n${session.between}`);
           session.between = '';
         }
         ctx.signal.addEventListener('abort', onAbort, { once: true });
@@ -415,10 +499,11 @@ export function pythonHand(setup: PythonSetup): PythonHand {
       return result;
     },
 
-    hold(call) {
-      const request = running?.current;
-      return request?.call === call ? request.allowed.hold() : () => undefined;
-    },
+    letGo: (call) => at(call)?.letGo(),
+
+    hold: (call) => at(call)?.hold() ?? ((): void => undefined),
+
+    spare: (call) => at(call)?.spare() ?? ((): void => undefined),
 
     close(why) {
       closes += 1;
