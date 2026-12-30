@@ -480,9 +480,8 @@ async function left(walk: Walk, name: string): Promise<void> {
   await until(() => rows(2).some((row) => row.classList.contains('agent')), 10_000);
   await until(wentUp, 5000);
   await until(() => !running(), 20_000);
-  await pause(400);
-  // Its end may be further down than what is drawn: what was said on the way still has rows of its own.
-  const stood = /^(person )?course agent agent/.test(kinds(2)) || (console.warn(`course: ${kinds(2)}`), false);
+  // Its line is there once its last words have come out. Its end may be further down than what is drawn: what was said on the way still has rows of its own.
+  const stood = (await until(() => /^(person )?course agent agent/.test(kinds(2)), 5000)) || (console.warn(`course: ${kinds(2)}`), false);
   // By as much at a time as a wheel gives: at one go it would pass what was the end when the view last moved, and follow again.
   const far = (): number => topOf(rows(2).find((row) => row.classList.contains('agent'))) - topOf(chat()) + 5;
   await until(() => {
