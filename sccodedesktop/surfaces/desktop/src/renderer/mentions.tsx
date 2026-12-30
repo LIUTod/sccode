@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { NoteEntry } from '@sccode/session/protocol';
 
 import { projectOf } from './belongs.ts';
+import { shownPath } from './foldername.ts';
 import { NOTE_NAMES } from './grown.ts';
 import { folderNames } from './historyrows.ts';
 import { t } from './i18n.ts';
@@ -74,7 +75,7 @@ function rowsFor(query: string, project: string, session: string, around: Around
         where: `${names.get(projectOf(one)) ?? projectOf(one)} · ${t('{n} 轮', { n: one.turn })}`,
         when: dayAndTime(one.updated),
         // Facts of it, for the agent: its id and its turns are what `recall` reads one by.
-        mention: { text, kind: 'session', about: { name: text, text: `Session ${one.id}, "${one.title}", in ${one.project}: ${String(one.turn)} turns, the last on ${one.updated.slice(0, 10)}. recall reads a turn of it by session and turn.` } },
+        mention: { text, kind: 'session', about: { name: text, text: `Session ${one.id}, "${one.title}", in ${shownPath(one.project)}: ${String(one.turn)} turns, the last on ${one.updated.slice(0, 10)}. recall reads a turn of it by session and turn.` } },
       };
     });
   const remembered = around.notes

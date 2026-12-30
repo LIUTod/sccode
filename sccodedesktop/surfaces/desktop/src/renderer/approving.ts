@@ -6,6 +6,7 @@
 
 import { budgetWords } from './amounts.ts';
 import { everyIn, everyWords } from './every.ts';
+import { shownPath } from './foldername.ts';
 import { phrase, t } from './i18n.ts';
 import { intoTerminal, keyOf, pageAct, ruleWords, unwatched, type KeyWhat, type PageAct, type Unwatched, type Uses } from './keyed.ts';
 import type { Question } from './store.ts';
@@ -115,7 +116,7 @@ export function unwatchedSaid({ kind, project, what, uses, check, when, was }: U
     ...(was?.paused === true ? [line(t('原状态'), t('已暂停'))] : []),
     line(kind === 'goal' ? t('用量上限') : t('每次的用量上限'), usesSaid(uses), was && usesSaid(was.uses)),
     ...(check === undefined ? [] : [line(t('完成检查'), check)]),
-    line(t('项目|usage'), project),
+    line(t('项目|usage'), shownPath(project)),
   ].join('\n');
 }
 

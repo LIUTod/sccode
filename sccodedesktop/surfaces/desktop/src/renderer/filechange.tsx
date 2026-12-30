@@ -7,6 +7,7 @@ import type { FileChange, FileSide } from '@sccode/session/requests/changes';
 import { besideName, kindOf, namesIn, shareOf } from './changed.ts';
 import { Empty } from './controls.tsx';
 import { Difference, type DifferenceProps } from './difference.tsx';
+import { shownPath } from './foldername.ts';
 import { useFolders } from './folders.tsx';
 import { phrase, t } from './i18n.ts';
 import type { Sides } from './review.ts';
@@ -44,9 +45,9 @@ export const Lines = ({ file }: { readonly file: FileChange }) => (file.added ==
 export function PathName({ path }: { readonly path: string }) {
   const folders = useFolders();
   const shown = besideName(path, folders.map((one) => one.path));
-  const { folder, name } = namesIn(shown);
+  const { folder, name } = namesIn(shownPath(shown));
   return (
-    <span className="path-name" title={shown === path ? undefined : path}>
+    <span className="path-name" title={shown === path ? undefined : shownPath(path)}>
       {folder.length < 2 ? null : <span className="dir"><bdi>{folder.slice(0, -1)}</bdi></span>}
       <span className="base">
         {folder === '' ? null : <i>{folder.at(-1)}</i>}

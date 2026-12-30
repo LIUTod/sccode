@@ -20,6 +20,7 @@ import { PathName, pictureOf, sizeOf } from '../filechange.tsx';
 import { endWords, fileDraft, putFileDraft, saveFile, typed, useFileDraft, useWords } from '../filedrafts.ts';
 import { Paper, type Hits, type PaperHandle } from '../filepaper.tsx';
 import { moved } from '../find.ts';
+import { shownPath } from '../foldername.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { useKept } from '../kept.ts';
@@ -152,7 +153,7 @@ export function OneFile({ session, path, mark, turns, onBack }: One) {
             <Icon name="left" />
           </button>
         )}
-        <span className="grow" title={path}>
+        <span className="grow" title={shownPath(path)}>
           <PathName path={path} />
           {draft === undefined ? null : <span className="mod unsaved">{t('未保存')}</span>}
           <span className="meta">{facts.join(' · ')}</span>

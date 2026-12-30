@@ -2,11 +2,12 @@
 
 import { documentKind, handedOver, oftenPassing, type DocumentKind } from '@sccode/session/documents';
 import type { FileChange } from '@sccode/session/requests/changes';
+import { standIn } from '@sccode/session/standinpath';
 
+import { pathThere } from './foldername.ts';
 import { folderNames } from './historyrows.ts';
 import { scanned } from './scanned.ts';
 import type { Line } from './store.ts';
-import { pathThere } from './foldername.ts';
 
 export interface TurnThatChanged {
   /** What it changed will not change any more: it has ended, and the picture taken at its end is in the record. */
@@ -75,9 +76,15 @@ export function within(path: string, project: string): string {
 export function besideName(path: string, folders: readonly string[]): string {
   for (const folder of folders.toSorted((a, b) => b.length - a.length)) {
     const inside = within(path, folder);
-    if (inside !== path) return `${folderNames(folders).get(folder)!}/${inside}`;
+    if (inside !== pathThere(path)) return `${folderNames(folders).get(folder)!}/${inside}`;
   }
   return path;
+}
+
+/** Where a file of instructions a session was told is opened: the person's own (`mine`) in the settings, one of the project among its files, one beside it in the system's folder; one there beside a project on a server is only named. */
+export function instructionsAt(path: string, project: string, mine: string | undefined): 'settings' | 'project' | 'beside' | 'server' {
+  if (path === mine) return 'settings';
+  return within(path, project) !== pathThere(path) ? 'project' : standIn(project) === undefined ? 'beside' : 'server';
 }
 
 export function namesIn(path: string): { readonly folder: string; readonly name: string } {

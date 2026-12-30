@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 
 import { pictures } from './attachments.ts';
 import { bridge } from './bridge.ts';
+import { shownPath } from './foldername.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { actions } from './store.ts';
@@ -38,7 +39,7 @@ function Thumb({ session, path, onOpen }: { readonly session: string; readonly p
   if (source === undefined) return <span className="picture-box" aria-label={t('图片')} />;
   if (source === null)
     return (
-      <span className="picture-box failed" title={path}>
+      <span className="picture-box failed" title={shownPath(path)}>
         <Icon name="image" />
         <small>{t('图片无法显示')}</small>
       </span>

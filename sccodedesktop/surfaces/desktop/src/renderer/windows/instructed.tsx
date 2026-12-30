@@ -5,6 +5,7 @@ import { Fragment, useMemo, type ReactNode } from 'react';
 import type { Told } from '@sccode/session/requests/work';
 import { toldFiles } from '@sccode/session/toldfiles';
 
+import { instructionsAt } from '../changed.ts';
 import { t } from '../i18n.ts';
 import { openFile } from '../projectfiles.ts';
 import { nameIn } from '../review.ts';
@@ -22,20 +23,25 @@ export function Instructed({ session, told }: { readonly session: SessionState; 
   if (read.length === 0 && left === undefined) return null;
   const inside = nameIn(session);
   const wayTo = (path: string): readonly [name: string, goes: string, go: () => void] =>
-    path === mine
-      ? [shortPath(path), t('在设置中打开'), () => openSettings('memory', 'personal')]
-      : inside(path) === path
-        ? [shortPath(path), showWords(), () => void showPlace(path)]
-        : [inside(path), t('在「文件」中打开'), () => openFile(session, inside(path))];
+    ({
+      settings: () => [shortPath(path), t('在设置中打开'), () => openSettings('memory', 'personal')] as const,
+      project: () => [inside(path), t('在「文件」中打开'), () => openFile(session, inside(path))] as const,
+      beside: () => [shortPath(path), showWords(), () => void showPlace(path)] as const,
+      server: () => [path, '', () => undefined] as const,
+    })[instructionsAt(path, session.project, mine)]();
   const links = (paths: readonly string[]): ReactNode =>
     paths.map((path, at) => {
       const [name, goes, go] = wayTo(path);
       return (
         <Fragment key={path}>
           {at === 0 ? null : ' · '}
-          <button type="button" className="link quiet" title={`${path}\n${goes}`} onClick={go}>
-            {name}
-          </button>
+          {goes === '' ? (
+            <span>{name}</span>
+          ) : (
+            <button type="button" className="link quiet" title={`${path}\n${goes}`} onClick={go}>
+              {name}
+            </button>
+          )}
         </Fragment>
       );
     });

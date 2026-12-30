@@ -72,6 +72,7 @@ import { switchAhead, switchesIn, type Switch } from './switches.ts';
 import { unseenIn, unseenWords } from './unseen.ts';
 import { putBack, topmostIn, type Topmost } from './topmost.ts';
 import { picturesIn } from './fileplace.ts';
+import { shownPath } from './foldername.ts';
 import { TurnCard } from './turncard.tsx';
 import { RestoreNote } from './takingback.tsx';
 import { backToInput, Rewrite, UndoNote } from './undoing.tsx';
@@ -165,7 +166,7 @@ function PersonWords({ text, turn, tag, at, parts, session, project, still }: { 
               <PasteSaid key={`text${String(n)}`} name={one.name} text={one.text} />
             ))}
             {files.map((part, n) => (
-              <span key={n} className="chip sent" title={isCopy(part.path) ? part.name : part.path}>
+              <span key={n} className="chip sent" title={isCopy(part.path) ? part.name : shownPath(part.path)}>
                 <Icon name="doc" />
                 <span>{nameOf(part)}</span>
                 {part.bytes === undefined ? null : <small>{sizeOf(part.bytes)}</small>}

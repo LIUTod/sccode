@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { FileChange } from '@sccode/session/requests/changes';
 
-import { besideName, finishedIn, inProject, kindOf, namesIn, ofTurns, shareOf, turnsThatChanged, within } from './changed.ts';
+import { besideName, finishedIn, inProject, instructionsAt, kindOf, namesIn, ofTurns, shareOf, turnsThatChanged, within } from './changed.ts';
 import { latest } from './latest.ts';
 import type { Line } from './store.ts';
 
@@ -80,6 +80,7 @@ describe('a changed file', () => {
     expect(within(`${far}/src/a.ts`, far)).toBe('src/a.ts');
     expect(within('/srv/shop/src/a.ts', far)).toBe('src/a.ts');
     expect(within('/Users/a/.sccode/far/web-1.3f2a/root/etc/hosts', far)).toBe('/etc/hosts');
+    expect(besideName('/Users/a/.sccode/far/web-1.3f2a/root/etc/hosts', ['/me/api'])).toBe('/Users/a/.sccode/far/web-1.3f2a/root/etc/hosts');
     expect(within('/etc/hosts', far)).toBe('/etc/hosts');
     expect(namesIn('src/auth/session.ts')).toEqual({ folder: 'src/auth/', name: 'session.ts' });
     expect(namesIn('a.ts')).toEqual({ folder: '', name: 'a.ts' });
@@ -144,4 +145,14 @@ describe('asking for what may change all the time', () => {
       vi.useRealTimers();
     }
   });
+});
+
+it('says where a file of instructions is opened; one there above its project is on no disk here', () => {
+  const far = '/Users/a/.sccode/far/web-1.3f2a/root/srv/shop';
+  const mine = '/Users/a/.agents/AGENTS.md';
+  expect(instructionsAt(mine, far, mine)).toBe('settings');
+  expect(instructionsAt('/srv/shop/AGENTS.md', far, mine)).toBe('project');
+  expect(instructionsAt('/srv/AGENTS.md', far, mine)).toBe('server');
+  expect(instructionsAt('/work/shop/AGENTS.md', '/work/shop', mine)).toBe('project');
+  expect(instructionsAt('/work/AGENTS.md', '/work/shop', mine)).toBe('beside');
 });
