@@ -238,8 +238,37 @@ const DANGER_WORDS: Readonly<Record<Danger['kind'], string>> = {
 };
 export const describeDanger = (danger: Danger): string => `${DANGER_WORDS[danger.kind]}${danger.what.length === 0 ? '' : `: ${danger.what.join(', ')}`}`;
 
+/** For how long a question waits for the steps that came before it to be judged. */
+const IN_ORDER_MS = 400;
+
+/** The place of a step among those begun together. `turn`: once those before it are judged or were put to the person, or after a moment; `done`: it holds up nobody any more. */
+interface Standing {
+  readonly turn: () => Promise<void>;
+  readonly done: () => void;
+}
+/** Steps begun together are judged side by side, each in its own time; the person is asked about them in the order they came. */
+function inOrder(): () => Standing {
+  let last: Promise<unknown> = Promise.resolve();
+  return () => {
+    const before = last;
+    let done = (): void => undefined;
+    const its = new Promise<void>((settle) => (done = settle));
+    last = Promise.all([before, its]);
+    return {
+      done,
+      async turn() {
+        let timer: NodeJS.Timeout | undefined;
+        await Promise.race([before, new Promise((late) => (timer = setTimeout(late, IN_ORDER_MS)))]);
+        clearTimeout(timer);
+        done();
+      },
+    };
+  };
+}
+
 export function lockOf(setup: LockSetup): Lock {
   const once = deciding(setup);
+  const stands = inOrder();
   return {
     get places() {
       return once.places;
@@ -248,7 +277,8 @@ export function lockOf(setup: LockSetup): Lock {
     async check(asked, signal) {
       for (let again = false; ; ) {
         const turned = setup.turned?.();
-        const decision = await once.check(asked, turned === undefined ? signal : AbortSignal.any([signal, turned]), again);
+        const { turn, done } = stands();
+        const decision: Decision = await once.check(asked, turned === undefined ? signal : AbortSignal.any([signal, turned]), again, turn).finally(done);
         // Undecided only because the mode was changed meanwhile: while the person was asked, or before.
         const unanswered = decision.rule === 'no-one-to-ask';
         if ((!unanswered && decision.rule !== 'stopped') || turned?.aborted !== true || signal.aborted) return decision;
@@ -258,8 +288,11 @@ export function lockOf(setup: LockSetup): Lock {
   };
 }
 
-/** One decision under the mode as it is then. `again`: the person was being asked about it when the mode changed. */
-function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Action, signal: AbortSignal, again: boolean): Promise<Decision> } {
+/** Puts a step to the person, or answers by their rule. */
+type PutToPerson = (action: Action, why: string, signal: AbortSignal, within?: Places, seen?: Pick<Asking, 'dangers' | 'marks' | 'offers' | 'unread' | 'joins'>) => Promise<Decision>;
+
+/** One decision under the mode as it is then. `again`: the person was being asked about it when the mode changed; `turn`: awaited before they are asked. */
+function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Action, signal: AbortSignal, again: boolean, turn: () => Promise<void>): Promise<Decision> } {
   const { confinement, on } = setup;
   /** A path as it is told: where the project lies on a server, as it is called there. */
   const named = (path: string): string => (on === undefined ? path : (thereOf(on.place, path) ?? path));
@@ -345,13 +378,14 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
   };
 
   /** A key from the person, or no; when no one can be asked, no. Their rule may answer for them, but not for what cannot be taken back, nor where `seen` has offers of its own. */
-  const putToPerson = async (action: Action, why: string, signal: AbortSignal, within?: Places, seen: Pick<Asking, 'dangers' | 'marks' | 'offers' | 'unread' | 'joins'> = {}): Promise<Decision> => {
+  const puttingToPerson = (turn: () => Promise<void>): PutToPerson => async (action, why, signal, within, seen = {}) => {
     const dangers = seen.dangers ?? [];
     const rules = dangers.length === 0 && seen.offers === undefined ? (setup.rules?.() ?? []) : [];
     const ruled = ruling(rules, action);
     if (ruled?.effect === 'allow') return { allow: true, by: 'rule', rule: 'yours', note: `the person's rule${ruled.rules.length === 1 ? '' : 's'}: ${ruled.rules.map(ruleSaid).join('; ')}`, ...(within === undefined ? {} : { within }) };
     const { offers: own, ...rest } = seen;
     const offers = own ?? (dangers.length === 0 ? offersFor(action, rules, action.kind === 'write' && writeVerdict(action.path, setup.places) === 'outside') : []);
+    await turn();
     const answer = await setup.ask({ action, why, ...rest, ...(offers.length === 0 ? {} : { offers }), ...(on === undefined ? {} : { on: { name: on.name, named } }) }, signal);
     // The model is told what made it a question of its own, so it knows why no rule answered.
     const known = dangers.length === 0 ? why : `${why}\nIt cannot be taken back (${dangers.map(describeDanger).join('; ')}): the person is asked about each such command, and no rule answers for them.`;
@@ -375,7 +409,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
     return { servers: [...new Set(some.flatMap(({ far }) => far!.servers))], looks, marks: farIn(action.command, servers, action.shell)?.marks ?? [] };
   };
   /** One that goes to a server the session is not joined to: put to the person, unless a rule of theirs is about it; undefined when it goes to none. */
-  const joining = async (action: Extract<Action, { kind: 'run' }>, far: Far | undefined, mode: Mode, rules: readonly Rule[], signal: AbortSignal, within: Places | undefined, key: typeof putToPerson): Promise<Decision | undefined> => {
+  const joining = async (action: Extract<Action, { kind: 'run' }>, far: Far | undefined, mode: Mode, rules: readonly Rule[], signal: AbortSignal, within: Places | undefined, key: PutToPerson): Promise<Decision | undefined> => {
     const apart = (far?.servers ?? []).filter(({ joined }) => !joined).map(({ name }) => name);
     if (apart.length === 0 || ruling(rules, action)?.effect === 'allow') return undefined;
     if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: `Read-only: this session is not joined to ${apart.join(', ')}, and is joined to no server now.` };
@@ -386,7 +420,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
   };
 
   /** A command of the project's on its server: nothing shuts it in there, so it goes by what it does. */
-  const there = async (ground: NonNullable<ReturnType<typeof groundOf>>, action: Extract<Action, { kind: 'run' }>, mode: Mode, signal: AbortSignal, again: boolean, key: typeof putToPerson): Promise<Decision> => {
+  const there = async (ground: NonNullable<ReturnType<typeof groundOf>>, action: Extract<Action, { kind: 'run' }>, mode: Mode, signal: AbortSignal, again: boolean, key: PutToPerson): Promise<Decision> => {
     if (mode === 'read-only' && action.typed === true) return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: terminals are only read now.' };
     const seen = looksFar(action.command, ground);
     // One that goes through folders may come upon keys: whoever has each step put to them is asked.
@@ -407,7 +441,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
   };
 
   /** What the mode makes of an action none of the person's rules forbids; `rules`: as they were read for that; `key`: puts it to them. */
-  const decided = async (action: Action, mode: Mode, rules: readonly Rule[], places: Places, signal: AbortSignal, again: boolean, key: typeof putToPerson, asked?: Extract<Action, { kind: 'run' }>): Promise<Decision> => {
+  const decided = async (action: Action, mode: Mode, rules: readonly Rule[], places: Places, signal: AbortSignal, again: boolean, key: PutToPerson, asked?: Extract<Action, { kind: 'run' }>): Promise<Decision> => {
     switch (action.kind) {
       case 'read':
         if (!readable(action.path, places)) return { allow: false, by: 'protected', note: 'sccode keeps its keys and what its browser holds out of reach.' };
@@ -541,7 +575,8 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
       return placesNow();
     },
     confinement,
-    async check(asked, signal, again) {
+    async check(asked, signal, again, turn) {
+      const putToPerson = puttingToPerson(turn);
       if (!onlyLooks(asked)) {
         await setup.ready?.(signal);
         if (signal.aborted) return { allow: false, by: 'rule', rule: 'stopped', note: 'Stopped before it began.' };
@@ -556,7 +591,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
       const never = forbidden(rules, action);
       if (never !== undefined) return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${ruleSaid(never)}` };
       if (unread === undefined) return decided(action, setup.mode(), rules, places, signal, again, putToPerson, whole);
-      const asking: typeof putToPerson = (what, why, stopping, within, seen) => putToPerson(what, why, stopping, within, { ...seen, offers: [], unread });
+      const asking: PutToPerson = (what, why, stopping, within, seen) => putToPerson(what, why, stopping, within, { ...seen, offers: [], unread });
       const mode = setup.mode();
       const decision = await decided(action, mode === 'read-only' ? mode : 'careful', rules, places, signal, again, asking, whole);
       const words = decision.allow && decision.by === 'rule' ? RULED[action.kind]?.(action, named) : undefined;

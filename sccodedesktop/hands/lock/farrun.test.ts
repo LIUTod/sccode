@@ -31,7 +31,8 @@ const there: Lookup = {
   known: (path) => standsFor(place, path),
 };
 
-function lock(mode: Mode, rules: readonly Rule[] = [], answer = false) {
+/** `slow`: how long the server takes to say what of the project would be lost. */
+function lock(mode: Mode, rules: readonly Rule[] = [], answer = false, slow = 0) {
   const asked: Asking[] = [];
   const its = lockOf({
     places: placesFor({ project: place.project, home: home.root, far: place.root }),
@@ -39,7 +40,7 @@ function lock(mode: Mode, rules: readonly Rule[] = [], answer = false) {
     mode: () => mode,
     rules: () => rules,
     ask: async (question) => (asked.push(question), answer),
-    on: { name: 'web-1', place, user: () => '/home/deploy', there, lost: async (paths) => paths.filter((path) => !/\/(?:src|package\.json)/.test(path)).map((path) => (path.includes('/dist') ? { path, why: 'ignored' } : { path, why: 'not-kept', own: true })) },
+    on: { name: 'web-1', place, user: () => '/home/deploy', there, lost: async (paths) => (slow > 0 && (await new Promise((done) => setTimeout(done, slow))), paths).filter((path) => !/\/(?:src|package\.json)/.test(path)).map((path) => (path.includes('/dist') ? { path, why: 'ignored' } : { path, why: 'not-kept', own: true })) },
   });
   return { asked, check: (action: Action) => its.check(action, new AbortController().signal), run: (command: string, cwd = PROJECT) => its.check({ kind: 'run', command, unconfined: false, shell: { cwd, dialect: 'posix' }, on: 'web-1' }, new AbortController().signal) };
 }
@@ -129,6 +130,17 @@ describe('the rules of the person', () => {
     expect(await of('trust', 'git push', [{ deny: 'run', command: 'git push' }])).toBe('refused');
     expect(await of('trust', 'npm test', [{ deny: 'run', command: 'ssh web-1' }])).toBe('refused');
     expect(await of('trust', 'npm test', [{ deny: 'run', command: 'npm test', on: 'db-1' }])).toBe('free');
+  });
+
+  test('several at once are asked about in the order they came; one the server is long over holds up the others only a moment', async () => {
+    const all = ['rm -rf data', 'sudo systemctl restart nginx', 'git push'];
+    const said = (asked: readonly Asking[]): string[] => asked.map(({ action }) => (action.kind === 'run' ? action.command : ''));
+    const quick = lock('ask', [], false, 40);
+    await Promise.all(all.map((command) => quick.run(command)));
+    expect(said(quick.asked)).toEqual(all);
+    const long = lock('ask', [], false, 3_000);
+    await Promise.all(all.map((command) => long.run(command)));
+    expect(said(long.asked)).toEqual([...all.slice(1), all[0]]);
   });
 
   test('a file is told by its path there', async () => {

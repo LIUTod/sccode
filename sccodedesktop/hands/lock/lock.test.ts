@@ -192,6 +192,13 @@ describe('what cannot be taken back', () => {
     return { run, entered, ask: (action: Action) => l.check(action, signal), asked, project };
   }
 
+  it('several at once are asked about in the order they came, whatever it takes to judge each', async () => {
+    const { run, asked } = lock('careful', true);
+    const all = ['node --test server', 'mkdir -p out && git log --oneline -3', 'mkdir -p out && wc -l a.ts b.ts', 'rm -rf .env', 'touch a.ts'];
+    await Promise.all(all.map(run));
+    expect(asked.map(({ action }) => (action.kind === 'run' ? action.command : ''))).toEqual(all);
+  });
+
   it('is asked about in ask mode too, with what it does, and where in the line; an everyday command is not', async () => {
     const { run, asked } = lock('ask', true);
     expect((await run('pnpm build && rm .env')).allow).toBe(true);
