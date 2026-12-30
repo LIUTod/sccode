@@ -283,7 +283,8 @@ export function openServers(setup: ServersSetup): Servers {
     over: Partial<Record<ServerReading, { readonly since: number; lasted: boolean; told: boolean; most?: { readonly name: string; readonly of: number } }>>;
     /** What failed, since when, and whether that was told. */
     failed: Map<string, { readonly since: number; readonly of: 'service' | 'container'; told: boolean }>;
-    away?: { readonly since: number; told: boolean; why: DialWhy; said: string };
+    /** `from`: when it was found to be gone, whatever the reason was then. */
+    away?: { readonly since: number; readonly from: number; told: boolean; why: DialWhy; said: string };
     quiet: boolean;
     log: ServerLog;
     /** The part of the day the log was last written in. */
@@ -472,8 +473,9 @@ export function openServers(setup: ServersSetup): Servers {
           return later(one, Math.min(1_000, paces.near));
         }
         const seconds = Math.max(0.001, (at - before.at) / 1000);
-        const gone = one.log.last === undefined ? undefined : at - Date.parse(one.log.last);
-        if (gone !== undefined && gone > UNWATCHED_MS && one.away === undefined) note(one, { at: new Date(at).toISOString(), kind: 'unwatched', ms: gone });
+        // After a sleep the connection is most often gone: what counts is up to when that was found.
+        const gone = one.log.last === undefined ? 0 : (one.away?.from ?? at) - Date.parse(one.log.last);
+        if (gone > UNWATCHED_MS) note(one, { at: new Date(at).toISOString(), kind: 'unwatched', ms: gone });
         one.before = before;
         one.last = { look, at, busy, ms: event.ms, net: { down: Math.max(0, (look.net.down - before.look.net.down) / seconds), up: Math.max(0, (look.net.up - before.look.net.up) / seconds) } };
         one.stood = { look, busy };
@@ -502,7 +504,7 @@ export function openServers(setup: ServersSetup): Servers {
         delete one.before;
         one.step = 'net';
         if (event.why === 'denied') forget(one);
-        one.away = one.away === undefined ? { since: time(), told: false, why: event.why, said: event.said } : { ...one.away, why: event.why, said: event.said };
+        one.away = one.away === undefined ? { since: time(), from: time(), told: false, why: event.why, said: event.said } : { ...one.away, why: event.why, said: event.said };
         if (one !== coming && !STAYS.has(event.why)) {
           const wait = paces.again[Math.min(one.tries, paces.again.length - 1)]!;
           one.tries += 1;
@@ -614,7 +616,7 @@ export function openServers(setup: ServersSetup): Servers {
       // The file is not as it can be read, or the disk is full: said where it was added, to be tried again.
       stop(one);
       one.step = 'read';
-      one.away = { since: time(), told: false, why: 'other', said: error instanceof Error ? error.message : String(error) };
+      one.away = { since: time(), from: time(), told: false, why: 'other', said: error instanceof Error ? error.message : String(error) };
       return false;
     }
     held.set(one.its.name, one);

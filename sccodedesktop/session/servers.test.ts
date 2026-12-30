@@ -398,6 +398,19 @@ describe('the servers', () => {
     expect(kinds(again, 'db')).toEqual(['well', 'failed', 'added']);
   });
 
+  test('a night the computer slept is told as that, though the connection is gone when it wakes', async () => {
+    const { servers, made, state, pass, news } = begin({ 'web-1.example': {} });
+    servers.add('web-1.example');
+    await until(() => state('web-1') === 'ok');
+    made.set({ 'web-1.example': { down: 'Timeout, server web-1.example not responding.' } });
+    pass(8 * 3_600_000);
+    await until(() => state('web-1') === 'away');
+    made.set({ 'web-1.example': {} });
+    await until(() => state('web-1') === 'ok');
+    expect(kinds(servers, 'web-1')).toEqual(['unwatched', 'added']);
+    expect(news).toEqual([]);
+  });
+
   test('a server the file does not hold any more is not watched; one written into it is', async () => {
     const { servers, home, state, now } = begin({ 'web-1.example': {}, 'db.example': {} });
     servers.add('web-1.example');
