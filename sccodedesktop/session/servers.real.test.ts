@@ -60,6 +60,16 @@ describe.runIf(process.env['CI'] !== undefined && process.platform !== 'win32')(
     mkdirSync(join(place, 'person', '.ssh'), { recursive: true });
     writeFileSync(join(place, 'person', '.ssh', 'config'), `Host farm\n  HostName 127.0.0.1\n  Port ${String(port)}\n  User ${userInfo().username}\n  IdentityFile "${join(place, 'mine')}"\n  IdentitiesOnly yes\n  IdentityAgent none\n  UserKnownHostsFile "${join(place, 'known')}"\n`);
   });
+  /** Until it is read. What it says of itself, and what is still at work under it, where that does not come. */
+  const read = async (): Promise<void> => {
+    const one = servers!;
+    await until(() => one.one('farm')?.state === 'ok' || one.coming()?.why !== undefined).catch((error: Error) => {
+      const works = execFileSync('ps', ['-A', '-o', 'pid=,ppid=,etime=,command='], { encoding: 'utf8' }).split('\n').map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)?.slice(1) as [string, string, string] | undefined);
+      const under = new Set([String(sshd.pid)]);
+      const its = works.filter((line) => line !== undefined && under.has(line[1]) && under.add(line[0])).map((line) => line!.join(' ').slice(0, 160));
+      throw new Error([error.message, JSON.stringify({ one: one.one('farm'), coming: one.coming() }), ...its, said.slice(-2_000)].join('\n'));
+    });
+  };
   afterAll(() => {
     servers?.close();
     for (const its of sites) its.close();
@@ -79,7 +89,7 @@ describe.runIf(process.env['CI'] !== undefined && process.platform !== 'win32')(
     await until(() => one.coming()?.asks?.again === true || one.coming()?.why !== undefined);
     expect(one.coming()?.asks, said).toMatchObject({ again: true });
     one.answer(undefined, word);
-    await until(() => one.one('farm')?.state === 'ok' || one.coming()?.why !== undefined);
+    await read();
     // What goes through the connection goes on when it is not watched any more.
     const under = execFile(join(one.forSessions.wayFor(() => true).way()!.bin, 'ssh'), ['farm', 'echo begun; sleep 2; echo done'], { encoding: 'utf8' });
     const over = new Promise((done) => under.once('close', done));
@@ -90,7 +100,7 @@ describe.runIf(process.env['CI'] !== undefined && process.platform !== 'win32')(
     await over;
     expect(heard).toBe('begun\ndone\n');
     one.change('farm', { paused: null });
-    await until(() => one.one('farm')?.state === 'ok');
+    await read();
     const its = one.one('farm');
     expect(its, `${JSON.stringify(one.coming())}\n${said}`).toMatchObject({ state: 'ok', by: 'publickey' });
     expect(its!.cores).toBeGreaterThan(0);
@@ -103,13 +113,14 @@ describe.runIf(process.env['CI'] !== undefined && process.platform !== 'win32')(
     expect(readFileSync(join(place, 'came'), 'utf8')).toBe('as it is\n');
   });
 
-  test('its ports: many at once through the one connection; where nothing listens, and where nobody is let through', async () => {
+  // On macOS the way to this home is too long for a socket, and each signs in for itself, as on Windows.
+  test('its ports: many at once; where nothing listens, and where nobody is let through', async () => {
     const one = servers!;
     const get = fetchThere({ server: 'farm', ports: one.forSessions.machine(one.far('farm')!).ports, names: () => [] });
-    const read = async (path: string): Promise<string> => (await get(`http://localhost:${String(open)}/${path}`)).text();
-    expect(await read('a')).toBe(`localhost:${String(open)}/a`);
+    const text = async (path: string): Promise<string> => (await get(`http://localhost:${String(open)}/${path}`)).text();
+    expect(await text('a')).toBe(`localhost:${String(open)}/a`);
     const names = Array.from({ length: 24 }, (_, n) => String(n));
-    expect(await Promise.all(names.map(read))).toEqual(names.map((name) => `localhost:${String(open)}/${name}`));
+    expect(await Promise.all(names.map(text))).toEqual(names.map((name) => `localhost:${String(open)}/${name}`));
     await expect(get(`http://localhost:${String(none)}/`)).rejects.toMatchObject({ cause: { message: `nothing takes connections at localhost:${String(none)} on farm` } });
     await expect(get(`http://localhost:${String(shut)}/`)).rejects.toMatchObject({ cause: { message: 'the ssh service of farm lets nobody through to its ports (AllowTcpForwarding in its sshd_config)' } });
     // From this computer's own browser: by a port here.

@@ -781,10 +781,11 @@ export function openServers(setup: ServersSetup): Servers {
       });
     }
   };
-  /** Until others can go through its connection: ssh opens that way a moment after it says that it is in. */
-  const open = async (one: Held, folder: string): Promise<void> => {
+  /** Until others can go through its connection: ssh opens that way a moment after it says that it is in. Whether they can. */
+  const open = async (one: Held, folder: string): Promise<boolean> => {
     const path = one.dial === undefined ? undefined : sharedOf(folder, one);
     for (let n = 0; path !== undefined && n < 100 && one.dial !== undefined && !existsSync(path); n += 1) await new Promise((done) => setTimeout(done, 20));
+    return path !== undefined && existsSync(path);
   };
   /** What stands for each of them where projects lie on it. */
   const machines = new Map<string, FarMachine>();
@@ -800,7 +801,7 @@ export function openServers(setup: ServersSetup): Servers {
       // Its ports are reached as any other's.
       if (one.windows !== undefined && before[0] !== '-W') throw new FarError('unsupported', 'it runs Windows, where sccode does not work in a project yet');
       const at = await openGround();
-      await open(one, at.folder);
+      const alone = !(await open(one, at.folder));
       // Where the connection cannot be shared each signs in for itself, with what the person gave before.
       const tried = new Set<string>();
       const answers = at.askpass.for((prompt) => {
@@ -809,7 +810,7 @@ export function openServers(setup: ServersSetup): Servers {
         tried.add(about);
         return Promise.resolve(again ? undefined : given.get(about));
       });
-      return { argv: [at.program, ...(setup.ssh?.first ?? []), '-F', configAt(at.folder), '-T', '-x', ...FOR_OURS.flatMap((option) => ['-o', option]), ...before, '--', one.its.name, ...after], env: { ...at.env, ...answers.env }, done: answers.done };
+      return { argv: [at.program, ...(setup.ssh?.first ?? []), '-F', configAt(at.folder), '-T', '-x', ...FOR_OURS.flatMap((option) => ['-o', option]), ...before, '--', one.its.name, ...after], env: { ...at.env, ...answers.env }, done: answers.done, alone };
     });
     machines.set(key, made);
     return made;

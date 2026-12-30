@@ -16,11 +16,12 @@ import { PassThrough } from 'node:stream';
 
 import { standsElsewhere } from '../ending.ts';
 
-/** How ssh is started for one server; `done`: it has ended, and may ask for a password no more. */
+/** How ssh is started for one server; `done`: it has ended, and may ask for a password no more; `alone`: it signs in for itself, not through a connection that is open. */
 export interface Reached {
   readonly argv: readonly string[];
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly done: () => void;
+  readonly alone?: boolean;
 }
 
 /** What to ssh stands before and after the server's name; waits until it is connected, or throws why it is not. */

@@ -141,6 +141,32 @@ describe('what lies on the server', () => {
     expect(await passage.whyNot('http://localhost:6000/', 'net::ERR_EMPTY_RESPONSE')).toBe('web-1 is not reached: ssh: connect to host web-1 port 22: Connection refused');
   });
 
+  it('where each connection signs in for itself, no more come at once than the server lets in', async () => {
+    const page = await answers('page');
+    const door = mkdtempSync(join(folder, 'door-'));
+    const program = join(folder, 'busy.mjs');
+    // As sshd does: one that comes while ten others have not signed in yet is dropped.
+    writeFileSync(
+      program,
+      `import { connect } from 'node:net';
+import { readdirSync, rmSync, writeFileSync } from 'node:fs';
+const mine = ${JSON.stringify(door)} + '/' + process.pid;
+if (readdirSync(${JSON.stringify(door)}).length >= 10) { process.stderr.write('Connection reset by 203.0.113.12 port 22\\n'); process.exit(255); }
+writeFileSync(mine, '');
+setTimeout(() => {
+  rmSync(mine);
+  const its = connect(${JSON.stringify(page.at)});
+  process.stdin.pipe(its); its.pipe(process.stdout);
+  its.on('close', () => process.exit(0));
+}, 400);`,
+    );
+    const passage = await open(portsOf(async () => ({ argv: [process.execPath, program], env: process.env, done: () => undefined, alone: true }), async () => ({ out: Buffer.from('') })));
+    const those = await Promise.all(Array.from({ length: 24 }, () => through(passage, 'localhost', 3000)));
+    for (const [n, { socket }] of those.entries()) socket.write(String(n));
+    await until(() => those.every(({ heard, ended }) => heard() !== '' || ended()));
+    expect(those.map(({ heard }) => heard())).toEqual(those.map((_, n) => `page: ${String(n)}`));
+  });
+
   it('a server that is not reached is told of, and one that is again is no longer', async () => {
     const shop = await answers('shop');
     let away = true;

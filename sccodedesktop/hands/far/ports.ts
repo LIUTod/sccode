@@ -33,6 +33,28 @@ export function notThrough(said: string): NotThrough['why'] | 'either' | undefin
   return undefined;
 }
 
+/** So many sign in at a time, where each does so for itself: an ssh service drops some of those that come while ten are not in yet (`MaxStartups`). */
+const AT_ONCE = 6;
+/** ssh does not say that it is in. One that nothing was heard of for so long is taken to be: what it leads to is slow to speak. */
+const SIGNS_IN_MS = 5_000;
+/** Waits until it may begin, in the order they came; what it gives lets the next begin. */
+function queue(most: number): () => Promise<() => void> {
+  let free = most;
+  const waiting: (() => void)[] = [];
+  return async () => {
+    if (free > 0) free -= 1;
+    else await new Promise<void>((begins) => waiting.push(begins));
+    let over = false;
+    return () => {
+      if (over) return;
+      over = true;
+      const next = waiting.shift();
+      if (next === undefined) free += 1;
+      else next();
+    };
+  };
+}
+
 interface Told {
   /** Something came from there. */
   readonly through: () => void;
@@ -40,7 +62,7 @@ interface Told {
   readonly failed: (why: NotThrough['why'] | 'either', said: string) => void;
 }
 /** Joins one of this computer's connections to that place there; each ends with the other. */
-async function join(reach: Reach, place: Place, socket: Duplex, { through, failed }: Told): Promise<void> {
+async function join(reach: Reach, turn: () => Promise<() => void>, place: Place, socket: Duplex, { through, failed }: Told): Promise<void> {
   let reached: Awaited<ReturnType<Reach>>;
   try {
     reached = await reach(['-W', nameOf(place)], []);
@@ -49,7 +71,15 @@ async function join(reach: Reach, place: Place, socket: Duplex, { through, faile
     socket.destroy();
     return;
   }
-  if (socket.destroyed) return reached.done();
+  let isIn = (): void => undefined;
+  if (reached.alone === true) {
+    isIn = await turn();
+    setTimeout(isIn, SIGNS_IN_MS).unref();
+  }
+  if (socket.destroyed) {
+    isIn();
+    return reached.done();
+  }
   const [program, ...args] = reached.argv;
   const child = spawn(program!, args, { env: { ...reached.env }, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32', windowsHide: true });
   guarded(child);
@@ -59,6 +89,7 @@ async function join(reach: Reach, place: Place, socket: Duplex, { through, faile
   const end = (error?: Error): void => {
     if (over) return;
     over = true;
+    isIn();
     reached.done();
     if (!came && !socket.destroyed) {
       const why = error === undefined ? notThrough(said) : 'gone';
@@ -72,6 +103,7 @@ async function join(reach: Reach, place: Place, socket: Duplex, { through, faile
   child.stderr.on('data', (chunk: Buffer) => (said = (said + chunk.toString('utf8')).slice(-4_000)));
   child.stdout.once('data', () => {
     came = true;
+    isIn();
     through();
   });
   child.once('error', end);
@@ -110,6 +142,7 @@ export interface Ports {
 const LATELY_MS = 30_000;
 
 export function portsOf(reach: Reach, ask: Ask, now: () => number = Date.now): Ports {
+  const turn = queue(AT_ONCE);
   const last = new Map<string, { readonly why: NotThrough['why'] | 'either'; readonly said: string; readonly at: number }>();
   const of = (place: Place) => {
     const its = last.get(nameOf(place));
@@ -118,7 +151,7 @@ export function portsOf(reach: Reach, ask: Ask, now: () => number = Date.now): P
   return {
     join(place, socket) {
       const name = nameOf(place);
-      void join(reach, place, socket, { through: () => void last.delete(name), failed: (why, said) => void last.set(name, { why, said, at: now() }) });
+      void join(reach, turn, place, socket, { through: () => void last.delete(name), failed: (why, said) => void last.set(name, { why, said, at: now() }) });
     },
     failed(place) {
       const its = of(place);
