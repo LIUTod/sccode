@@ -12,7 +12,7 @@ import { real } from '@sccode/hands';
 import { capped, PAUSED_THEN, type Together } from '../allowance.ts';
 import { changesIn } from '../changes.ts';
 import { dayStart } from '../clock.ts';
-import { membersIn } from '../crew.ts';
+import { membersIn, type MemberView } from '../crew.ts';
 import { type Digest, dayIn } from '../digest.ts';
 import { doingOf, follow, type Doing } from '../doing.ts';
 import { goalGoesOn } from '../goal.ts';
@@ -413,7 +413,12 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
     const lines = session?.lines() ?? closed(readRecord(sessionFolder(home, id)).lines);
     const records = membersOf(id).map((one) => ({ session: one, lines: session?.member(one)?.lines ?? readRecord(sessionFolder(home, one)).lines }));
     const views = new Map((session?.members() ?? []).map((view) => [view.session, view]));
-    const members = membersIn(parts.summary(id).project, records).map(({ view, lines: its }) => ({ view: views.get(view.session) ?? view, lines: its }));
+    // Read by the names of their folders, and told as they were given their work, as while the turn runs.
+    const given = session === undefined ? lines.flatMap((line) => (line.kind === 'call' ? [line.id] : [])) : [...views.keys()];
+    const place = (view: MemberView): number => given.indexOf(session === undefined ? view.call : view.session);
+    const members = membersIn(parts.summary(id).project, records)
+      .map(({ view, lines: its }) => ({ view: views.get(view.session) ?? view, lines: its }))
+      .sort((a, b) => place(a.view) - place(b.view));
     const how = went(lines, members);
     if (how === undefined) return {};
     const { all, limit } = session?.spent() ?? { all: 0 };

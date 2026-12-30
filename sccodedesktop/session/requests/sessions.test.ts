@@ -656,6 +656,24 @@ describe('what is going on', () => {
     expect(await again({ kind: 'went', session: member })).toMatchObject({ ok: false });
   });
 
+  it('the members of a turn that is over stand as they were given their work, as they did while it ran; after a restart too', async () => {
+    const names = ['pages', 'tests', 'docs', 'build', 'api', 'login'];
+    let lead = 0;
+    const { ask, asking, open, host, project, notices } = await setup((request) => {
+      if (!JSON.stringify(request.messages).includes('Share it out')) return said('ok');
+      return (lead += 1) === 1 ? said('', names.map((name) => ({ tool: 'member', args: { name, task: `look at the ${name}` } }))) : said('Done.');
+    });
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'mode', session, mode: 'trust' });
+    await ask({ kind: 'send', session, text: 'Share it out' });
+    await until(() => notices.some((notice) => notice.notice === 'turn' && notice.session === session && !notice.running));
+    const order = (answer: unknown): readonly string[] => (answer as { went?: { members?: readonly { name: string }[] } }).went?.members?.map((one) => one.name) ?? [];
+    const { members } = await ask<Extract<Response, { members: unknown }>>({ kind: 'members', session });
+    expect(order(await ask({ kind: 'went', session }))).toEqual(members.map((one) => one.name));
+    await host.close();
+    expect(order(await asking(open())({ kind: 'went', session }))).toEqual(names);
+  });
+
   it('when it did what: asked for once, told as it goes on, and the same from its record once it is closed', async () => {
     const wait = held();
     let n = 0;
