@@ -471,7 +471,7 @@ export function openServers(setup: ServersSetup): Servers {
           delete one.away;
           if (told) note(one, { at: new Date(at).toISOString(), kind: 'again', ms: at - since });
         }
-        if (one === coming) settle(one);
+        if (one === coming && !settle(one)) return changed(one);
         one.log = withReading(one.log, new Date(at), shares(one)!);
         measure(one);
         if (troubleOf(one) === undefined) one.quiet = false;
@@ -593,14 +593,23 @@ export function openServers(setup: ServersSetup): Servers {
     one.failed.clear();
     one.step = 'net';
   };
-  /** The one on its way in was read: it is one of them from now on. */
-  const settle = (one: Held): void => {
-    coming = undefined;
-    const why = addServer(home, one.its);
-    if (why !== undefined) return stop(one);
+  /** The one on its way in was read: it is one of them from now on; false: it could not be kept. */
+  const settle = (one: Held): boolean => {
+    try {
+      const why = addServer(home, one.its);
+      coming = undefined;
+      if (why !== undefined) return stop(one), false;
+    } catch (error) {
+      // The file is not as it can be read, or the disk is full: said where it was added, to be tried again.
+      stop(one);
+      one.step = 'read';
+      one.away = { since: time(), told: false, why: 'other', said: error instanceof Error ? error.message : String(error) };
+      return false;
+    }
     held.set(one.its.name, one);
     note(one, { at: now().toISOString(), kind: 'added' });
     if (standing !== undefined) writeConfig(standing.folder);
+    return true;
   };
 
   /** Those the file has are held, and no others: also when the person changed it by hand. */
@@ -781,10 +790,10 @@ export function openServers(setup: ServersSetup): Servers {
     },
     remove(name) {
       const one = must(name);
+      removeServer(home, name);
       stop(one);
       held.delete(name);
       forget(one);
-      removeServer(home, name);
       dropLog(home, name);
       if (standing !== undefined) writeConfig(standing.folder);
       changed();

@@ -299,6 +299,29 @@ describe('the servers', () => {
     expect(servers.one('db')?.asks).toBeUndefined();
   });
 
+  test('one that cannot be kept, for its file cannot be read, says so, and everything else goes on', async () => {
+    const { servers, home, state } = begin({ 'web-1.example': {}, 'db.example': {} });
+    servers.add('db.example');
+    await until(() => state('db') === 'ok');
+    writeFileSync(join(home.root, 'servers.json'), '{ "servers": ');
+    expect(() => servers.remove('db')).toThrow('servers.json');
+    servers.add('web-1.example');
+    await until(() => servers.coming()?.why !== undefined);
+    expect(servers.coming()).toMatchObject({ name: 'web-1', why: 'other', said: expect.stringContaining('servers.json') as string });
+    expect(servers.list()).toMatchObject([{ name: 'db', state: 'ok' }]);
+    servers.leave();
+    expect(servers.coming()).toBeUndefined();
+  });
+
+  test('one of its name that came into the file meanwhile stays as it is', async () => {
+    const { servers, home, state } = begin({ 'web-1.example': {} });
+    servers.add('web-1.example');
+    addServer(home, { name: 'web-1', to: 'other.example', added: '2026-12-30T00:00:00Z' });
+    await until(() => servers.coming() === undefined);
+    expect(readServers(home)).toMatchObject([{ to: 'other.example' }]);
+    expect(state('web-1')).toBeUndefined();
+  });
+
   test('a server the file does not hold any more is not watched; one written into it is', async () => {
     const { servers, home, state, now } = begin({ 'web-1.example': {}, 'db.example': {} });
     servers.add('web-1.example');
