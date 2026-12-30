@@ -353,10 +353,11 @@ export function openCrew(setup: CrewSetup): Crew {
     read = found;
     const lines = setup.lines();
     const calls = new Map(lines.flatMap((line) => (line.kind === 'call' && line.tool === 'member' ? [[line.id, line] as const] : [])));
-    for (const line of lines) {
-      if (line.kind !== 'result') continue;
-      const call = calls.get(line.call);
-      if (call === undefined) continue;
+    // Which they are is in the results, and those are written as each ends: they stand by when they were given their work, as while they were made.
+    const given = [...calls.keys()];
+    const results = lines.flatMap((line) => (line.kind === 'result' && calls.has(line.call) ? [line] : [])).sort((a, b) => given.indexOf(a.call) - given.indexOf(b.call));
+    for (const line of results) {
+      const call = calls.get(line.call)!;
       const id = line.session ?? (line.lost === true ? bornOf(call.id, call.at) : undefined);
       if (id === undefined || found.has(id)) continue;
       const its = record(id);

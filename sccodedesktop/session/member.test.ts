@@ -631,6 +631,34 @@ describe('members not waited for', () => {
     if (wait) expect(again.lines().find((line) => line.kind === 'result' && line.call === 'c1.1')).toMatchObject({ lost: true, text: expect.stringContaining('it may have done part of its work') as unknown });
   });
 
+  it('in the order they were given their work, however they ended; opened again too', async () => {
+    let leadTurn = 0;
+    const ended: string[] = [];
+    const { home, project, session, model } = setup(
+      () => {
+        leadTurn += 1;
+        return leadTurn === 1 ? said('', ['one', 'two', 'three'].map((name) => ({ tool: 'member', args: { task: `Look at ${name}.`, name } }))) : said('Looked.');
+      },
+      // The last to begin ends first.
+      async (request) => {
+        const name = /Look at (\w+)\./.exec(taskOf(request))![1]!;
+        const after = { one: 2, two: 1, three: 0 }[name]!;
+        await came(() => ended.length === after);
+        // Its result is in the record before the next one's.
+        await came(() => session.lines().filter((line) => line.kind === 'result').length === after);
+        ended.push(name);
+        return said('Seen.');
+      },
+    );
+    await session.send('Look at the three.');
+    expect(ended).toEqual(['three', 'two', 'one']);
+    expect(session.members().map((one) => one.name)).toEqual(['one', 'two', 'three']);
+    await session.close();
+    const again = openSession({ home, project, model, id: session.id, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', now: still });
+    open.push(again);
+    expect(again.members().map((one) => one.name)).toEqual(['one', 'two', 'three']);
+  });
+
   it('its report came back with a later call: opened again, the lead is not told of it once more', async () => {
     let leadAsks = 0;
     const { session, home, project, model } = setup(
