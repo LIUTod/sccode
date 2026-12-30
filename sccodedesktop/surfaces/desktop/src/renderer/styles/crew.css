@@ -17,7 +17,7 @@ button:is(.crew-head, .branch-line):active:not(:disabled) { transform: none; }
 .crew-count.bad { color: var(--bad); }
 
 /* 本輪在等的成員可以轉到後台：鍵在它們那一行的右端，下面的分支佔滿整行。按過以後，它的位置再留一會兒：連按的第二下不會落在別的東西上 */
-.crew-behind { flex: none; align-items: baseline; gap: 4px; padding: 3px 0; line-height: 20px; white-space: nowrap; font-weight: 400; color: var(--fg-3); }
+.crew-behind { flex: none; align-items: baseline; gap: 4px; padding: 2px 0; line-height: 20px; white-space: nowrap; font-weight: 400; color: var(--fg-3); }
 .crew-behind:hover { color: var(--fg); }
 .crew-behind[data-gone] { visibility: hidden; }
 .crew:has(> .crew-behind) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
