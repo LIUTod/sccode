@@ -50,7 +50,7 @@ import { give, put } from './give.ts';
 import { noticeSeed } from './grow.ts';
 import { goalFileIn, goalSaidIn, keepGoalSaid } from './nextgoal.ts';
 import { judgeTrial, seedHand, seedNow } from './trial.ts';
-import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal, limitsOf, CHECK_SECONDS, checkCame, checkIn, sameGoal, textIn, type Checked, type GoalMeant, restBeside, idleTurns, MOST_IDLE, NO_STEP } from './goal.ts';
+import { badBudget, goesByItself, goalHands, goalNews, goalOf, goalStandsNews, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal, limitsOf, CHECK_SECONDS, checkCame, checkIn, sameGoal, textIn, type Checked, type GoalMeant, restBeside, idleTurns, MOST_IDLE, NO_STEP } from './goal.ts';
 import { asTold, changedSections, computerName, foldersTo, gitOf, besideHolds, hereText, inFolder, layersFor, partsShown, partsSince, partsTold, sectionsOf, systemText, type Section, type ToldSection } from './prompt.ts';
 import { commandNews } from './owncommands.ts';
 import { openOwnRuns } from './ownrun.ts';
@@ -2127,6 +2127,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     }
     if (presenceNews !== undefined) told.push(presenceNews);
     told.push(...terminalNews);
+    const ofGoal = goalStandsNews(writer.lines());
+    if (ofGoal !== undefined) told.push(ofGoal);
     const putBack = putBackNews(writer.lines());
     if (putBack !== undefined) told.push(putBack);
     const byHand = byHandNews(writer.lines(), folder.dir);

@@ -12,7 +12,8 @@ import { openHome, sessionFolder } from '@sccode/home/store';
 import type { Answer, Failure, HandContext, HandResult, Model, Request } from '@sccode/kernel';
 
 import { atLeast, patience } from '../limits.ts';
-import { checkCame, goalHands, goalNews as goalNewsOf, goalOf, goalTurnOf, idleTurns, restBeside, used, type Goal } from './goal.ts';
+import { exportMarkdown } from './export.ts';
+import { checkCame, goalHands, goalNews as goalNewsOf, goalOf, goalStandsNews, goalTurnOf, idleTurns, restBeside, used, type Goal } from './goal.ts';
 import { APP_SEED, ENDED_INSIDE, openSession, type Session, type SessionSetup } from './session.ts';
 import { counting } from './tokens.ts';
 import { asCrashed, LONG_MS, posixShell, until as came } from './testing.ts';
@@ -745,6 +746,80 @@ describe('a goal no step is taken for', () => {
     expect(['', 'i', 'iii', 'ici', 'iis', 'siii', 'iifi', 'iipi', 'iigi', 'ii-+i', 'ii-+'].map((story) => count(story))).toEqual([0, 1, 3, 3, 0, 3, 1, 1, 3, 1, 0]);
     // Of three, the second had something at work beside it.
     expect(count('iii', (from) => from === at(3))).toBe(1);
+  });
+});
+
+describe('a goal that stands still, as the model is told it', () => {
+  const idle = (...words: readonly string[]) => words.map((text) => () => said(text));
+  /** All it was told of it, each time in the words of its own; and nothing of it is to be read in an export. */
+  const toldOf = (session: Session): string[] => {
+    for (const language of ['zh', 'en'] as const) expect(exportMarkdown(session.lines(), '', language)).not.toContain('no turn of it begins');
+    return session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'app' ? (line.text ?? '').split('\n').filter((one) => one.endsWith('no turn of it begins.') || one.includes(': no turn of it begins until ')) : []));
+  };
+  const stands = async (session: Session, state: Goal['state']): Promise<void> => settled(() => session.goal()?.state === state && !session.running);
+
+  it.each<[string, Step[], { turns?: number }, Goal['state'], ((session: Session) => void) | undefined, string]>([
+    ['no step taken for three turns', idle('One.', 'Two.', 'Three.'), {}, 'paused', undefined, 'The goal is paused (three turns in a row took no step, now waiting for the person): no turn of it begins until the person has it go on.'],
+    ['its limit reached', idle('One.', 'Two.'), { turns: 2 }, 'out', undefined, 'The goal has reached a limit (its 2 turns are used): no turn of it begins.'],
+    ['it needs the person', [() => said('', [library('goal.blocked', { need: 'Which database?' })]), ...idle('Asked.')], {}, 'blocked', undefined, 'The goal waits for the person (Which database?): no turn of it begins until they have it go on.'],
+    ['paused by the person', idle('One.', 'Two.', 'Three.'), {}, 'paused', (session) => (session.goalState('active'), session.goalState('paused')), 'The person paused the goal: no turn of it begins until they have it go on.'],
+    ['ended by the person', idle('One.', 'Two.', 'Three.'), {}, 'ended', (session) => session.goalState('ended'), 'The person ended the goal: no turn of it begins.'],
+  ])('%s: with the next question, once', async (_what, steps, budget, state, then, words) => {
+    const { session, requests, home, project } = setup(steps);
+    session.setGoal('Make it green.', budget);
+    await stands(session, then === undefined ? state : 'paused');
+    then?.(session);
+    await stands(session, state);
+    expect(toldOf(session)).toEqual([]);
+    await session.send('The first one.');
+    expect(toldOf(session)).toEqual([words]);
+    expect(JSON.stringify(requests.at(-1)!.messages)).toContain(words);
+    await session.send('And now?');
+    // Opened again too.
+    await session.close();
+    const again = setup([], { home, project, id: session.id }).session;
+    await again.send('Still there?');
+    expect(toldOf(again)).toEqual([words]);
+    expect(brokenIn(again.lines()).broken).toEqual([]);
+  });
+
+  it('done, or waiting for the model service by itself, there is nothing to tell; nor of one that is over and put away', async () => {
+    const done = setup([() => said('', [library('goal.done', { summary: 'Green.' })]), ...idle('Done.')]).session;
+    done.setGoal('Make it green.', {});
+    await stands(done, 'done');
+    await done.send('Thanks.');
+    done.goalState('ended');
+    await done.send('Next.');
+    const away: Failure = { failure: 'other', message: 'rate limited', transient: true, cost: {} };
+    const waits = setup([() => away], { waitBeforeRetry: () => 60_000 }).session;
+    waits.setGoal('Make it green.', {});
+    await stands(waits, 'paused');
+    await waits.send('How far is it?');
+    expect([toldOf(done), toldOf(waits)]).toEqual([[], []]);
+  });
+
+  it('told again where the turn it was told in is taken back, and of each stop anew', async () => {
+    const { session } = setup([...idle('One.', 'Two.', 'Three.'), ...idle('Heard.', 'Heard again.'), ...idle('Four.', 'Five.', 'Six.')]);
+    session.setGoal('Make it green.', {});
+    await stands(session, 'paused');
+    await session.send('Why?');
+    await session.undo(3);
+    await session.send('Why, then?');
+    expect(toldOf(session)).toHaveLength(2);
+    session.goalState('active');
+    await settled(() => turnsBy(session).length === 8 && !session.running);
+    await session.send('And now?');
+    expect(toldOf(session)).toHaveLength(3);
+  });
+
+  it('in a record from before it was told, nothing, once the model has been asked since', () => {
+    const goal: Goal = { text: 'x', budget: {}, state: 'out', why: 'its 2 turns are used', from: 0 };
+    const [set, begins, asks, over] = [{ kind: 'set', what: 'goal', to: goal, by: 'app' }, { kind: 'turn-start', n: 1, after: 0, by: 'person' }, { kind: 'model', finish: 'end' }, { kind: 'turn-end', n: 1, reason: 'done' }];
+    const news = (...facts: object[]): string | undefined => goalStandsNews(facts.map((fact, line) => ({ at: '2026-12-30T08:00:00.000Z', line, ...fact })) as Line[]);
+    const words = 'The goal has reached a limit (its 2 turns are used): no turn of it begins.';
+    expect([news(), news(begins!, asks!, over!), news(set!), news(set!, begins!)]).toEqual([undefined, undefined, words, words]);
+    // The summary of what was before is no question of the conversation's.
+    expect([news(set!, begins!, { ...asks, handoff: true }), news(set!, begins!, asks!, over!)]).toEqual([words, undefined]);
   });
 });
 

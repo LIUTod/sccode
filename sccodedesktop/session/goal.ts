@@ -5,11 +5,11 @@
  * the check, keeps to the budget, and pauses when the person stops a turn or a turn fails.
  */
 
-import { mends, tokensOf, upTo, type Line } from '@sccode/home/format';
+import { along, mends, tokensOf, upTo, type Line } from '@sccode/home/format';
 import type { Decision, Lock } from '@sccode/hands';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
-import { standingTurns } from './undo.ts';
+import { lastTold, programSaid, standingTurns } from './undo.ts';
 
 /** Each part a limit of its own; one that is not there, or 0, is none. Minutes count the time turns of the goal ran, not the time between them nor what a model service was out of reach. */
 export interface GoalBudget {
@@ -234,6 +234,38 @@ export function goalNews(goal: Goal, use: GoalUse): string {
 export function goalTurnOf(text: string): number | undefined {
   const found = /^The goal the person set: [\s\S]*?\nTurn (\d+) of it\./.exec(text);
   return found === null ? undefined : Number(found[1]);
+}
+
+/** How a goal that stands still is told; undefined for one that goes on by itself or is done, and for one put away after that. */
+function standsStill(goal: Goal | undefined, was: Goal | undefined): string | undefined {
+  if (goal === undefined) return undefined;
+  const { state } = goal;
+  const why = goal.why === undefined ? '' : ` (${goal.why})`;
+  if (goesByItself(goal)) return undefined;
+  if (state === 'out') return `The goal has reached a limit${why}: no turn of it begins.`;
+  if (state === 'blocked') return `The goal waits for the person${why}: no turn of it begins until they have it go on.`;
+  if (state === 'ended') return was?.state === 'done' ? undefined : 'The person ended the goal: no turn of it begins.';
+  // The person's own word has no reason with it (`Session.goalState`).
+  return state !== 'paused' ? undefined : why === '' ? 'The person paused the goal: no turn of it begins until they have it go on.' : `The goal is paused${why}: no turn of it begins until the person has it go on.`;
+}
+/** Since when the goal of a record stands still, in the words it is told in, and whether the model was asked anything since. */
+const standsSince = along<{ goal?: Goal | undefined; still?: { readonly line: number; readonly words: string } | undefined; asked: boolean }>(
+  () => ({ asked: false }),
+  (seen, line) => {
+    if (line.kind === 'model' && line.handoff !== true) seen.asked = true;
+    if (line.kind !== 'set' || line.what !== 'goal') return;
+    const [goal, was] = [goalOf(line.to), seen.goal];
+    const words = standsStill(goal, was);
+    seen.goal = goal;
+    if (words === seen.still?.words) return;
+    [seen.still, seen.asked] = [words === undefined ? undefined : { line: line.line, words }, false];
+  },
+);
+/** What the model is told before its next question, once for each time the goal came to stand still. Asked since and never told, the record is from before this was. */
+export function goalStandsNews(lines: readonly Line[]): string | undefined {
+  const { still, asked } = standsSince(lines);
+  if (still === undefined || (lastTold(lines, still.words) ?? -1) > still.line) return undefined;
+  return asked && !programSaid(lines).said.some((one) => one.line > still.line && one.text.includes(still.words)) ? undefined : still.words;
 }
 
 /** What a call said, whether or not a picture came with it. */
