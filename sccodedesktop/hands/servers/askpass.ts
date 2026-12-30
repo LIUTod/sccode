@@ -41,7 +41,8 @@ export const UNSAID = 'This version of ssh does not pass on what it asks. Versio
 /**
  * The program ssh starts, whose first argument is the question. On Windows ssh cannot start a script: there it starts
  * Node itself, which reads this first (`--require`) and takes the question for the file it is to run. It has made a
- * path of it, so what is asked can be told by it, and no more; this is then run again, as a program of its own. The
+ * path of it, in the folder it is started in: without that folder it is the question again. This is then run again, as a
+ * program of its own. The
  * ssh of Windows before 8.1 gives no question, and Node would wait for a program to read: that is a no, with the reason.
  */
 const HELPER = `'use strict';
@@ -59,7 +60,10 @@ if (require.main === module) {
     else process.exit(1);
   });
 } else if (at !== undefined && process.argv.length > 1 && !require('node:fs').existsSync(process.argv[1])) {
-  const { status } = require('node:child_process').spawnSync(process.execPath, [__filename, ...process.argv.slice(1)], { env: { ...process.env, NODE_OPTIONS: '' }, stdio: 'inherit', windowsHide: true });
+  const { join, sep } = require('node:path');
+  const [, path, ...more] = process.argv;
+  const folder = join(process.cwd(), sep);
+  const { status } = require('node:child_process').spawnSync(process.execPath, [__filename, path.startsWith(folder) ? path.slice(folder.length) : path, ...more], { env: { ...process.env, NODE_OPTIONS: '' }, stdio: 'inherit', windowsHide: true });
   process.exit(status ?? 1);
 } else if (at !== undefined && process.argv.length === 1 && process.execArgv.length === 0) {
   try { require('node:fs').writeSync(2, '${UNSAID}\\n'); } catch {}

@@ -69,7 +69,8 @@ test('on Windows an ssh that does not pass on what it asks is told no at once, a
       child.once('close', (code) => (clearTimeout(late), done({ code, said, told })));
     });
   expect(await started(["me@web-1.example's password: "])).toEqual({ code: 0, said: 'secret\n', told: '' });
-  expect(asked).toEqual([expect.stringContaining("me@web-1.example's password:")]);
+  // Node has made a path of it, which is not what was asked.
+  expect(asked).toEqual(["me@web-1.example's password:"]);
   expect(await started([])).toEqual({ code: 1, said: '', told: `${UNSAID}\n` });
   expect(asked).toHaveLength(1);
 }, 30_000);

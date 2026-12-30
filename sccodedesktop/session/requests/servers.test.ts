@@ -29,7 +29,7 @@ const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap
 const said = (text: string): Answer => ({ said: [{ type: 'text', text }], calls: [], cost: {}, finish: 'end' });
 
 async function setup(world: Readonly<Record<string, MadeUpServer>>, answers: (Answer | ((request: ModelRequest) => Answer | Promise<Answer>))[] = []) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'sccode-asked-')));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-asked-')));
   made.push(root);
   const project = join(root, 'project');
   mkdirSync(project);
@@ -267,7 +267,7 @@ describe('the servers, asked for', () => {
   }, 30_000);
 
   it.skipIf(!canBeFar)('a terminal of the person\'s in a project that lies on one is there; one that ended is opened again where it was', async () => {
-    const user = realpathSync(mkdtempSync(join(tmpdir(), 'sccode-account-')));
+    const user = realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-account-')));
     made.push(user);
     const folder = join(user, "ana's shop");
     mkdirSync(join(folder, 'src'), { recursive: true });
