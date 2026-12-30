@@ -111,7 +111,7 @@ if (!reads) {
     const [program, ...args] = command === 'sftp' ? [FILE_SERVICE] : ['/bin/sh', '-c', command];
     const its = spawn(program, args, { stdio: 'inherit', env: { HOME: first.real, SHELL: '/bin/sh', PATH: process.env.PATH, SSH_CONNECTION: '192.0.2.1 50000 192.0.2.9 22' } });
     // When it goes away, what goes over its connection ends with it.
-    setInterval(() => { const { down } = of(); if (down !== undefined) { say(down); its.kill('SIGKILL'); process.exit(255); } }, 300);
+    setInterval(() => { const { down } = of(); if (down !== undefined) { say(down); its.kill('SIGKILL'); appendFileSync(world + '.log', JSON.stringify({ host, ended: command }) + '\\n'); process.exit(255); } }, 300);
     const { code } = await new Promise((done) => its.once('close', (code) => done({ code })));
     process.exit(code ?? 255);
   }
@@ -210,6 +210,7 @@ export function madeUpSsh(servers: Readonly<Record<string, MadeUpServer>> = {}, 
     ssh: { program: node(folder), first: [program, world] } as const,
     /** A person's own folder, with an empty `.ssh`. */
     home,
+    /** What it was begun with, a line for each time; and what ended since its server went away (`ended`). */
     log: `${world}.log`,
     /** Some of them stand otherwise from now on. */
     set(changed: Readonly<Record<string, MadeUpServer>>): void {

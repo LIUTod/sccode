@@ -8,12 +8,13 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import type { Confinement } from '@sccode/hands';
+import type { Answer } from '@sccode/kernel';
 
 import { canBeFar } from '../../hands/far/testing.ts';
 import { madeUpSsh, type MadeUpServer } from '../../hands/servers/testing.ts';
 import { until } from '../../limits.ts';
 import { openHost, type Host } from '../host.ts';
-import type { Request, Response } from '../protocol.ts';
+import type { Notice, Request, Response } from '../protocol.ts';
 import { posixShell } from '../testing.ts';
 import type { FarAsked, FarFolder, FarNot, FarRead } from './far.ts';
 import type { ServerView } from './servers.ts';
@@ -27,11 +28,13 @@ afterAll(async () => {
 const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
 
 /** One server, `web-1`, whose account's own folder is `user`. */
-async function setup(server: MadeUpServer = {}) {
+async function setup(server: MadeUpServer = {}, answers: Answer[] = []) {
   const [root, user] = ['sccode-far-', 'sccode-farhome-'].map((name) => realpathSync(mkdtempSync(join(tmpdir(), name)))) as [string, string];
   made.push(root, user);
   const ssh = madeUpSsh({ 'web-1.example': { real: user, ...server } });
-  const host = openHost({ home: join(root, '.sccode'), confinement: notShutIn, connect: () => ({ model: { ask: async () => ({ said: [], calls: [], cost: {}, finish: 'end' as const }) } }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0, servers: { ssh: ssh.ssh, person: ssh.home, paces: { near: 40, far: 40, again: [60] } } }, () => undefined);
+  const heard: string[] = [];
+  const notices: Notice[] = [];
+  const host = openHost({ home: join(root, '.sccode'), confinement: notShutIn, connect: () => ({ model: { ask: async (request) => (heard.push(JSON.stringify(request.messages)), answers.shift() ?? { said: [], calls: [], cost: {}, finish: 'end' as const }) } }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0, servers: { ssh: ssh.ssh, person: ssh.home, paces: { near: 40, far: 40, again: [60] } } }, (notice) => notices.push(notice));
   hosts.push(host);
   let id = 0;
   const ask = async <R = Response>(request: Record<string, unknown>): Promise<R> => (await host.handle({ id: (id += 1), ...request } as Request)) as R;
@@ -44,7 +47,7 @@ async function setup(server: MadeUpServer = {}) {
     if (!answer.ok) throw new Error(answer.error);
     return answer.read as T;
   };
-  return { root, user, ask, look, choose, read, ssh };
+  return { root, user, ask, look, choose, read, ssh, heard, notices, host };
 }
 
 describe.skipIf(!canBeFar)('choosing a folder on a server', () => {
@@ -159,5 +162,43 @@ describe.skipIf(!canBeFar)('its repository', () => {
     expect(await act({ what: 'fetch', quiet: true })).toMatchObject({ ok: true });
     expect(await act({ what: 'move', branch: 'fix/size', create: true })).toMatchObject({ ok: true });
     expect(git('branch', '--show-current')).toBe('fix/size');
+  });
+});
+
+describe.skipIf(!canBeFar)('a scheduled task in it', () => {
+  const edit = (): Answer[] => [
+    { said: [], calls: [{ tool: 'edit', args: { path: 'a.js', old_string: 'one', new_string: 'two' } }], cost: {}, finish: 'calls' },
+    { said: [{ type: 'text', text: 'Done.' }], calls: [], cost: {}, finish: 'end' },
+  ];
+  /** A task in a project there, run now; the session it had, once it has ended. */
+  const ran = async (made: Awaited<ReturnType<typeof setup>>, before: () => Promise<void> = async () => undefined): Promise<string> => {
+    const { user, ask, choose, notices } = made;
+    mkdirSync(join(user, 'shop'));
+    writeFileSync(join(user, 'shop/a.js'), 'one\n');
+    await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+    const project = await choose(join(user, 'shop'));
+    const { schedule } = await ask<{ schedule: { id: string } }>({ kind: 'save-schedule', set: { task: 'Say two.', project, every: { kind: 'day', at: '03:00' }, budget: 50_000 } });
+    await before();
+    const { ran: session } = await ask<{ ran: string }>({ kind: 'run-schedule', schedule: schedule.id });
+    await until(() => notices.some((one) => one.notice === 'turn' && one.session === session && !one.running));
+    return session;
+  };
+
+  it('works there, unwatched', async () => {
+    const made = await setup({}, edit());
+    await ran(made);
+    expect(readFileSync(join(made.user, 'shop/a.js'), 'utf8')).toBe('two\n');
+    expect(made.notices.filter((one) => one.notice === 'question')).toEqual([]);
+  });
+
+  it('with the server away, nothing is changed and the model is told why', async () => {
+    const made = await setup({}, edit());
+    await ran(made, async () => {
+      made.ssh.set({ 'web-1.example': { real: made.user, down: 'ssh: connect to host web-1.example port 22: Connection refused' } });
+      await until(() => readFileSync(made.ssh.log, 'utf8').includes('"ended":"sftp"'));
+    });
+    expect(readFileSync(join(made.user, 'shop/a.js'), 'utf8')).toBe('one\n');
+    expect(made.heard.at(-1)).toContain('web-1');
+    expect(made.heard.at(-1)).toMatch(/refused|cannot be reached/);
   });
 });
