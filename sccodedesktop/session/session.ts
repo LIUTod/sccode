@@ -13,7 +13,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, thereIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
 import { farAt, mend, openHistory, openWriter, readRecord, rulesNow, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
-import { badArguments, browserHands, type Browsing, defaultShell, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
+import { badArguments, browserHands, type Browsing, carryingHands, defaultShell, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
 import { withoutWritten } from '@sccode/model/written';
 
@@ -994,6 +994,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   /** What the model was told of by its path on this computer: what sccode keeps, and what the person handed over. */
   const isHere = (path: string): boolean => holderOf(path, [setup.home.root, real(setup.home.root), ...(setup.user === undefined ? [] : [join(setup.user, '.agents')])]) !== undefined || writer.lines().some((line) => line.kind === 'said' && line.who === 'person' && (line.parts ?? []).some((part) => part.type === 'file' && part.path === path));
   const disk = ((here) => (far === undefined ? here : far.disk(here, isHere)))(ownDisk({ lock, project }));
+  if (far !== undefined) libraryHands.push(...carryingHands({ lock, on: far.place.server, disk, own: ownDisk({ lock, project }), files: folder.files, still: spared }));
   const { read: readHand, write: writeHand, edit } = fileHands({ lock, project, disk, files: folder.files, shown: (text) => inFront(text) });
   const ask: Hand = {
     name: 'ask',

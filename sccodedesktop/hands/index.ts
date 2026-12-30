@@ -13,6 +13,7 @@ export { fetchThere } from './far/fetching.ts';
 export { openPort, type OpenedPort } from './far/opened.ts';
 export { openPassage, type Passage, thereAs } from './far/passage.ts';
 export type { NotThrough, Place, Ports } from './far/ports.ts';
+export { carryingHands } from './far/carrying.ts';
 export { farDisk, farLookup } from './far/disk.ts';
 export { given, quoted } from './far/run.ts';
 export { FarError, type FarStat, type Sftp } from './far/sftp.ts';

@@ -128,6 +128,34 @@ describe.skipIf(!canBeFar)('a session whose project lies on a server', () => {
     expect(execFileSync('find', [its.user], { encoding: 'utf8' }).trim().split('\n')).toEqual([its.user]);
   }, 30_000);
 
+  it('files go between it and this computer: one there for Python, one of the person\'s into the project, which an undo takes back', async () => {
+    const mine = join(mkdtempSync(join(tmpdir(), 'sccode-given-')), 'logo.png');
+    writeFileSync(mine, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]));
+    const code = (text: string): Answer => calls(['python', { code: text }]);
+    const { session, requests, there, asked } = setup([
+      code("print(open(sccode.call('project.get', {'path': 'package.json'})['text'].rsplit(': ', 1)[1]).read())"),
+      code(`print(sccode.call('project.put', {'from': '${mine}', 'path': 'public/logo.png'})['text'])`),
+      code(`print(sccode.call('project.put', {'from': '${mine}', 'path': 'src/app.js'}))`),
+      code(`print(sccode.call('project.put', {'from': '${mine}', 'path': 'src/app.js', 'replace': True})['text'])`),
+      code(`print(sccode.call('project.put', {'from': '${mine}', 'path': '/srv-made-up/logo.png'}))`),
+      done,
+    ], {}, ({ action }) => action.kind !== 'write');
+    await session.send('the logo');
+    expect(told(requests[0]!)).toContain('project.put');
+    const said = results(session).join('\n');
+    for (const its of ['"name": "shop"', `Copied to ${there('public/logo.png')} (8 bytes).`, `${there('src/app.js')} exists (`]) expect(said).toContain(its);
+    expect(readFileSync(there('public/logo.png'))).toHaveLength(8);
+    expect(readFileSync(there('src/app.js'))).toHaveLength(8);
+    // Into the project without a question; elsewhere there it is one.
+    expect(asked.map(({ why }) => why)).toEqual(['write outside the project: /srv-made-up/logo.png']);
+    expect(check(session.lines()).broken).toEqual([]);
+    const plan = await session.planUndo(0);
+    expect(plan.files.map(({ path, does }) => [path.endsWith('logo.png'), does])).toEqual([[true, 'remove'], [false, 'restore']]);
+    await session.undo(0);
+    expect(existsSync(there('public/logo.png'))).toBe(false);
+    expect(readFileSync(there('src/app.js'), 'utf8')).toContain('const price = 1;');
+  }, 60_000);
+
   it('counts as joined to that server, which cannot be left, and to no other', async () => {
     const { session, all } = setup([done]);
     expect(session.servers()).toEqual(['web-1']);
