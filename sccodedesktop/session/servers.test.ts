@@ -63,6 +63,49 @@ describe('the servers', () => {
   }
   const kinds = (servers: Servers, name: string): string[] => servers.one(name)!.notes.map(({ kind }) => kind);
 
+  test('its address is the one it is reached at; what it calls itself within its own network stands beside', async () => {
+    const { servers, state } = begin({
+      'web-1.example': { at: '203.0.113.12', own: '172.16.0.5' },
+      // A proxy of this computer answers names with addresses of its own; another host stands between.
+      'web-2.example': { at: '198.18.0.31', own: '172.16.0.6' },
+      'web-3.example': { at: '198.18.0.32', own: '203.0.113.14' },
+      '203.0.113.15': { at: '198.18.0.33', own: '10.0.0.4' },
+      'nas.example': { at: '192.168.1.8', own: '192.168.1.8' },
+      'db.example': { at: null, own: '10.0.0.9' },
+      'old.example': { at: '203.0.113.16', own: '203.0.113.16', older: true },
+      'bare.example': { at: null, own: null },
+    });
+    const at = async (typed: string, name = typed.split('.')[0]!): Promise<readonly [string | undefined, string | undefined]> => {
+      expect(servers.add(typed)).toBeUndefined();
+      await until(() => state(name) === 'ok');
+      const { ip, inner } = servers.one(name)!;
+      return [ip, inner];
+    };
+    expect(await at('web-1.example')).toEqual(['203.0.113.12', '172.16.0.5']);
+    expect(await at('web-2.example')).toEqual(['172.16.0.6', undefined]);
+    expect(await at('web-3.example')).toEqual(['203.0.113.14', undefined]);
+    expect(await at('root@203.0.113.15', '203.0.113.15')).toEqual(['203.0.113.15', '10.0.0.4']);
+    expect(await at('nas.example')).toEqual(['192.168.1.8', undefined]);
+    expect(await at('db.example')).toEqual(['10.0.0.9', undefined]);
+    expect(await at('old.example')).toEqual(['203.0.113.16', undefined]);
+    expect(await at('bare.example')).toEqual([undefined, undefined]);
+  });
+
+  test('the projects that work with it: the last first, each once, until one is taken away; kept with it', async () => {
+    const { servers, home, state, start } = begin({ 'web-1.example': {} });
+    servers.add('web-1.example');
+    await until(() => state('web-1') === 'ok');
+    expect(servers.one('web-1')!.projects).toEqual([]);
+    for (const project of ['/work/shop', '/work/api', '/work/shop']) servers.works('web-1', project);
+    expect(servers.one('web-1')!.projects).toEqual(['/work/shop', '/work/api']);
+    expect(servers.forSessions.all()).toMatchObject([{ name: 'web-1', projects: ['/work/shop', '/work/api'] }]);
+    servers.works('web-1', '/work/api', false);
+    servers.works('gone', '/work/api');
+    expect(readServers(home)[0]!.projects).toEqual(['/work/shop']);
+    servers.close();
+    expect(start().one('web-1')!.projects).toEqual(['/work/shop']);
+  });
+
   test('one is added once it was read, and stands as it is', async () => {
     const { servers, home, state } = begin({ 'web-1.example': { cpu: 0.3, memory: 0.5, disk: 0.6, runs: { uptime: 'up 42 days\n' } } });
     expect(servers.list()).toEqual([]);
@@ -223,6 +266,8 @@ describe('the servers', () => {
     // What theirs says of it is not said again: the key it names stays in force.
     expect(readFileSync(servers.reach()!.config, 'utf8')).toMatch(/^Host staging\n(?: {2}Control.*\n)*\nHost \*\n/);
     expect(servers.known()).toEqual([]);
+    // By its address it is the same one.
+    expect(servers.add('ops@192.0.2.8 -p 2222')).toBe('there');
     expect(servers.forSessions.all()).toMatchObject([{ name: 'staging', hosts: ['192.0.2.8'], port: 2222 }]);
   });
 

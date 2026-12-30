@@ -774,6 +774,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       connections,
       servers: servers.forSessions,
       ...(membersAtOnce === undefined ? {} : { places: membersAtOnce }),
+      isWatched: () => entry.watched,
       ...(joins === undefined ? {} : { joins }),
       book,
       meant: lookFor,
@@ -960,16 +961,19 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   const joinNamed = (session: Session, text: string): void => {
     for (const name of pointedAt(text, servers.forSessions.all())) session.joinServer(name);
   };
-  /** Looks into one of the servers that is not well, unwatched and read-only, in the project worked in last; undefined when it cannot now. */
+  /** Looks into one of the servers that is not well, unwatched and read-only, in the project that worked with it last, else in the one worked in last; undefined when it cannot now. */
   const lookInto = (server: string): string | undefined => {
     if (resting) return undefined;
     const view = servers.one(server);
-    const [last] = ownDigests()
-      .filter((one) => existsSync(one.belongs ?? one.project))
-      .sort((a, b) => b.updated.localeCompare(a.updated));
-    if (view === undefined || last === undefined) return undefined;
+    const project =
+      view?.projects.find((one) => existsSync(one)) ??
+      ownDigests()
+        .sort((a, b) => b.updated.localeCompare(a.updated))
+        .map((one) => one.belongs ?? one.project)
+        .find((one) => existsSync(one));
+    if (view === undefined || project === undefined) return undefined;
     try {
-      const entry = openOne(undefined, last.belongs ?? last.project, true, undefined, undefined, [server]);
+      const entry = openOne(undefined, project, true, undefined, undefined, [server]);
       const { session } = entry;
       const { title, words } = checkOf(view);
       try {

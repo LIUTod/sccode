@@ -177,6 +177,8 @@ export interface SessionSetup {
   readonly folders?: readonly string[];
   /** The person's servers (`servers.ts`), of which it works on those it is joined to. */
   readonly servers?: ServersForSessions;
+  /** Whether someone is there to be asked. */
+  readonly isWatched?: () => boolean;
   /** A new session's: the servers it begins joined to. */
   readonly joins?: readonly string[];
   /** A member's: its lead's servers, which are its own; a yes to one of its commands joins its lead. */
@@ -221,7 +223,7 @@ export type SessionEvent =
   /** Its record could not be written, and `why`; without it, it can be again (`unsaved`). */
   | { readonly kind: 'unsaved'; readonly why?: string }
   /** The session was joined to a server of the person's, or is no longer (`servers.ts`): their names. */
-  | { readonly kind: 'servers'; readonly servers: readonly string[] }
+  | { readonly kind: 'servers'; readonly servers: readonly string[]; /** Those its project works with from now on. */ readonly came?: readonly string[] }
   /** The person added a folder beside the project, or took one away (`folders.ts`). */
   | { readonly kind: 'folders'; readonly folders: readonly FolderNow[] }
   /** One of its members' sessions says something (`crew.ts`). */
@@ -233,6 +235,8 @@ export const withParts = (text: string, parts: readonly Part[] | undefined): { t
 
 export interface Session {
   readonly id: string;
+  /** The project it belongs to, also where it works in a copy of it. */
+  readonly belongs: string;
   readonly folder: SessionFolder;
   /** The record so far. */
   lines(): readonly Line[];
@@ -366,7 +370,7 @@ export interface Session {
   /** The servers it is joined to (`servers.ts`), by name; one that is gone since is among them. */
   servers(): readonly string[];
   /** The person joins it to one of theirs, from the next step on. False: there is none of that name. */
-  joinServer(name: string): boolean;
+  joinServer(name: string, /** This session alone, not its project. */ only?: boolean): boolean;
   leaveServer(name: string): void;
   /** A rule the person said holds for this session (`set allowed`): their members' work too. */
   allow(rule: Rule): void;
@@ -835,6 +839,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const its = new Set(setup.leadServers?.joined() ?? joined);
     return its.size === 0 ? [] : (setup.servers?.all() ?? []).filter(({ name }) => its.has(name));
   };
+  /** Those its project works with and it does not: told where someone is there to be asked. */
+  const serversNear = (): readonly SessionServer[] => (memberOf !== undefined || setup.isWatched?.() === false ? [] : (setup.servers?.all() ?? []).filter(({ name, projects }) => projects?.includes(belongs) === true && !joined.includes(name)));
   const way = (): Way | undefined => (serversNow().length === 0 ? undefined : setup.servers?.way());
   /** Those worked in now: one that is not there, or that something has taken the place of, waits until it is back. */
   const folders = (): readonly string[] => (memberOf === undefined ? added.filter(isThere) : usable(setup.leadFolders?.() ?? [], ground));
@@ -1587,6 +1593,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         ...(instructed === undefined ? {} : { instructed }),
         ...(beside.length === 0 ? {} : { folders: beside.map((path) => ({ path, git: gitOf(path), ...seen.get(path) })) }),
         ...((its) => (its.length === 0 ? {} : { servers: its }))(serversNow()),
+        ...((its) => (its.length === 0 ? {} : { serversNear: its }))(serversNear()),
         lock: { confined: confinement.working, ...(confinement.why === undefined ? {} : { why: confinement.why }), mode },
         home: setup.home.root,
         library: [
@@ -1945,12 +1952,13 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     emit({ kind: 'folders', folders: session.folders() });
   };
   /** Joined to these servers from here on; each once. */
-  const setServers = (next: readonly string[]): void => {
+  const setServers = (next: readonly string[], only = false): void => {
     const its = [...new Set(next)];
     if (its.length === joined.length && its.every((name, at) => joined[at] === name)) return;
+    const came = only ? [] : its.filter((name) => !joined.includes(name));
     joined = its;
     set('servers', its);
-    emit({ kind: 'servers', servers: session.servers() });
+    emit({ kind: 'servers', servers: session.servers(), ...(came.length === 0 ? {} : { came }) });
   };
   /** The goal changed: kept in memory at once, written between turns. */
   const setGoalTo = (next: Goal, by: 'person' | 'app'): void => {
@@ -2504,6 +2512,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
 
   const session: Session = {
     id,
+    belongs,
     folder,
     lines: () => writer.lines(),
     snapshots: () => snapshots,
@@ -2826,9 +2835,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     },
     folders: () => (memberOf === undefined ? added : folders()).map((path) => (isThere(path) ? { path } : { path, gone: true })),
     servers: () => (memberOf === undefined ? joined : (setup.leadServers?.joined() ?? [])),
-    joinServer(name) {
+    joinServer(name, only) {
       if (memberOf !== undefined || setup.servers?.all().some((one) => one.name === name) !== true) return false;
-      setServers([...joined, name]);
+      setServers([...joined, name], only);
       return true;
     },
     leaveServer: (name) => setServers(joined.filter((one) => one !== name)),

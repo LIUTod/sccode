@@ -13,7 +13,7 @@ import { toggleSmallWindow } from './panels.tsx';
 import { Rolled } from './rolled.tsx';
 import { Level } from './servermark.tsx';
 import { atWork, DOT, lookOf, needing, servers, type Look, type ServerView } from './servers.ts';
-import { askLine, lasted, NAMES, share, shortWhy } from './serverwords.ts';
+import { askLine, lasted, NAMES, projectNames, reachedAt, share, shortWhy } from './serverwords.ts';
 import { useSeconds } from './still.ts';
 import { getState, useStore } from './store.ts';
 
@@ -29,6 +29,10 @@ export interface Machine {
   readonly name: string;
   readonly look: Look;
   readonly address: string;
+  /** The projects that work with it. */
+  readonly projects?: string | undefined;
+  /** Whole, where there is no room for all of it. */
+  readonly whole?: string | undefined;
   /** What is more to the point at the moment than its address. */
   readonly said?: string | undefined;
   readonly title?: string | undefined;
@@ -53,6 +57,8 @@ const machineOf = (one: ServerView, doing: DoneThere | undefined): Machine => ({
   name: one.name,
   look: lookOf(one, doing?.is),
   address: one.ip ?? one.address,
+  projects: projectNames(one),
+  whole: [reachedAt(one), ...(one.projects.length === 0 ? [] : [projectNames(one)])].join(' · '),
   said: saidOf(one, doing),
   title: one.trouble !== undefined ? t('已持续 {time}', { time: lasted(one.trouble.since) }) : one.state === 'away' ? shortWhy(one.why) : t('打开 {name}', { name: one.name }),
   readings: READINGS.map((id) => {
@@ -79,7 +85,7 @@ export function useDoneThere(): ReadonlyMap<string, DoneThere> {
 const NONE = '—';
 const over = ({ of, line }: Told): boolean => of !== undefined && line !== undefined && of >= line;
 const near = ({ of, line }: Told): number => (of ?? 0) / (line ?? 0.9);
-const Name = ({ of: { look, name, open } }: { readonly of: Pick<Machine, 'look' | 'name' | 'open'> }) => (
+const Name = ({ of: { look, name, open, projects = '' } }: { readonly of: Pick<Machine, 'look' | 'name' | 'open' | 'projects'> }) => (
   <>
     <i className={`dot ${DOT[look]}`} aria-hidden="true" />
     {open === undefined ? (
@@ -89,6 +95,7 @@ const Name = ({ of: { look, name, open } }: { readonly of: Pick<Machine, 'look' 
         {name}
       </button>
     )}
+    {projects === '' ? null : <span className="gg-of">{projects}</span>}
   </>
 );
 const Said = ({ of: { said, address } }: { readonly of: Machine }) => <small className={said === undefined ? undefined : 'said'}>{said ?? address}</small>;
@@ -107,7 +114,7 @@ const Short = ({ of: one }: { readonly of: Machine }): ReactNode => {
   const most = one.readings.reduce((so, its) => (near(its) > near(so) ? its : so));
   return (
     <>
-      <Name of={one} />
+      <Name of={{ ...one, projects: undefined }} />
       <span className="gg-columns" aria-hidden="true">
         {one.readings.map((its) => (
           <i key={its.name} className={over(its) ? 'over' : undefined} style={{ '--of': its.of ?? 0 } as CSSProperties} />
@@ -140,7 +147,7 @@ export function Machines({ own, list }: { readonly own: Machine; readonly list: 
   return (
     <div className={`gg-part gg-machines in-${shape}`}>
       {[own, ...shown.map((one) => machineOf(one, doing.get(one.name)))].map((one) => (
-        <div key={one.id} className={one.look === 'bad' || one.look === 'off' ? `gg-machine late${shape === 'cell' ? ' gg-cell gg-rows' : ''}` : `gg-machine${shape === 'cell' ? ' gg-cell gg-rows' : ''}`} data-look={one.look} title={shape === 'short' ? [one.address, ...one.readings.map(({ name, of }) => `${name} ${of === undefined ? NONE : share(of)}`)].join(' · ') : one.title}>
+        <div key={one.id} className={one.look === 'bad' || one.look === 'off' ? `gg-machine late${shape === 'cell' ? ' gg-cell gg-rows' : ''}` : `gg-machine${shape === 'cell' ? ' gg-cell gg-rows' : ''}`} data-look={one.look} title={shape === 'short' ? [one.whole ?? one.address, ...one.readings.map(({ name, of }) => `${name} ${of === undefined ? NONE : share(of)}`)].join(' · ') : one.title}>
           {shape === 'short' ? (
             <Short of={one} />
           ) : (

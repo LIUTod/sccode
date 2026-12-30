@@ -9,6 +9,7 @@
  */
 
 import { existsSync, writeFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -50,7 +51,10 @@ export interface ServerView {
   readonly name: string;
   /** As it is given to ssh: `deploy@web-1.example:2222`. */
   readonly address: string;
+  /** The address it is known by: where it is reached, as far as that can be told. */
   readonly ip?: string;
+  /** What it calls itself within its own network, where that is another. */
+  readonly inner?: string;
   readonly system?: string;
   readonly cores?: number;
   /** Seconds since it was started. */
@@ -80,6 +84,8 @@ export interface ServerView {
   readonly notes: readonly ServerNote[];
   readonly patrol?: string;
   readonly looks: boolean;
+  /** The folders of the projects that work with it, the one that did last first. */
+  readonly projects: readonly string[];
   /** No command of a session gets there: see `SessionServer`. */
   readonly apart?: true;
 }
@@ -125,6 +131,8 @@ export interface SessionServer {
   readonly hosts: readonly string[];
   /** Where it listens there, when that is not 22. */
   readonly port?: number;
+  /** The folders of the projects that work with it. */
+  readonly projects?: readonly string[];
   readonly system?: string;
   /** It lets sccode in by what the person typed, and this system's ssh cannot share that way: no command gets there. */
   readonly apart?: true;
@@ -148,7 +156,10 @@ export interface Servers {
   answer(server: string | undefined, value: string | undefined): void;
   /** The one on its way in is given up. */
   leave(): void;
-  change(name: string, patch: ServerPatch): void;
+  /** What the person set for it; why its address is not taken. */
+  change(name: string, patch: ServerPatch): 'address' | 'there' | undefined;
+  /** This project works with it, or does no more; one that is not there is passed over. */
+  works(name: string, project: string, does?: boolean): void;
   /** No more is said of what is wrong now, until it is over. */
   hush(name: string): void;
   retry(name: string): void;
@@ -191,6 +202,10 @@ function systemSsh(env: Environment): string {
 
 const READINGS: readonly ServerReading[] = ['cpu', 'memory', 'disk'];
 
+/** Within a network of its own, and nowhere else. */
+const isInner = (ip: string): boolean => /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|f[cd])/i.test(ip);
+/** An address a proxy on this computer gives a name in place of its own: the range is kept for trying networks out. */
+const isStandIn = (ip: string): boolean => /^198\.1[89]\./.test(ip);
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Those a text names, by name or address, each as a word of its own: who said yes to the text said yes to them. */
 export const namedIn = (text: string, all: readonly SessionServer[]): readonly string[] =>
@@ -204,6 +219,8 @@ export const pointedAt = (text: string, all: readonly SessionServer[]): readonly
 export const CHECK_TOKENS = 200_000;
 const SAID: Readonly<Record<ServerReading, string>> = { cpu: 'CPU', memory: 'Memory', disk: 'Disk' };
 const share = (of: number): string => `${String(Math.round(of * 100))} %`;
+/** In a session's name, which is the same in every language: `web-1 · / 96%`. */
+const NAMED: Readonly<Record<ServerReading, string>> = { cpu: 'CPU', memory: 'RAM', disk: '/' };
 /** The session's name and what it is given, when sccode has a server looked into that is not well. */
 export function checkOf({ name, address, system, readings, services, trouble }: ServerView): { readonly title: string; readonly words: string } {
   const over = readings.filter(({ of, line }) => of >= line);
@@ -214,7 +231,7 @@ export function checkOf({ name, address, system, readings, services, trouble }: 
     ...bad.map((one) => `The ${one.kind} ${one.name} has failed.`),
   ];
   return {
-    title: `${name} · ${[...over.map(({ id }) => SAID[id]), ...bad.map((one) => one.name)].slice(0, 2).join(' · ')}`,
+    title: `${name} · ${[...over.map(({ id, of, at }) => `${at ?? NAMED[id]} ${String(Math.round(of * 100))}%`), ...bad.map((one) => one.name)].slice(0, 2).join(' · ')}`,
     words: `A check of the server ${name} (${[address, ...(system === undefined ? [] : [system])].join(', ')}), which sccode watches. No one is watching this run. ${found.join(' ')} Find out why by looking there; nothing can be changed in this run. End with the cause, what shows it, and what would mend it, for the person to decide.`,
   };
 }
@@ -273,7 +290,9 @@ export function openServers(setup: ServersSetup): Servers {
     key?: HostKey;
     asks?: ServerAsks & { readonly settle: (value: string | undefined) => void };
     system?: string;
-    ip?: string;
+    /** Where it is reached, by ssh's own word; and what it calls itself. */
+    at?: string;
+    own?: string;
     before?: { readonly look: Look; readonly at: number };
     last?: { readonly look: Look; readonly at: number; readonly busy: number; readonly net: { readonly down: number; readonly up: number }; readonly ms: number };
     /** What was read last, also once it is away. */
@@ -458,9 +477,13 @@ export function openServers(setup: ServersSetup): Servers {
         one.step = 'read';
         delete one.asks;
         break;
+      case 'at':
+        if (event.ip === undefined) delete one.at;
+        else one.at = event.ip;
+        break;
       case 'ready':
         one.system = event.system;
-        if (event.ip !== undefined) one.ip = event.ip;
+        if (event.ip !== undefined) one.own = event.ip;
         one.tries = 0;
         delete one.before;
         delete one.sought;
@@ -670,7 +693,7 @@ export function openServers(setup: ServersSetup): Servers {
           // Another machine, for all that is known: what was read and given there was of the one before. What happened to it stays.
           forget(had);
           stop(had);
-          for (const key of ['ip', 'system', 'key', 'stood', 'services'] as const) delete had[key];
+          for (const key of ['at', 'own', 'system', 'key', 'stood', 'services'] as const) delete had[key];
           const { parts: _parts, last: _last, ailing: _ailing, ...log } = had.log;
           had.log = { ...NO_LOG, ...log };
         }
@@ -690,6 +713,12 @@ export function openServers(setup: ServersSetup): Servers {
     }
   };
 
+  /** The address it is known by: as the person wrote it, else where ssh got to, else what it calls itself. */
+  const ipsOf = ({ its, alias, at, own }: Held): Pick<ServerView, 'ip' | 'inner'> => {
+    const written = alias ? '' : its.to.slice(its.to.lastIndexOf('@') + 1);
+    const ip = isIP(written) > 0 ? written : at !== undefined && !isStandIn(at) ? at : own;
+    return { ...(ip === undefined ? {} : { ip }), ...(own === undefined || own === ip || !isInner(own) ? {} : { inner: own }) };
+  };
   /** Let in by what the person typed, where a second connection cannot go through the first. */
   const apartNow = ({ by }: Held): boolean => process.platform === 'win32' && by !== undefined && by !== 'publickey';
   const viewOf = (one: Held): ServerView => {
@@ -702,7 +731,7 @@ export function openServers(setup: ServersSetup): Servers {
     return {
       name: its.name,
       address: shownAs(its),
-      ...(one.ip === undefined ? {} : { ip: one.ip }),
+      ...ipsOf(one),
       ...(one.system === undefined ? {} : { system: one.system }),
       ...(stood === undefined ? {} : { cores: stood.look.cores }),
       ...(last === undefined ? {} : { up: last.look.up, delay: last.ms, net: last.net }),
@@ -720,6 +749,7 @@ export function openServers(setup: ServersSetup): Servers {
       notes: one.log.notes,
       ...(its.patrol === undefined ? {} : { patrol: its.patrol }),
       looks: its.looks === true,
+      projects: its.projects ?? [],
       ...(apartNow(one) ? { apart: true } : {}),
     };
   };
@@ -752,10 +782,17 @@ export function openServers(setup: ServersSetup): Servers {
     if (one === undefined) throw new Error(`there is no server ${name}`);
     return one;
   };
-  const set = (name: string, { to, lines, ...more }: ServerPatch): void => {
+  /** Whether one of them, but for the one of this name, is at this address, also where one of the two is a name in the person's settings for ssh. */
+  const isThere = (address: Address, but?: string): boolean => {
+    const known = knownHosts(person);
+    const whole = (its: Address): string => shownAs((its.port === undefined ? known.find(({ name }) => name === its.to) : undefined) ?? its);
+    return [...held.values()].some(({ its }) => its.name !== but && whole(its) === whole(address));
+  };
+  const set = (name: string, { to, lines, ...more }: ServerPatch): 'address' | 'there' | undefined => {
     // An address as the person types it, with its port; of the lines, those that are told are other than they were.
     const address = to === undefined || to === null ? undefined : addressIn(to);
-    if (to !== undefined && address === undefined) throw new Error('its address cannot be used');
+    if (to !== undefined && address === undefined) return 'address';
+    if (address !== undefined && isThere(address, name)) return 'there';
     const patch: ServerPatch = { ...more, ...(address === undefined ? {} : { to: address.to, port: address.port ?? null }), ...(lines === undefined ? {} : { lines: lines === null ? null : { ...held.get(name)?.its.lines, ...lines } }) };
     if (!changeServer(home, name, patch)) throw new Error(`there is no server ${name}`);
     follow();
@@ -763,6 +800,7 @@ export function openServers(setup: ServersSetup): Servers {
     // Another line holds for what was read last.
     if (one !== undefined && patch.lines !== undefined) measure(one);
     changed(one);
+    return undefined;
   };
   follow();
 
@@ -794,7 +832,7 @@ export function openServers(setup: ServersSetup): Servers {
       const known = its === undefined ? undefined : knownHosts(person).find(({ name }) => name === typed);
       const address: Address | undefined = known !== undefined ? { to: known.name } : its === undefined ? addressIn(typed) : undefined;
       if (address === undefined) return 'address';
-      if ([...held.values()].some(({ its }) => its.to === address.to && its.port === address.port)) return 'there';
+      if (isThere(address)) return 'there';
       // A name of the person's own settings typed by hand means what it means to them.
       const theirs = known !== undefined || (address.port === undefined && knownHosts(person).some(({ name }) => name === address.to));
       const name = theirs ? address.to : nameFor(address.to, [...held.keys()]);
@@ -818,6 +856,13 @@ export function openServers(setup: ServersSetup): Servers {
       changed();
     },
     change: set,
+    works(name, project, does = true) {
+      const one = held.get(name);
+      const had = one?.its.projects ?? [];
+      if (one === undefined || (does ? had[0] === project : !had.includes(project))) return;
+      const others = had.filter((other) => other !== project);
+      set(name, { projects: does ? [project, ...others] : others });
+    },
     hush(name) {
       must(name).quiet = true;
       changed(must(name));
@@ -865,7 +910,7 @@ export function openServers(setup: ServersSetup): Servers {
           const itself = bare(own?.to ?? its.to);
           const port = own?.port ?? its.port;
           const hosts = [...new Set([itself, ...theirs.filter(({ to, port }) => bare(to) === itself && (alias || (port ?? 22) === (its.port ?? 22))).map(({ name }) => name)])].filter((host) => host !== its.name);
-          return { name: its.name, address: shownAs(its), hosts, ...(port === undefined ? {} : { port }), ...(one.system === undefined ? {} : { system: one.system }), ...(apartNow(one) ? { apart: true } : {}) };
+          return { name: its.name, address: shownAs(its), hosts, ...(port === undefined ? {} : { port }), ...(its.projects === undefined ? {} : { projects: its.projects }), ...(one.system === undefined ? {} : { system: one.system }), ...(apartNow(one) ? { apart: true } : {}) };
         });
       },
       way: () => (held.size === 0 ? undefined : standing?.way),

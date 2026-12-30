@@ -10,7 +10,7 @@ import type { Script } from './kit.ts';
 
 const unit = (name: string, is: 'running' | 'failed', restarts = 0): string => `Id=${name}.service\nActiveState=${is === 'running' ? 'active' : 'failed'}\nSubState=${is}\nNRestarts=${String(restarts)}\nActiveEnterTimestampMonotonic=1000000`;
 const SHOP: MadeUpServer = {
-  system: 'Ubuntu 24.04', cpu: 0.42, memory: 0.61, disk: 0.58,
+  system: 'Ubuntu 24.04', at: '203.0.113.12', own: '10.0.4.12', cpu: 0.42, memory: 0.61, disk: 0.58,
   services: ['nginx', 'postgresql', 'shop-worker'].map((name) => unit(name, 'running', name === 'shop-worker' ? 3 : 0)).join('\n\n'),
   programs: { 'shop-worker': 9.8e9, postgres: 1.4e9, nginx: 6e7 },
   runs: {
@@ -23,11 +23,11 @@ const PLAIN: MadeUpServer = { system: 'Debian 12', services: ['nginx', 'cron'].m
 const TIMED_OUT = 'ssh: connect to host web-2.shop.test port 22: Operation timed out';
 const WORLD: Readonly<Record<string, MadeUpServer>> = {
   'web-1.shop.test': SHOP,
-  'db.shop.test': { ...PLAIN, cpu: 0.18, memory: 0.74, disk: 0.41, password: 'open sesame', runs: { 'df -h': 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/vda1       200G   82G  118G  41% /\n' } },
+  'db.shop.test': { ...PLAIN, at: '203.0.113.20', own: '10.0.4.20', cpu: 0.18, memory: 0.74, disk: 0.41, password: 'open sesame', runs: { 'df -h': 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/vda1       200G   82G  118G  41% /\n' } },
   'web-2.shop.test': { ...PLAIN, down: TIMED_OUT },
-  'staging.shop.test': { ...PLAIN, cpu: 0.06, memory: 0.31, disk: 0.22, unknown: true },
-  'nas.shop.test': { ...PLAIN, cpu: 0.05, memory: 0.22, disk: 0.71 },
-  ...Object.fromEntries(Array.from({ length: 6 }, (_, n) => [`job-${String(n + 1)}.shop.test`, { ...PLAIN, cpu: 0.1 + n * 0.12, memory: 0.3 + n * 0.07, disk: 0.2 + n * 0.05 }])),
+  'staging.shop.test': { ...PLAIN, at: '198.51.100.8', own: '198.51.100.8', cpu: 0.06, memory: 0.31, disk: 0.22, unknown: true },
+  'nas.shop.test': { ...PLAIN, at: '192.168.1.20', own: '192.168.1.20', cpu: 0.05, memory: 0.22, disk: 0.71 },
+  ...Object.fromEntries(Array.from({ length: 6 }, (_, n) => [`job-${String(n + 1)}.shop.test`, { ...PLAIN, at: `203.0.113.${String(31 + n)}`, own: `10.0.4.${String(31 + n)}`, cpu: 0.1 + n * 0.12, memory: 0.3 + n * 0.07, disk: 0.2 + n * 0.05 }])),
 };
 let made: ReturnType<typeof madeUpSsh> | undefined;
 /** What the host is given in place of the system's ssh and of the person's own settings for it. */

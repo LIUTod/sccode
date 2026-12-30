@@ -92,7 +92,7 @@ function rowsFor(query: string, project: string, session: string, around: Around
       };
     });
   const machines = (choosing === undefined ? servers.get().list : [])
-    .filter(({ name, apart }) => apart !== true && name.toLowerCase().includes(wanted))
+    .filter(({ name, ip = '', apart }) => apart !== true && (name.toLowerCase().includes(wanted) || ip.includes(wanted)))
     .slice(0, query === '' ? 3 : 5)
     .map((one): MentionRow => ({ key: `server ${one.name}`, kind: 'server', name: one.name, where: one.address, when: lineOf(one), mention: { text: `@${one.name}`, kind: 'server' } }));
   return [...machines, ...inProject, ...sessions, ...remembered];

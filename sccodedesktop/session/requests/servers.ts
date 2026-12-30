@@ -26,8 +26,10 @@ export type Requests =
   | { readonly kind: 'server-checked'; readonly server: string; readonly session: string }
   /** A terminal of the person's on it, among those of the project. */
   | { readonly kind: 'server-terminal'; readonly server: string; readonly project: string }
-  /** Those a session is joined to, after one was joined or left. */
-  | { readonly kind: 'session-servers'; readonly session: string; readonly join?: string; readonly leave?: string };
+  /** A project of the person's works with it from now on; `off`: no more. */
+  | { readonly kind: 'server-project'; readonly server: string; readonly project: string; readonly off?: true }
+  /** Those a session is joined to, after one was joined or left. `only`: this session alone, its project is not one that works with it. */
+  | { readonly kind: 'session-servers'; readonly session: string; readonly join?: string; readonly leave?: string; readonly only?: true };
 
 interface Now {
   readonly servers: readonly ServerView[];
@@ -36,7 +38,7 @@ interface Now {
 export type Answers =
   | Now
   | { readonly known: readonly KnownHost[] }
-  /** Why it is not added: `address`: it is no address; `there`: it was added already. */
+  /** Why it is not added, or its address not changed: `address`: it is none; `there`: one with it is there already. */
   | { readonly serverNot?: 'address' | 'there' }
   | { readonly terminal: TerminalView }
   | { readonly joined: readonly string[] }
@@ -50,7 +52,7 @@ export type Notices =
   | { readonly notice: 'session-servers'; readonly session: string; readonly joined: readonly string[] };
 
 export const servers = (parts: HostParts): HostArea<Requests, Answers> => ({
-  kinds: ['servers', 'server-known', 'server-add', 'server-answer', 'server-change', 'server-do', 'server-checked', 'server-terminal', 'session-servers'],
+  kinds: ['servers', 'server-known', 'server-add', 'server-answer', 'server-change', 'server-do', 'server-checked', 'server-terminal', 'server-project', 'session-servers'],
   async handle(request) {
     const { servers: all } = parts;
     switch (request.kind) {
@@ -68,9 +70,10 @@ export const servers = (parts: HostParts): HostArea<Requests, Answers> => ({
       case 'server-answer':
         all.answer(request.server, request.value);
         return {};
-      case 'server-change':
-        all.change(request.server, request.patch);
-        return {};
+      case 'server-change': {
+        const serverNot = all.change(request.server, request.patch);
+        return serverNot === undefined ? {} : { serverNot };
+      }
       case 'server-do': {
         const { what, server } = request;
         if (what === 'leave') all.leave();
@@ -103,16 +106,24 @@ export const servers = (parts: HostParts): HostArea<Requests, Answers> => ({
         });
         return { terminal: one.view() };
       }
+      case 'server-project': {
+        const project = real(request.project);
+        if (request.off !== true && !existsSync(project)) throw new Error(`the project folder is not there: ${request.project}`);
+        all.works(request.server, project, request.off !== true);
+        return {};
+      }
       case 'session-servers': {
         const session = parts.known(request.session);
         if (request.leave !== undefined) session.leaveServer(request.leave);
-        if (request.join !== undefined && !session.joinServer(request.join)) throw new Error(`there is no server ${request.join}`);
+        if (request.join !== undefined && !session.joinServer(request.join, request.only)) throw new Error(`there is no server ${request.join}`);
         return { joined: session.servers() };
       }
     }
   },
   heard(session, event) {
-    if (event.kind === 'servers') parts.tell({ notice: 'session-servers', session: session.id, joined: event.servers });
+    if (event.kind !== 'servers') return;
+    for (const name of event.came ?? []) parts.servers.works(name, session.belongs);
+    parts.tell({ notice: 'session-servers', session: session.id, joined: event.servers });
   },
   beat: (now) => parts.servers.beat(now),
   close: () => parts.servers.close(),

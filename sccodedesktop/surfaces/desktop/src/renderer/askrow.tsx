@@ -14,7 +14,7 @@ import { askedFor, KEY_WHAT } from './approving.ts';
 import { WAITING_DOTS, WAITING_TAGS, type WaitingRow } from './benchrows.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';
-import { ServerMark } from './servermark.tsx';
+import { ServerIp, ServerMark } from './servermark.tsx';
 import { askedThere } from './servers.ts';
 import { thereWords } from './serverwords.ts';
 import { actions } from './store.ts';
@@ -148,6 +148,7 @@ function There({ text }: { readonly text: string }) {
   return far === undefined ? null : (
     <p className="sv-on">
       <ServerMark name={far.server} />
+      <ServerIp of={far.server} />
       {thereWords(far.joins)}
     </p>
   );

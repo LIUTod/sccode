@@ -16,6 +16,9 @@ export interface MadeUpServer {
   readonly memory?: number;
   readonly disk?: number;
   readonly system?: string;
+  /** Where it is reached; null: through another program, and ssh does not know. And what it calls itself. */
+  readonly at?: string | null;
+  readonly own?: string | null;
   /** It cannot begin a program: what is read there with one is not said. */
   readonly choked?: true;
   /** So many milliseconds until it answers. */
@@ -93,7 +96,7 @@ if (command !== 'sh') {
   }
   const by = first.password === undefined ? 'publickey' : 'password';
   if (first.older === true) say('debug1: Authentication succeeded (' + by + ').');
-  say('Authenticated to ' + host + ' ([192.0.2.9]:22)' + (first.older === true ? '' : ' using "' + by + '"') + '.');
+  say('Authenticated to ' + host + ' (' + (first.at === null ? 'via proxy' : '[' + (first.at ?? '192.0.2.9') + ']:22') + ')' + (first.older === true ? '' : ' using "' + by + '"') + '.');
   let had = '', mark, busy = 0, all = 0, sent = 0, looks = 0;
   const out = (lines) => process.stdout.write(lines.filter((one) => one !== undefined && one !== '').join('\\n') + '\\n');
   const look = (wanted) => {
@@ -116,7 +119,7 @@ if (command !== 'sh') {
       mark = begins[1];
       had = had.slice(script + 13);
       const [os, version = ''] = (of().system ?? 'Debian 12').split(' ');
-      out(['Welcome to ' + host, '@' + mark + ' here', 'NAME="' + os + '"', 'VERSION_ID="' + version + '"', 'ip 192.0.2.1 50000 192.0.2.9 22', '@' + mark + ' ready']);
+      out(['Welcome to ' + host, '@' + mark + ' here', 'NAME="' + os + '"', 'VERSION_ID="' + version + '"', 'ip' + (first.own === null ? '' : ' 192.0.2.1 50000 ' + (first.own ?? '192.0.2.9') + ' 22'), '@' + mark + ' ready']);
     }
     const lines = had.split('\\n');
     had = lines.pop();

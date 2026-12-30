@@ -233,6 +233,7 @@ const REQUESTS = [
   'server-checked',
   'server-do',
   'server-known',
+  'server-project',
   'server-terminal',
   'servers',
   'service-approve',

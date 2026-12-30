@@ -37,6 +37,17 @@ test('what the person wrote in the file stays: an entry that cannot be used, and
   });
 });
 
+test('the projects that work with it are folders, each once; what is no folder is passed over', () => {
+  const home = newHome();
+  addServer(home, { name: 'db', to: 'db', added: ADDED });
+  changeServer(home, 'db', { projects: ['/work/shop', '/work/api', '/work/shop'] });
+  expect(readServers(home)[0]!.projects).toEqual(['/work/shop', '/work/api']);
+  changeServer(home, 'db', { projects: [] });
+  expect(readServers(home)).toEqual([{ name: 'db', to: 'db', added: ADDED }]);
+  writeFileSync(join(home.root, 'servers.json'), JSON.stringify({ servers: [{ name: 'db', to: 'db', added: ADDED, projects: [7, '', '/work/api'] }] }));
+  expect(readServers(home)[0]!.projects).toEqual(['/work/api']);
+});
+
 test('a file that is no list of servers says so, and is not written over', () => {
   const home = newHome();
   const path = join(home.root, 'servers.json');

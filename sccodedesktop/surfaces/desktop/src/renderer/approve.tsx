@@ -27,6 +27,7 @@ import { focusInput } from './inputs.ts';
 import { keyOf, ruleWords, type KeyWhat, type PageAct } from './keyed.ts';
 import { live } from './live.ts';
 import { causeOf } from './problems.ts';
+import { ServerIp } from './servermark.tsx';
 import { askedThere } from './servers.ts';
 import { thereWords } from './serverwords.ts';
 import { actions, useStore, type Question } from './store.ts';
@@ -433,6 +434,7 @@ export function KeyCard({ card, cards, waiting, row, writing, enter, refuse }: {
         <span>
           {keys.length > 1 ? t('待批准 {n} 项', { n: keys.length }) : t('待批准')} · {far === undefined ? t(KEY_WHAT[what]) : far.joins ? t('接入 {name} 并运行命令', { name: far.server }) : t('在 {name} 上运行命令', { name: far.server })}
         </span>
+        {far === undefined ? null : <ServerIp of={far.server} />}
         <OfMember name={question.member} />
         <span className="spacer" />
         {same.length > 1 ? (

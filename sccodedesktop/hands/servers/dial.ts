@@ -31,6 +31,8 @@ export type DialEvent =
   | { readonly kind: 'reached'; readonly key: HostKey }
   /** It let them in; `by`: `publickey`, `password`. */
   | { readonly kind: 'in'; readonly by: string }
+  /** The address it is reached at from here; none where another host or program goes there. */
+  | { readonly kind: 'at'; readonly ip?: string }
   | ({ readonly kind: 'ready' } & Greeting)
   /** One look; `ms`: how long the way there and back took. */
   | { readonly kind: 'look'; readonly look: Look; readonly ms: number }
@@ -214,6 +216,8 @@ export function dial(setup: DialSetup): Dial {
       heard({ kind: 'in', by });
       wait();
     }
+    const [there, ip] = /^Authenticated to .+? \((?:\[([^\]]+)\]:\d+|via proxy)\)/.exec(text) ?? [];
+    if (there !== undefined) heard({ kind: 'at', ...(ip === undefined ? {} : { ip }) });
   };
 
   if (shared !== undefined) rmSync(shared, { force: true });

@@ -57,7 +57,7 @@ import { TabCard, useStands } from './tabcard.tsx';
 import { isReopen, railKeys, type RailKey } from './tabkeys.ts';
 import { KEYS as TAB_KEYS, TabMenu } from './tabmenu.tsx';
 import { RAIL_USAGE, RailUsage, useUsed } from './railusage.tsx';
-import { needing, servers } from './servers.ts';
+import { calling, servers } from './servers.ts';
 import { nav, openSettings, type Nav } from './settings/nav.ts';
 import { useTabName, useTabs } from './tabnames.ts';
 import { TabSwitch } from './tabswitch.tsx';
@@ -408,7 +408,7 @@ function Rail() {
   // Its button gone, the rail keeps its Tab stop.
   const focus = last === RAIL_UPDATE && !fresh ? SETTINGS.id : last;
   const models = nav.use(atModels);
-  const needs = servers.use((now) => needing(now.list));
+  const needs = servers.use((now) => calling(now.list));
   const all = [...RAIL, SETTINGS];
   const button = (item: RailItem) => {
     // One is lit: a window of the whole app over the workbench is where the person is, not the workbench under it.

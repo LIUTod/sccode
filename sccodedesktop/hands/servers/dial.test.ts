@@ -97,11 +97,11 @@ describe('a connection', () => {
     open.look();
     open.look(['s']);
     await until(() => kinds().includes('look'));
-    expect(kinds()).toEqual(['reached', 'in', 'ready', 'look']);
+    expect(kinds()).toEqual(['reached', 'in', 'at', 'ready', 'look']);
     expect(events[0]).toEqual({ kind: 'reached', key: { kind: 'ED25519', print: 'SHA256:p2QmXc7Rk1vT9dLw4ZbNf8sYh3GjUe6AqKo5xMiVtBE' } });
-    expect(events.slice(1, 3)).toEqual([{ kind: 'in', by: 'publickey' }, { kind: 'ready', system: 'Debian 12', ip: '192.0.2.9' }]);
+    expect(events.slice(1, 4)).toEqual([{ kind: 'in', by: 'publickey' }, { kind: 'at', ip: '192.0.2.9' }, { kind: 'ready', system: 'Debian 12', ip: '192.0.2.9' }]);
     // Both were asked for before it was there: one look, with what either wanted.
-    expect(events[3]).toMatchObject({ look: { cores: 2, memory: { used: 8_192_000_000 }, services: { others: 1 } } });
+    expect(events[4]).toMatchObject({ look: { cores: 2, memory: { used: 8_192_000_000 }, services: { others: 1 } } });
     expect(asked).toEqual([]);
     if (shared !== undefined) expect(existsSync(shared)).toBe(true);
 
@@ -124,7 +124,7 @@ describe('a connection', () => {
     const { open, kinds, events } = await dialled({ older: true, password: 'made-up' }, ['made-up']);
     open.look();
     await until(() => kinds().includes('look'));
-    expect(kinds()).toEqual(['reached', 'in', 'ready', 'look']);
+    expect(kinds()).toEqual(['reached', 'in', 'at', 'ready', 'look']);
     expect(events[1]).toEqual({ kind: 'in', by: 'password' });
   });
 
@@ -141,14 +141,14 @@ describe('a connection', () => {
     const { open, kinds, made } = await dialled({ slow: 600 }, [], 250);
     open.look();
     await until(() => kinds().includes('look'));
-    expect(kinds()).toEqual(['reached', 'in', 'ready', 'late', 'look']);
+    expect(kinds()).toEqual(['reached', 'in', 'at', 'ready', 'late', 'look']);
     made.set({ 'web-1.example': { choked: true } });
     open.look();
-    await until(() => kinds().length === 6);
+    await until(() => kinds().length === 7);
     made.set({ 'web-1.example': {} });
     open.look();
-    await until(() => kinds().length === 7);
-    expect(kinds().slice(5)).toEqual(['late', 'look']);
+    await until(() => kinds().length === 8);
+    expect(kinds().slice(6)).toEqual(['late', 'look']);
   });
 
   test('one that is closed says nothing more, and one whose server says nothing is given up', async () => {

@@ -1,6 +1,6 @@
 /** The person's servers, asked for by a face: adding one, how it stands, the sessions joined to it, and what sccode looks into by itself. */
 
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -27,7 +27,7 @@ const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap
 const said = (text: string): Answer => ({ said: [{ type: 'text', text }], calls: [], cost: {}, finish: 'end' });
 
 async function setup(world: Readonly<Record<string, MadeUpServer>>, answers: (Answer | ((request: ModelRequest) => Answer | Promise<Answer>))[] = []) {
-  const root = mkdtempSync(join(tmpdir(), 'sccode-asked-'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'sccode-asked-')));
   made.push(root);
   const project = join(root, 'project');
   mkdirSync(project);
@@ -74,7 +74,9 @@ describe('the servers, asked for', () => {
     expect(await ask({ kind: 'server-change', server: 'web-1', patch: { lines: { cpu: 0.5 } } })).toMatchObject({ ok: true });
     expect(await ask({ kind: 'server-change', server: 'web-1', patch: { lines: { disk: 0.7 } } })).toMatchObject({ ok: true });
     expect((await servers())[0]!.readings.map(({ line }) => line)).toEqual([0.5, 0.9, 0.7]);
-    expect(await ask({ kind: 'server-change', server: 'web-1', patch: { to: 'two words' } })).toMatchObject({ ok: false, error: 'its address cannot be used' });
+    expect(await ask({ kind: 'server-change', server: 'web-1', patch: { to: 'two words' } })).toMatchObject({ ok: true, serverNot: 'address' });
+    expect(await ask({ kind: 'server-change', server: 'web-1', patch: { to: 'db.example' } })).toMatchObject({ ok: true, serverNot: 'there' });
+    expect((await servers())[0]).toMatchObject({ name: 'web-1', address: 'web-1.example' });
     expect(await ask({ kind: 'server-change', server: 'web-1', patch: { to: 'ops@web-9.example -p 2222' } })).toMatchObject({ ok: true });
     expect((await servers())[0]).toMatchObject({ name: 'web-1', address: 'ops@web-9.example:2222' });
     await until(async () => (await servers())[0]!.state === 'away');
@@ -104,6 +106,77 @@ describe('the servers, asked for', () => {
     const { lines } = readRecord(sessionFolder(home, check));
     expect(lines.filter((line) => line.kind === 'set').map((line) => [line.what, line.to])).toEqual(expect.arrayContaining([['servers', ['web-1']], ['permission', 'read-only']]));
     expect(JSON.stringify(asked[1])).toContain('A check of the server web-1 (web-1.example, Debian 12), which sccode watches. No one is watching this run. Disk (/) is at 97 %, its line is 90 %.');
+  }, 30_000);
+
+  it('the project of a session that is joined to one works with it from then on: named, begun there or allowed; what was handed over is no such word', async () => {
+    const { ask, add, begin, servers, project, root } = await setup({ 'web-1.example': {} });
+    await add('web-1.example');
+    const projects = async (): Promise<readonly string[]> => (await servers())[0]!.projects;
+    expect(await projects()).toEqual([]);
+    const first = await begin();
+    await ask({ kind: 'session-servers', session: first, join: 'web-1', only: true });
+    expect(await projects()).toEqual([]);
+    const session = await begin();
+    await ask({ kind: 'session-servers', session, join: 'web-1' });
+    expect(await projects()).toEqual([project]);
+    // It leaves the session, and the project all the same works with it.
+    await ask({ kind: 'session-servers', session, leave: 'web-1' });
+    expect(await projects()).toEqual([project]);
+    const other = join(root, 'other');
+    mkdirSync(other);
+    const { session: beside } = await ask<{ session: string }>({ kind: 'open', project: other });
+    await ask({ kind: 'send', session: beside, text: 'Is @web-1 well?' });
+    expect(await projects()).toEqual([other, project]);
+    expect(await ask({ kind: 'server-project', server: 'web-1', project: other, off: true })).toMatchObject({ ok: true });
+    expect(await projects()).toEqual([project]);
+    expect(await ask({ kind: 'server-project', server: 'web-1', project: join(root, 'nowhere') })).toMatchObject({ ok: false });
+    await ask({ kind: 'server-project', server: 'web-1', project: other });
+    expect(await projects()).toEqual([other, project]);
+  }, 30_000);
+
+  it('a session of a project that works with one is told of it, and that a command there asks; joined, it is told that alone', async () => {
+    const { ask, add, begin, asked, notices, project } = await setup({ 'web-1.example': {}, 'db.example': {} });
+    await add('web-1.example');
+    await add('db.example');
+    const over = (n: number) => until(() => notices.filter((one) => one.notice === 'turn' && !one.running).length === n);
+    const plain = await begin();
+    await ask({ kind: 'send', session: plain, text: 'hello' });
+    await over(1);
+    expect(JSON.stringify(asked[0])).not.toContain('web-1');
+    await ask({ kind: 'server-project', server: 'web-1', project });
+    const session = await begin();
+    await ask({ kind: 'send', session, text: 'hello' });
+    await over(2);
+    const known = "Servers of the person's this project works with, this session not: web-1 (web-1.example, Debian 12).";
+    expect(JSON.stringify(asked[1])).toContain(known);
+    expect(JSON.stringify(asked[1])).not.toContain('db.example');
+    await ask({ kind: 'send', session, text: 'Look at @web-1.' });
+    await over(3);
+    const now = JSON.stringify(asked.at(-1)!.messages.slice(asked[1]!.messages.length));
+    expect(now).toContain("Servers of the person's this session works on: web-1");
+    expect(now).not.toContain('No longer so');
+    expect(now).not.toContain('this project works with');
+  }, 30_000);
+
+  it('one is looked into in the project that works with it, not in the one last worked in', async () => {
+    const { ask, add, begin, asked, notices, project, root, ssh, home } = await setup({ 'web-1.example': {} }, [said('hello'), said('hello')]);
+    await add('web-1.example');
+    await ask({ kind: 'server-project', server: 'web-1', project });
+    const last = join(root, 'last');
+    mkdirSync(last);
+    await begin();
+    const { session } = await ask<{ session: string }>({ kind: 'open', project: last });
+    await ask({ kind: 'send', session, text: 'hello' });
+    await until(() => notices.some((one) => one.notice === 'turn' && !one.running));
+    await ask({ kind: 'server-change', server: 'web-1', patch: { looks: true } });
+    ssh.set({ 'web-1.example': { disk: 0.97 } });
+    await until(() => asked.length > 1);
+    const noted = () => notices.findLast((one) => one.notice === 'servers')?.changed[0]?.notes.find((one) => one.kind === 'check');
+    await until(() => noted() !== undefined);
+    const its = (noted() as { session: string }).session;
+    expect(readRecord(sessionFolder(home, its)).lines[0]).toMatchObject({ kind: 'session', project });
+    const { sessions } = await ask<{ sessions: readonly { readonly id: string; readonly title: string }[] }>({ kind: 'sessions' });
+    expect(sessions.find(({ id }) => id === its)?.title).toBe('web-1 · / 97%');
   }, 30_000);
 
   it('named with @ in what the person says, one is joined at once; the address of one is no such word', async () => {

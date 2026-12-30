@@ -3,6 +3,7 @@
 import type { CSSProperties } from 'react';
 
 import { Icon } from './icons.tsx';
+import { servers } from './onserver.ts';
 import { useTurned } from './rolled.tsx';
 
 /** `row`: it stands among others of a row, which keep their own distance. */
@@ -12,6 +13,12 @@ export const ServerMark = ({ name, row = false }: { readonly name: string; reado
     {name}
   </span>
 );
+
+/** The address it is known by, where it is asked about: a name may be one of several alike. */
+export function ServerIp({ of }: { readonly of: string }) {
+  const ip = servers.use((now) => now.list.find(({ name }) => name === of)?.ip);
+  return ip === undefined || ip === of ? null : <span className="sv-ip">{ip}</span>;
+}
 
 /**
  * How much there is of something now. It goes to where the next reading puts it, and a light goes along it once as that

@@ -20,7 +20,7 @@ async function opened(list: readonly ServerView[] = [], said: Readonly<Record<st
 
 const SINCE = new Date(Date.now() - 125_000).toISOString();
 const view = (more: Partial<ServerView> = {}): ServerView => ({
-  name: 'web-1', address: 'deploy@192.0.2.10', system: 'Ubuntu 24.04', cores: 4, state: 'ok', looks: false, services: [], others: 0, notes: [],
+  name: 'web-1', address: 'deploy@192.0.2.10', system: 'Ubuntu 24.04', cores: 4, state: 'ok', looks: false, projects: [], services: [], others: 0, notes: [],
   readings: [{ id: 'cpu', of: 0.42, line: 0.9, past: [] }, { id: 'memory', of: 0.61, line: 0.9, used: 9.8e9, all: 16e9, past: [] }, { id: 'disk', of: 0.58, line: 0.85, past: [] }],
   ...more,
 });
@@ -29,13 +29,15 @@ const shell = (id: string, command: string) => ({ id, tool: 'shell', args: { com
 
 describe('the servers in the window', () => {
   it('one look: what waits for the person first, then what sccode does there, then how it is', async () => {
-    const { lookOf, needing, needs, overIn } = await opened();
+    const { calling, lookOf, needing, needs, overIn } = await opened();
     const asks = { kind: 'password', text: '' } as const;
     expect([view(), over(), view({ state: 'away' }), view({ state: 'comes' }), view({ state: 'off' })].map((one) => lookOf(one))).toEqual(['ok', 'wait', 'bad', 'live', 'off']);
     expect(lookOf(over(), 'live')).toBe('live');
     expect(lookOf(over({ asks }), 'live')).toBe('wait');
     expect([view(), view({ state: 'comes' }), over(), view({ state: 'away' }), view({ asks })].map(needs)).toEqual([false, false, true, true, true]);
-    expect(needing([view(), over(), over({ quiet: true })])).toBeLessThanOrEqual(2);
+    // One they want to hear no more of still needs them, and calls for them no more.
+    expect(needing([view(), over(), over({ quiet: true })])).toBe(2);
+    expect(calling([view(), over(), over({ quiet: true })])).toBe(1);
     expect(overIn(over())?.id).toBe('memory');
     expect(overIn(view())).toBeUndefined();
   });
@@ -74,6 +76,10 @@ describe('the servers in the window', () => {
     expect(lineOf(view())).toBe('CPU 42% · 内存 61%');
     expect(lineOf(over())).toBe('内存 93%');
     expect(lineOf(view(), true)).toBe('会话正在使用');
+    // With nothing to say of it, the address it is known by; one that is named by it says how it is.
+    expect(lineOf(view({ ip: '203.0.113.12' }))).toBe('203.0.113.12');
+    expect(lineOf(over({ ip: '203.0.113.12' }))).toBe('内存 93%');
+    expect(lineOf(view({ name: '203.0.113.12', ip: '203.0.113.12' }))).toBe('CPU 42% · 内存 61%');
     expect(lineOf(view({ state: 'away', why: 'timeout', since: SINCE }))).toBe('连接超时 · 2 分钟');
     expect(lineOf(view({ asks: { kind: 'print', text: '' } }))).toBe('待确认指纹');
     expect(troubleTitle(over())).toBe('内存 93%，已持续 2 分钟');
@@ -105,6 +111,27 @@ describe('the servers in the window', () => {
       for (const news of [notes[1], notes[3], notes[5]]) expect(newsWords(news as never).length).toBeGreaterThan(3);
       for (const is of ['ok', 'wait', 'bad'] as const) expect(serviceWords({ name: 'nginx', kind: 'service', is, again: 2 }).look).toBe(is === 'ok' ? 'ok' : is);
     }
+  });
+
+  it('what it is reached by, whose work it is, and where a new session about it begins', async () => {
+    const { projectFor, projectNames, reachedAt } = await opened();
+    expect(reachedAt(view({ address: 'deploy@web-1.example', ip: '203.0.113.12' }))).toBe('203.0.113.12 · deploy@web-1.example');
+    expect(reachedAt(view({ ip: '192.0.2.10' }))).toBe('deploy@192.0.2.10');
+    expect(reachedAt(view())).toBe('deploy@192.0.2.10');
+    expect(projectNames(view({ projects: ['/p/shop', '/p/api'] }))).toBe('shop、api');
+    expect(projectNames(view())).toBe('');
+    const its = view({ projects: ['/p/shop', '/p/api'] });
+    expect([projectFor(its, '/p/api'), projectFor(its, '/p/notes'), projectFor(its, undefined), projectFor(view(), '/p/notes'), projectFor(view(), undefined)]).toEqual(['/p/api', '/p/shop', '/p/shop', '/p/notes', undefined]);
+  });
+
+  it('an address that is not taken says why, and nothing at the top', async () => {
+    const { serverActions, asked, serve } = await opened([view()], { 'server-change': { serverNot: 'there' } });
+    const { getState } = await import('./store.ts');
+    const why = serverActions.move('web-1', 'db.example');
+    await serve();
+    expect(await why).toBe('此服务器已添加');
+    expect(asked.at(-1)).toMatchObject({ kind: 'server-change', server: 'web-1', patch: { to: 'db.example' } });
+    expect(getState().message).toBeUndefined();
   });
 
   it('the way in: done up to where it stands, the one that waits or broke, the rest still to come', async () => {

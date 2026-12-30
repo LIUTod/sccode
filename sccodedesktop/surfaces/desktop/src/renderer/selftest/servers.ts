@@ -7,6 +7,7 @@ import { bridge } from '../bridge.ts';
 import { closeSmallWindow } from '../panels.tsx';
 import { NO_BACKING, setPrefs } from '../prefs.ts';
 import { serverActions, servers, type ServerView } from '../servers.ts';
+import { bench } from '../bench.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { aligned } from './aligned.ts';
 import { daylight, hang, painted } from './hang.ts';
@@ -20,6 +21,17 @@ const one = (name: string): ServerView | undefined => servers.get().list.find((i
 const row = (name: string): string => text(`.ext-list [data-server="${name}"] small`);
 const page = (name: string): boolean => present(`.ext-one[data-of="${name}"]`);
 const machines = (): string[] => all('.gg-machine').map((its) => its.textContent ?? '');
+const own = (name: string): string => text(`.ext-list [data-server="${name}"] .ext-named i`);
+/** One of a menu that is open. */
+const choose = async (name: string): Promise<void> => {
+  const its = (): HTMLElement | undefined => all('[role="menuitem"]').find((item) => (item.textContent ?? '').includes(name));
+  await until(() => its() !== undefined, 3000);
+  its()?.click();
+};
+const more = async (name: string): Promise<void> => {
+  click('.panel [data-act="more"]');
+  await choose(name);
+};
 /** Nothing in the page goes over its edge. */
 const fits = (): boolean => {
   const edge = find('.panel .ext-page')?.getBoundingClientRect();
@@ -43,10 +55,14 @@ const open = async (name: string): Promise<void> => {
 
 export const walk: AreaWalk = {
   titles: {
+    'servers-none-thin': '工作台，只有本機，365 寬、英文',
     'servers-none': '還沒有服務器：輸入框、本機 SSH 配置裡的兩台', 'none-known': '兩台都列著，有用戶、地址和端口', 'add-focus': '點「添加服务器」以後焦點在輸入框', 'page-fits': '內容不超出窗口的寬',
     'servers-wrong': '地址寫錯：原因在輸入框下面', 'wrong-said': '寫著格式，輸入的還在',
     'servers-print': '首次連接：指紋要人確認', 'print-shown': '連接過程停在指紋，寫著指紋本身', 'print-not-kept': '還沒有加進清單',
-    'servers-added': '加進來了：讀數、最近 24 小時、服務和容器、記錄、巡檢', 'added-reads': '三項讀數和網絡都有', 'added-off': '巡檢沒有打開，超過閾值時只通知',
+    'servers-added': '加進來了：讀數、最近 24 小時、服務和容器、記錄、巡檢', 'added-reads': '三項讀數和網絡都有', 'added-off': '巡檢沒有打開，超過閾值時只通知', 'added-ip': '標題和列表裡寫著連得到的 IP，內網地址在下面',
+    'servers-address': '修改地址：用不了的寫明原因，輸入框還在', 'address-said': '寫著此服務器已添加，頂上沒有提示', 'address-kept': '改回原來的，IP 還在',
+    'servers-paused': '暫停監測', 'paused-said': '列表寫著已暫停監測，繼續後有讀數',
+    'servers-projects': '項目：手動添加一個', 'projects-listed': '列在這一頁，列表裡名字後面有項目名', 'projects-removed': '移除後不再列著',
     'servers-password': '要密碼：輸入時不顯示，寫明只在內存', 'password-hidden': '輸入框是密碼框', 'servers-password-again': '密碼不對：說沒有被接受，再問一次', 'again-said': '寫著未被接受',
     'servers-timeout': '連不上：原因、ssh 的原話、重試', 'timeout-said': '寫著超時和重試',
     'servers-bench-one': '工作台：本機和一台，各佔一行', 'bench-one': '兩行', 'bench-in-line': '沒有差一點點沒對上的',
@@ -59,11 +75,15 @@ export const walk: AreaWalk = {
     'servers-well': '處理好了', 'well-said': '寫著已恢復正常，讀數回到閾值以下，記錄裡有這次檢查',
     'servers-stage': '工作台：會話連著它用的服務器', 'stage-there': '沒展開時，命令前寫著在哪一台', 'stage-branch': '服務器在這個會話的分支裡',
     'servers-session': '會話裡寫 @web-1：接入，命令前有服務器的名字', 'session-joined': '輸入框下面有 web-1', 'session-marks': '三條命令都寫著在 web-1 上',
+    'servers-near': '同一項目的新會話：輸入框下可以接入 web-1', 'near-offered': '寫著接入 web-1，沒有自動接入', 'near-kept': '那個項目記住了 web-1', 'near-joined': '按一下就接入，權限旁邊寫著 web-1',
+    'servers-terminal': '從服務器的頁打開終端', 'terminal-one': '連按兩下只開一個，名字是 web-1',
+    'servers-watched': '通知並檢查：sccode 自己開始檢查', 'watched-said': '寫著正在檢查，沒有第二個檢查的按鈕', 'watched-where': '開在 web-1 的項目裡，不是最後用過的那個', 'watched-noted': '記錄裡有這次檢查',
     'servers-join': '沒有接入的服務器：完全放行也先問', 'join-asked': '標題是接入 db 並運行命令，寫明批准後可以繼續使用', 'servers-joined': '批准之後接入了兩台', 'joined-two': '輸入框下面是兩台',
     'servers-line': '拖動閾值', 'line-kept': '內存的閾值改了，另外兩項沒變',
     'servers-away': '連接中斷：讀數變淡，寫明上次何時讀到', 'away-said': '寫著原因和每 30 秒重試',
     'servers-many': '十台：每台一行小字，三根柱', 'many-short': '本機在前，十台都在', 'servers-many-narrow': '十台，620 寬',
     'servers-light': '淺色、英文', 'servers-wall': '壁紙', 'servers-day': '淺色的壁紙', 'servers-narrow': '480 寬：只有列表', 'servers-narrow-one': '480 寬：點開的一台佔滿',
+    'servers-bench-thin': '工作台，本機和一台，365 寬、英文', 'thin-fits': '沒有橫向溢出',
     'servers-bench-wall': '工作台，壁紙', 'servers-bench-light': '工作台，淺色、英文',
     'servers-removed': '全部移除之後', 'removed-none': '清單空了，工作台只有本機',
   },
@@ -73,6 +93,18 @@ export const walk: AreaWalk = {
     const [web, db] = ['web-1', 'db'] as const;
     const world = (changed: object): Promise<unknown> => actions.send(`servers: ${JSON.stringify(changed)}`, [], before);
     await sizeTo(1280, 860);
+
+    // At the least width, where scroll bars take a part of it: in English this computer alone has the longest names.
+    const across = (): boolean => all('.gg-box, .overview, .page-main').every((its) => its.scrollWidth <= its.clientWidth + 1);
+    actions.activate(BENCH);
+    setPrefs({ language: 'en' });
+    await sizeTo(365, 800);
+    await until(() => machines().length === 1, 4000);
+    await step('servers-none-thin', [['thin-fits', across], ['page-fits', () => whole('.gg-box')]]);
+    setPrefs({ language: 'zh' });
+    actions.activate(before);
+    await sizeTo(1280, 860);
+    await until(() => !present('.gg-box') && box() !== null, 5000);
 
     // ---------- the first one
     typeIn('/servers');
@@ -103,12 +135,40 @@ export const walk: AreaWalk = {
     await step('servers-added', [
       ['added-reads', () => all('.sv-row b').every((its) => /^\d+%$/.test(its.textContent ?? '')) && /接收/.test(text('.sv-net'))],
       ['added-off', () => one(web)!.patrol === undefined && !one(web)!.looks],
+      ['added-ip', () => text('.ext-title p').includes('203.0.113.12') && row(web) === '203.0.113.12' && text('.ext-page').includes('内网 10.0.4.12')],
       ['page-fits', fits],
     ]);
+    // Its address, to one that another has; then as it was.
+    await more('修改地址');
+    await until(() => present('.ext-page input[name="to"]'), 3000);
+    setField('.ext-page input[name="to"]', 'deploy@staging.shop.test');
+    await pause(60);
+    click('.ext-page [data-act="go-to"]');
+    await until(() => present('.ext-page section > .bad'), 5000);
+    await step('servers-address', [['address-said', () => text('.ext-page section > .bad') === '此服务器已添加' && find<HTMLInputElement>('.ext-page input[name="to"]')?.value === 'deploy@staging.shop.test' && getState().message === undefined], ['page-fits', fits]]);
+    setField('.ext-page input[name="to"]', 'deploy@web-1.shop.test');
+    await pause(60);
+    click('.ext-page [data-act="go-to"]');
+    const kept = await until(() => !present('.ext-page input[name="to"]') && one(web)?.state === 'ok' && one(web)?.ip === '203.0.113.12', 10_000);
+    await more('暂停监测');
+    const paused = await until(() => one(web)?.state === 'off' && row(web) === '已暂停监测', 5000);
+    await step('servers-paused', [['address-kept', () => kept], ['page-fits', fits]]);
+    await more('继续监测');
+    const goesOn = await until(() => one(web)?.state === 'ok' && row(web) === '203.0.113.12', 10_000);
+    // A project of theirs, put there by hand and taken away.
+    click('.ext-page [data-act="project"]');
+    await until(() => present('[role="menuitem"]'), 3000);
+    find('[role="menuitem"]')?.click();
+    await until(() => present('.sv-projects li'), 5000);
+    const hand = one(web)?.projects[0] ?? '';
+    await step('servers-projects', [['paused-said', () => paused && goesOn], ['projects-listed', () => hand !== '' && text('.sv-projects small') === hand && hand.endsWith(own(web)) && own(web) !== ''], ['page-fits', fits]]);
+    click('.sv-projects [data-act="off"]');
+    const none = await until(() => !present('.sv-projects') && own(web) === '', 5000);
     await add('deploy@db.shop.test');
     await until(() => present('input[name="secret"]'), 15_000);
+    const removed = none;
     setField('input[name="secret"]', 'not this one');
-    await step('servers-password', [['password-hidden', () => find<HTMLInputElement>('input[name="secret"]')!.type === 'password'], ['page-fits', fits]]);
+    await step('servers-password', [['projects-removed', () => removed], ['password-hidden', () => find<HTMLInputElement>('input[name="secret"]')!.type === 'password'], ['page-fits', fits]]);
     click('[data-act="go-secret"]');
     const again = await until(() => text('.ext-why p').includes('未被接受'), 8000);
     await step('servers-password-again', [['again-said', () => again]]);
@@ -137,7 +197,7 @@ export const walk: AreaWalk = {
     await step('servers-bench-three', [['bench-three', () => present('.gg-machines.in-cell') && all('.gg-machine h4').map((its) => its.querySelector('b, button')?.textContent).join() === '本机,web-1,nas,staging'], ['bench-in-line', () => aligned('.gg-box')]]);
 
     // ---------- one goes over its line, and is looked into
-    await world({ 'web-1.shop.test': { system: 'Ubuntu 24.04', cpu: 0.42, memory: 0.93, disk: 0.58, programs: { 'shop-worker': 9.8e9 }, services: 'Id=shop-worker.service\nActiveState=active\nSubState=running\nNRestarts=3\nActiveEnterTimestampMonotonic=1000000', runs: { 'free -m': 'Mem: 15993 14874\n' } } });
+    await world({ 'web-1.shop.test': { system: 'Ubuntu 24.04', at: '203.0.113.12', own: '10.0.4.12', cpu: 0.42, memory: 0.93, disk: 0.58, programs: { 'shop-worker': 9.8e9 }, services: 'Id=shop-worker.service\nActiveState=active\nSubState=running\nNRestarts=3\nActiveEnterTimestampMonotonic=1000000', runs: { 'free -m': 'Mem: 15993 14874\n' } } });
     await until(() => one(web)?.state === 'over', 15_000);
     await step('servers-bench-over', [['bench-over', () => all('.gg-machine [data-over]').length === 1]]);
     await open(web);
@@ -173,7 +233,7 @@ export const walk: AreaWalk = {
     await until(() => one(web)?.state === 'away' && present('.ext-page [data-act="retry"]'), 15_000);
     await pause(1500);
     await step('servers-away', [['away-said', () => /^连接超时，已持续/.test(text('.ext-why b')) && /每 30 秒/.test(text('.ext-why p'))], ['page-fits', fits]]);
-    await world({ 'web-1.shop.test': { system: 'Ubuntu 24.04', cpu: 0.42, memory: 0.61, disk: 0.58, runs: { 'free -m': '               total        used        free\nMem:           15993       14874         402\n', 'df -h': '/dev/vda1  80G  46G  34G  58% /\n' } } });
+    await world({ 'web-1.shop.test': { system: 'Ubuntu 24.04', at: '203.0.113.12', own: '10.0.4.12', cpu: 0.42, memory: 0.61, disk: 0.58, runs: { 'free -m': '               total        used        free\nMem:           15993       14874         402\n', 'df -h': '/dev/vda1  80G  46G  34G  58% /\n' } } });
     click('.ext-page [data-act="retry"]');
     await until(() => one(web)?.state === 'ok', 10_000);
 
@@ -195,6 +255,7 @@ export const walk: AreaWalk = {
     await step('servers-stage', [['stage-there', () => there], ['stage-branch', () => branch]]);
     actions.activate(mine);
     await until(() => getState().sessions[mine]?.running === false, 20_000);
+    const project = getState().sessions[mine]?.project ?? '';
     await step('servers-session', [['session-joined', () => text('.pick.server').includes('web-1')], ['session-marks', () => marked]]);
     await serverActions.add('deploy@db.shop.test');
     await until(() => servers.get().coming?.asks !== undefined, 10_000);
@@ -209,6 +270,39 @@ export const walk: AreaWalk = {
     click('.pick.server');
     await step('servers-joined', [['joined-two', () => /web-1 \+1|db \+1/.test(text('.pick.server'))]]);
     press('Escape');
+    // The project keeps them: another session of it has them a press away, and none is joined by itself.
+    serverActions.unjoin(mine, db);
+    serverActions.project(db, project, true);
+    await until(() => one(db)!.projects.length === 0 && one(web)!.projects.includes(project), 5000);
+    await actions.newSession(project);
+    await until(() => getState().active !== mine && present('.pick.server'), 8000);
+    const next = getState().active;
+    await step('servers-near', [['near-kept', () => one(web)!.projects[0] === project], ['near-offered', () => text('.pick.server') === '接入 web-1' && (getState().sessions[next]?.servers?.length ?? 0) === 0]]);
+    click('.pick.server');
+    const near = await until(() => text('.pick.server') === 'web-1' && getState().sessions[next]?.servers?.[0] === 'web-1', 5000);
+    // A terminal on it, its key pressed twice.
+    await open(web);
+    find('.panel [data-act="terminal"]')?.click();
+    find('.panel [data-act="terminal"]')?.click();
+    await until(() => getState().panels[next]?.tool === 'terminal' && present('.ttab'), 10_000);
+    await pause(900);
+    await step('servers-terminal', [['near-joined', () => near], ['terminal-one', () => all('.ttab .name').filter((its) => (its.textContent ?? '').endsWith('web-1')).length === 1]]);
+    closeSmallWindow();
+
+    // ---------- it is looked into by itself
+    await open(web);
+    all('.ext-page .segmented button').find((its) => its.textContent === '通知并检查')?.click();
+    await until(() => one(web)!.looks, 5000);
+    await world({ 'web-1.shop.test': { system: 'Ubuntu 24.04', at: '203.0.113.12', own: '10.0.4.12', cpu: 0.42, memory: 0.61, disk: 0.96 } });
+    const watched = await until(() => present('.ext-hand[data-is="works"]'), 20_000);
+    const alone = !present('.ext-page [data-act="look"]');
+    const begun = Object.entries(bench.get().doing).find(([, its]) => its.turn?.by === 'schedule')?.[0];
+    await step('servers-watched', [['watched-said', () => watched && alone], ['watched-where', () => begun !== undefined && getState().summaries.find(({ id }) => id === begun)?.project === project], ['page-fits', fits]]);
+    await world({ 'web-1.shop.test': { system: 'Ubuntu 24.04', at: '203.0.113.12', own: '10.0.4.12', cpu: 0.42, memory: 0.61, disk: 0.58 } });
+    await until(() => one(web)?.state === 'ok', 15_000);
+    const noted = one(web)!.notes.some((its) => its.kind === 'check' && 'session' in its && its.session === begun);
+    all('.ext-page .segmented button').find((its) => its.textContent === '仅通知')?.click();
+    await until(() => !one(web)!.looks, 5000);
 
     // ---------- many
     for (let n = 1; n <= 6; n += 1) {
@@ -218,7 +312,7 @@ export const walk: AreaWalk = {
     actions.activate(BENCH);
     await until(() => machines().length === 11 && machines().every((its) => /%/.test(its)), 10_000);
     await pause(900);
-    await step('servers-many', [['many-short', () => present('.gg-machines.in-short') && machines()[0]!.startsWith('本机')], ['bench-in-line', () => aligned('.gg-box')]]);
+    await step('servers-many', [['watched-noted', () => noted], ['many-short', () => present('.gg-machines.in-short') && machines()[0]!.startsWith('本机')], ['bench-in-line', () => aligned('.gg-box')]]);
     await hang(painted('dusk'));
     await step('servers-bench-wall');
     await open(web);
@@ -244,7 +338,18 @@ export const walk: AreaWalk = {
     await step('servers-narrow-one', [['page-fits', fits]]);
     await sizeTo(1280, 860);
 
-    for (const { name } of servers.get().list) serverActions.act(name, 'remove');
+    for (const { name } of servers.get().list) if (name !== web) serverActions.act(name, 'remove');
+    await until(() => servers.get().list.length === 1, 8000);
+    closeSmallWindow();
+    actions.activate(BENCH);
+    setPrefs({ language: 'en' });
+    await sizeTo(365, 800);
+    await until(() => machines().length === 2, 4000);
+    await step('servers-bench-thin', [['thin-fits', across], ['page-fits', () => whole('.gg-box')]]);
+    setPrefs({ language: 'zh' });
+    await sizeTo(1280, 860);
+    actions.togglePanel('servers');
+    serverActions.act(web, 'remove');
     await until(() => servers.get().list.length === 0, 8000);
     await step('servers-removed', [['removed-none', () => present('.sv-add') && machines().length <= 1]]);
     closeSmallWindow();

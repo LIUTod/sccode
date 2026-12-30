@@ -8,16 +8,21 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 
 import { bench } from '../bench.ts';
 import { BrandMark } from '../brand.tsx';
+import { bridge } from '../bridge.ts';
 import { Segmented, Switch } from '../controls.tsx';
 import { extending } from '../extending.ts';
+import { Menu, type MenuItem } from '../floating.tsx';
+import { folderNames } from '../historyrows.ts';
 import { t } from '../i18n.ts';
+import { Icon } from '../icons.tsx';
 import { useDoneThere, type DoneThere } from '../machines.tsx';
 import { handOverTo, useMending } from '../mending.ts';
 import { HeadAdd } from '../sections.tsx';
-import { DOT, loadKnown, lookOf, needing, overIn, overLine, serverActions, servers, TONE, useServersNear, type ReadingView, type ServerComing, type ServerView } from '../servers.ts';
+import { DOT, loadKnown, lookOf, needing, overIn, overLine, projectFor, serverActions, servers, TONE, useServersNear, type ReadingView, type ServerComing, type ServerView } from '../servers.ts';
 import { Level } from '../servermark.tsx';
-import { aboutOf, ASKED, askLine, askedToLook, lasted, lineOf, linksOf, NAMES, noteWords, rate, serviceWords, share, shortWhy, span, triesAgain, troubleTitle, troubleWords, whyWords } from '../serverwords.ts';
+import { aboutOf, ASKED, askLine, askedToLook, lasted, lineOf, linksOf, NAMES, noteWords, projectNames, rate, reachedAt, serviceWords, share, shortWhy, span, triesAgain, troubleTitle, troubleWords, whyWords } from '../serverwords.ts';
 import { useSeconds } from '../still.ts';
+import { useStore } from '../store.ts';
 import { dayAndTime } from '../when.ts';
 import { Chain } from './chain.tsx';
 import { Ask, Head, Row, Tile, useKeysAfter } from './extendparts.tsx';
@@ -54,7 +59,7 @@ export function Servers() {
               return (
                 <li key={one.name} data-look={look}>
                   <Branch look={look} />
-                  <Row on={!adds && one.name === shown?.name} off={look === 'off'} name={one.name} words={wordsOf(one, done)} look={TONE[look]} tile={<Tile icon="server" />} data={{ 'data-server': one.name }} onPick={() => servers.set({ open: one.name, adding: false })} />
+                  <Row on={!adds && one.name === shown?.name} off={look === 'off'} name={one.name} beside={projectNames(one)} words={wordsOf(one, done)} look={TONE[look]} tile={<Tile icon="server" />} data={{ 'data-server': one.name }} onPick={() => servers.set({ open: one.name, adding: false })} />
                 </li>
               );
             })}
@@ -92,12 +97,14 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
   const over = overIn(one);
   const [picked, pick] = useState<ReadingView['id'] | undefined>();
   const [editing, edit] = useState<string | undefined>();
+  /** Why the address that was given is not taken. */
+  const [not, setNot] = useState<string | undefined>();
   // What went over its line stays in sight once it is back under it.
   const [last, keep] = useState(over?.id);
   if (over !== undefined && over.id !== last) keep(over.id);
-  const project = extending.use((now) => now.project);
+  const project = projectFor(one, extending.use((now) => now.project));
   const shown = one.readings.find(({ id }) => id === (picked ?? last)) ?? one.readings[0];
-  const { name, address, state, asks, net, delay, notes, services, others } = one;
+  const { name, address, inner, state, asks, net, delay, notes, services, others } = one;
   const reached = state === 'ok' || state === 'over';
   const late = !reached && state !== 'off';
   const patrolled = notes.find(({ kind }) => kind === 'patrol');
@@ -107,7 +114,7 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
       <Head
         tile={<Tile icon="server" />}
         name={name}
-        words={address}
+        words={reachedAt(one)}
         dot={DOT[lookOf(one, done?.is)]}
         side={
           <>
@@ -120,7 +127,7 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
           </>
         }
         items={[
-          { id: 'edit', icon: 'rename', name: t('修改地址'), run: () => edit(address) },
+          { id: 'edit', icon: 'rename', name: t('修改地址'), run: () => (setNot(undefined), edit(address)) },
           { id: 'pause', icon: state === 'off' ? 'play' : 'pause', name: state === 'off' ? t('继续监测') : t('暂停监测'), run: () => change({ paused: state === 'off' ? null : new Date().toISOString() }) },
         ]}
         remove={{ title: t('移除 {name}', { name }), text: t('连接信息、阈值和记录将从本机删除。服务器上没有安装任何内容。'), yes: t('移除'), run: () => serverActions.act(name, 'remove') }}
@@ -129,7 +136,12 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
         {editing === undefined ? null : (
           <section className="whole">
             <h4>{t('修改地址')}</h4>
-            <Ask name="to" label={t('用户@地址')} value={editing} go={t('保存')} primary onChange={edit} onGo={() => void serverActions.change(name, { to: editing }).then((done) => done && edit(undefined))} />
+            <Ask name="to" label={t('用户@地址')} value={editing} go={t('保存')} primary invalid={not !== undefined && not !== ''} onChange={(value) => (setNot(undefined), edit(value))} onGo={() => void serverActions.move(name, editing).then((why) => (why === undefined ? edit(undefined) : setNot(why)))} />
+            {not === undefined || not === '' ? null : (
+              <p className="bad" role="alert">
+                {not}
+              </p>
+            )}
           </section>
         )}
         {reached || state === 'off' ? null : <Chain name={name} links={linksOf(one)} calls={false} />}
@@ -153,6 +165,7 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
             <Day reading={shown} />
           </section>
         )}
+        <Projects one={one} />
         {services.length === 0 && one.system === undefined ? null : (
           <section>
             <h4>{t('服务和容器')}</h4>
@@ -169,7 +182,7 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
               })}
             </ul>
             {others === 0 ? null : <p className="quiet">{t('另有 {n} 个系统服务正常', { n: others })}</p>}
-            <p className="quiet">{[one.system, one.ip, one.up === undefined ? undefined : t('已运行 {time}', { time: span(one.up * 1000) })].filter((part) => part !== undefined).join(' · ')}</p>
+            <p className="quiet">{[one.system, inner === undefined ? undefined : t('内网 {ip}', { ip: inner }), one.up === undefined ? undefined : t('已运行 {time}', { time: span(one.up * 1000) })].filter((part) => part !== undefined).join(' · ')}</p>
           </section>
         )}
         <section>
@@ -217,6 +230,51 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
     </div>
   );
 }
+/** The projects that work with it: those of the sessions that did, and those put here by hand. A new session of each is a press away. */
+function Projects({ one: { name, projects } }: { readonly one: ServerView }) {
+  const all = useStore((state) => state.projects);
+  const [at, setAt] = useState<Element | undefined>();
+  const named = folderNames([...projects, ...all]);
+  const add = (project: string): void => serverActions.project(name, project);
+  const pick = async (): Promise<void> => {
+    const folder = await bridge.pickFolder();
+    if (folder !== undefined) add(folder);
+  };
+  const others = all.filter((path) => !projects.includes(path));
+  const items: (MenuItem | null)[] = [...others.map((path): MenuItem => ({ id: path, icon: 'folder', name: named.get(path)!, hint: path, run: () => add(path) })), ...(others.length === 0 ? [] : [null]), { id: 'pick', icon: 'plus', name: t('选择文件夹…'), run: () => void pick() }];
+  return (
+    <section className="whole">
+      <div className="sv-head">
+        <h4>{t('项目')}</h4>
+        <button type="button" className="btn quiet small" data-act="project" aria-haspopup="menu" aria-expanded={at !== undefined} onClick={(event) => setAt(at === undefined ? event.currentTarget : undefined)}>
+          {t('添加项目')}
+        </button>
+      </div>
+      {at === undefined ? null : <Menu at={at} label={t('添加项目')} items={items} onClose={() => setAt(undefined)} />}
+      {projects.length === 0 ? (
+        <p className="quiet">{t('会话接入此服务器后，所在的项目会列在这里。')}</p>
+      ) : (
+        <ul className="sv-projects">
+          {projects.map((path) => (
+            <li key={path} data-project={path}>
+              <Icon name="folder" />
+              <span>
+                <b>{named.get(path)}</b>
+                <small title={path}>{path}</small>
+              </span>
+              <button type="button" className="btn quiet small" data-act="begin" onClick={() => void serverActions.begin(name, path)}>
+                {t('新会话')}
+              </button>
+              <button type="button" className="icon" data-act="off" aria-label={t('移除 {name}', { name: named.get(path)! })} title={t('从此服务器移除，不影响项目文件')} onClick={() => serverActions.project(name, path, true)}>
+                <Icon name="x" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 const PATROL_AT = '08:00';
 /** So many of what happened are in sight. */
 const NOTES = 12;
@@ -225,18 +283,25 @@ const NOTES = 12;
 const MARK = { ok: 'ok', wait: 'waiting still', bad: 'bad', off: 'unread' } as const;
 
 const [LEAST, MOST] = [0.5, 0.98];
+/** So long after its answer a change is in the list as well. */
+const TOLD_MS = 400;
 /** One reading: as a level, with the line on it that the person can move. Pressed, its day is shown under it. */
 function Reads({ server, reading, about, on, pick }: { readonly server: string; readonly reading: ReadingView; readonly about: string; readonly on: boolean; readonly pick: () => void }) {
   const { id, of } = reading;
   const bar = useRef<HTMLSpanElement>(null);
   const [held, hold] = useState<number | undefined>();
-  const line = held ?? reading.line;
+  /** What was set last, until it is told back: several quick presses count from it. */
+  const [last, keep] = useState<number | undefined>();
+  const line = held ?? last ?? reading.line;
   const kept = (value: number): number => Math.min(MOST, Math.max(LEAST, Math.round(value * 100) / 100));
   const at = (event: PointerEvent): number => {
     const { left, width } = bar.current!.getBoundingClientRect();
     return kept((event.clientX - left) / width);
   };
-  const set = (to: number): void => void serverActions.change(server, { lines: { [id]: to } });
+  const set = (to: number): void => {
+    keep(to);
+    void serverActions.change(server, { lines: { [id]: to } }).then(() => setTimeout(() => keep((now) => (now === to ? undefined : now)), TOLD_MS));
+  };
   const keys = (event: KeyboardEvent): void => {
     const by = { ArrowRight: 0.01, ArrowUp: 0.01, ArrowLeft: -0.01, ArrowDown: -0.01 }[event.key];
     if (by === undefined) return;
@@ -264,7 +329,7 @@ function Reads({ server, reading, about, on, pick }: { readonly server: string; 
           style={{ '--at': line } as CSSProperties}
           onPointerDown={(event) => (event.currentTarget.setPointerCapture(event.pointerId), hold(line))}
           onPointerMove={(event) => held !== undefined && hold(at(event))}
-          onPointerUp={() => (held !== undefined && held !== reading.line && set(held), hold(undefined))}
+          onPointerUp={() => (held !== undefined && held !== (last ?? reading.line) && set(held), hold(undefined))}
           onPointerCancel={() => hold(undefined)}
           onKeyDown={keys}
         >
@@ -311,10 +376,11 @@ function Day({ reading: { id, past, line } }: { readonly reading: ReadingView })
 function Trouble({ one, project }: { readonly one: ServerView; readonly project: string | undefined }) {
   const about = { kind: 'machine', name: one.name } as const;
   const handed = useMending(about) !== undefined;
+  const watched = useWatched(one);
   useKeysAfter(handed);
   if (handed) return <Handled of={about} />;
   const { state, why } = one;
-  if (state !== 'away' && (state !== 'over' || one.quiet === true)) return <Watched one={one} />;
+  if (state !== 'away' && (state !== 'over' || one.quiet === true)) return <Watched session={watched} />;
   const away = state === 'away';
   const look = (
     <button type="button" className={`btn ${away ? 'quiet' : 'primary'} small`} data-act="look" onClick={() => void handOverTo(about, askedToLook(one), project)}>
@@ -323,7 +389,7 @@ function Trouble({ one, project }: { readonly one: ServerView; readonly project:
   );
   return (
     <>
-      <Watched one={one} />
+      <Watched session={watched} />
       <div className={away ? 'ext-why whole' : 'ext-why ask whole'} role="alert">
         <div>
           <b>{away ? t('{why}，已持续 {time}', { why: shortWhy(why), time: lasted(one.since) }) : troubleTitle(one)}</b>
@@ -336,7 +402,7 @@ function Trouble({ one, project }: { readonly one: ServerView; readonly project:
               {t('立即重试')}
             </button>
           ) : null}
-          {away && !triesAgain(why) ? null : look}
+          {watched !== undefined || (away && !triesAgain(why)) ? null : look}
           {away ? null : (
             <button type="button" className="btn quiet small" data-act="quiet" onClick={() => serverActions.act(one.name, 'hush')}>
               {t('恢复前不再提示')}
@@ -355,10 +421,12 @@ const Said = ({ by: { why, said } }: { readonly by: Pick<ServerView, 'why' | 'sa
       {said}
     </pre>
   );
-/** sccode began to look into it by itself, as the person set it to: for as long as that goes on. */
-function Watched({ one: { notes } }: { readonly one: ServerView }) {
+/** The session in which sccode looks into it by itself, as the person set it to: for as long as that goes on. */
+function useWatched({ notes }: ServerView): string | undefined {
   const doing = bench.use((now) => now.doing);
-  const session = notes.flatMap((note) => ('session' in note && note.session !== undefined && doing[note.session]?.turn?.by === 'schedule' ? [note.session] : []))[0];
+  return notes.flatMap((note) => ('session' in note && note.session !== undefined && doing[note.session]?.turn?.by === 'schedule' ? [note.session] : []))[0];
+}
+function Watched({ session }: { readonly session: string | undefined }) {
   if (session === undefined) return null;
   return (
     <div className="ext-why calm whole ext-hand" data-is="works">

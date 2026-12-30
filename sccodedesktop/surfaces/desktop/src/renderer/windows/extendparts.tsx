@@ -30,10 +30,12 @@ export const Cap = ({ name, note }: { readonly name: string; readonly note?: str
 );
 
 /** `after`: said after `words`, and cut short before them; `look`: how what it says is coloured; `off`: not in use. */
-export function Row({ on, off = false, name, words, after, look, tile, data, onPick }: {
+export function Row({ on, off = false, name, beside, words, after, look, tile, data, onPick }: {
   readonly on: boolean;
   readonly off?: boolean;
   readonly name: string;
+  /** What tells it from others, as far as there is room after its name. */
+  readonly beside?: string | undefined;
   readonly words: string;
   readonly after?: string | undefined;
   readonly look?: 'bad' | 'wait' | 'live' | undefined;
@@ -45,7 +47,14 @@ export function Row({ on, off = false, name, words, after, look, tile, data, onP
     <button type="button" className={off ? 'ext-row off' : 'ext-row'} aria-current={on} onClick={onPick} {...data}>
       {tile}
       <span className="text">
-        <b>{name}</b>
+        {beside === undefined || beside === '' ? (
+          <b>{name}</b>
+        ) : (
+          <span className="ext-named" title={`${name} · ${beside}`}>
+            <b>{name}</b>
+            <i>{beside}</i>
+          </span>
+        )}
         {after === undefined ? (
           <small className={look} title={words}>
             {words}

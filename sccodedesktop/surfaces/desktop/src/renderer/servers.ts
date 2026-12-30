@@ -13,7 +13,7 @@ import { failure, type Asking } from './client.ts';
 import { t } from './i18n.ts';
 import { keyOf } from './keyed.ts';
 import { onServer, servers } from './onserver.ts';
-import { newsWords, notAddedWords } from './serverwords.ts';
+import { newsWords, notAddedWords, projectNames } from './serverwords.ts';
 import { useEvery } from './still.ts';
 import { actions, getState, notify, onConnected, onNotice } from './store.ts';
 
@@ -41,7 +41,10 @@ onConnected(() => void loadServers());
 
 onNotice((notice) => {
   if (notice.notice === 'server-news') {
-    notify(notice.server, newsWords(notice.news), () => showServer(notice.server));
+    // Which it is, what happened, and whose work that is.
+    const its = servers.get().list.find(({ name }) => name === notice.server);
+    const parts = [newsWords(notice.news), ...(its === undefined || its.projects.length === 0 ? [] : [projectNames(its)])];
+    notify([notice.server, ...(its?.ip === undefined || its.ip === notice.server ? [] : [its.ip])].join(' · '), parts.join(' · '), () => showServer(notice.server));
     return;
   }
   if (notice.notice !== 'servers') return;
@@ -83,6 +86,20 @@ function showServer(name: string): void {
   if (panels[active]?.tool !== 'servers') actions.togglePanel('servers');
 }
 
+const under = new Set<string>();
+/** Pressed again before it is done, it is done once. */
+async function once(what: string, run: () => Promise<void>): Promise<void> {
+  if (under.has(what)) return;
+  under.add(what);
+  try {
+    await run();
+  } finally {
+    under.delete(what);
+  }
+}
+/** The project a new session about one is for: the one in front where that works with it, else the one that did last. */
+export const projectFor = ({ projects }: Pick<ServerView, 'projects'>, front: string | undefined): string | undefined => (front !== undefined && projects.includes(front) ? front : (projects[0] ?? front));
+
 export const serverActions = {
   async add(to: string, known = false): Promise<void> {
     servers.set({ notAdded: undefined });
@@ -94,26 +111,35 @@ export const serverActions = {
   leave: (): void => void told({ kind: 'server-do', what: 'leave' }),
   act: (server: string, what: 'retry' | 'hush' | 'remove'): void => void told({ kind: 'server-do', server, what }),
   change: async (server: string, patch: Extract<Asking, { kind: 'server-change' }>['patch']): Promise<boolean> => (await told({ kind: 'server-change', server, patch })) !== undefined,
+  /** To another address: why not, in words; empty: it was said at the top; undefined: it is. */
+  async move(server: string, to: string): Promise<string | undefined> {
+    const answer = await told({ kind: 'server-change', server, patch: { to } });
+    return answer === undefined ? '' : 'serverNot' in answer && answer.serverNot !== undefined ? notAddedWords(answer.serverNot) : undefined;
+  },
+  project: (server: string, project: string, off = false): void => void told({ kind: 'server-project', server, project, ...(off ? { off } : {}) }),
   async join(session: string, server: string): Promise<boolean> {
     return (await told({ kind: 'session-servers', session, join: server })) !== undefined;
   },
   unjoin: (session: string, server: string): void => void told({ kind: 'session-servers', session, leave: server }),
   /** A new session, joined to it from the start. */
-  async begin(server: string, project: string | undefined): Promise<void> {
-    const id = await actions.newSession(project);
-    if (id !== undefined) await serverActions.join(id, server);
-  },
+  begin: (server: string, project: string | undefined): Promise<void> =>
+    once(`begin ${server}`, async () => {
+      const id = await actions.newSession(project);
+      if (id !== undefined) await serverActions.join(id, server);
+    }),
   /** A terminal on it, in the page of the session in front; with none there, in a new one's. */
-  async terminal(server: string, project = getState().sessions[getState().active]?.project): Promise<void> {
-    const where = project ?? getState().projects[0] ?? (await bridge.pickFolder());
-    if (where === undefined) return;
-    const session = getState().sessions[getState().active]?.id ?? (await actions.newSession(where));
-    if (session === undefined) return;
-    const answer = await told({ kind: 'server-terminal', server, project: getState().sessions[session]?.project ?? where });
-    if (answer === undefined || !('terminal' in answer)) return;
-    await actions.ask({ kind: 'terminal-front', session, pick: answer.terminal.id });
-    actions.showTool(session, 'terminal');
-  },
+  terminal: (server: string): Promise<void> =>
+    once(`terminal ${server}`, async () => {
+      const its = servers.get().list.find(({ name }) => name === server);
+      const where = getState().sessions[getState().active]?.project ?? its?.projects[0] ?? getState().projects[0] ?? (await bridge.pickFolder());
+      if (where === undefined) return;
+      const session = getState().sessions[getState().active]?.id ?? (await actions.newSession(where));
+      if (session === undefined) return;
+      const answer = await told({ kind: 'server-terminal', server, project: getState().sessions[session]?.project ?? where });
+      if (answer === undefined || !('terminal' in answer)) return;
+      await actions.ask({ kind: 'terminal-front', session, pick: answer.terminal.id });
+      actions.showTool(session, 'terminal');
+    }),
 };
 
 // ---------- how one stands
@@ -130,6 +156,8 @@ export const lookOf = ({ state, asks }: Pick<ServerView, 'state' | 'asks'>, doin
 /** The person is needed: something is wrong with it, or ssh asks for what only they know. */
 export const needs = ({ state, asks }: Pick<ServerView, 'state' | 'asks'>): boolean => state === 'over' || state === 'away' || asks !== undefined;
 export const needing = (list: readonly ServerView[]): number => list.filter(needs).length;
+/** Those that call for the person: no more of one they want to hear no more of until it is over. */
+export const calling = (list: readonly ServerView[]): number => list.filter((one) => needs(one) && one.quiet !== true).length;
 export const TONE: Readonly<Record<Look, 'bad' | 'wait' | 'live' | undefined>> = { live: 'live', bad: 'bad', wait: 'wait', ok: undefined, off: undefined };
 export const DOT: Readonly<Record<Look, string>> = { live: 'running', bad: 'bad', wait: 'waiting', ok: 'ok', off: 'unread' };
 

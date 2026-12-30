@@ -3,7 +3,7 @@
  * for it. No password and no key is in it: those are the system's ssh to keep, or are asked for and held in memory.
  *
  * { "servers": [{ "name": "web-1", "to": "deploy@web-1.example", "port": 2222, "added": "…",
- * "lines": { "memory": 0.95 }, "looks": true, "patrol": "08:00", "paused": "…" }] }
+ * "lines": { "memory": 0.95 }, "looks": true, "patrol": "08:00", "paused": "…", "projects": ["/…/shop"] }] }
  *
  * An entry that cannot be used holds back no other, and stays in the file as it is.
  */
@@ -32,6 +32,8 @@ export interface KeptServer {
   readonly patrol?: string;
   /** Not watched, since when. */
   readonly paused?: string;
+  /** The folders of the projects that work with it, the one that did last first. */
+  readonly projects?: readonly string[];
 }
 
 /** From where on the person is told, where they set nothing. */
@@ -50,9 +52,10 @@ const isMap = (value: unknown): value is Raw => typeof value === 'object' && val
 /** One as the file has it; undefined when it cannot be used. */
 function serverFrom(raw: unknown): KeptServer | undefined {
   if (!isMap(raw)) return undefined;
-  const { name, to, port, added, lines, looks, patrol, paused } = raw;
+  const { name, to, port, added, lines, looks, patrol, paused, projects } = raw;
   if (typeof name !== 'string' || !isServerName(name) || typeof to !== 'string' || !isServerAddress(to)) return undefined;
   const set = Object.fromEntries((Object.keys(LINES) as ServerReading[]).flatMap((id) => (isMap(lines) && typeof lines[id] === 'number' && lines[id] > 0 && lines[id] <= 1 ? [[id, lines[id]]] : [])));
+  const folders = Array.isArray(projects) ? [...new Set(projects.filter((one) => typeof one === 'string' && one !== ''))] : [];
   return {
     name,
     to,
@@ -62,6 +65,7 @@ function serverFrom(raw: unknown): KeptServer | undefined {
     ...(looks === true ? { looks } : {}),
     ...(isTime(patrol) ? { patrol } : {}),
     ...(typeof paused === 'string' ? { paused } : {}),
+    ...(folders.length === 0 ? {} : { projects: folders }),
   };
 }
 
@@ -97,7 +101,7 @@ export function addServer(home: Home, server: KeptServer): string | undefined {
 }
 
 /** What the person sets for one: a field with its new value, or null to take it away. */
-export type ServerPatch = { readonly [K in 'to' | 'port' | 'lines' | 'looks' | 'patrol' | 'paused']?: KeptServer[K] | null };
+export type ServerPatch = { readonly [K in 'to' | 'port' | 'lines' | 'looks' | 'patrol' | 'paused' | 'projects']?: KeptServer[K] | null };
 
 /** Changed as it is in the file, with whatever else is in its entry. False: there is none of that name. */
 export function changeServer(home: Home, name: string, patch: ServerPatch): boolean {

@@ -857,7 +857,7 @@ export const actions = {
     fail(t('未能更改权限'), why);
     // The permission is its own; how hard it thinks is as in any new one.
     if (why === undefined) await asNew(id, { ...answer, mode: state.defaults.mode });
-    const apart = why !== undefined || server === undefined ? undefined : failure(await ask({ kind: 'session-servers', session: id, join: server }));
+    const apart = why !== undefined || server === undefined ? undefined : failure(await ask({ kind: 'session-servers', session: id, join: server, only: true }));
     fail(t('未能接入服务器'), apart);
     const said = why === undefined && apart === undefined && (await actions.send(text, [], id));
     letGo(id);

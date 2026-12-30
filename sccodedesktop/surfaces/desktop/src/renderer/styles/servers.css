@@ -53,6 +53,16 @@ button.sv-name:hover, .sv-row[data-on] > .sv-name { color: var(--fg); }
 .sv-known b { font-weight: 500; line-height: 18px; }
 .sv-known small { font: 12px/16px var(--mono); color: var(--fg-3); }
 
+.sv-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; margin-bottom: 4px; }
+.sv-head > h4 { margin: 0; }
+.sv-projects { list-style: none; margin: 0; padding: 0; }
+.sv-projects > li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 44px; }
+.sv-projects > li + li { border-top: 1px solid var(--edge); }
+.sv-projects > li > svg { width: 16px; height: 16px; color: var(--fg-3); }
+.sv-projects span { min-width: 0; display: grid; }
+.sv-projects b { font-size: 13px; font-weight: 500; line-height: 18px; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-projects small { font-size: 12px; line-height: 16px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* Among the instruments (`gauges.css`): this computer and the servers in a row under those of the models (`machines.tsx`). */
 .gg-machines.gg-machines { grid-column: 1 / -1; column-gap: 28px; }
 .gg-over > .gg-machines { padding-top: 12px; border-top: 1px solid var(--edge); }
@@ -73,6 +83,10 @@ button.sv-name:hover, .sv-row[data-on] > .sv-name { color: var(--fg); }
 .in-short > .gg-machine > small { min-width: 64px; text-align: right; }
 .in-short > .gg-machine > small > b > span { display: inline-block; vertical-align: top; }
 .in-short > .gg-machine > small > b { font-size: 13px; font-weight: 500; color: var(--fg); }
+/* Whose work it is, after its name, as far as there is room: the name and the address go first. */
+.gg-of { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fg-3); }
+.gg-machine > h4 > :is(b, button) { flex: 0 1 auto; }
+.in-line .gg-of { max-width: 160px; }
 /* The whole of a server opens its page. */
 .gg-machine button::after { content: ''; position: absolute; inset: -6px -10px; border-radius: var(--r-row); transition: background var(--t-press) linear; }
 :is(.in-line, .in-short) > .gg-machine button::after { inset: -3px -10px; }
@@ -109,6 +123,8 @@ button.sv-name:hover, .sv-row[data-on] > .sv-name { color: var(--fg); }
 .sv-at { display: inline-flex; align-items: center; gap: 4px; height: 18px; margin-right: 6px; padding: 0 6px; border-radius: var(--r-chip); background: var(--hover-strong); color: var(--fg); font: 500 12px/18px var(--font); vertical-align: -3px; white-space: nowrap; }
 .sv-at[data-row] { margin-right: 0; }
 .sv-at > svg { width: 12px; height: 12px; }
+.sv-ip { font-size: 12px; font-weight: 400; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sv-on > .sv-ip { margin-right: 8px; }
 .sv-on { margin: 0 0 6px; font-size: 12px; line-height: 18px; color: var(--fg-3); }
 .sv-on > .sv-at { vertical-align: 0; }
 @media (forced-colors: active) { .sv-dots { forced-color-adjust: none; } }

@@ -2,6 +2,7 @@
 
 import type { DialWhy, ReadingView, ServerComing, ServerNews, ServerNote, ServerReading, ServerStep, ServerView, ServiceNow } from '@sccode/session/requests/servers';
 
+import { folderNames } from './historyrows.ts';
 import { phrase, t } from './i18n.ts';
 import { percent } from './meters.ts';
 import type { Link } from './servicechain.ts';
@@ -119,7 +120,12 @@ export function troubleWords({ trouble, readings }: Pick<ServerView, 'trouble' |
   return [...(line === undefined ? [] : [t('阈值 {n}。', { n: share(line) })]), ...(most === undefined ? [] : [t('占用最多：{name}，{n}。', { name: most.name, n: what === 'memory' ? sized(most.of) : share(most.of) })])].join('');
 }
 
-/** One line of it, for the list. `at`: a session runs something there. */
+/** The projects that work with it, by name, the one that did last first. */
+export const projectNames = ({ projects }: Pick<ServerView, 'projects'>): string => [...folderNames(projects).values()].join(t('、'));
+/** The address it is known by, and what it is reached by where that is another: `203.0.113.12 · deploy@web-1.example`. */
+export const reachedAt = ({ address, ip }: Pick<ServerView, 'address' | 'ip'>): string => (ip === undefined || address.includes(ip) ? address : `${ip} · ${address}`);
+
+/** One line of it, for the list: what is going on, else the address it is known by. `at`: a session runs something there. */
 export function lineOf(one: ServerView, at = false): string {
   if (one.asks !== undefined) return askLine(one.asks.kind);
   if (one.state === 'comes') return t('正在连接');
@@ -127,6 +133,7 @@ export function lineOf(one: ServerView, at = false): string {
   if (one.state === 'off') return t('已暂停监测');
   if (one.state === 'over') return troubleLine(one);
   if (at) return t('会话正在使用');
+  if (one.ip !== undefined && one.ip !== one.name) return one.ip;
   const [cpu, memory] = [one.readings.find(({ id }) => id === 'cpu'), one.readings.find(({ id }) => id === 'memory')];
   return cpu === undefined || memory === undefined ? t('正在读取') : `CPU ${share(cpu.of)} · ${t('内存|line')} ${share(memory.of)}`;
 }
