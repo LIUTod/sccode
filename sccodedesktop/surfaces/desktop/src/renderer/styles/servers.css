@@ -61,7 +61,7 @@ button.sv-name:hover, .sv-row[data-on] > .sv-name { color: var(--fg); }
 .gg-machines.in-short { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); row-gap: 8px; }
 .gg-machine { position: relative; min-width: 0; }
 .in-line > .gg-machine { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
-.in-line > .gg-machine > .gg-row > span + * { flex: 1; }
+.in-line > .gg-machine > .gg-row > span + span { flex: 1; }
 .in-line > .gg-machine > .gg-row > b { min-width: 4ch; }
 .in-line > .gg-machine > small { text-align: right; }
 .in-short > .gg-machine { height: 20px; display: flex; align-items: center; gap: 8px; }
@@ -94,6 +94,15 @@ button.sv-name:hover, .sv-row[data-on] > .sv-name { color: var(--fg); }
 .gg-over > :not(.gg-machines), .gg-machine { animation: rise var(--t-open) var(--ease-out); }
 .gg-columns > i.over::after { background: var(--wait-mark); }
 @container app (max-width: 639px) { .gg-machines.in-line { grid-template-columns: max-content repeat(3, minmax(0, 1fr)); } .in-line > .gg-machine > small { display: none; } }
+/* Too narrow for the three readings beside each other: a line for the name and the address, and one for each reading. */
+@container app (max-width: 459px) {
+  .gg-machines.in-line { grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 12px; row-gap: 12px; }
+  .in-line > .gg-machine > :is(h4, small, .gg-row) { grid-column: 1 / -1; }
+  .in-line > .gg-machine > .gg-row { display: grid; grid-template-columns: subgrid; }
+  .in-line > .gg-machine > :is(h4, small) { grid-row: 1; }
+  .in-line > .gg-machine > h4 { padding-right: 120px; }
+  .in-line > .gg-machine > small { display: block; justify-self: end; }
+}
 @media (prefers-reduced-motion: reduce) { .gg-columns > i::after { transition: none; animation: none; } .gg-over > :not(.gg-machines), .gg-machine { animation: none; } }
 
 /* Which server a command runs on, before it. */
