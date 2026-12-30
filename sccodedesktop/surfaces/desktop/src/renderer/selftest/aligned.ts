@@ -85,6 +85,12 @@ function away(one: Element, { top, bottom, left, right }: DOMRect): boolean {
   return false;
 }
 
+/** Whether their beginning is scrolled out of sight: what is seen of them stands beside nothing out there. */
+function begunOutside(one: Element, left: number): boolean {
+  for (let at = one.parentElement; at !== null; at = at.parentElement) if (getComputedStyle(at).overflowX !== 'visible' && left < at.getBoundingClientRect().left - 1) return true;
+  return false;
+}
+
 /** Every line of words that is seen, but for running text (it wraps where it wraps) and code. */
 function pieces(root: Element): Piece[] {
   const found: Piece[] = [];
@@ -224,7 +230,7 @@ export function nearMisses(within = 'body'): string[] {
     if (box.width < 8 || box.width > 24 || !glyph.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || away(glyph, box)) continue;
     const middle = (box.top + box.bottom) / 2;
     // Not a number on its corner.
-    const beside = all.find((one) => one.left >= box.right - 1 && one.left - box.right < 16 && Math.abs(one.middle - middle) < 8 && !((ground(one.one)?.left ?? box.right) < box.right - 1));
+    const beside = all.find((one) => one.left >= box.right - 1 && one.left - box.right < 16 && Math.abs(one.middle - middle) < 8 && !((ground(one.one)?.left ?? box.right) < box.right - 1) && !begunOutside(one.one, one.left));
     if (beside !== undefined && fromWords(middle, beside) > 1.1) said.push(`glyph: ${round(middle - beside.middle)} from the middle of “${beside.words}”`);
   }
   return [...new Set(said)];
