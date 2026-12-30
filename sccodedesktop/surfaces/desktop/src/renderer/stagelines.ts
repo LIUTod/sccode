@@ -1,7 +1,7 @@
 /**
  * The lines of the workbench's stage and the light on them, drawn on one canvas under the cards (`stage.tsx`): from the
- * agent to each card, the one the head speaks of in the accent. A light runs along a line when a step really begins there, and back when a member has done; the
- * card it comes to is lit for a moment. The members of a session are drawn in the same way, under its line there
+ * agent to each card, the one the head speaks of in the accent. A light runs along a line when a step really begins there, and back
+ * when what goes on there has ended or waits for the person, in the colour of that (`Back`); the card it comes to is lit for a moment. The members of a session are drawn in the same way, under its line there
  * (`stageopen.tsx`) and in its conversation (`crewtree.tsx`): `Shape` says what stands where. A frame is drawn only while
  * something moves: a page at rest costs nothing, one that is not seen has nothing drawn, and where less movement is asked
  * for there are the lines and no light.
@@ -87,17 +87,22 @@ export function lineTo(way: Way, lead: Box, card: Box, { inset: INSET, bend: BEN
   return out;
 }
 
+/** Why a light comes back, which is its colour: done, failed, waiting for the person; or stopped, in the colour of the lines and without a glow. */
+export type Back = 'done' | 'failed' | 'waiting' | 'stopped';
+/** The same from the dot of what it comes from (`crewview.ts`, `benchrows.ts`). */
+export const backOf = (dot: string | undefined): Back => (dot === 'ok' ? 'done' : dot === 'bad' ? 'failed' : dot?.startsWith('waiting') === true ? 'waiting' : 'stopped');
+
 export interface Lines {
   /** Something about the cards changed: the lines are drawn as they stand now. */
   readonly draw: () => void;
-  /** A light runs to a card; `back`: from it to the agent; `after`: so many milliseconds from now. */
-  readonly light: (node: string, back?: boolean, after?: number) => void;
+  /** A light runs to a card; `back`: from it to the agent, and why; `after`: so many milliseconds from now. */
+  readonly light: (node: string, back?: Back, after?: number) => void;
   readonly close: () => void;
 }
 
 interface Light {
   readonly node: string;
-  readonly back: boolean;
+  readonly back: Back | undefined;
   readonly from: number;
   told: boolean;
 }
@@ -120,6 +125,7 @@ interface Inks {
   readonly line: string;
   readonly accent: string;
   readonly wait: string;
+  readonly bad: string;
 }
 /** By how they are drawn: one that is over, at work, said at the head, pointed at, waiting. */
 const kindOf = ({ dataset: { state, at, named, slim } }: HTMLElement): number => (state === 'waiting' ? 4 : at !== undefined ? 3 : named !== undefined ? 2 : slim === undefined ? 1 : 0);
@@ -154,11 +160,12 @@ export function stageLines(stage: HTMLElement, shape: Shape = STAGE): Lines {
     const { left, top, width, height } = element.getBoundingClientRect();
     return { x: left - own.left, y: top - own.top, w: width, h: height };
   };
-  const shine = (element: HTMLElement | null, way: Way, under: boolean): void => {
+  const shine = (element: HTMLElement | null, way: Way, under: boolean, ink: string): void => {
     const glow = element?.querySelector<HTMLElement>(shape.glow);
     if (glow == null) return;
     glow.style.setProperty('--gx', way === 'down' ? (under ? `${String(shape.inset)}px` : '0') : '50%');
     glow.style.setProperty('--gy', under ? '100%' : way === 'down' ? '50%' : '0');
+    glow.style.setProperty('--glow', ink);
     glow.animate([{ opacity: 0 }, { opacity: 1, offset: 0.18 }, { opacity: 0 }], { duration: 1100, easing: 'ease-out' });
   };
 
@@ -177,8 +184,8 @@ export function stageLines(stage: HTMLElement, shape: Shape = STAGE): Lines {
     return { lead, way, width: own.width, height: own.height, lines };
   };
   const inksNow = (): Inks => {
-    const { color, textDecorationColor, outlineColor } = getComputedStyle(canvas);
-    return { line: color, accent: textDecorationColor, wait: outlineColor };
+    const { color, textDecorationColor, outlineColor, columnRuleColor } = getComputedStyle(canvas);
+    return { line: color, accent: textDecorationColor, wait: outlineColor, bad: columnRuleColor };
   };
   /** Each kind in one stroke: where lines share a way it is no darker. */
   const strokesNow = (of: Places): NonNullable<typeof strokes> => {
@@ -202,7 +209,7 @@ export function stageLines(stage: HTMLElement, shape: Shape = STAGE): Lines {
     if (places === undefined) return false;
     inks ??= inksNow();
     const { lead, way, width, height } = places;
-    const { line, accent, wait } = inks;
+    const { line, accent, wait, bad } = inks;
     const still = reducedMotion();
     const scale = Math.min(3, stage.ownerDocument.defaultView?.devicePixelRatio ?? 1);
     const [w, h] = [Math.round(width * scale), Math.round(height * scale)];
@@ -235,17 +242,19 @@ export function stageLines(stage: HTMLElement, shape: Shape = STAGE): Lines {
     lights = lights.filter((light) => {
       const its = ways.get(light.node);
       const t = (now - light.from) / ON_WAY_MS;
+      const dull = light.back === 'stopped';
+      const ink = light.back === undefined ? accent : { done: accent, failed: bad, waiting: wait, stopped: line }[light.back];
       if (its?.points === undefined) return false;
       if (t >= 0.92 && !light.told) {
         light.told = true;
-        shine(light.back ? lead : its.card, way, light.back);
+        if (!dull) shine(light.back === undefined ? its.card : lead, way, light.back !== undefined, ink);
       }
       if (t < 0 || t >= 1.35) return t < 0;
-      const points = light.back ? its.points.toReversed() : its.points;
+      const points = light.back === undefined ? its.points : its.points.toReversed();
       const went = t >= 1 ? 1 : t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
       const head = went * (points.length - 1);
-      const fades = t < 1 ? 1 : 1 - (t - 1) / 0.35;
-      pen.strokeStyle = accent;
+      const fades = (t < 1 ? 1 : 1 - (t - 1) / 0.35) * (dull ? 0.6 : 1);
+      pen.strokeStyle = ink;
       for (let i = Math.max(1, Math.floor(head - TAIL)); i <= head; i += 1) {
         const near = Math.max(0, (i - (head - TAIL)) / TAIL);
         pen.globalAlpha = fades * near ** 2;
@@ -255,10 +264,11 @@ export function stageLines(stage: HTMLElement, shape: Shape = STAGE): Lines {
         pen.lineTo(...points[i]!);
         pen.stroke();
       }
+      if (dull) return true;
       const [x, y] = points[Math.round(head)]!;
       const halo = pen.createRadialGradient(x, y, 0, x, y, 12);
-      halo.addColorStop(0, accent);
-      halo.addColorStop(1, clear(accent));
+      halo.addColorStop(0, ink);
+      halo.addColorStop(1, clear(ink));
       pen.globalAlpha = fades * 0.32;
       pen.fillStyle = halo;
       pen.beginPath();
@@ -330,7 +340,7 @@ export function stageLines(stage: HTMLElement, shape: Shape = STAGE): Lines {
   draw();
   return {
     draw,
-    light(node, back = false, after = 0) {
+    light(node, back, after = 0) {
       if (seen === false || document.visibilityState !== 'visible' || reducedMotion()) return;
       // One already on its way there says it as well.
       if (lights.some((one) => one.node === node && one.back === back && performance.now() - one.from < ON_WAY_MS / 2)) return;

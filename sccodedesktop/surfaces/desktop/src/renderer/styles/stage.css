@@ -6,7 +6,7 @@
 .st-box { --row: 30px; min-width: 0; border-radius: var(--r-float); background: var(--mat-plate); box-shadow: inset 0 0 0 1px var(--edge); }
 .st-in { position: relative; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); }
 /* Its inks: the line, the light, one that waits. */
-.st-in > canvas, .st-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; color: var(--fg); text-decoration-color: var(--accent-mark); outline-color: var(--wait-fill, var(--wait-mark)); }
+.st-in > canvas, .st-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; color: var(--fg); text-decoration-color: var(--accent-mark); outline-color: var(--wait-fill, var(--wait-mark)); column-rule-color: var(--bad-mark); }
 .st-top { display: grid; grid-template-columns: minmax(0, 1fr) 344px minmax(0, 1fr); gap: 16px; align-items: center; margin-bottom: 44px; }
 
 .st-what { min-width: 0; display: grid; justify-items: start; padding-left: 4px; }
@@ -83,9 +83,9 @@ button.st-name:active { transform: none; }
 /* What is written at the foot goes to this one (`benchbar.ts`). */
 .st-card[data-to]::after { box-shadow: inset 0 0 0 1.5px var(--accent-mark); }
 .st-card[data-state="waiting"]::after { box-shadow: inset 0 0 0 1.5px var(--wait-fill, var(--wait-mark)); }
-/* A light has come to it. */
-.st-glow { position: absolute; inset: 0; border-radius: inherit; opacity: 0; pointer-events: none; background: radial-gradient(180px 72px at var(--gx, 50%) var(--gy, 0), color-mix(in srgb, var(--accent-mark) 12%, transparent), transparent); }
-.st-glow::before { content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; background: radial-gradient(170px 90px at var(--gx, 50%) var(--gy, 0), var(--accent-mark), transparent); -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+/* A light has come to it, in the colour of that (`stagelines.ts`). */
+.st-glow { position: absolute; inset: 0; border-radius: inherit; opacity: 0; pointer-events: none; background: radial-gradient(180px 72px at var(--gx, 50%) var(--gy, 0), color-mix(in srgb, var(--glow, var(--accent-mark)) 12%, transparent), transparent); }
+.st-glow::before { content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; background: radial-gradient(170px 90px at var(--gx, 50%) var(--gy, 0), var(--glow, var(--accent-mark)), transparent); -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 
 .st-full { height: 100%; display: grid; grid-template: 52px minmax(0, 1fr) 40px / minmax(0, 1fr); padding: 6px 12px; }
 .st-full > header { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; }
@@ -230,7 +230,7 @@ button.st-name:active { transform: none; }
 .st-in[data-many] .st-row { min-height: 40px; }
 /* A light has come to it. */
 .st-row > .st-tile { position: relative; }
-.st-row .st-glow { background: color-mix(in srgb, var(--accent-mark) 24%, transparent); }
+.st-row .st-glow { background: color-mix(in srgb, var(--glow, var(--accent-mark)) 24%, transparent); }
 .st-row .st-glow::before { content: none; }
 .st-row > .st-name { grid-template-columns: minmax(0, 1fr); }
 .st-row > .st-name > b { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -309,7 +309,7 @@ button.st-name:active { transform: none; }
 .st-does > span { flex: none; }
 .st-does > em { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 12px/28px var(--mono); color: var(--fg-2); }
 .st-mate > time { grid-column: 4; justify-self: end; font-size: 12px; color: var(--fg-3); }
-.st-mate > .st-glow { border-radius: var(--r-row); background: radial-gradient(260px 40px at var(--gx, 0) var(--gy, 50%), color-mix(in srgb, var(--accent-mark) 20%, transparent), transparent); }
+.st-mate > .st-glow { border-radius: var(--r-row); background: radial-gradient(260px 40px at var(--gx, 0) var(--gy, 50%), color-mix(in srgb, var(--glow, var(--accent-mark)) 20%, transparent), transparent); }
 .st-mate > .st-glow::before { content: none; }
 .st-mate-more { grid-column: 2 / -1; line-height: 28px; }
 .st-open .st-word { margin: 0; font-size: 13px; line-height: 20px; color: var(--fg-3); }

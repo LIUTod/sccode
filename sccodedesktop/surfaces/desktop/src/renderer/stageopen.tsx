@@ -105,7 +105,7 @@ function same(a: MemberProps, b: MemberProps): boolean {
 /** The members, a line to each; under them what the session has done itself since. `fresh`: those that have only now come. */
 function Members({ card: { key: session, mates, others, own }, fresh, project }: { readonly card: SessionCard; readonly fresh: ReadonlySet<string>; readonly project: string }) {
   const root = useRef<HTMLElement | null>(null);
-  useLines(root, mates.map(({ key, sign }) => ({ node: key, sign: sign ?? OVER, fresh: fresh.has(key) })), LIMBS);
+  useLines(root, mates.map(({ key, sign, dot }) => ({ node: key, sign: sign ?? OVER, dot, fresh: fresh.has(key) })), LIMBS);
   return (
     <div className="st-crew">
       <canvas className="st-ink" aria-hidden="true" ref={(ink) => void (root.current = ink?.closest<HTMLElement>('.st-card') ?? root.current)} />
@@ -148,7 +148,7 @@ export function Inside({ card, fresh, doing, went, project, look }: InsideProps)
   const files = edited.length === 0 ? null : <Files files={edited} all={count} project={project} />;
   return (
     <div className="st-open" data-kind={slim ? 'over' : 'works'}>
-      {slim ? (
+      {slim && card.mates.length === 0 ? (
         <Came went={went} />
       ) : card.mates.length > 0 ? (
         <Members card={card} fresh={fresh} project={project} />

@@ -744,7 +744,11 @@ describe('a turn that gave members their tasks', () => {
     for (const one of facts(...begins(2), ...says('Not yet.'), ends(2))) await act(async () => void port.give({ session: 'given', notice: 'fact', line: one }));
     await settled();
     expect(shown(place).slice(0, 4)).toEqual(['person', 'agent', 'work crew-on', 'agent']);
+    // Ended, it stands there until the light from it is back.
     await act(async () => void port.give(working(false)));
+    await act(async () => void vi.advanceTimersByTime(1300));
+    expect(shown(place).slice(0, 4)).toEqual(['person', 'agent', 'work crew-on', 'agent']);
+    expect(place.querySelectorAll('.limb').map((one) => one.dataset['state'])).toEqual(['done', 'done', 'done']);
     await settled();
     expect(shown(place).slice(0, 3)).toEqual(['person', 'work course-row', 'agent']);
     page.root.removeChild(place);

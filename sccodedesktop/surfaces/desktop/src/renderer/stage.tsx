@@ -16,6 +16,7 @@ import { AskBody } from './askrow.tsx';
 import { bench } from './bench.ts';
 import type { WaitingRow } from './benchrows.ts';
 import { within } from './changed.ts';
+import { dotOf, standsOf } from './crewview.ts';
 import { endedWell, endWord } from './endwords.ts';
 import { failureWords } from './failures.ts';
 import { folderName } from './foldername.ts';
@@ -338,7 +339,9 @@ export function Stage({ session, rows, saying }: { readonly session: string; rea
   const way = wayOf(width, [...shown.map((node) => shareOf(node)), ...(result ? [RESULT] : [])]);
   const wide = Math.max(0, width - 32);
 
-  useLines(root, [...stage.nodes.map((node) => ({ node: node.key, sign: node.slim ? OVER : `${node.steps.at(-1)?.id ?? ''} ${node.member?.latest?.text ?? ''}` })), ...(result ? [{ node: 'result', sign: OVER, ahead: true }] : [])]);
+  /** How a card stands that waits for the person, or is over: a member by itself, what the session reached for with its turn. */
+  const dotOn = ({ ask, slim, member }: StageNode): string | undefined => (ask !== undefined ? 'waiting' : !slim ? undefined : member === undefined ? stage.dot : dotOf(standsOf(member, false)));
+  useLines(root, [...stage.nodes.map((node) => ({ node: node.key, sign: node.slim ? OVER : `${node.steps.at(-1)?.id ?? ''} ${node.member?.latest?.text ?? ''}`, dot: dotOn(node) })), ...(result ? [{ node: 'result', sign: OVER, ahead: true }] : [])]);
 
   const cards = shown.map((node) => <Card key={node.key} node={node} stage={stage} session={session} project={project} at={at} point={point} most={way === 'down' && shown.filter((one) => !one.slim).length > 4 ? 1 : 3} />);
   return (

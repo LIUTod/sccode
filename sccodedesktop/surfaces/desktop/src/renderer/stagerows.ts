@@ -17,6 +17,7 @@ import { endedWell, endWord } from './endwords.ts';
 import { folderName } from './foldername.ts';
 import { goalPill } from './goalview.ts';
 import { phrase, t } from './i18n.ts';
+import { AND } from './justended.ts';
 import type { KeyWhat } from './keyed.ts';
 import { getPrefs } from './prefs.ts';
 import { TIMED_MS, tookOf, type BriefStep } from './stepview.ts';
@@ -162,11 +163,15 @@ const behindOf = (doing: Doing | undefined): StageNode[] =>
   doing?.behind === undefined ? [] : [{ key: 'behind', kind: 'behind', name: t('后台命令'), slim: false, busy: true, steps: [behindStep(doing.behind)], since: doing.behind.began, ...(doing.jobs! > 1 ? { counts: t('另有 {n} 条', { n: doing.jobs! - 1 }) } : {}) }];
 const behindStep = ({ command, began }: NonNullable<Doing['behind']>): BriefStep => asCall({ id: `behind ${began}`, tool: 'shell', args: { command }, began });
 
+/** Whether a member has ended only a moment ago. */
+const leaves = ({ session, working }: MemberView, stays: string): boolean => !working && stays.split(AND).includes(session);
+
 /**
  * `doing`: what it does now, or did last while how the turn went is not here yet (`live` says which). `rows`: what of it
- * waits for the person. `crew`: its members as they stand.
+ * waits for the person. `crew`: its members as they stand; `stays`: those at work, and those that were until a moment ago,
+ * by their sessions (`justended.ts`).
  */
-export function stageOf({ summary, doing, live, went, crew = [], rows }: { readonly summary: SessionSummary | undefined; readonly doing?: Doing | undefined; readonly live: boolean; readonly went?: Went | undefined; readonly crew?: readonly MemberView[] | undefined; readonly rows: readonly WaitingRow[] }): Stage {
+export function stageOf({ summary, doing, live, went, crew = [], stays = '', rows }: { readonly summary: SessionSummary | undefined; readonly doing?: Doing | undefined; readonly live: boolean; readonly went?: Went | undefined; readonly crew?: readonly MemberView[] | undefined; readonly stays?: string; readonly rows: readonly WaitingRow[] }): Stage {
   const over = !live && went !== undefined;
   const turn = over ? went.turn : doing?.turn;
   const did: Reaches = (over ? went.did : doing?.did) ?? {};
@@ -178,7 +183,7 @@ export function stageOf({ summary, doing, live, went, crew = [], rows }: { reado
   // Those of this turn: one given its work in an earlier one, and done with it, is not of it.
   const now = new Map(crew.map((one) => [one.session, one]));
   const of = over ? (went.members ?? []).map((one) => now.get(one.session) ?? one) : [];
-  const its = [...of, ...crew.filter((one) => !of.some((had) => had.session === one.session) && (one.working || (turn !== undefined && one.began !== undefined && one.began >= turn.since && !over)))];
+  const its = [...of, ...crew.filter((one) => !of.some((had) => had.session === one.session) && (one.working || leaves(one, stays) || (turn !== undefined && one.began !== undefined && one.began >= turn.since && !over)))];
 
   const asked = [...rows];
   const take = (which: (row: WaitingRow) => boolean): { readonly ask?: WaitingRow } => {
@@ -408,7 +413,7 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
     ...(rows[0] === undefined ? {} : { ask: rows[0] }),
     ...(steps.length > 0 ? {} : { rests }),
     ...(atWork === 0 ? {} : { crew: t('{n} 个成员', { n: all }) }),
-    ...matesOf(slim ? [] : crew),
+    ...matesOf(slim && !crew.some((one) => leaves(one.member!, given.stays ?? '')) ? [] : crew),
     own: slim || crew.length === 0 ? [] : own.filter(({ began }) => began !== undefined && began > gave).map((call) => ({ call })),
     ...(fact === undefined ? {} : { fact }),
     tokens: goal?.used.tokens ?? (live || slim ? stage.total : 0),

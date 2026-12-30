@@ -10,13 +10,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { openPage, type Page, type PageElement } from './pagekit.ts';
 import { answers, attach, heard, type Port } from './storekit.ts';
 
-/** The lights that were asked for on the lines of the members: whose, `back` or in so many ms. */
+/** The lights that were asked for on the lines of the members: whose, why they come back, and in how many ms. */
 const { lit } = vi.hoisted(() => ({ lit: [] as string[] }));
-vi.mock('./stagelines.ts', () => ({
+vi.mock('./stagelines.ts', async (original) => ({
+  ...(await original<object>()),
   stageLines: (_: unknown, shape?: { readonly node: string }) => ({
     draw: () => undefined,
     close: () => undefined,
-    light: (node: string, back = false, after = 0) => void (shape?.node === 'mate' && lit.push(`${node} ${back ? 'back' : String(Math.round(after))}`)),
+    light: (node: string, back = '', after = 0) => void (shape?.node === 'mate' && lit.push(`${node} ${back}${back !== '' && after === 0 ? '' : ` ${String(Math.round(after))}`}`.replace('  ', ' '))),
   }),
 }));
 const lights = (): readonly string[] => lit.splice(0);
@@ -176,10 +177,27 @@ describe('the members of a session, under its line', () => {
     expect(lights()).toEqual(['Ada 0']);
     await told([over({ ...ada, lately: [one, two] }), member('Bo')]);
     await told([over({ ...ada, lately: [one, two] }), member('Bo')]);
-    expect(lights()).toEqual(['Ada back']);
+    expect(lights()).toEqual(['Ada done']);
     await later(1000);
     await told([member('Ada', { task: 'Again.' }), member('Bo')]);
     expect(lights()).toEqual(['Ada 0']);
+  });
+
+  it('those in the background that end once a turn is over: they stand there until their lights are back, the last of them too', async () => {
+    const [ada, bo] = [member('Ada'), member('Bo')];
+    await told([ada, bo]);
+    await later(1000);
+    await draw();
+    // The turn that gave them their tasks is over, and the next has begun.
+    since = now();
+    await told([ada, bo]);
+    lights();
+    await told([over(ada), over(bo, { ended: 'failed' })]);
+    expect([rows(), lights()]).toEqual([['Ada | 1 秒', 'Bo | 未完成 | 1 秒'], ['Ada done', 'Bo failed 140']]);
+    await later(1300);
+    expect(rows()).toHaveLength(2);
+    await later(200);
+    expect([rows(), lights()]).toEqual([[], []]);
   });
 
   it('what waits for the person takes their place; answered, they stand there again', async () => {

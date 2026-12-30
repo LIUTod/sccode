@@ -1,7 +1,7 @@
 /**
  * The members in the conversation (`crewtree.tsx`): a line grows to one as it is given its task, a light goes to it then
- * and with each step it begins, and back once it has ended; each once, and nothing for what had happened before it was
- * looked at. The lights themselves are `stagelines.ts`.
+ * and with each step it begins, and back once it waits for the person or has ended, as that went; each once, and nothing for
+ * what had happened before it was looked at. The lights themselves are `stagelines.ts`.
  */
 
 import type { MemberView } from '@sccode/session/protocol';
@@ -12,13 +12,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { openPage, PageElement, type Page } from './pagekit.ts';
 import { answers, attach, heard, type Port } from './storekit.ts';
 
-/** The lights that were asked for: to whom, `back` or in so many ms. */
+/** The lights that were asked for: to or from whom, why they come back, and in how many ms. */
 const { lit } = vi.hoisted(() => ({ lit: [] as string[] }));
-vi.mock('./stagelines.ts', () => ({
+vi.mock('./stagelines.ts', async (original) => ({
+  ...(await original<object>()),
   stageLines: () => ({
     draw: () => undefined,
     close: () => undefined,
-    light: (node: string, back = false, after = 0) => void lit.push(`${node} ${back ? 'back' : String(Math.round(after))}`),
+    light: (node: string, back = '', after = 0) => void lit.push(`${node} ${back}${back !== '' && after === 0 ? '' : ` ${String(Math.round(after))}`}`.replace('  ', ' ')),
   }),
 }));
 const lights = (): readonly string[] => lit.splice(0);
@@ -141,8 +142,9 @@ describe('members given their tasks while the conversation is looked at', () => 
     expect(states()).toEqual(['Ada given']);
     await told([member('Ada')]);
     expect([lights(), states()]).toEqual([['Ada 0'], ['Ada running']]);
+    await later(1000);
     await told([over(member('Ada'))]);
-    expect([lights(), states()]).toEqual([['Ada back'], ['Ada done']]);
+    expect([lights(), states()]).toEqual([['Ada done'], ['Ada done']]);
   });
 
   it('a second task to one that has ended is a line of its own', async () => {
@@ -178,11 +180,43 @@ describe('members at work', () => {
     await later(5000);
     expect(lights()).toEqual([]);
     await told([over(ada), bo]);
-    expect(lights()).toEqual(['Ada back']);
+    expect(lights()).toEqual(['Ada done']);
+    await later(1000);
     await told([over(ada), over(bo, { ended: 'failed' })]);
-    expect(lights()).toEqual(['Bo back']);
+    expect(lights()).toEqual(['Bo failed']);
     await later(5000);
     expect([lights(), states()]).toEqual([[], ['Ada done', 'Bo failed']]);
+  });
+
+  it('several that end at once: a light back from each, one after another, as each of them ended', async () => {
+    const [ada, bo, cy] = [member('Ada'), member('Bo'), member('Cy')];
+    await draw([call('Ada'), call('Bo'), call('Cy')]);
+    await told([ada, bo, cy]);
+    await later(1000);
+    lights();
+    await told([over(ada), over(bo, { ended: 'failed' }), over(cy, { ended: 'stopped' })]);
+    expect(lights()).toEqual(['Ada done', 'Bo failed 140', 'Cy stopped 280']);
+  });
+
+  it('waiting for the person: a light back once, and none as it goes on with the same step; none where it waited before it was looked at', async () => {
+    const [ada, bo] = [member('Ada', { lately: [step('1')] }), member('Bo')];
+    const asks = (question: number, kind: 'key' | 'answer'): Promise<void> => act(async () => port.give({ notice: 'question', question, session: 'a', member: 'Ada', kind, text: 'run: npm publish', at: now() }));
+    const answered = (question: number): Promise<void> => act(async () => port.give({ notice: 'settled', session: 'a', question }));
+    await told([ada, bo]);
+    await draw([call('Ada'), call('Bo')], { came: false });
+    lights();
+    await asks(1, 'key');
+    expect([lights(), states()]).toEqual([['Ada waiting'], ['Ada waiting', 'Bo running']]);
+    await told([{ ...ada, tokens: 9 }, bo]);
+    await answered(1);
+    expect([lights(), states()]).toEqual([[], ['Ada running', 'Bo running']]);
+    await later(1000);
+    await asks(2, 'answer');
+    expect(lights()).toEqual(['Ada waiting']);
+    await leave();
+    await draw([call('Ada'), call('Bo')], { came: false });
+    await answered(2);
+    expect(lights()).toEqual([]);
   });
 
   it('those at work before they are looked at stand there; from then on a light for what they do', async () => {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { clear, lineTo, stageLines, type Shape } from './stagelines.ts';
+import { backOf, clear, lineTo, stageLines, type Back, type Shape } from './stagelines.ts';
 
 /** Lines the page draws itself, and only the light on them here: as in a conversation (`crewtree.tsx`). */
 const TREE: Shape = { lead: '.crew-head', node: 'branch', row: '.branch-row', ink: '.crew-ink', glow: '.limb-glow', inset: 15, bend: 6, way: 'down', bare: true };
@@ -33,7 +33,8 @@ describe('a line from the agent to a card', () => {
 class Element_ {
   readonly dataset: Record<string, string> = {};
   readonly shone: string[] = [];
-  readonly glow = { style: { setProperty: () => undefined }, animate: () => void this.shone.push('lit') };
+  #ink = '';
+  readonly glow = { style: { setProperty: (name: string, value: string) => void (name === '--glow' && (this.#ink = value)) }, animate: () => void this.shone.push(this.#ink) };
   box: { left: number; top: number; width: number; height: number };
   constructor(left: number, top: number, width: number, height: number) {
     this.box = { left, top, width, height };
@@ -53,12 +54,14 @@ let inks = 0;
 let frames: ((now: number) => void)[] = [];
 let now = 0;
 const heard = { sizes: () => undefined as void, sight: (_seen: boolean) => undefined as void, page: [] as { of: unknown; tell: () => void }[] };
-/** The end of what is drawn of each line in the last frame, and the colours the halo of a light goes through. */
+/** The end of what is drawn of each line in the last frame, the colours the halo of a light goes through, and those of its way. */
 let ends: (readonly [number, number])[] = [];
 let halo: string[] = [];
+const way = new Set<string>();
+let ink = '';
 const pen = new Proxy({} as Record<string, unknown>, {
-  get: (_, name) => (name === 'clearRect' ? () => void ([ends, halo] = [[], []]) : name === 'stroke' ? (path?: { last: readonly (readonly [number, number])[] }) => void (path !== undefined && ends.push(...path.last)) : () => ({ addColorStop: (_at: number, color: string) => void halo.push(color) })),
-  set: () => true,
+  get: (_, name) => (name === 'clearRect' ? () => void ([ends, halo] = [[], []], way.clear()) : name === 'stroke' ? (path?: { last: readonly (readonly [number, number])[] }) => void (path === undefined ? way.add(ink) : ends.push(...path.last)) : () => ({ addColorStop: (_at: number, color: string) => void halo.push(color) })),
+  set: (_, name, value) => (name === 'strokeStyle' && (ink = value as string), true),
 });
 function staged(count: number, shape?: Shape) {
   const root = { hasAttribute: () => false };
@@ -76,7 +79,7 @@ function staged(count: number, shape?: Shape) {
   vi.stubGlobal('performance', { now: () => now });
   vi.stubGlobal('CSS', { escape: (text: string) => text });
   vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
-  vi.stubGlobal('getComputedStyle', () => ((inks += 1), { color: 'a', textDecorationColor: 'rgb(1, 2, 3)', outlineColor: 'c' }));
+  vi.stubGlobal('getComputedStyle', () => ((inks += 1), { color: 'a', textDecorationColor: 'rgb(1, 2, 3)', outlineColor: 'rgb(4, 5, 6)', columnRuleColor: 'rgb(7, 8, 9)' }));
   vi.stubGlobal('requestAnimationFrame', (act: (now: number) => void) => frames.push(act));
   vi.stubGlobal('cancelAnimationFrame', () => void (frames = []));
   vi.stubGlobal('Path2D', class { last: (readonly [number, number])[] = []; moveTo(x: number, y: number) { this.last.push([x, y]); } lineTo(x: number, y: number) { this.last[this.last.length - 1] = [x, y]; } });
@@ -119,6 +122,25 @@ describe('a light', () => {
     its.pass(10);
     expect(halo).toEqual(['rgb(1, 2, 3)', 'rgba(1, 2, 3, 0)']);
   });
+  it('comes back in the colour of why; one that was stopped in that of the lines, without a halo, and nothing is lit for it', () => {
+    const its = staged(1);
+    its.pass(1);
+    const back = (why: Back): readonly unknown[] => {
+      its.lines.light('s0', why);
+      its.pass(10);
+      const seen = [[...way], halo.length];
+      its.pass(100);
+      return [...seen, its.lead.shone.splice(0)];
+    };
+    expect(back('done')).toEqual([['rgb(1, 2, 3)'], 2, ['rgb(1, 2, 3)']]);
+    expect(back('failed')).toEqual([['rgb(7, 8, 9)'], 2, ['rgb(7, 8, 9)']]);
+    expect(back('waiting')).toEqual([['rgb(4, 5, 6)'], 2, ['rgb(4, 5, 6)']]);
+    expect(back('stopped')).toEqual([['a'], 0, []]);
+    expect(its.cards[0]!.shone).toEqual([]);
+  });
+  it('why, by the dot of what it comes from', () => {
+    expect(['ok', 'bad', 'waiting', 'waiting answer', 'unread', undefined].map(backOf)).toEqual(['done', 'failed', 'waiting', 'waiting', 'stopped', 'stopped']);
+  });
   it('is not drawn where it is not seen; one on its way ends there, and is not run again as the lines are seen anew', () => {
     const its = staged(2);
     its.pass(1);
@@ -147,7 +169,7 @@ describe('a light', () => {
   it('one that sets out later than now', () => {
     const its = staged(1);
     its.pass(1);
-    its.lines.light('s0', false, 160);
+    its.lines.light('s0', undefined, 160);
     its.pass(9);
     expect(halo).toEqual([]);
     its.pass(4);

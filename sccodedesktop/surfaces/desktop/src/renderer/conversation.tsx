@@ -39,6 +39,7 @@ import { Icon } from './icons.tsx';
 import { broughtWith } from './imported.ts';
 import { importedEntries, useReading } from './imported.tsx';
 import { splitQuotes } from './inputs.ts';
+import { useGoingOn } from './justended.ts';
 import { keep, keptAt, useKept } from './kept.ts';
 import { Markdown } from './markdown.tsx';
 import { OUT, reducedMotion } from './motion.ts';
@@ -323,7 +324,7 @@ interface Around {
   readonly last: boolean;
   /** It ran while it was looked at, and what was said on the way still stands under its line (`unfolded`). */
   readonly stands: Stands | undefined;
-  /** Of its members given tasks together, those that keep their place, by the first call of each: they were not waited for, and work, or nothing came after yet. */
+  /** Of its members given tasks together, those that keep their place, by the first call of each: they were not waited for, and work, or did until a moment ago, or nothing came after yet. */
   readonly on: string;
 }
 /** The line of a turn that is over: `ends`, as it was for as long as the last words come out; `stays`, with what was done, until the next begins. */
@@ -608,7 +609,7 @@ const carriedTurns = new WeakMap<object, readonly TurnView[]>();
 interface Shown extends Pick<SessionState, 'id' | 'project' | 'running' | 'member' | 'carried' | 'lines' | 'spoken' | 'unsaved' | 'model'> {
   /** The next turn is on its way (`work.ts`). */
   readonly begun: boolean;
-  /** What its members are at (`tasksAtWork`). */
+  /** What its members are at (`tasksAtWork`), or were until a moment ago (`justended.ts`). */
   readonly tasks: string;
   /** Of the members that keep their place, those that are being read (`crewsRead`). */
   readonly read: string;
@@ -617,6 +618,7 @@ interface Shown extends Pick<SessionState, 'id' | 'project' | 'running' | 'membe
 /** The members of a turn given tasks together that were not all waited for. */
 const crewsThatGoOn = ofTurn((turn) => turn.items.flatMap((item) => (item.kind === 'work' ? [...crewsIn(item.calls).values()].filter(goesOn) : [])));
 
+const topOf = (row: HTMLElement): number => row.getBoundingClientRect().top;
 /** What the keyboard is on, and where a selection begins and ends. */
 function heldNow(): readonly (Node | null)[] {
   const selection = document.getSelection();
@@ -915,7 +917,10 @@ function Whole({ id }: { readonly id: string }) {
     return live === '' ? undefined : cutsSoFar(live);
   });
   const asking = useStore((state) => waitsForYes(state, id));
-  const tasks = useStore((state) => tasksAtWork(state.members[id]?.members));
+  const tasks = useGoingOn(useStore((state) => tasksAtWork(state.members[id]?.members)), () => {
+    // Once the last light is back they go into the line of their turn, and what stands over them comes down.
+    if (!reducedMotion()) stood.current = new Map(rowsDrawn().map((row) => [row.dataset['entry']!, topOf(row)]));
+  });
   const chat = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const [was] = useState(() => inView.get(id)?.() ?? left.get(id));
@@ -1160,6 +1165,7 @@ function Whole({ id }: { readonly id: string }) {
   const empty = entries.length === 0;
   useLayoutEffect(() => (empty ? nothingSaid(id) : undefined), [empty, id]);
 
+  const rowsDrawn = (): readonly HTMLElement[] => [...(column.current?.querySelectorAll<HTMLElement>('[data-entry]') ?? [])];
   /** Where the rows stood before a turn was folded: those over it come down to where they are now. */
   const stood = useRef<ReadonlyMap<string, number> | undefined>(undefined);
   const [again, lookAgain] = useState(0);
@@ -1168,8 +1174,7 @@ function Whole({ id }: { readonly id: string }) {
   // is the line open, or the branch of a member.
   useLayoutEffect(() => {
     const box = chat.current;
-    const drawnRows = [...(column.current?.querySelectorAll<HTMLElement>('[data-entry]') ?? [])];
-    const topOf = (row: HTMLElement): number => row.getBoundingClientRect().top;
+    const drawnRows = rowsDrawn();
     if (stood.current !== undefined && box !== null) {
       for (const row of drawnRows) {
         const by = (stood.current.get(row.dataset['entry']!) ?? topOf(row)) - topOf(row);

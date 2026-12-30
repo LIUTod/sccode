@@ -7,10 +7,11 @@ import { kindOfStep, longWords, step } from '@sccode/session/words';
 import { bench } from './bench.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { AND, useGoingOn } from './justended.ts';
 import { MidPath } from './midpath.tsx';
 import { OUT, reducedMotion } from './motion.ts';
 import { getPrefs } from './prefs.ts';
-import { stageLines, type Lines, type Shape } from './stagelines.ts';
+import { backOf, stageLines, type Lines, type Shape } from './stagelines.ts';
 import { atNow, onFile, toldNext, type CardStep, type Head, type Lasted, type Said, type Told } from './stagerows.ts';
 import { STEP_ICONS } from './stepicons.ts';
 import { useSeconds } from './still.ts';
@@ -33,11 +34,12 @@ export function useAtWork(session: string) {
   if (now?.turn !== undefined) last.current = now;
   const { doing, live } = atNow({ now, last: last.current, ending: summary?.last?.state === 'running' });
   const went = useWent(session, summary?.last, !live);
+  const stays = useGoingOn((crew ?? []).flatMap((one) => (one.working ? [one.session] : [])).join(AND));
   const crewed = now?.members !== undefined && crew === undefined;
   useEffect(() => {
     if (crewed) void actions.refreshMembers(session);
   }, [crewed, session]);
-  return { summary, doing: doing ?? (went === undefined ? last.current : undefined), live, went, crew };
+  return { summary, doing: doing ?? (went === undefined ? last.current : undefined), live, went, crew, stays };
 }
 
 /** What the head of all the sessions says of `now`, the latest there is to say (`toldNext`). `works`: whether a session goes on. */
@@ -159,14 +161,17 @@ export const OVER = 'over';
 interface Sign {
   readonly node: string;
   readonly sign: string;
+  /** How it stands: that it waits for the person, or how it ended. */
+  readonly dot?: string | undefined;
   readonly ahead?: boolean;
   readonly fresh?: boolean;
 }
-/** From the light to one that has just come to the light to the next (`inTurn`). */
+/** From the light of one that has just come to that of the next (`inTurn`), and so of several that end at once. */
 const APART_MS = 140;
 /**
  * The lines from the head to the cards, and a light for what really happened since the last look: along the line of a card
- * whose sign has changed, for a step began there; back, where the sign says it is over; `ahead`: to it all the same.
+ * whose sign has changed, for a step began there; back, where it has come to wait for the person, or the sign says it is
+ * over; `ahead`: to it all the same.
  * `fresh`: whether one that was not there before has only now come; only then a light goes to it. Where that is not said,
  * all have that come after the first look. `shape`: what the lines go between, where that is not the stage.
  */
@@ -178,16 +183,18 @@ export function useLines(root: RefObject<HTMLElement | null>, signs: readonly Si
     return () => its.close();
   }, []);
   useLayoutEffect(() => lines.current?.draw());
-  const seen = useRef<ReadonlyMap<string, string> | undefined>(undefined);
+  const seen = useRef<ReadonlyMap<string, Sign> | undefined>(undefined);
   const [next] = useState(() => inTurn(APART_MS));
   useEffect(() => {
     const had = seen.current;
-    seen.current = new Map(signs.map(({ node, sign }) => [node, sign]));
-    for (const { node, sign, ahead, fresh } of signs) {
+    seen.current = new Map(signs.map((one) => [one.node, one]));
+    for (const { node, sign, dot, ahead, fresh } of signs) {
       const was = had?.get(node);
-      if (sign.trim() === '' || (was === undefined ? !(fresh ?? had !== undefined) : was === sign)) continue;
-      if (sign !== OVER || ahead === true) lines.current?.light(node, false, was === undefined && fresh === true ? next() : 0);
-      else if (was !== undefined) lines.current?.light(node, true);
+      const waits = (its: Sign['dot']): boolean => backOf(its) === 'waiting';
+      if (was !== undefined && waits(dot) && !waits(was.dot)) lines.current?.light(node, 'waiting', next());
+      else if (sign.trim() === '' || (was === undefined ? !(fresh ?? had !== undefined) : was.sign === sign)) continue;
+      else if (sign !== OVER || ahead === true) lines.current?.light(node, undefined, was === undefined && fresh === true ? next() : 0);
+      else if (was !== undefined) lines.current?.light(node, backOf(dot), next());
     }
   });
 }

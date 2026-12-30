@@ -4,7 +4,8 @@
  * one line says what it came to. A branch opens to its whole task and answer. How each stands is `crewview.ts`.
  *
  * What happens is seen on the lines, each time once: they grow to those that are given a task, a light goes to one that
- * begins a step and comes back from one that has ended. At rest nothing moves but the dots of those at work.
+ * begins a step and comes back, in the colour of how that stands, from one that waits for the person or has ended. At rest
+ * nothing moves but the dots of those at work.
  */
 
 import { memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -99,10 +100,11 @@ interface Given {
 const TREE: Shape = { lead: '.crew-head, .crew-from', node: 'branch', row: '.branch-row', ink: '.crew-ink', glow: '.limb-glow', inset: 15, bend: 6, way: 'down', bare: true };
 /** The latest of its steps. One that is not waited for has its call answered before it is told of: that is no end of it. */
 const signOf = (branch: Branch): string => (isGoing(branch) || branch.state === 'given' ? (branch.lately.at(-1)?.id ?? 'given') : OVER);
+const dotNow = (branch: Branch, question: Question | undefined): string => (question === undefined ? dotOf(branch) : WAITING_DOTS[question.kind]);
 /** `fresh`: those that have only now been given their task. */
 function Lights({ limbs, fresh }: { readonly limbs: readonly Given[]; readonly fresh: ReadonlySet<string> }) {
   const root = useRef<HTMLElement | null>(null);
-  useLines(root, limbs.map(({ call: { id }, branch }) => ({ node: id, sign: signOf(branch), fresh: fresh.has(id) })), TREE);
+  useLines(root, limbs.map(({ call: { id }, branch, question }) => ({ node: id, sign: signOf(branch), dot: dotNow(branch, question), fresh: fresh.has(id) })), TREE);
   return <canvas className="crew-ink" aria-hidden="true" ref={(ink) => void (root.current = ink?.parentElement ?? root.current)} />;
 }
 
@@ -144,7 +146,7 @@ function Limb({ session, project, call, branch, member, question, letGo }: Given
         <i className="limb-glow" aria-hidden="true" />
         <button type="button" className="branch-line on-line" aria-expanded={open} onClick={() => setOpen(!open)}>
           <span className="slot">
-            <i className={`dot ${question === undefined ? dotOf(branch) : WAITING_DOTS[question.kind]}`} />
+            <i className={`dot ${dotNow(branch, question)}`} />
           </span>
           <b>{branch.name}</b>
           {branch.again === undefined ? null : <span className="branch-again">{t(AGAIN[branch.again])}</span>}

@@ -278,7 +278,7 @@ export function StageAll({ sessions, waiting, held: inside, look, saying }: AllP
     // The page stays where it is read.
     (next?.querySelector<HTMLElement>('.st-name') ?? root.current!.querySelector<HTMLElement>('.st-sifts [aria-pressed="true"]'))?.focus({ preventScroll: true });
   });
-  useLines(root, cards.map((card) => ({ node: card.key, sign: card.slim ? OVER : card.sign })));
+  useLines(root, cards.map((card) => ({ node: card.key, sign: card.slim ? OVER : card.sign, dot: card.dot })));
 
   const counts = (rests ? ENDS : KINDS).map(([kind, name]) => ({ kind, name: t(name), n: cards.filter((card) => kindOf(card, rests) === kind).length })).filter(({ n }) => n > 0);
   if (only !== undefined && !counts.some(({ kind }) => kind === only)) setOnly(undefined);

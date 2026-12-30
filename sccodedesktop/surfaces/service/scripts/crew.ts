@@ -44,6 +44,16 @@ const SHARES: Readonly<Record<string, { readonly paths: readonly string[]; reado
 };
 const SHARE = /^分工的一份：(.+)。$/;
 
+/**
+ * Members that go on in the background after their turn is over, and end there each in its own way (`selftest/limbs.ts`):
+ * two are done at the same moment, one the service fails, one waits for the person before it is done, one works until it
+ * is stopped. What their lead says of each is short: its line and theirs stay in view.
+ */
+const APART = '分工到后台：五件事';
+/** For how many beats each works; without a number until it is stopped. */
+const PARTS: Readonly<Record<string, number | undefined>> = { 文档: 3, 核对: 3, 依赖: 5, 发布: 7, 构建: undefined };
+const ONE_OF = /^分工到后台的一份：(.+)。$/;
+
 export const script: Script = (request, kit) => {
   const first = request.messages[0];
   const task = first?.role === 'user' && first.who === 'lead' ? first.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n') : undefined;
@@ -64,6 +74,23 @@ export const script: Script = (request, kit) => {
     return kit.wait(path === undefined ? share.beats * BEAT_MS : BEAT_MS).then(() => (path === undefined ? kit.say(share.says) : kit.call([{ tool: 'read', args: { path } }])));
   }
   if (kit.last.startsWith(THREE)) return kit.wait(kit.step === 0 ? BEAT_MS : 2 * BEAT_MS).then(() => (kit.step === 0 ? kit.call(Object.keys(SHARES).map((name) => ({ tool: 'member', args: { name, task: `分工的一份：${name}。` } }))) : kit.say('导出已分批写入，页面和测试都已接上。')));
+  const own = ONE_OF.exec(task ?? '')?.[1];
+  if (own !== undefined) {
+    const at = request.messages.filter((message) => message.role === 'assistant').length;
+    if (at === 0) return kit.wait(BEAT_MS).then(() => kit.call([{ tool: 'read', args: { path: 'README.md' } }]));
+    return kit.wait(BEAT_MS * (at > 1 ? 1 : (PARTS[own] ?? 400))).then((): Outcome | Promise<Outcome> => {
+      if (kit.signal.aborted) return { said: [], calls: [], cost: kit.cost(0), finish: 'stopped' };
+      if (own === '依赖') return { failure: 'unavailable', kind: 'key', message: '401 Incorrect API key provided: sk-…a1f3.', cost: kit.cost(0) };
+      return own === '发布' && at === 1 ? kit.call([{ tool: 'shell', args: { command: 'git log --oneline -5 -- README.md', unconfined: true } }]) : kit.say(`${own}已完成。`);
+    });
+  }
+  // The turns their reports begin come from the program: how far it is counts from the person's words.
+  const asked = request.messages.findLastIndex((message) => message.role === 'user' && message.who === 'person');
+  if (asked >= 0 && request.messages[asked]!.parts.some((one) => one.type === 'text' && one.text === APART)) {
+    const said = request.messages.slice(asked).filter((message) => message.role === 'assistant').length;
+    if (said > 0) return kit.say(said === 1 ? '五件事在后台进行。' : '已收到。');
+    return kit.wait(BEAT_MS).then(() => kit.call(Object.keys(PARTS).map((name) => ({ tool: 'member', args: { name, task: `分工到后台的一份：${name}。` } }))));
+  }
   if (task === ONE_TASK) {
     const at = request.messages.filter((message) => message.role === 'assistant').length;
     return kit.wait(1100).then(() => {
