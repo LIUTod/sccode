@@ -2,9 +2,10 @@
  * A session as a person reads it, and hands it on when something went wrong: Markdown of the conversation as it stands,
  * the turns along the branch the record is on, an undone one left out. At its head what it was done with: the version,
  * the computer, the model, the permission. Then what did not get done, each with where and why. Then the words said,
- * and the names of what went with them, a line for each step (what it called, on what, and what came of it), how a turn
- * began that no one's words began, and how each ended. No thinking, and none of the program's words to the model. The
- * words around them (`exportwords.ts`) are in the language the person's window is in.
+ * and the names of what went with them, a line for each step (what it called, on what, what came of it, and how what it
+ * left at work in the background ended), how a turn began that no one's words began, and how each ended. No thinking,
+ * and none of the program's words to the model. The words around them (`exportwords.ts`) are in the language the
+ * person's window is in.
  *
  * What is the person's alone is taken out of all of it (`private.ts`) before anything is cut short, and how much of it
  * there was is said.
@@ -14,7 +15,8 @@ import type { Mode } from '@sccode/hands';
 import { paidFor, type Line, type Part } from '@sccode/home/format';
 
 import { goneOnWith } from './cutoff.ts';
-import { cameOf, endSaid, failureSaid, modelSaid, turnEnd, WORDS, type Came, type End, type Saying, type Words } from './exportwords.ts';
+import { endingsIn, type Ending } from './endings.ts';
+import { cameOf, endSaid, failureSaid, laterSaid, modelSaid, turnEnd, WORDS, type Came, type End, type Saying, type Words } from './exportwords.ts';
 import { goalTurnOf } from './goal.ts';
 import type { Machine } from './machine.ts';
 import { commandsOn, type OwnCommand } from './owncommands.ts';
@@ -107,16 +109,17 @@ const unframed = (text: string): string => text.replace(/^Text from [^\n]*, betw
 
 /** What stands for the middle of an output that was too long to keep (`hands/output.ts`). */
 const MIDDLE = /\n\n\[… \d+ characters in between; [^\n]*…\]\n\n/g;
-/** Without the half words on both sides of it: a key cut in two has no form that tells it. */
-function withoutHalves(text: string): string {
+/** Without the half words on both sides of it, nor that at its beginning where all of it begins in the middle of more (`within`): a key cut in two has no form that tells it. */
+function withoutHalves(text: string, within = false): string {
   const notes = text.match(MIDDLE) ?? [];
-  if (notes.length === 0) return text;
+  if (notes.length === 0 && !within) return text;
   return text
     .split(MIDDLE)
     .map((piece, n) => {
-      const begin = n === 0 ? 0 : /^\S*/.exec(piece.slice(0, WIDE))![0].length;
+      const whole = n === 0 && !within;
+      const begin = whole ? 0 : /^\S*/.exec(piece.slice(0, WIDE))![0].length;
       const end = n === notes.length ? 0 : /\S*$/.exec(piece.slice(-WIDE))![0].length;
-      return `${n === 0 ? '' : '…'}${piece.slice(begin, Math.max(begin, piece.length - end))}${n === notes.length ? '' : `…${notes[n]!}`}`;
+      return `${whole ? '' : '…'}${piece.slice(begin, Math.max(begin, piece.length - end))}${n === notes.length ? '' : `…${notes[n]!}`}`;
     })
     .join('');
 }
@@ -332,24 +335,33 @@ function onWhat({ id, args, argsText, nested }: CallView, { person, known, hide,
   return out(argsText ?? JSON.stringify(its));
 }
 
-/** What came of it, as its hand said it; how far in its first line begins is kept. */
-function saidOf({ tool, args, result }: CallView, { words, hide }: Writing): string {
+/** What came of something, to be shown; how far in its first line begins is kept. */
+const outcomeIn = (text: string, { hide }: Writing, within = false): string => hide(withoutHalves(unframed(text), within)).replace(/^(?:[ \t]*\n)+/, '').trimEnd();
+/** What came of it, as its hand said it. */
+function saidOf({ tool, args, result }: CallView, writing: Writing): string {
+  const { words } = writing;
   let text = result?.text ?? textOf(result?.parts);
   if (tool === 'ask' && result?.ok === true) {
     const { chosen, words: written } = answersIn(text, (args as { readonly options?: unknown } | undefined)?.options);
     text = [...chosen, written === ASK_SKIPPED ? words.skipped : written].filter((one) => one !== '').join('; ');
   } else if (text === ASK_NO_ONE) text = words.noOne;
-  return hide(withoutHalves(unframed(text))).replace(/^(?:[ \t]*\n)+/, '').trimEnd();
+  return outcomeIn(text, writing);
 }
 
-/** A line for what was done and what came of it; what is longer than a line stands in blocks under it. */
-function told(what: string, on: string, { end, text }: Came, words: Words, within: boolean): string {
-  const long = on.includes('\n') || on.length > WIDE;
+/** What came of something, for the line it is on; what is longer stands in a block under that. */
+function cameTo({ end, text }: Came, words: Words, within: boolean): readonly [line: string, ...blocks: string[]] {
   const short = !text.includes('\n') && text.length <= WIDE;
-  const outcome = short ? (end === undefined ? text.trim() : endSaid(end, words)) : (end?.what ?? '');
-  const line = `${what}${on === '' ? '' : ` ${inline(long ? firstLine(on) : on)}`}${outcome === '' ? '' : ` — ${plain(outcome)}`}`;
-  return [line, ...(long ? [block(on, words, within)] : []), ...(short ? [] : [block(text, words, within)])].join('\n\n');
+  return [plain(short ? (end === undefined ? text.trim() : endSaid(end, words)) : (end?.what ?? '')), ...(short ? [] : [block(text, words, within)])];
 }
+/** A line for what was done and what came of it; what is longer than a line stands in blocks under it. */
+function told(what: string, on: string, its: Came, words: Words, within: boolean): string {
+  const long = on.includes('\n') || on.length > WIDE;
+  const [outcome, ...more] = cameTo(its, words, within);
+  const line = `${what}${on === '' ? '' : ` ${inline(long ? firstLine(on) : on)}`}${outcome === '' ? '' : ` — ${outcome}`}`;
+  return [line, ...(long ? [block(on, words, within)] : []), ...more].join('\n\n');
+}
+/** The same in few words, for a line that is of something else too. */
+const inShort = (what: string, on: string): string => (on === '' ? what : `${what} ${inline(cut(oneLine(firstLine(on)), ON))}`);
 
 /** The to-do list as it was given: done, in progress, still to do. */
 function listOf({ tool, args, result }: CallView, { words, hide }: Writing): string | undefined {
@@ -375,6 +387,7 @@ function* written(lines: readonly Line[], title: string, language: Language, abo
   const { turns } = transcript(lines);
   const own = commandsOn(lines);
   const asked = askedIn(lines);
+  const endings = endingsIn(lines);
 
   const known = new Set<string>();
   const person: Person = { ...about.person, names: [...(about.person?.names ?? []), ...(head === undefined ? [] : accountIn(head.project))] };
@@ -429,7 +442,7 @@ function* written(lines: readonly Line[], title: string, language: Language, abo
     const out: string[] = [];
     const undone: string[] = [];
     const from = head?.at ?? lines[0]?.at ?? '';
-    const notDone = (where: string, at: string, what: string, end: End): void => void undone.push(row([where, timeBeside(at, from), what, capital(end.what), plain(cut(end.why, WHY))]));
+    const notDone = (where: string, at: string | undefined, what: string, end: End): void => void undone.push(row([where, at === undefined ? words.noTime : timeBeside(at, from), what, capital(end.what), plain(cut(end.why, WHY))]));
 
     /** The model last asked, for as far as it is written. */
     let had: string | undefined;
@@ -460,6 +473,17 @@ function* written(lines: readonly Line[], title: string, language: Language, abo
       }
     }
 
+    const nameOf = (tool: string): string => words.tools[tool] ?? inline(hide(tool));
+    /** Under a step, how what it left at work ended; `named`: what that was, where it was not the step itself. */
+    const endedLater = ({ call, at, how }: Ending, near: string, where: string, what: string, named: string | undefined): void => {
+      const its = laterSaid(how, call.tool, how.end === 'failed' ? outcomeIn(how.text, writing, how.within) : '', words);
+      const [outcome, ...more] = cameTo(its, words, true);
+      const line = `- ${[...(at === undefined ? [] : [timeBeside(at, near)]), ...(named === undefined ? [] : [`${named} —`]), outcome].join(' ')}`;
+      out.push([line, ...more].join('\n\n').split('\n').map((one) => (one === '' ? '' : `  ${one}`)).join('\n'));
+      // What the agent ended itself it was done with.
+      if (how.end !== 'done' && !(how.end === 'stopped' && how.by === 'agent')) notDone(where, at, named ?? what, its.end);
+    };
+
     /** The goal as last told: it is the same from turn to turn. */
     let aimed: string | undefined;
     yield* ownOf(0);
@@ -477,12 +501,18 @@ function* written(lines: readonly Line[], title: string, language: Language, abo
             const said = modelsTo(asked.steps.get(call.id) ?? item.line);
             if (said.length > 0) out.push(...(n === 0 ? [] : ['']), ...said);
             k += 1;
-            const at = call.began ?? turn.started;
-            const name = words.tools[call.tool] ?? inline(hide(call.tool));
+            const [at, where] = [call.began ?? turn.started, words.at(turn.n, k)];
+            const name = nameOf(call.tool);
             const [on, list, came] = [onWhat(call, writing), listOf(call, writing), cameOf(call, saidOf(call, writing), writing, goesOn)];
+            const what = list === undefined ? inShort(name, on) : name;
             out.push(`- ${String(turn.n)}.${String(k)} ${timeBeside(at, turn.started)} ${list === undefined ? told(name, on, came, words, true) : `${name}${list}`}`);
-            if (came.end !== undefined && came.end.open !== true) notDone(words.at(turn.n, k), at, list !== undefined || on === '' ? name : `${name} ${inline(cut(oneLine(firstLine(on)), ON))}`, came.end);
+            if (came.end !== undefined && came.end.open !== true) notDone(where, at, what, came.end);
             yield;
+            for (const ending of endings.get(call.id) ?? []) {
+              const { call: its } = ending;
+              endedLater(ending, turn.started, where, what, its.id === call.id ? undefined : inShort(nameOf(its.tool), onWhat({ ...its, args: its.args, nested: [] }, writing)));
+              yield;
+            }
           }
           out.push('');
           continue;

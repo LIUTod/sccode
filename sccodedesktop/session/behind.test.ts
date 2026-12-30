@@ -13,6 +13,7 @@ import type { Answer, Model, Request } from '@sccode/kernel';
 
 import { atLeast } from '../limits.ts';
 import { doingOf, follow, goesOn } from './doing.ts';
+import { exportMarkdown } from './export.ts';
 import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
 import { LONG_MS, posixShell, until } from './testing.ts';
 
@@ -75,6 +76,8 @@ const textOf = (session: Session, call: string): string | undefined => {
 const back = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'result' ? [line.call] : []));
 /** What the program told the model of commands and members that ended. */
 const news = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'app' && /^(?:Background job|Member) /.test(line.text ?? '') ? [line.text!] : []));
+/** What an export says under its steps of how what each left at work ended, the time left out. */
+const endsIn = (session: Session): string[] => exportMarkdown(session.lines(), '', 'zh').split('\n').flatMap((line) => /^(?:- (\d\.\d) |  - (?:(?:\d\d-\d\d )?\d\d:\d\d )?(.*)$)/.exec(line)?.slice(1).find((one) => one !== undefined) ?? []);
 const turns = (session: Session): number => session.lines().filter((line) => line.kind === 'turn-start').length;
 /** Whether the turn at work ends within this long; what it waits for may never end by itself. */
 const within = <T>(turn: Promise<T>, ms = 8_000): Promise<T | 'it holds the turn'> => Promise.race([turn, after(ms).then(() => 'it holds the turn' as const)]);
@@ -221,6 +224,62 @@ describe('the time a turn waits for what only waits', { timeout: atLeast(3 * LON
     await until(() => news(session).length === 1 && !session.running, LONG_MS);
   });
 
+  it('an export says under each step how what it left at work ended, and tells of what failed', async () => {
+    const { session } = setup([() => said('', [shell({ command: 'echo port 8080 is in use; exit 3', background: true, wake: true }), member('Read it all.', { name: 'api', wait: false })]), () => said('Both go on.')], () => {
+      throw new Error('no credit left');
+    });
+    await session.send('Go.');
+    await until(() => news(session).length === 2 && !session.running, LONG_MS);
+    expect(endsIn(session)).toEqual(['1.1', '失败', '1.2', '失败：Member api: failed (no credit left), 0 steps.']);
+    const markdown = exportMarkdown(session.lines(), '', 'zh');
+    expect(markdown).toContain(' 失败\n\n    ```\n    port 8080 is in use\n    (exit code 3)\n    ```\n- 1.2 ');
+    expect(markdown.split('\n').filter((line) => line.startsWith('| 第 ')).map((line) => line.split(' | ').slice(3).join(' | '))).toEqual(['失败 | 退出码 3：port 8080 is in use |', '失败 | Member api: failed (no credit left), 0 steps. |']);
+  });
+
+  it('and of a member where it was given its work, not where it was told more of it', async () => {
+    const answers: { readonly done: (one: Answer) => void; readonly fail: (why: Error) => void }[] = [];
+    const more = (task: string) => () => said('', [member(task, { to: 'api', wait: false })]);
+    const { session } = setup([() => said('', [member('Read it.', { name: 'api', wait: false })]), () => said('It reads.'), more('The tests too.'), () => said('Told.'), more('Now write.'), () => said('It writes.')], () => new Promise((done, fail) => answers.push({ done, fail })));
+    await session.send('Go.');
+    await until(() => answers.length === 1, LONG_MS);
+    await session.send('And the tests.');
+    expect(textOf(session, 'c2.1')).toMatch(/^Member api is told: /);
+    expect(endsIn(session)).toEqual(['1.1', '2.1']);
+    answers[0]!.done(said('Read.'));
+    await until(() => answers.length === 2, LONG_MS);
+    answers[1]!.done(said('The tests too.'));
+    await until(() => answers.length === 3 && turns(session) === 3 && !session.running, LONG_MS);
+    answers[2]!.fail(new Error('no credit left'));
+    await until(() => turns(session) === 4 && !session.running, LONG_MS);
+    expect(textOf(session, 'c3.1')).toMatch(/^Member api goes on with it; /);
+    expect(endsIn(session)).toEqual(['1.1', '已完成', '2.1', '3.1', '失败：Member api: failed (no credit left), 0 steps.']);
+  });
+
+  it('and when it ended, though it is told only with the next question', async () => {
+    let clock = Date.parse('2026-12-22T08:00:00.000Z');
+    let asked = false;
+    const { session } = setup(
+      [
+        () => said('', [member('Read it.', { name: 'api', wait: false })]),
+        async () => {
+          asked = true;
+          await until(() => session.members()[0]?.working === false, LONG_MS);
+          clock += 600_000;
+          return { ...said('', [shell({ command: 'echo on' })]), cost: { ms: 690_000 } };
+        },
+      ],
+      async () => {
+        await until(() => asked, LONG_MS);
+        clock += 90_000;
+        return said('Read.');
+      },
+      { now: () => new Date(clock) },
+    );
+    await session.send('Go.');
+    expect(news(session)).toHaveLength(1);
+    expect(exportMarkdown(session.lines(), '', 'zh').split('\n')).toContain(`  - ${new Date('2026-12-22T08:01:30.000Z').toTimeString().slice(0, 5)} 已完成`);
+  });
+
   it('a member\'s own command holds the member as long, and no longer', async () => {
     const { session, project } = setup([() => said('', [member('Test it.', { name: 'api', wait: false })])], (request) => (request.messages.length === 1 ? said('', [shell({ command: HOLDS, timeout: 60 })]) : said('It goes on.')), FRONT);
     await session.send('Give it out.');
@@ -229,8 +288,10 @@ describe('the time a turn waits for what only waits', { timeout: atLeast(3 * LON
     expect(its.jobList()).toMatchObject([{ id: 'c1.1', moved: 'time' }]);
     // Its command ends for certain: the lead is told that it goes on then.
     expect(news(session)[0]).toMatch(/Still running in its background: c1\.1 .* It goes on when that ends, and you are told\./);
+    expect(endsIn(session)).toEqual(['1.1']);
     writeFileSync(join(project, 'go'), '');
     await until(() => news(session).length === 2 && !session.running, LONG_MS);
+    expect(endsIn(session)).toEqual(['1.1', '已完成']);
   });
 });
 

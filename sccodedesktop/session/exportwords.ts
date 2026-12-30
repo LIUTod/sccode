@@ -8,6 +8,7 @@ import type { FailureKind, TurnLeft } from '@sccode/home/format';
 import type { Mode } from '@sccode/hands';
 
 import { notWritten } from './cutoff.ts';
+import type { How } from './endings.ts';
 import type { Hidden } from './private.ts';
 import type { CallView, TurnView } from './transcript.ts';
 import type { Language } from './words.ts';
@@ -32,14 +33,14 @@ const zh = {
   byForm: '按固定样式识别，可能有遗漏',
   noneHidden: '0 处（已查找密钥、登录链接、公网 IP 地址、用户名；按固定样式识别，可能有遗漏）',
 
-  notDone: '没有完成的', heads: ['位置', '时间', '做什么', '结果', '原因'],
+  notDone: '没有完成的', heads: ['位置', '时间', '做什么', '结果', '原因'], noTime: '不明',
   turn: (n: number) => `第 ${String(n)} 轮`, at: (n: number, k: number) => `第 ${String(n)} 轮第 ${String(k)} 步`, whole: '整轮',
 
   begins: {
     again: (n: number) => `重试第 ${String(n)} 轮`, goesOn: (n: number) => `继续第 ${String(n)} 轮`, atTime: (n: number) => `按设定时间继续第 ${String(n)} 轮`, restarted: (n: number) => `程序重启后继续第 ${String(n)} 轮`,
     goal: (n: number) => `目标的第 ${String(n)} 轮`, schedule: '定时任务', job: '后台命令结束后自动开始', member: (name: string) => `成员 ${name} 结束后自动开始`, itself: '自动开始',
   },
-  person: '用户', agent: 'Agent', lead: '主会话', ran: '用户运行的命令', handoff: '较早内容的交接摘要', goal: '目标', task: '任务',
+  person: '用户', agent: 'Agent', lead: '主会话', ran: '用户运行的命令', handoff: '较早内容的摘要', goal: '目标', task: '任务',
   omitted: (n: number) => `… 省略 ${String(n)} 行 …`,
   attached: '附件', and: '、', picture: '图片', pasted: (lines: number) => `粘贴的文字 · ${String(lines)} 行`,
   handed: { 'failed checks': '未通过的检查', 'review comments': '评论' } as Readonly<Record<string, string>>,
@@ -54,7 +55,7 @@ const zh = {
   code: (n: string) => `退出码 ${n}`, signal: (name: string) => `被 ${name} 信号结束`, late: (s: string) => `超过 ${s} 秒时限`, notStarted: '无法运行', walled: (where: string) => `沙箱不允许写入 ${where.replaceAll(' and /', '、/')}`,
   unknown: '是否完成不明', neverRan: '没有运行',
   no: { person: '用户拒绝', noOne: '需要批准，当时无人处理', rule: '已保存的规则禁止此操作', readOnly: '当前为只读权限', keys: '不允许读取密钥和浏览器数据', home: '不允许写入 sccode 的数据目录', address: '不支持这种地址', spent: '用量上限已用完' },
-  ends: { cut: '回复达到模型的输出上限', person: '用户停止', app: 'sccode 关闭', budget: '用量上限已用完', lost: '运行时程序停止' },
+  ends: { cut: '回复达到模型的输出上限', person: '用户停止', agent: 'Agent 停止', readOnly: '权限改为只读', app: 'sccode 关闭', budget: '用量上限已用完', lost: '运行时程序停止' },
   lefts: { named: '最后一条回复只说了下一步，没有执行', written: '工具调用写成了文字，没有执行', empty: '模型没有给出最后的回复', commentary: '最后一条回复只是中途说明，没有给出最后的回复' } as Readonly<Record<TurnLeft, string>>,
   asked: (n: number) => `${String(n)} 次请求`, came: (n: string, near: boolean, share: string | undefined) => `读取${near ? '约' : ''} ${n} token${share === undefined ? '' : `（${share} 来自缓存）`}`, wrote: (n: string, near: boolean) => `写出${near ? '约' : ''} ${n}`,
   failures: { key: '密钥无效', forbidden: '没有权限', quota: '额度已用完', model: '模型不存在', address: '接口地址有误', 'too-large': '请求过大', blocked: '内容被模型服务拦截', rate: '请求过于频繁', overloaded: '模型服务繁忙', service: '模型服务出错', unreachable: '无法连接模型服务', certificate: '证书不受信任', proxy: '代理不可用', request: '请求被拒绝' } as Readonly<Record<Exclude<FailureKind, 'other'>, string>>,
@@ -80,7 +81,7 @@ const en: Words = {
   byForm: 'recognized by their form; some may be missed',
   noneHidden: 'nothing (keys, sign-in links, public IP addresses and user names were looked for; they are recognized by their form, and some may be missed)',
 
-  notDone: 'Not completed', heads: ['Where', 'Time', 'What', 'Result', 'Reason'],
+  notDone: 'Not completed', heads: ['Where', 'Time', 'What', 'Result', 'Reason'], noTime: 'Not known',
   turn: (n) => `Turn ${String(n)}`, at: (n, k) => `Turn ${String(n)}, step ${String(k)}`, whole: 'The whole turn',
 
   begins: {
@@ -102,7 +103,7 @@ const en: Words = {
   code: (n) => `Exit code ${n}`, signal: (name) => `Ended by ${name}`, late: (s) => `Ran past its limit of ${s} s`, notStarted: 'Could not be run', walled: (where) => `the sandbox does not allow writing to ${where}`,
   unknown: 'Whether it finished is not known', neverRan: 'It was not run',
   no: { person: 'Refused by the user', noOne: 'Approval was needed, but no one was available', rule: 'Blocked by a saved rule', readOnly: 'The permission mode is Read-only', keys: 'API keys and browser data cannot be read', home: 'sccode’s data folder cannot be written to', address: 'This kind of address is not supported', spent: 'The usage limit is used up' },
-  ends: { cut: 'The reply reached the model’s output limit', person: 'The user stopped it', app: 'sccode was closed', budget: 'The usage limit is used up', lost: 'sccode stopped while it ran' },
+  ends: { cut: 'The reply reached the model’s output limit', person: 'The user stopped it', agent: 'The agent stopped it', readOnly: 'The permission mode was changed to Read-only', app: 'sccode was closed', budget: 'The usage limit is used up', lost: 'sccode stopped while it ran' },
   lefts: { named: 'The last reply named a next step that was not carried out', written: 'A tool call was written as text and not run', empty: 'The model gave no final reply', commentary: 'The last reply was a note on the way; no final reply came' },
   asked: (n) => some(n, 'request'), came: (n, near, share) => `${near ? 'about ' : ''}${n} tokens read${share === undefined ? '' : ` (${share} from the cache)`}`, wrote: (n, near) => `${near ? 'about ' : ''}${n} written`,
   failures: { key: 'Invalid API key', forbidden: 'No permission', quota: 'Quota used up', model: 'Model not found', address: 'Incorrect API address', 'too-large': 'Request too large', blocked: 'Content blocked by the model service', rate: 'Too many requests', overloaded: 'Model service overloaded', service: 'Model service error', unreachable: 'The model service could not be reached', certificate: 'Certificate not trusted', proxy: 'Proxy unavailable', request: 'Request rejected' },
@@ -183,7 +184,7 @@ const HOW: readonly Noted[] = [
 /** And what is said beside that; of most there is nothing to tell a person. */
 const BESIDE: readonly Noted[] = [
   [/^\(the lock lets nothing be written at (.+?)(?:, outside the project)?(?:; writable opens the folders it names)?\)$/, ([, where], words) => words.walled(where!)],
-  [/^\((?:stopped(?::[^\n]*|;[^\n]*)?|the shell exited; |it did not stop when interrupted, |Python (?:started again|ended) |a figure could not be kept: |no output)[^\n]*\)$/, () => ''],
+  [/^\((?:stopped(?::[^\n]*|;[^\n]*)?|the shell exited; |it did not stop when interrupted, |Python (?:started again|ended) |the session and its variables are kept|a figure (?:could not be kept: |it left open is in )|no output)[^\n]*\)$/, () => ''],
 ];
 /** What a line has that says what went wrong. */
 const TELLS = /error|fail|denied|not permitted|timed? ?out|refused|not found|no such|cannot|can't|无法|失败|错误|拒绝/i;
@@ -230,4 +231,18 @@ export function cameOf({ tool, gate, result, nested }: Pick<CallView, 'tool' | '
   if (result.lost === true) return { end: { what: words.cut, why: text.startsWith('Not run: ') ? words.neverRan : words.unknown }, text: '' };
   if (result.stopped === true) return { end: { what: words.stopped, why: '' }, text };
   return { end: { what: words.failed, why: whyFailed(tool, text, words) }, text };
+}
+
+/** How what a call left at work in the background ended, told as if its turn had waited for it. `text`: of one that failed, hidden already. */
+export function laterSaid(how: How, tool: string, text: string, words: Words): Required<Came> {
+  switch (how.end) {
+    case 'done':
+      return { end: { what: words.done, why: '' }, text: '' };
+    case 'failed':
+      return { end: { what: words.failed, why: whyFailed(tool, text, words) }, text };
+    case 'stopped':
+      return { end: { what: words.stopped, why: how.by === undefined ? '' : words.ends[how.by] }, text: '' };
+    case 'cut':
+      return { end: { what: words.cut, why: how.by === 'unknown' ? words.unknown : words.ends[how.by] }, text: '' };
+  }
 }

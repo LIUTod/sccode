@@ -1,10 +1,13 @@
 /** A session as a person reads it and hands it on: what it was done with, what did not get done and why, the words, a line for each step; no thinking, no program's words, and nothing that is theirs alone. */
 
-import { readFileSync } from 'node:fs';
+import type { ChildProcess } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-import { fenced } from '@sccode/hands';
+import { fenced, Jobs, type JobView } from '@sccode/hands';
 import type { Fact, FailureKind, GateFact, Line, ModelFact, Part, ResultFact, TurnEndFact, TurnLeft, TurnReason } from '@sccode/home/format';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
 import { goOnNews } from './cutoff.ts';
 import { exportInSlices, exportMarkdown, type ExportAbout } from './export.ts';
@@ -37,6 +40,24 @@ const did = (id: string, s: number, tool: string, args: unknown, result?: Did, g
 ];
 /** One turn with these in it. */
 const turn = (...facts: readonly (Fact | readonly Fact[])[]): Line[] => record(session(), begins(1), says(1, 'person', 'Go.'), ...facts.flat(), ends(9));
+
+const kept: string[] = [];
+afterAll(() => {
+  for (const dir of kept) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+const files = (): string => {
+  const dir = mkdtempSync(join(tmpdir(), 'sccode-export-'));
+  kept.push(dir);
+  mkdirSync(join(dir, 'jobs'));
+  return dir;
+};
+/** What the model is told of the end of a background command, in the words it is really told: of one that went there ten seconds in, and ended two minutes and four seconds later. */
+const news = (id: string, ended: Partial<NonNullable<JobView['ended']>>, printed = ''): string => {
+  const dir = files();
+  writeFileSync(join(dir, 'jobs', `${id}.txt`), printed);
+  writeFileSync(join(dir, 'jobs', `${id}.json`), JSON.stringify({ id, command: 'npm run build', began: at(8), started: at(10), bytes: 0, wake: true, ended: { at: at(134), code: null, signal: null, ...ended } }));
+  return new Jobs(dir, () => undefined).news(id)!;
+};
 
 /** The steps of an export, the line of each; and the rows of what did not get done. */
 const steps = (markdown: string): string[] => markdown.split('\n').filter((line) => /^- \d+\.\d+ /.test(line));
@@ -543,8 +564,8 @@ describe('how each step came out', () => {
     const sample = (form: string, gone: string): string => form.replace(/\$\{(?:session\.gone|lastEnd)\}/g, gone).replace(/\$\{[^{}]*\? '([^'{}]*)' : ''\}/g, '$1').replace(/\$\{[^{}]*\}/g, '7');
     const notes = [...sources.matchAll(/'(\((?:[^'\\\n]|\\.)+\))'|`(\([^`\n]+\))`/g)]
       .map((found) => (found[1] ?? found[2]!).replace(/\\'/g, "'"))
-      // Not of a command that goes on in the background, which is no failure.
-      .filter((form) => !form.startsWith('(${where}'))
+      // Not of what goes on in the background, which is no failure.
+      .filter((form) => !/^\((?:\$\{where\}|still running after )/.test(form))
       .flatMap((form) => [...new Set(['Python ended (exit code 1)', 'Python ended (by SIGSEGV)', 'Python could not start: spawn ENOENT'].map((gone) => sample(form, gone)))]);
     expect(notes.length).toBeGreaterThan(15);
     expect(notes.filter((note) => of(command(`printed\n${note}`)).at(-1)!.includes(note.slice(1, 12)))).toEqual([]);
@@ -648,6 +669,160 @@ describe('how each step came out', () => {
   });
 });
 
+// ─── What went on in the background ───
+
+describe('how what a step left at work in the background ended', () => {
+  const RUNS = 'Running in the background as job c1.1. What it prints goes to /tmp/c1.1.txt; you are told when it ends.';
+  /** A step that went on there ten seconds in, and what was told since: later than it ended. */
+  const left = (tool: string, args: object, ...told: readonly string[]): Line[] => turn(did('c1.1', 8, tool, args, { ms: 2000, text: RUNS, job: true }), ...told.map((text) => says(300, 'app', text)));
+  /** What stands under the first step, and the rows of what did not get done, the time of each in the place of its place. */
+  const under = (lines: readonly Line[], language: 'zh' | 'en' = 'zh'): readonly [string, ...string[]] => {
+    const said = exportMarkdown(lines, '', language, ADA);
+    return [/^- 1\.1 [^\n]*\n([\s\S]*?)\n*(?=^- 1\.2 |^\*)/m.exec(said)![1]!, ...undone(said).map((row) => row.split(' | ').slice(1).join(' | ').replace(/ \|$/, ''))];
+  };
+  const BUILD = 'npm run build';
+  const block = (...lines: string[]): string => ['', '```', ...lines, '```'].map((line) => (line === '' ? '' : `    ${line}`)).join('\n');
+  const then = clock(134);
+
+  it.each([
+    ['as it should', { code: 0 }, 'built\n', '已完成', undefined, 'done', undefined],
+    ['with a code: the last lines, as of one the turn waited for', { code: 1 }, 'step 1\rstep 2\nError: port 8080 is in use\n', `失败\n${block('step 2', 'Error: port 8080 is in use', '(exit code 1)')}`, '失败 | 退出码 1：Error: port 8080 is in use', `failed\n${block('step 2', 'Error: port 8080 is in use', '(exit code 1)')}`, 'Failed | Exit code 1: Error: port 8080 is in use'],
+    ['with a code, and nothing printed', { code: 2 }, '', '失败：退出码 2', '失败 | 退出码 2', 'failed: Exit code 2', 'Failed | Exit code 2'],
+    ['by a signal', { signal: 'SIGKILL' }, 'compiling\n', `失败\n${block('compiling', '(ended by SIGKILL)')}`, '失败 | 被 SIGKILL 信号结束：compiling', `failed\n${block('compiling', '(ended by SIGKILL)')}`, 'Failed | Ended by SIGKILL: compiling'],
+    ['never begun', { error: 'spawn /bin/zsh ENOENT' }, '', '失败：无法运行（spawn /bin/zsh ENOENT）', '失败 | 无法运行（spawn /bin/zsh ENOENT）', 'failed: Could not be run (spawn /bin/zsh ENOENT)', 'Failed | Could not be run (spawn /bin/zsh ENOENT)'],
+    ['its time over', { stopped: 'it ran past its time', signal: 'SIGTERM' }, 'still building\n', `失败\n${block('still building', '(stopped after 120 s: it ran past its time)')}`, '失败 | 超过 120 秒时限：still building', `failed\n${block('still building', '(stopped after 120 s: it ran past its time)')}`, 'Failed | Ran past its limit of 120 s: still building'],
+    ['by the person', { stopped: 'by the person', signal: 'SIGTERM' }, 'ready\n', '已停止：用户停止', '已停止 | 用户停止', 'stopped: The user stopped it', 'Stopped | The user stopped it'],
+    ['by the agent, which is done with it', { stopped: 'by you', signal: 'SIGTERM' }, 'ready\n', '已停止：Agent 停止', undefined, 'stopped: The agent stopped it', undefined],
+    ['as nothing may be written any more', { stopped: 'the person set read-only', signal: 'SIGTERM' }, 'ready\n', '已停止：权限改为只读', '已停止 | 权限改为只读', 'stopped: The permission mode was changed to Read-only', 'Stopped | The permission mode was changed to Read-only'],
+    ['as sccode was closed', { stopped: 'the session ended', signal: 'SIGTERM' }, 'ready\n', '中断：sccode 关闭', '中断 | sccode 关闭', 'interrupted: sccode was closed', 'Interrupted | sccode was closed'],
+  ] as const)('%s', (_what, ended, printed, zh, zhRow, en, enRow) => {
+    const lines = left('shell', { command: BUILD, background: true, timeout: 120 }, news('c1.1', ended, printed));
+    expect(under(lines)).toEqual([`  - ${then} ${zh}`, ...(zhRow === undefined ? [] : [`${then} | 运行命令 \`${BUILD}\` | ${zhRow}`])]);
+    expect(under(lines, 'en')).toEqual([`  - ${then} ${en}`, ...(enRow === undefined ? [] : [`${then} | Run command \`${BUILD}\` | ${enRow}`])]);
+  });
+
+  it.each([
+    ['with sccode', { lost: 'ended' }, '中断：运行时程序停止', '中断 | 运行时程序停止', 'interrupted: sccode stopped while it ran'],
+    ['with sccode, while it was being stopped', { lost: 'ended', stopped: 'by the person' }, '已停止：用户停止', '已停止 | 用户停止', 'stopped: The user stopped it'],
+    ['with sccode, as far as is known', { lost: 'unknown' }, '中断：是否完成不明', '中断 | 是否完成不明', 'interrupted: Whether it finished is not known'],
+  ] as const)('at a time no one saw: %s', (_what, ended, zh, row, en) => {
+    const lines = left('shell', { command: BUILD, background: true }, news('c1.1', ended, 'ready\n'));
+    expect(under(lines)).toEqual([`  - ${zh}`, `不明 | 运行命令 \`${BUILD}\` | ${row}`]);
+    expect(under(lines, 'en')[0]).toBe(`  - ${en}`);
+    expect(under(lines, 'en')[1]).toMatch(/^Not known \| Run command /);
+  });
+
+  it('every reason one is stopped for has its words', () => {
+    const sources = ['../hands/shell', '../hands/python', '../hands/jobs', './session'].map((name) => readFileSync(new URL(`${name}.ts`, import.meta.url), 'utf8')).join('\n');
+    const reasons = new Set([...sources.matchAll(/(?:jobs\??\.(?:stop|end)\([\w.]+, |shell\.close\(|close\(why = )'([^']+)'/g)].map((found) => found[1]!));
+    expect(reasons.size).toBe(5);
+    for (const stopped of reasons) expect(under(left('shell', { command: BUILD, timeout: 120 }, news('c1.1', { stopped })))[0], stopped).toMatch(/：\p{Script=Han}|Agent|sccode/u);
+  });
+
+  it('code in Python by what it raised or what is said of its end: it has no code of its own', () => {
+    const python = (ended: Partial<NonNullable<JobView['ended']>>, printed: string): string[] => [...under(left('python', { code: 'load()', timeout: 600 }, news('c1.1', ended, printed)))];
+    const raised = ['Traceback (most recent call last):', '  File "<call>", line 1', "KeyError: 'total'", '(the session and its variables are kept)'];
+    expect(python({ code: 1 }, `${raised.join('\n')}\n`)).toEqual([`  - ${then} 失败\n${block(...raised)}`, `${then} | 运行 Python \`load()\` | 失败 | KeyError: 'total'`]);
+    const late = '(interrupted after 600 s: it ran past its time; the session and its variables are kept)';
+    expect(python({ stopped: 'it ran past its time', code: 1 }, `50%\n${late}\n`)).toEqual([`  - ${then} 失败\n${block('50%', late)}`, `${then} | 运行 Python \`load()\` | 失败 | 超过 600 秒时限：50%`]);
+    expect(python({ code: 1 }, '(Python ended (by SIGSEGV); its variables are gone, and the next call starts a new session)\n')).toEqual([`  - ${then} 失败：被 SIGSEGV 信号结束`, `${then} | 运行 Python \`load()\` | 失败 | 被 SIGSEGV 信号结束`]);
+  });
+
+  it.each([[0, '已完成'], [3, `失败\n${block('ready', '(exit code 3)')}`]])('one that left something running ends with its shell, with code %i; when that ends too it is not told again', (code, zh) => {
+    const jobs = new Jobs(files(), () => undefined);
+    const told: string[] = [];
+    jobs.onEnd((_job, words) => void told.push(words));
+    const hook = jobs.adopt('c1.1', 'npm start &', {} as ChildProcess, true);
+    hook.take('ready\n');
+    hook.leave(code, null);
+    hook.end(null, null);
+    expect(told).toHaveLength(2);
+    expect(under(left('shell', { command: 'npm start &' }, ...told))[0]).toBe(`  - ${clock(10)} ${zh}`);
+  });
+
+  it('a member: by the first line of its report, as one the turn waited for; when, by how long it took', () => {
+    const task = { task: 'Read it all.', name: 'api', wait: false };
+    const of = (...told: string[]): string[] => [...under(turn(did('c1.1', 8, 'member', task, { text: 'Member api is working on it; you are told when it ends.' }), ...told.map((text) => says(300, 'app', text))))];
+    const took = clock(8 + 72);
+    expect(of('Member api: done, 3 steps. It took 1 min 12 s. It edited a.ts.\n\nAll of it read.')).toEqual([`  - ${took} 已完成`]);
+    const failed = 'Member api: failed (HTTP 402: no credit left), 3 steps. It took 1 min 12 s.';
+    expect(of(failed)).toEqual([`  - ${took} 失败：${failed}`, `${took} | 派给成员 \`Read it all.\` | 失败 | ${failed}`]);
+    expect(of(`${failed}\n\nHalf of it read.`)).toEqual([`  - ${took} 失败\n${block(failed, '', 'Half of it read.')}`, `${took} | 派给成员 \`Read it all.\` | 失败 | ${failed}`]);
+    expect(of('Member api: cut, 1 step. It took 1 min 12 s.')[1]).toBe(`${took} | 派给成员 \`Read it all.\` | 失败 | Member api: cut, 1 step. It took 1 min 12 s.`);
+    expect(of('Member api: stopped, 3 steps. It took 1 min 12 s.')).toEqual([`  - ${took} 已停止`, `${took} | 派给成员 \`Read it all.\` | 已停止 | `]);
+    // Known only once sccode was there again.
+    expect(of('Member api: lost (sccode stopped while it worked), 1 step.\n\nIt keeps all it did: given more in `to`, it goes on from there.')).toEqual(['  - 中断：运行时程序停止', '不明 | 派给成员 `Read it all.` | 中断 | 运行时程序停止']);
+  });
+
+  it('a member that waited for a place among those at work ended later than its work took, as what was asked before it was told shows', () => {
+    const took = 'Member api: failed (x), 3 steps. It took 1 min 12 s.';
+    const of = (...since: readonly Fact[]): string => under(turn(did('c1.1', 8, 'member', { task: 'Read it.', wait: false }, { text: 'Member api is working on it; you are told when it ends.' }), ...since, says(300, 'app', took)))[0].slice(4, 9);
+    // The program tells of it with the next question, or begins a turn for it.
+    const again = (by: 'app' | 'person'): Fact[] => [ends(20), { kind: 'turn-start', at: at(300), n: 2, after: 1, by }];
+    expect([of(asks(95, { ms: 5000 })), of(...again('app'))]).toEqual([clock(300), clock(300)]);
+    expect([of(), of(asks(95, { ms: 20_000 })), of(...again('person'))]).toEqual([clock(80), clock(80), clock(80)]);
+  });
+
+  it('a member that goes on when a command of its ends has not ended: it is told with what came of that', () => {
+    const goesOn = 'Member api: done, 2 steps. It took 9 s. Still running in its background: c1.2 (npm test). It goes on when that ends, and you are told.';
+    const given = did('c1.1', 8, 'member', { task: 'Test it.' }, { text: 'Member api is working on it; you are told when it ends. So far: 1 step in 2 s.' });
+    const waited = did('c1.1', 8, 'member', { task: 'Test it.' }, { text: goesOn });
+    for (const [step, first] of [[given, [says(20, 'app', `${goesOn}\n\nThe tests run.`)]], [waited, []]] as const) {
+      expect(under(turn(step, ...first))).toEqual(['']);
+      expect(under(turn(step, ...first, says(300, 'app', 'Member api: failed (overloaded), 1 step. It took 4 s.')))[1]).toBe(`${clock(300)} | 派给成员 \`Test it.\` | 失败 | Member api: failed (overloaded), 1 step. It took 4 s.`);
+      for (const [how, why] of [['was stopped (by the person)', '用户停止'], ['was stopped (the person set read-only)', '权限改为只读'], ['ended with exit code 0', '用户停止']] as const) {
+        expect(under(turn(step, ...first, says(300, 'app', `Member api did not go on: c1.2 ${how} after 12 s: npm test`)))).toEqual([`  - 已停止：${why}`, `不明 | 派给成员 \`Test it.\` | 已停止 | ${why}`]);
+      }
+    }
+  });
+
+  it('its end is told where its work was given: not where it was told more, nor of what it did after', () => {
+    const api = (id: string, s: number, args: object, words: string): Fact[] => did(id, s, 'member', args, { text: `Member api ${words}; you are told when it ends.` });
+    const [done, failed] = ['Member api: done, 3 steps.\n\nRead.', 'Member api: failed (x), 0 steps.'];
+    const lines = turn(
+      api('c1.1', 2, { task: 'Read it.', name: 'api', wait: false }, 'is working on it'),
+      api('c1.2', 2, { task: 'Tests too.', to: 'api', wait: false }, 'is told: it sees it before its next question'),
+      ...[done, done].map((text) => says(3, 'app', text)),
+      api('c1.3', 4, { task: 'And the docs.', to: 'api', wait: false }, 'goes on with it'),
+      // The person has it go on, and that ends too; at it again, it is told more.
+      ...[failed, failed].map((text) => says(5, 'app', text)),
+      api('c1.4', 6, { task: 'Mind the links.', to: 'api', wait: false }, 'is told: it sees it before its next question'),
+      says(7, 'app', done),
+      did('c1.5', 8, 'member', { task: 'Once more.', to: 'api' }, { text: done }),
+      says(9, 'app', done),
+    );
+    const ends = exportMarkdown(lines, '', 'zh').split('\n').flatMap((line) => /^(?:- (1\.\d) |  - \S+ (.*))/.exec(line)?.slice(1).find((one) => one !== undefined) ?? []);
+    expect(ends).toEqual(['1.1', '已完成', '1.2', '1.3', `失败：${failed}`, `失败：${failed}`, '1.4', '已完成', '1.5']);
+  });
+
+  it('of one a script began, under the step the script was, by what it was', () => {
+    const lines = turn(
+      did('c1.1', 2, 'python', { code: "sccode.member(task='Read it.', wait=False)" }, { text: 'Member api is working on it; you are told when it ends.' }),
+      did('c1.1.1', 2, 'member', { task: 'Read it.\nAll of it.', wait: false }, { text: 'Member api is working on it; you are told when it ends.' }, {}, { parent: 'c1.1' }),
+      did('c1.1.2', 2, 'goal.done', {}, { text: 'The check goes on.' }, {}, { parent: 'c1.1' }),
+      did('c1.1.2.1', 8, 'shell', { command: 'npm test' }, { ms: 2000, text: RUNS, job: true }, {}, { parent: 'c1.1.2' }),
+      says(4, 'app', 'Member api: failed (x), 0 steps.'),
+      says(300, 'app', news('c1.1.2.1', { code: 1 })),
+    );
+    expect(under(lines)).toEqual([
+      `  - ${clock(2)} 派给成员 \`Read it.\` — 失败：Member api: failed (x), 0 steps.\n  - ${then} 运行命令 \`npm test\` — 失败：退出码 1`,
+      `${clock(2)} | 派给成员 \`Read it.\` | 失败 | Member api: failed (x), 0 steps.`,
+      `${then} | 运行命令 \`npm test\` | 失败 | 退出码 1`,
+    ]);
+  });
+
+  it('nothing where it was not told, or in words not known, or by another than the program', () => {
+    const told = news('c1.1', { code: 1 }, 'x');
+    const step = did('c1.1', 8, 'shell', { command: BUILD, background: true }, { ms: 2000, text: RUNS, job: true });
+    for (const more of [[], [says(9, 'agent', told)], [says(9, 'person', told)], [says(9, 'app', told.replace('ended with', 'went away with'))], [says(9, 'app', told.replaceAll('c1.1', 'c1.7'))], [says(9, 'app', `Nothing new. ${told}`)], [says(9, 'app', 'Member api: failed (x), 0 steps.')]]) expect(under(turn(step, ...more))).toEqual(['']);
+  });
+
+  it('told in a turn undone since, it ended all the same', () => {
+    const lines = record(session(), begins(1), says(1, 'person', 'Go.'), ...did('c1.1', 8, 'shell', { command: BUILD, background: true }, { ms: 2000, text: RUNS, job: true }), ends(12), { kind: 'turn-start', at: at(140), n: 2, after: 1, by: 'app' }, says(140, 'app', news('c1.1', { code: 2 })), ends(141, 2), { kind: 'undo', at: at(150), to: 1, by: 'person' });
+    expect(under(lines)).toEqual([`  - ${then} 失败：退出码 2`, `${then} | 运行命令 \`${BUILD}\` | 失败 | 退出码 2`]);
+  });
+});
+
 // ─── Models ───
 
 describe('which model was asked', () => {
@@ -748,6 +923,7 @@ describe('nothing in the texts breaks what is around them', () => {
   it('a handoff whole, set apart from what was said; one still being written is not words of the agent\'s', () => {
     const lines = turn({ kind: 'forgot', at: at(2), keep_from: 4, by: 'agent', note: '## Handoff\n\nThe cart is done.\n```\nopen' });
     expect(exportMarkdown(lines)).toContain('**Handoff summary of earlier content:**\n\n> ## Handoff\n>\n> The cart is done.\n> ```\n> open\n> ```\n');
+    expect(exportMarkdown(lines, '', 'zh')).toContain('**较早内容的摘要：**\n\n> ## Handoff\n');
     const writing = record(session(), begins(1), says(1, 'person', 'Go.'), says(2, 'agent', '## Handoff so far', { handoff: true }));
     expect(exportMarkdown(writing)).not.toContain('Handoff so far');
   });
@@ -782,6 +958,8 @@ describe('what is the person\'s alone', () => {
     ...did('c1.6', 3, 'shell', { command: 'git push' }, { ok: false, text: 'Not run.' }, { allow: false, by: 'person', note: 'The person said no: git push', words: `不要用 ${keyed(14)}` }),
     ...did('c1.7', 3, 'ask', { question: `Is ${keyed(15)} the one?` }, { text: `no, ${keyed(16)}` }),
     ...did('c1.8', 3, 'shell', undefined, { ok: false, text: 'No.' }, {}, { argsText: `{"command": "echo ${keyed(17)}` }),
+    ...did('c1.9', 4, 'shell', { command: 'deploy', background: true }, { text: `Running in the background as job c1.9. What it prints goes to /Users/ada/c1.9.txt; you are told when it ends.\nSo far it printed:\n${keyed(27)}`, job: true }),
+    says(4, 'app', news('c1.9', { code: 1 }, `denied for ${keyed(28)} from 11.22.33.44\n/Users/ada/deploy.log\n`)),
     { kind: 'forgot', at: at(4), keep_from: 4, by: 'agent', note: `The key is ${keyed(18)}.` },
     asks(5, { standIn: { of: 'main', by: 'spare', why: 'key', error: `HTTP 401 ${keyed(19)}` } }),
     ends(6, 1, { reason: 'failed', failure: 'key', error: `HTTP 401: ${keyed(20)} is not valid, sign in at ${LOGIN}` }),
@@ -790,7 +968,7 @@ describe('what is the person\'s alone', () => {
   it('is out of every text there is, and the head says how much of it there was', () => {
     for (const language of ['zh', 'en'] as const) {
       const said = exportMarkdown(EVERYWHERE, `Deploy with ${keyed(21)}`, language, { ...ADA, model: `spare (${keyed(22)})`, host: '11.22.33.44' });
-      for (let n = 1; n <= 26; n += 1) expect(left(said, keyed(n), 12), `${String(n)} in ${language}`).toBeUndefined();
+      for (let n = 1; n <= 28; n += 1) expect(left(said, keyed(n), 12), `${String(n)} in ${language}`).toBeUndefined();
       for (const its of ['9f2c71ab', 'Yx81kQ', '11.22.33.44', '2408:8207', '/Users/ada', ' ada ']) expect(said).not.toContain(its);
       expect(said).toMatch(/^# Deploy with •••\n/);
       expect(marks(said)).toBeGreaterThan(30);
@@ -829,6 +1007,19 @@ describe('what is the person\'s alone', () => {
     expect(cases['the title it is listed as']).toMatch(/^# Deploy with …\n/);
     expect(cases['the middle of a long output']).toContain('  a …\n\n  [… 90210 characters in between; the whole output is in ');
     expect(exportMarkdown(turn(), '…')).toMatch(/^# Go\.\n/);
+  });
+
+  it.each([1, 9, 20])('the last lines of what went on in the background begin in the middle of a word, which may be a key: %i characters of it are gone', (gone) => {
+    const key = keyed(1);
+    // So much of the end is told (`hands/jobs.ts`), and no more.
+    const printed = `${key} ${'x'.repeat(2000 + gone - key.length - 9)}\nfailed\n`;
+    const told = news('c1.1', { code: 1 }, printed);
+    expect(told).toContain(`\nIt ended with:\n${key.slice(gone)} x`);
+    const said = exportMarkdown(turn(did('c1.1', 8, 'shell', { command: 'deploy' }, { ms: 2000, text: 'It goes on.' }), says(300, 'app', told)), '', 'zh', ADA);
+    expect(said).toContain('    … xxx');
+    expect(left(said, key)).toBeUndefined();
+    // All of it told, nothing is taken for half a word.
+    expect(exportMarkdown(turn(did('c1.1', 8, 'shell', { command: 'deploy' }, { ms: 2000, text: 'It goes on.' }), says(300, 'app', news('c1.1', { code: 1 }, `one ${'x'.repeat(1980)}\n\n\n`))), '', 'zh', ADA)).toContain('    one xxx');
   });
 
   it('a key told by its name once is found where nothing says what it is, before that too', () => {

@@ -12,6 +12,7 @@ import { Terminals, type Confinement } from '@sccode/hands';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
 import { Places, placesOn } from './atonce.ts';
+import { exportMarkdown } from './export.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
 import { asCrashed, LONG_MS, posixShell, until as came } from './testing.ts';
 
@@ -507,6 +508,7 @@ describe('members not waited for', () => {
     expect(appSaid(session).filter((text) => text.includes('did not go on'))).toEqual([expect.stringMatching(/^Member w did not go on: c1\.1 was stopped \((?:by the person|the person set read-only)\).*: while /)]);
     await session.send('And now?');
     expect(appSaid(session).filter((text) => text.includes('did not go on'))).toHaveLength(1);
+    expect(exportMarkdown(session.lines(), '', 'zh').split('\n')).toContain(`  - 已停止：${by === stops ? '用户停止' : '权限改为只读'}`);
   });
 
   it.each([
