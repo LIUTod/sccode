@@ -35,7 +35,7 @@ export const words: Readonly<Record<string, string>> = {
   目标需要你处理: 'The goal needs you',
   '目标已到上限，尚未完成': 'The goal reached its limit and is not done',
   '目标已暂停，尚未完成': 'The goal is paused and not done',
-  '目标已暂停，尚未完成。': 'The goal is paused and not done. ',
+  '{said}。': '{said}. ',
   '目标等待模型服务，{time} 重试。': 'The goal waits for the model service and goes on at {time}. ',
   目标已完成: 'The goal is done',
   '目标已完成，检查已通过': 'The goal is done; its check passed',

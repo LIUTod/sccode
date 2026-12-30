@@ -242,7 +242,7 @@ describe('a goal that ended with the last turn', () => {
     page.root.removeChild(place);
   });
 
-  it('stopped for want of a step it says why there; at a turn the person stopped, or that failed, only that it is not done', async () => {
+  it('stopped for want of a step it says why there; at a turn the person stopped, or that failed, only how it stands', async () => {
     const paused = (why: string): object => goal({ state: 'paused', why });
     const idle = await beside('goal-idle', {}, goal({}), { kind: 'turn-start', n: 1, after: 0, by: 'app' }, ...says('Soon.'), ends(1), paused('three turns in a row took no step, now waiting for the person'));
     expect(feet(idle)[0]).toMatch(/目标已暂停，尚未完成连续 3 轮没有执行任何步骤，等待处理$/);
@@ -250,7 +250,10 @@ describe('a goal that ended with the last turn', () => {
     expect(feet(stopped)[0]).toMatch(/已停止.*目标已暂停，尚未完成$/);
     const failed = await beside('goal-failed', {}, goal({}), { kind: 'turn-start', n: 1, after: 0, by: 'app' }, ...says('Look.'), { ...ends(1, 'failed'), error: 'overloaded' }, paused('the last turn failed: overloaded'));
     expect(failed.querySelector('.failure')?.textContent).toContain('目标已暂停，尚未完成。');
-    for (const place of [idle, stopped, failed]) page.root.removeChild(place);
+    // Said to be done, and then the turn failed: it is done all the same.
+    const done = await beside('goal-done-failed', {}, goal({}), { kind: 'turn-start', n: 1, after: 0, by: 'app' }, ...does('a'), { ...ends(1, 'failed'), error: 'overloaded' }, goal({ state: 'done' }));
+    expect(done.querySelector('.failure')?.textContent).toContain('目标已完成（Agent 的判断，未设检查）。');
+    for (const place of [idle, stopped, failed, done]) page.root.removeChild(place);
   });
 });
 

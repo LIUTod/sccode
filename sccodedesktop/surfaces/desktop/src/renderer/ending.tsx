@@ -226,7 +226,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
         {goesAt !== undefined ? t('将于 {time} 自动继续。', { time: clock(goesAt) }) : turn.until !== undefined ? t('服务给出的可用时间：{time}。', { time: clock(turn.until) }) : turn.since !== undefined ? t('自 {time} 起未能连接。', { time: clock(turn.since) }) : null}
         {steps > 0 ? t('已完成的 {n} 步保留，将从中断处继续。', { n: steps }) : null}
         {turn.changed.length === 0 && !record ? t('本轮未修改文件。') : null}
-        {goal?.state !== 'paused' ? null : goal.resumeAt === undefined ? t('目标已暂停，尚未完成。') : t('目标等待模型服务，{time} 重试。', { time: clock(goal.resumeAt) })}
+        {goal === undefined ? null : goal.resumeAt === undefined ? t('{said}。', { said: goalEndWords(goal).said }) : t('目标等待模型服务，{time} 重试。', { time: clock(goal.resumeAt) })}
       </p>
       {turn.error === undefined ? null : <Raw text={turn.error} name={`${session}:${turn.started}`} />}
       <div className="row start" data-told="">
