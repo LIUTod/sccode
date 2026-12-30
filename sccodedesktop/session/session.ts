@@ -50,7 +50,7 @@ import { give, put } from './give.ts';
 import { noticeSeed } from './grow.ts';
 import { goalFileIn, goalSaidIn, keepGoalSaid } from './nextgoal.ts';
 import { judgeTrial, seedHand, seedNow } from './trial.ts';
-import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal, limitsOf, CHECK_SECONDS, checkCame, checkIn, sameGoal, textIn, type Checked } from './goal.ts';
+import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal, limitsOf, CHECK_SECONDS, checkCame, checkIn, sameGoal, textIn, type Checked, type GoalMeant } from './goal.ts';
 import { asTold, changedSections, computerName, foldersTo, gitOf, besideHolds, hereText, inFolder, layersFor, partsShown, partsSince, partsTold, sectionsOf, systemText, type Section, type ToldSection } from './prompt.ts';
 import { commandNews } from './owncommands.ts';
 import { openOwnRuns } from './ownrun.ts';
@@ -726,15 +726,18 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     keepGoal();
     emit({ kind: 'goal-next' });
   };
-  let verdict: { readonly of: Goal; readonly state: 'done' | 'blocked'; readonly why: string } | undefined;
-  /** Whether what the model said of this goal holds: it is worked on, or the program paused it since, not a word of the person's on it. */
-  const wordHolds = (of: Goal): boolean => sameGoal(goal, of) && (goal.state === 'active' || ((goal.state === 'paused' || goal.state === 'out') && goal.why !== undefined));
+  let verdict: { readonly of: GoalMeant; readonly state: 'done' | 'blocked'; readonly why: string } | undefined;
+  /** Whether what the model said of this goal holds: it is worked on or is to be, or the program paused it since, not a word of the person's on it. */
+  const wordHolds = (of: GoalMeant): boolean =>
+    sameGoal(goalSoon, of) ? goalSoon.held !== true || goalSoon.why !== undefined : sameGoal(goal, of) && (goal.state === 'active' || ((goal.state === 'paused' || goal.state === 'out') && goal.why !== undefined));
   /** The goal's check while it runs, and the call it runs inside. */
-  let checking: { readonly of: Goal; readonly call: string } | undefined;
+  let checking: { readonly of: GoalMeant; readonly call: string } | undefined;
   /** What came of it, kept with the goal: said of it, not by the person nor about how it stands. */
-  const keepChecked = (of: Goal, how: Checked['how']): void => {
-    if (closing || !sameGoal(goal, of) || goal.state === 'ended') return;
-    setGoalTo({ ...goal, checked: { how, times: (goal.checked?.times ?? 0) + (how === 'not-run' ? 0 : 1), at: now().toISOString() } }, unwritten.find((one) => one.what === 'goal')?.by ?? 'app');
+  const keepChecked = (of: GoalMeant, how: Checked['how']): void => {
+    const after = <G extends { readonly checked?: Checked }>(one: G): G => ({ ...one, checked: { how, times: (one.checked?.times ?? 0) + (how === 'not-run' ? 0 : 1), at: now().toISOString() } });
+    if (closing) return;
+    if (sameGoal(goalSoon, of)) nextGoal(after(goalSoon));
+    else if (sameGoal(goal, of) && goal.state !== 'ended') setGoalTo(after(goal), unwritten.find((one) => one.what === 'goal')?.by ?? 'app');
   };
   /** Settings the record could not take, and what was said of a goal while a turn ran: written when it has ended. */
   const unwritten: { what: string; to: unknown; by: 'person' | 'app' }[] = [];
@@ -831,7 +834,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       : goalHands({
           lock,
           project,
-          current: () => (goal?.state === 'active' ? goal : undefined),
+          // One of the person's that is to follow the model does not know of yet.
+          current: () => (goalSoon?.asked === true ? (goalSoon.held === true ? undefined : goalSoon) : goal?.state === 'active' ? goal : undefined),
           set: (text, budget, check) => {
             nextGoal({ text, budget, asked: true, ...(check === undefined ? {} : { check }) });
           },
@@ -1930,23 +1934,23 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     void begin(goalNews(goal, use), 'app', 'app');
   };
   /**
-   * After a turn: a goal set during it begins; the model's word on the goal is written; a turn that failed pauses it, and
-   * so does one that the session's own budget ended (else the next would end at once). What the person said of it, by a
-   * stop too, has held since they did (`goalState`, `holdGoal`). Gives whether a turn of the goal is to begin.
+   * After a turn: a goal set during it begins; the model's word on the goal is written, also where it set and ended it
+   * in this one turn; a turn that failed pauses it, and so does one that the session's own budget ended (else the next
+   * would end at once). What the person said of it, by a stop too, has held since they did (`goalState`, `holdGoal`).
+   * Gives whether a turn of the goal is to begin.
    */
   const afterTurn = (end: TurnEnd): boolean => {
     // Said of the goal of this turn: one set in its place, or set going again later, is not what it is about.
     const its = verdict;
     verdict = undefined;
-    if (goalSoon !== undefined) {
-      startGoal(goalSoon);
-      return goal?.state === 'active';
-    }
+    const begins = goalSoon;
+    if (begins !== undefined) startGoal(begins);
     // The turn stopped after the model said so: it is said all the same.
     if (its !== undefined && wordHolds(its.of)) {
       endGoal(its.state, its.why);
       return false;
     }
+    if (begins !== undefined) return goal?.state === 'active';
     if (goal?.state !== 'active') return false;
     // Reached again: the waits start over.
     if (end.reason !== 'failed' && (goal.waits ?? 0) > 0) {

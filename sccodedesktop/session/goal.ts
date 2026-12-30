@@ -65,8 +65,11 @@ export interface NextGoal {
   readonly checked?: Checked;
 }
 
+/** A goal as a word on it goes by, begun or not yet: its budget, which makes it that one, and its check. */
+export type GoalMeant = Pick<NextGoal, 'budget' | 'check'>;
+
 /** Whether these are one goal, however it stands: it keeps the budget it was set with. */
-export const sameGoal = <G extends { readonly budget: GoalBudget }>(one: G | undefined, other: { readonly budget: GoalBudget }): one is G => one?.budget === other.budget;
+export const sameGoal = <G extends GoalMeant>(one: G | undefined, other: GoalMeant): one is G => one?.budget === other.budget;
 
 /** Whether its next turn begins by itself: worked on, or paused until the model service is asked again. */
 export const goesByItself = (goal: Goal | undefined): goal is Goal => goal?.state === 'active' || (goal?.state === 'paused' && goal.resumeAt !== undefined);
@@ -214,14 +217,14 @@ export function checkCame(result: HandResult): Checked['how'] {
 export interface GoalSetup {
   readonly lock: Lock;
   readonly project: string;
-  /** The goal being worked on now, if any: what the model says of one is said of this. */
-  readonly current: () => Goal | undefined;
+  /** The goal a word of the model's is about, if any: the one it set in the turn at work, or the one being worked on. */
+  readonly current: () => GoalMeant | undefined;
   /** Sets a goal: begun once the turn running now ends. */
   readonly set: (text: string, budget: GoalBudget, check: string | undefined) => void;
   /** Runs its check inside the call that asks for it, and keeps what came of that; or the call it runs in already. */
-  readonly check: (goal: Goal, ctx: HandContext) => Promise<{ readonly how: Checked['how']; readonly text: string } | string>;
+  readonly check: (goal: GoalMeant, ctx: HandContext) => Promise<{ readonly how: Checked['how']; readonly text: string } | string>;
   /** The model's word on it: written as the turn at work ends (`later`), or at once where none is; not at all where it is no longer worked on. */
-  readonly verdict: (goal: Goal, state: 'done' | 'blocked', why: string) => 'later' | 'now' | undefined;
+  readonly verdict: (goal: GoalMeant, state: 'done' | 'blocked', why: string) => 'later' | 'now' | undefined;
 }
 
 const recordGate = async (ctx: HandContext, decision: Decision): Promise<void> =>

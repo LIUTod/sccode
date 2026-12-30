@@ -651,6 +651,84 @@ describe('what the model said of a goal', () => {
   });
 });
 
+describe('a goal the model sets, and ends in the same turn', () => {
+  const setting = (more: object = {}) => said('', [library('goal.set', { goal: 'Tidy the code.', turns: 3, ...more })]);
+  const says = (entry: 'goal.done' | 'goal.blocked') => said('', [library(entry, entry === 'goal.done' ? { summary: 'Tidy.' } : { need: 'Which style?' })]);
+  const yes = { ask: async () => true };
+  const states = (session: Session): string[] => goals(session).map((goal) => `${(goal as Goal).text} ${(goal as Goal).state}`);
+  /** What it was answered when it said how the goal stands. */
+  const told = (session: Session): string[] => {
+    const calls = new Set(session.lines().flatMap((line) => (line.kind === 'call' && /^goal\.(done|blocked)$/.test(line.tool) ? [line.id] : [])));
+    return session.lines().flatMap((line) => (line.kind === 'result' && calls.has(line.call) ? [line.text ?? ''] : []));
+  };
+  const over = async (session: Session) => {
+    await settled(() => !session.running);
+    // A turn of it would have begun by now.
+    await new Promise((wait) => setTimeout(wait, 150));
+  };
+
+  it('is over as that turn ends, the record having it and how it ended: no turn of it begins', async () => {
+    for (const [entry, state, why] of [['goal.done', 'done', 'Tidy.'], ['goal.blocked', 'blocked', 'Which style?']] as const) {
+      const { session, requests } = setup([() => setting(), () => says(entry), () => said('Said.')], yes);
+      await session.send('Make tidying the code a goal.');
+      await over(session);
+      expect(told(session)).toEqual([state === 'done' ? 'Noted: the goal is done, as this turn ends.' : 'Noted: the goal waits for the person, as this turn ends.']);
+      expect(states(session)).toEqual(['Tidy the code. active', `Tidy the code. ${state}`]);
+      expect(session.goal()).toMatchObject({ state, why });
+      expect([turnsBy(session), requests.length]).toEqual([['person'], 3]);
+      expect(brokenIn(session.lines()).broken).toEqual([]);
+    }
+  });
+
+  it('is put to its check there', async () => {
+    const { session } = setup([() => setting({ check: 'test -e ready' }), () => says('goal.done'), () => said('', [call('shell', { command: 'touch ready' })]), () => says('goal.done'), () => said('Said.')], yes);
+    await session.send('Make tidying the code a goal.');
+    await over(session);
+    expect(told(session)).toEqual([expect.stringMatching(/^Not done yet: its check did not pass\.\n/), expect.stringMatching(/^Noted: the goal is done, as this turn ends\. Its check passed\.\n/)]);
+    expect(session.goal()).toMatchObject({ state: 'done', checked: { how: 'passed', times: 2 } });
+    expect(turnsBy(session)).toEqual(['person']);
+  });
+
+  it('its check not passed there, it begins, and how often that ran is counted on', async () => {
+    const { session } = setup([() => setting({ check: 'test -e ready' }), () => says('goal.done'), () => said('Not yet.'), () => said('', [call('shell', { command: 'touch ready' })]), () => says('goal.done'), () => said('Said.')], yes);
+    await session.send('Make tidying the code a goal.');
+    await settled(() => session.goal()?.state === 'done' && !session.running);
+    expect(goals(session)[0]).toMatchObject({ state: 'active', checked: { how: 'failed', times: 1 } });
+    expect(session.goal()).toMatchObject({ checked: { how: 'passed', times: 2 } });
+    expect(turnsBy(session)).toEqual(['person', 'app']);
+  });
+
+  it('is the one meant, not the one being worked on; one the person sets meanwhile is not', async () => {
+    const { session } = setup([() => setting(), () => says('goal.done'), () => said('Said.')], yes);
+    session.setGoal('First.', { turns: 5 });
+    await over(session);
+    expect(states(session)).toEqual(['First. active', 'Tidy the code. active', 'Tidy the code. done']);
+
+    let theirs!: Session;
+    ({ session: theirs } = setup([() => (theirs.setGoal('Second.', { turns: 1 }), says('goal.done')), () => said('Said.'), () => said('On it.')], yes));
+    await theirs.send('Look around.');
+    await settled(() => theirs.goal()?.state === 'out');
+    expect(told(theirs)).toEqual(['There is no goal being worked on now.']);
+    expect(states(theirs)).toEqual(['Second. active', 'Second. out']);
+  });
+
+  it('paused by the person it waits for them, whenever that was said; stopped with its turn it is over; taken back there is none', async () => {
+    for (const [act, after] of [[(session: Session) => session.goalState('paused'), 'paused'], [(session: Session) => session.stop(), 'done'], [(session: Session) => void session.undo(0), undefined]] as const) {
+      let session!: Session;
+      ({ session } = setup([() => setting(), () => says('goal.done'), () => (act(session), said('Said.'))], yes));
+      await session.send('Make tidying the code a goal.');
+      await over(session);
+      expect([session.goal()?.state, turnsBy(session)]).toEqual([after, ['person']]);
+    }
+    let session!: Session;
+    ({ session } = setup([() => setting(), () => (session.goalState('paused'), says('goal.done')), () => said('Said.')], yes));
+    await session.send('Make tidying the code a goal.');
+    await over(session);
+    expect(told(session)).toEqual(['There is no goal being worked on now.']);
+    expect(session.goal()).toMatchObject({ state: 'paused' });
+  });
+});
+
 describe('the turns that are a goal\'s', () => {
   const its = (session: Session): string => goalNews(session).map((text) => String(goalTurnOf(text))).join(' ');
 
