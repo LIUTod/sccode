@@ -6,19 +6,21 @@ import type { SkillFile, SkillVersionView, SkillView } from '@sccode/session/pro
 
 import { useAnswer } from '../answer.ts';
 import { Switch } from '../controls.tsx';
-import { backSkill, bringVersion, extending, handOverTo, removeSkill, turnSkill, useMending } from '../extending.ts';
+import { backSkill, bringVersion, extending, removeSkill, turnSkill } from '../extending.ts';
 import { skillProblem, tail } from '../extendwords.ts';
 import { Against, Said } from '../growthparts.tsx';
 import { trialWords } from '../growthwords.ts';
 import { phrase, t } from '../i18n.ts';
 import { Markdown } from '../markdown.tsx';
+import { handOverTo, useMending, type About } from '../mending.ts';
+import { inVain, mayMend } from '../mendingwords.ts';
 import { MidPath } from '../midpath.tsx';
 import { showPlace } from '../saved.ts';
 import { harmTitle, instructionsOf, mendWords, numberOf } from '../skillpage.ts';
 import { actions } from '../store.ts';
 import { stamp } from '../when.ts';
-import { Handled, OpenSession } from './chain.tsx';
 import { Facts, Head, Sheet, useKeysAfter } from './extendparts.tsx';
+import { Handled, OpenSession } from './handled.tsx';
 
 /** Who added one of the home's. */
 const FROM: Readonly<Record<string, string>> = { agent: phrase('Agent 添加'), person: phrase('手动添加'), import: phrase('导入'), installed: phrase('已安装|skill') };
@@ -79,16 +81,16 @@ export function SkillPage({ skill, kept }: { readonly skill: SkillView; readonly
   );
 }
 
-/** It cannot be used, or did harm and was taken out of use: why, and what can be done. */
+/** It cannot be used, or did harm and was taken out of use: why, and what can be done; and how it goes on where that was given to the agent. */
 function Wrong({ skill, versions }: { readonly skill: SkillView; readonly versions: readonly SkillVersionView[] }) {
-  const of = `skill/${skill.path}`;
+  const of: About = { kind: 'skill', name: skill.path };
   const mending = useMending(of);
+  const confined = extending.use((now) => now.skills?.confined === true);
   const worked = mending !== undefined && mending.is !== 'ended';
   useKeysAfter(worked);
   const { problem, harm } = skill;
-  if (problem === undefined && harm === undefined && skill.aside === undefined) return null;
+  if (worked || (problem === undefined && harm === undefined && skill.aside === undefined)) return <Handled of={of} />;
   const title = problem === undefined ? harmTitle(skill, versions) : t('技能无法使用');
-  if (worked) return <Handled of={of} title={title} />;
   const bad = numberOf(versions, harm?.version);
   const said = harm?.against.findLast((one) => one.said !== undefined)?.said;
   return (
@@ -97,6 +99,7 @@ function Wrong({ skill, versions }: { readonly skill: SkillView; readonly versio
         <b>{title}</b>
         {problem === undefined ? null : <p>{skillProblem(problem)}</p>}
       </div>
+      {mending === undefined ? null : <p className="ext-said">{inVain(mending)}</p>}
       {said === undefined ? null : (
         <pre className="out" tabIndex={0} aria-label={t('原始输出')}>
           {said}
@@ -104,7 +107,7 @@ function Wrong({ skill, versions }: { readonly skill: SkillView; readonly versio
       )}
       <Against against={harm?.against ?? []} folds />
       <div className="ext-btns">
-        <button type="button" className="btn primary small" data-act="hand-over" title={t('在新会话中处理')} onClick={() => void handOverTo(of, mendWords(skill, versions))}>
+        <button type="button" className="btn primary small" data-act="hand-over" onClick={() => void handOverTo(of, mendWords(skill, versions))}>
           {t('由 sccode 修复')}
         </button>
         {problem !== undefined || (skill.aside === undefined && harm?.former === undefined) ? null : (
@@ -112,8 +115,9 @@ function Wrong({ skill, versions }: { readonly skill: SkillView; readonly versio
             {skill.aside !== undefined ? t('恢复使用') : bad === undefined ? t('恢复使用新版本') : t('恢复使用第 {n} 版', { n: bad })}
           </button>
         )}
-        {mending === undefined ? null : <OpenSession id={mending.session} plain />}
+        {mending === undefined ? null : <OpenSession id={mending.session} />}
       </div>
+      <p className="quiet">{mayMend(skill, confined)}</p>
     </div>
   );
 }

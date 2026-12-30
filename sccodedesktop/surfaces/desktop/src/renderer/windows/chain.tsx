@@ -3,13 +3,15 @@
 import { useEffect, useRef } from 'react';
 
 import { BrandMark } from '../brand.tsx';
-import { extending, handOverTo, useMending } from '../extending.ts';
+import { extending } from '../extending.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
+import { handOverTo, useMending, type About } from '../mending.ts';
+import { inVain } from '../mendingwords.ts';
 import { openPage } from '../saved.ts';
 import type { Link, Trouble } from '../servicechain.ts';
-import { actions } from '../store.ts';
 import { useKeysAfter } from './extendparts.tsx';
+import { OpenSession } from './handled.tsx';
 
 /** `calls`: one of its tools is being called now, so the light goes along the whole of it. */
 export function Chain({ name, links, calls }: { readonly name: string; readonly links: readonly Link[]; readonly calls: boolean }) {
@@ -55,29 +57,8 @@ export function Printed({ text }: { readonly text: string }) {
   );
 }
 
-/** The session the agent works on it in, while it does; and the way there. */
-export function Handled({ of, title }: { readonly of: string; readonly title: string }) {
-  const mending = useMending(of);
-  if (mending === undefined || mending.is === 'ended') return null;
-  return (
-    <div className="ext-why calm whole" role="status">
-      <div className="ext-doing">
-        <i className={mending.is === 'waits' ? 'dot waiting' : 'dot running'} />
-        <span>{mending.is === 'waits' ? t('sccode 正在处理，等待批准或回答：{title}', { title }) : t('sccode 正在处理：{title}', { title })}</span>
-        <OpenSession id={mending.session} />
-      </div>
-    </div>
-  );
-}
-
-export const OpenSession = ({ id, plain = false }: { readonly id: string; readonly plain?: boolean }) => (
-  <button type="button" className={`btn small ${plain ? 'plain' : 'quiet'}`} data-act="session" disabled={id === ''} onClick={() => void actions.open(id)}>
-    {t('打开会话')}
-  </button>
-);
-
 /** Why it does not work, what came as it came, and what can be done: the agent looks into it, or it is tried once more. */
-export function Broken({ of, trouble, words, onRetry }: { readonly of: string; readonly trouble: Trouble; /** What the agent is told. */ readonly words: string; readonly onRetry?: (() => void) | undefined }) {
+export function Broken({ of, trouble, words, may, onRetry }: { readonly of: About; readonly trouble: Trouble; /** What the agent is told. */ readonly words: string; /** What is asked about before it is done (`MAY`). */ readonly may: string; readonly onRetry?: (() => void) | undefined }) {
   const mending = useMending(of);
   const project = extending.use((now) => now.project);
   const shown = mending === undefined || mending.is === 'ended';
@@ -89,13 +70,14 @@ export function Broken({ of, trouble, words, onRetry }: { readonly of: string; r
         <b>{trouble.title}</b>
         <p>{trouble.words}</p>
       </div>
+      {mending === undefined ? null : <p className="ext-said">{inVain(mending)}</p>}
       {trouble.said === undefined ? null : (
         <pre className="out" tabIndex={0} aria-label={t('原始输出')}>
           {trouble.said}
         </pre>
       )}
       <div className="ext-btns">
-        <button type="button" className="btn primary small" data-act="hand-over" title={t('在新会话中处理')} onClick={() => void handOverTo(of, words, project)}>
+        <button type="button" className="btn primary small" data-act="hand-over" onClick={() => void handOverTo(of, words, project)}>
           {t('由 sccode 处理')}
         </button>
         {onRetry === undefined ? null : (
@@ -109,8 +91,9 @@ export function Broken({ of, trouble, words, onRetry }: { readonly of: string; r
             <Icon name="external" />
           </button>
         ))}
-        {mending === undefined ? null : <OpenSession id={mending.session} plain />}
+        {mending === undefined ? null : <OpenSession id={mending.session} />}
       </div>
+      <p className="quiet">{may}</p>
     </div>
   );
 }

@@ -20,6 +20,10 @@ export type Look = 'ok' | 'live' | 'bad' | 'wait' | 'off' | 'rest';
 
 const LOOKS: Readonly<Record<ServiceView['state'], Look>> = { idle: 'rest', starting: 'live', connected: 'ok', ready: 'ok', failed: 'bad', 'sign-in': 'wait', 'signing-in': 'live', asks: 'wait', refused: 'off', off: 'off' };
 
+/** The looks a row says in their colour. */
+export const TONE: Readonly<Partial<Record<Look, 'bad' | 'wait' | 'live'>>> = { bad: 'bad', wait: 'wait', live: 'live' };
+export const iconOf = ({ preset, address }: Pick<ServiceView, 'preset' | 'address'>): IconName => (preset !== undefined ? glyphOf(preset) : address === undefined ? 'terminal' : 'cloud');
+
 export const isUp = ({ state }: Pick<ServiceView, 'state'>): boolean => state === 'connected' || state === 'ready';
 /** It runs, and what is behind it did not answer when it was asked. */
 export const isMute = (service: ServiceView): boolean => isUp(service) && service.tried?.ok === false;

@@ -162,14 +162,20 @@
 .ext-says svg { width: 14px; height: 14px; color: var(--fg-3); opacity: 0; transition: opacity var(--t-press) linear; }
 .ext-says button:is(:hover, :focus-visible) svg { opacity: 1; }
 
-/* What is wrong, or waits for the person */
+/* What is wrong, or waits for the person; what the agent was given, while it is at work and once it is over */
 .ext-why { display: grid; gap: 12px; padding: 12px 16px 16px; border-radius: var(--r-well); background: color-mix(in srgb, var(--bad-wash) calc(8% * var(--wash)), transparent); animation: swap var(--t-open) var(--ease-out); }
 .ext-why b { font-size: 13px; line-height: 20px; font-weight: 600; color: var(--fg); }
 .ext-why.ask { background: color-mix(in srgb, var(--wait-wash) calc(10% * var(--wash)), transparent); }
 .ext-why.calm { padding: 12px 16px; background: var(--sunk); }
-.ext-doing { display: flex; align-items: center; gap: 10px; font-size: 13px; line-height: 20px; }
-.ext-doing > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.ext-doing > .dot { flex: none; }
+.ext-doing { display: flex; align-items: center; gap: 10px; min-height: var(--h-s); font-size: 13px; line-height: 20px; }
+.ext-doing > :is(.dot, .btn, .icon) { flex: none; }
+.ext-doing > .ext-meta { flex: 1 0 auto; color: var(--fg-3); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ext-hand { scroll-margin-block: 12px; }
+.ext-hand > .lately { margin: 0; }
+.ext-hand > .ext-row { margin-inline: -8px; width: calc(100% + 16px); }
+.ext-ask ~ .ext-hand { margin-top: 12px; }
+.ext-said { user-select: text; }
+.ext-hand > .ext-asked { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--fg); user-select: text; }
 .ext-why > .out { margin: 0; padding: 8px 12px; max-height: 180px; overflow: auto; border-radius: var(--r-row); background: var(--sunk); font: 12px/18px var(--mono); color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .ext-tools { list-style: none; margin: 0; padding: 0; display: grid; }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 
-import { beginWant, extending, type Part } from '../extending.ts';
+import { extending } from '../extending.ts';
 import { Confirm, Menu, type MenuItem } from '../floating.tsx';
 import { t } from '../i18n.ts';
 import { Icon, type IconName } from '../icons.tsx';
@@ -108,7 +108,7 @@ export function Head({ tile, name, words, dot, side, items = [], remove }: {
 }
 
 /** What was pressed is gone when `shown` changes, or with all of it: the keys go on in this window then. */
-export function useKeysAfter(shown: boolean): void {
+export function useKeysAfter(shown: boolean | string): void {
   useEffect(
     () => () => {
       if (document.activeElement === document.body) document.querySelector<HTMLElement>('.ext')?.focus({ preventScroll: true });
@@ -146,11 +146,6 @@ export function Ask({ name, label, value, go, primary = false, invalid = false, 
       </button>
     </form>
   );
-}
-/** What the agent is to write or to connect, in the person's words. */
-export function Want({ part, label }: { readonly part: Part; readonly label: string }) {
-  const want = extending.use((now) => now.want[part]);
-  return <Ask name="want" label={label} value={want} go={t('开始')} primary onChange={(value) => extending.set((now) => ({ want: { ...now.want, [part]: value } }))} onGo={() => void beginWant(part)} />;
 }
 
 /** What is known of one, a line each; what is not known is left out. */

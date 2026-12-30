@@ -11,25 +11,26 @@ import type { ServiceList as List, ServiceTool, ServiceView } from '@sccode/sess
 import { bench } from '../bench.ts';
 import { BrandMark } from '../brand.tsx';
 import { Switch, Waiting } from '../controls.tsx';
-import { approveProject, extending, keyOf, letWhole, presetKey, removeService, saveService, signIn, signOut, stopService, testService, troubleKey, turnService, useMending } from '../extending.ts';
+import { approveProject, extending, keyOf, letWhole, presetKey, removeService, saveService, signIn, signOut, stopService, testService, turnService } from '../extending.ts';
 import { projectProblem, startsOf, whyWords } from '../extendwords.ts';
 import type { MenuItem } from '../floating.tsx';
 import { t } from '../i18n.ts';
-import type { IconName } from '../icons.tsx';
+import { useMending, type About } from '../mending.ts';
+import { MAY, rowOf } from '../mendingwords.ts';
 import { glyphOf, whatOf } from '../presetwords.ts';
 import { causeOf } from '../problems.ts';
-import { callsNow, chainOf, handOver, headLine, isUp, lookOf, shortLine, troubleOf, type Look, type PresetView } from '../servicechain.ts';
+import { callsNow, chainOf, handOver, headLine, iconOf, isUp, lookOf, shortLine, TONE, troubleOf, type Look, type PresetView } from '../servicechain.ts';
 import { ruleNameOf, wholeAt } from '../servicerules.ts';
 import { useStore } from '../store.ts';
 import { stamp } from '../when.ts';
 import { folderName } from '../workbench.tsx';
 import { byArrows } from './byarrows.ts';
-import { Broken, Chain, Handled, Printed } from './chain.tsx';
+import { Broken, Chain, Printed } from './chain.tsx';
 import { Cap, Facts, Head, Row, Tile } from './extendparts.tsx';
+import { Handled } from './handled.tsx';
 import { Examples, PresetPage, whence } from './preset.tsx';
 import { ServiceForm } from './serviceform.tsx';
 
-const iconOf = (service: ServiceView): IconName => (service.preset !== undefined ? glyphOf(service.preset) : service.address === undefined ? 'terminal' : 'cloud');
 const presetIn = (list: List, service: ServiceView): PresetView | undefined => (service.preset === undefined ? undefined : list.presets.find((one) => one.id === service.preset));
 /** What it is called to the person: one known beforehand, by its own name where it was not given another. */
 const titleOf = (service: ServiceView, preset: PresetView | undefined): string => (preset?.id === service.name ? preset.title : service.name);
@@ -38,6 +39,9 @@ const unconnected = (list: List): readonly PresetView[] => list.presets.filter((
 type Shown = { readonly service: ServiceView } | { readonly preset: PresetView };
 /** What is chosen in the list where the file of the person's own cannot be read: no server has this key. */
 const FILE = 'mcp.json';
+/** What the agent is given: the file, or one server; of a project's own, that project's. */
+const THE_FILE: About = { kind: 'file', name: FILE };
+const itself = ({ name, project }: ServiceView): About => ({ kind: 'server', name, project: project === true ? extending.get().project : undefined });
 /** What is shown: the one chosen, else the first there is; none where that file cannot be read. */
 function useShown(list: List | undefined): Shown | undefined {
   const server = extending.use((now) => now.server);
@@ -71,14 +75,12 @@ const Branch = ({ look }: { readonly look: Look }) => (
   </svg>
 );
 
-const TONE: Readonly<Partial<Record<Look, 'bad' | 'wait' | 'live'>>> = { bad: 'bad', wait: 'wait', live: 'live' };
-
 function ServiceRow({ service, list, on, calls }: { readonly service: ServiceView; readonly list: List; readonly on: boolean; readonly calls: string | undefined }) {
   const key = keyOf(service);
   const preset = presetIn(list, service);
-  const mending = useMending(troubleKey(service))?.is;
-  const look = mending === 'running' ? 'live' : mending === 'waits' ? 'wait' : lookOf(service, calls);
-  const words = mending === 'running' ? t('sccode 正在处理') : mending === 'waits' ? t('sccode 等待批准或回答') : shortLine(service, preset?.program.name, calls);
+  const mending = rowOf(useMending(itself(service))?.is);
+  const look = mending?.look ?? lookOf(service, calls);
+  const words = mending?.words ?? shortLine(service, preset?.program.name, calls);
   return (
     <li data-look={look}>
       <Branch look={look} />
@@ -93,6 +95,7 @@ export function ServiceList() {
   const adding = extending.use((now) => now.adding);
   const shown = useShown(list);
   const calls = useCalls(list);
+  const file = rowOf(useMending(THE_FILE)?.is);
   if (list === undefined) return <div className="ext-list late"><Waiting /></div>;
   const [own, theirs] = [list.services.filter((one) => one.project !== true), list.services.filter((one) => one.project === true)];
   const on = (one: Shown): boolean => !adding && shown !== undefined && ('service' in one ? 'service' in shown && shown.service === one.service : 'preset' in shown && shown.preset === one.preset);
@@ -122,7 +125,7 @@ export function ServiceList() {
         {rows(theirs)}
       </ul>
       {problem === undefined ? null : <p className="ext-note bad">{problem}</p>}
-      {list.problem === undefined ? null : <Row on={!adding && shown === undefined} name={FILE} words={t('无法读取')} look="bad" tile={<Tile icon="plug" />} data={{ 'data-pick': 'file' }} onPick={() => extending.set({ server: FILE, adding: false })} />}
+      {list.problem === undefined ? null : <Row on={!adding && shown === undefined} name={FILE} words={file?.words ?? t('无法读取')} look={file?.look ?? 'bad'} tile={<Tile icon="plug" />} data={{ 'data-pick': 'file' }} onPick={() => extending.set({ server: FILE, adding: false })} />}
       {free.length === 0 ? null : (
         <div role="group" aria-label={t('预设')} data-group="presets">
           <Cap name={t('预设')} />
@@ -152,12 +155,13 @@ export function ServiceShown() {
 function Unread({ why }: { readonly why: string }) {
   const title = t('mcp.json 无法读取');
   const cause = causeOf(why);
+  const goes = rowOf(useMending(THE_FILE)?.is);
   return (
     <div className="ext-one">
-      <Head tile={<Tile icon="plug" />} name={FILE} words={t('其中的服务未启用')} dot="bad" />
+      <Head tile={<Tile icon="plug" />} name={FILE} words={goes?.words ?? t('其中的服务未启用')} dot={DOT[goes?.look ?? 'bad']} />
       <div className="ext-page">
-        <Handled of={FILE} title={title} />
-        <Broken of={FILE} trouble={{ title, words: cause, lacks: [] }} words={t('sccode 的 mcp.json 无法读取：{why}。查明原因并修复，保留其中的服务。', { why: cause })} />
+        <Handled of={THE_FILE} broken />
+        <Broken of={THE_FILE} trouble={{ title, words: cause, lacks: [] }} may={t(MAY.file)} words={t('sccode 的 mcp.json 无法读取：{why}。查明原因并修复，保留其中的服务。', { why: cause })} />
       </div>
     </div>
   );
@@ -169,18 +173,18 @@ const DOT: Readonly<Record<Look, string | undefined>> = { ok: 'ok', live: 'runni
 function ServicePage({ service, list, calls }: { readonly service: ServiceView; readonly list: List; readonly calls: string | undefined }) {
   const [editing, setEditing] = useState(false);
   const { name, state, keys, command, address, why } = service;
-  const key = troubleKey(service);
-  const mending = useMending(key)?.is;
-  const worked = mending === 'running' || mending === 'waits';
+  const of = itself(service);
+  const mending = useMending(of)?.is;
+  const goes = rowOf(mending);
   const preset = presetIn(list, service);
   const title = titleOf(service, preset);
   const own = service.project !== true;
   const written = service.line !== '';
-  const busy = state === 'starting' || state === 'signing-in';
+  const busy = state === 'starting' || state === 'signing-in' || mending === 'tries';
   const usable = written && service.covered !== true && state !== 'asks' && state !== 'refused';
   const trouble = troubleOf(service, preset);
   // What is being worked on is shown as that, at the link where it was broken.
-  const links = chainOf(service, preset, list.confined).map((link) => (link.is === 'bad' && worked ? ({ ...link, is: 'now', words: t('处理中') } as const) : link));
+  const links = chainOf(service, preset, list.confined).map((link) => (link.is === 'bad' && goes !== undefined ? ({ ...link, is: 'now', words: mending === 'tries' ? t('正在测试') : t('处理中') } as const) : link));
   const items: readonly MenuItem[] = [
     ...(own && written ? [{ id: 'edit', icon: 'rename', name: t('编辑'), run: () => setEditing(true) } satisfies MenuItem] : []),
     ...(service.signedIn === undefined || busy ? [] : [{ id: 'sign-out', icon: 'export', name: t('退出登录'), run: () => void signOut(service) } satisfies MenuItem]),
@@ -191,8 +195,8 @@ function ServicePage({ service, list, calls }: { readonly service: ServiceView; 
       <Head
         tile={<Tile icon={iconOf(service)} />}
         name={title}
-        words={worked ? (mending === 'waits' ? t('sccode 等待批准或回答') : t('sccode 正在处理')) : headLine(service, preset?.program.name, calls)}
-        dot={DOT[mending === 'waits' ? 'wait' : worked ? 'live' : lookOf(service, calls)]}
+        words={goes?.words ?? headLine(service, preset?.program.name, calls)}
+        dot={DOT[goes?.look ?? lookOf(service, calls)]}
         side={
           <>
             {state === 'sign-in' ? (
@@ -227,8 +231,8 @@ function ServicePage({ service, list, calls }: { readonly service: ServiceView; 
             {state === 'starting' && preset !== undefined && (service.said ?? '') === '' ? <p className="quiet whole">{t('首次启动时下载 MCP 服务及其依赖，用时取决于网络。')}</p> : null}
             {state !== 'starting' || (service.said ?? '') === '' ? null : <Printed text={service.said ?? ''} />}
             {state === 'sign-in' && why !== undefined ? <SignIn words={why.kind === 'sign-in' ? undefined : whyWords(why, state)} /> : null}
-            <Handled of={key} title={trouble?.title ?? title} />
-            {trouble === undefined ? null : <Broken of={key} trouble={trouble} words={handOver(service, trouble)} onRetry={() => void testService(service)} />}
+            <Handled of={of} broken={trouble !== undefined} />
+            {trouble === undefined ? null : <Broken of={of} trouble={trouble} words={handOver(service, trouble)} may={t(own ? MAY.server : MAY.project)} onRetry={() => void testService(service)} />}
             {preset !== undefined && isUp(service) && trouble === undefined ? <Examples of={preset.id} title={title} /> : null}
             {preset === undefined && isUp(service) ? <Tools service={service} tools={service.tools ?? []} /> : null}
             {!written ? null : (

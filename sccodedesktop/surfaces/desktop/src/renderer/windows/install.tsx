@@ -13,7 +13,8 @@ import { Icon } from '../icons.tsx';
 import { causeOf } from '../problems.ts';
 import { actions } from '../store.ts';
 import { Tick } from '../tick.tsx';
-import { Ask, Head, Tile, Want } from './extendparts.tsx';
+import { Ask, Head, Tile } from './extendparts.tsx';
+import { Want } from './handled.tsx';
 
 const HOW: Readonly<Record<'folder' | 'file' | 'git' | 'address', string>> = { folder: phrase('从文件夹安装'), file: phrase('从压缩包安装'), git: phrase('从仓库安装'), address: phrase('从链接安装') };
 

@@ -1,13 +1,14 @@
 /** The self-test's part of one area: skills and outside services (`selftest-seed/extend.mjs`). */
 
 import { bridge } from '../bridge.ts';
-import { extending, keyOf, refreshServices, showPart } from '../extending.ts';
+import { extending, refreshServices, showPart } from '../extending.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { openSessions } from '../sessionsview.ts';
 import { FRAME_TITLES, sameFrame } from './oneframe.ts';
 import { daylight, painted, hang } from './hang.ts';
-import { approveAll, box, drawnOn, keyIn, pause, present, press, running, setField, typeIn, until, sizeTo, type AreaWalk } from './kit.ts';
+import { drawnOn, keyIn, pause, present, press, running, setField, typeIn, until, sizeTo, type AreaWalk } from './kit.ts';
+import { askedInInputs, MENDING_TITLES, serversMended, skillMended } from './mending.ts';
 
 /** The key the seed keeps for a service. */
 const SECRET = 'not-to-be-shown-4417';
@@ -77,6 +78,7 @@ const unseen = (secret: string): boolean => !document.body.innerHTML.includes(se
 export const walk: AreaWalk = {
   titles: {
     ...FRAME_TITLES,
+    ...MENDING_TITLES,
     'extend-skills': '技能：每個一行，說明、所在、誰添加的，一個開關',
     'skills-listed': '人共用的技能也在',
     'skill-broken': '沒有 description 的寫明原因',
@@ -116,8 +118,8 @@ export const walk: AreaWalk = {
     'extend-stopped': '停止安裝', 'stopped-shown': '回到未启动，沒有輸出',
     'extend-install-failed': '安裝失敗：斷在 MCP 服務，原始輸出', 'install-failed': '寫著打印的錯誤',
     'extend-mute': '服務起來了，程序沒有應答', 'mute-shown': '斷在插件前，有原始輸出',
-    'extend-mending': '由 sccode 处理：在另一個會話裡', 'mending-shown': '前面的會話沒換，鏈路寫「处理中」，連點只開一個', 'extend-mending-waits': '處理中等人批准', 'mending-waits': '樹上寫著等待',
-    'extend-preset-ready': '處理好了：四環都通', 'preset-ready': '每一環都應答，紅塊不在了', 'preset-own': '資料寫的是這個服務自己的設定，路徑是這台電腦上的',
+    'extend-mending': '由 sccode 处理：就在這一頁', 'mending-shown': '前面的會話沒換，鏈路寫「处理中」',
+    'extend-preset-ready': '處理好了：四環都通', 'preset-ready': '每一環都應答，紅塊不在了，寫著已處理', 'preset-own': '資料寫的是這個服務自己的設定，路徑是這台電腦上的', 'put-away': '看過之後按叉收起',
     'extend-wide': '放大：示例和信息並排', 'wide-beside': '兩樣在同一行', 'extend-wide-preset': '放大：預設的頁',
     'extend-allowed': '允許此服務的全部工具', 'allowed-shown': '標題是「已允许」，規則裡有它', 'allowed-back': '收回後又是「需要批准」',
     'extend-live': '正在調用：光沿著線走', 'live-shown': '寫著正在調用哪個工具', 'live-over': '停止後光也停了',
@@ -159,10 +161,9 @@ export const walk: AreaWalk = {
     'mcp-listed': '選中的一行寫著 MCP servers',
     'mcp-opened': '從技能分頁找過去，打開的是MCP 服務那一頁',
     'extend-slash-done': '回車後打開MCP 服務那一頁',
-    'extend-new': '由 sccode 編寫：新會話，寫下的用途已經發出',
-    'new-said': '新會話在前面，寫的那句在裡面，輸入框是空的',
   },
-  async run({ step }) {
+  async run(walk) {
+    const { step } = walk;
     actions.togglePanel('skills');
     await until(() => present('.ext-list [data-skill]') && present('.ext-paper'), 15_000);
     const list = (): readonly string[] => (extending.get().skills?.skills ?? []).map((one) => one.name);
@@ -254,6 +255,7 @@ export const walk: AreaWalk = {
     const notKept = await unkept();
     await step('extend-not-kept', [['not-kept', () => foot().startsWith('变更记录不可用：git could not make the history') && !foot().includes('未安装')], ['extend-fits', fits]]);
     notKept();
+    await skillMended(walk);
 
     // ---------- outside services
     page('services');
@@ -310,7 +312,8 @@ export const walk: AreaWalk = {
     // Only the seed's own stand-in is started: what else there may be on this computer would bring something from the network.
     const root = bridge.selftestProject.replace(/[\\/]project$/, '');
     const uv = extending.get().services?.presets.find((one) => one.id === 'blender')?.needs[0]?.at;
-    if (uv?.startsWith(root) === true) {
+    const programs = uv?.startsWith(root) === true;
+    if (programs) {
       click(`${SHOWN} [data-act="connect"]`);
       click(`${SHOWN} [data-act="connect"]`);
       await until(() => text('.ext-log').includes('Building'), 10_000);
@@ -326,37 +329,22 @@ export const walk: AreaWalk = {
       await step('extend-mute', [['mute-shown', () => chain('server') === 'ok' && text('.ext-why b') === 'Blender 没有应答' && text('.ext-why .out').includes('Cannot connect to Blender') && line(service('blender')) === 'Blender 没有应答']]);
       const front = getState().active;
       click('.ext-why [data-act="hand-over"]');
-      click('.ext-why [data-act="hand-over"]');
       await until(() => present('.ext-why.calm [data-act="session"]:not(:disabled)'), 8000);
       await step('extend-mending', [['mending-shown', () => getState().active === front && chain('part') === 'now' && line(service('blender')) === 'sccode 正在处理' && !present('.ext-why:not(.calm)')]]);
-      const its = (): string => extending.get().mending[keyOf({ name: 'blender' })] ?? '';
-      // Where commands are not shut in, this one is asked about.
-      if (await until(() => getState().questions.some((one) => one.session === its()), 5000)) {
-        await until(() => text('.ext-why.calm').includes('等待批准'), 3000);
-        await step('extend-mending-waits', [['mending-waits', () => line(service('blender')) === 'sccode 等待批准或回答']]);
-        click('.ext-why.calm [data-act="session"]');
-        await until(() => getState().active === its(), 5000);
-        await until(() => present('.capsule .ask'), 5000);
-        approveAll();
-      }
-      await until(() => getState().sessions[its()]?.running === false && its() !== '', 20_000);
-      const done = its();
-      const told = (getState().sessions[done] !== undefined || getState().summaries.some((one) => one.id === done)) && done !== front;
-      await actions.open(front);
-      if (!present('.ext')) actions.togglePanel('skills');
-      await until(() => present(service('blender')), 5000);
-      await open(service('blender'));
-      await until(() => chain('program') === 'ok', 8000);
-      await step('extend-preset-ready', [['preset-own', () => { const written = text(`${SHOWN} .ext-facts`); return written.includes('可写入') && !written.includes('${'); }], ['preset-ready', () => told && ['need', 'server', 'part', 'program'].every((link) => chain(link) === 'ok') && line(service('blender')) === '可用 · 2 个工具' && !present('.ext-why')]]);
+      const handled = await until(() => text('.ext-hand [role="status"]') === 'sccode 已处理', 30_000);
+      await step('extend-preset-ready', [['preset-own', () => { const written = text(`${SHOWN} .ext-facts`); return written.includes('可写入') && !written.includes('${'); }], ['preset-ready', () => handled && getState().active === front && ['need', 'server', 'part', 'program'].every((link) => chain(link) === 'ok') && line(service('blender')) === '可用 · 2 个工具' && all('.ext-why').length === 1]]);
+      click('.ext-hand [data-act="put-away"]');
+      const away = await until(() => !present('.ext-why'), 2000);
       await sizeTo(1500, 940);
       click('.panel-head [data-act="full"]');
       await pause(500);
-      await step('extend-wide', [['extend-fits', fits], ['wide-beside', () => Math.abs((find('.ext-says')?.getBoundingClientRect().top ?? 0) - (find('.ext-facts')?.getBoundingClientRect().top ?? 99)) < 20]]);
+      await step('extend-wide', [['put-away', () => away], ['extend-fits', fits], ['wide-beside', () => Math.abs((find('.ext-says')?.getBoundingClientRect().top ?? 0) - (find('.ext-facts')?.getBoundingClientRect().top ?? 99)) < 20]]);
       click(preset('godot'));
       await until(() => present('.ext-view'), 3000);
       await step('extend-wide-preset', [['extend-fits', fits]]);
       click('.panel-head [data-act="full"]');
       await sizeTo();
+      await serversMended(walk);
     }
 
     await open(service('docs'));
@@ -563,17 +551,7 @@ export const walk: AreaWalk = {
     await step('extend-slash-done', [['mcp-opened', () => again]]);
     setPrefs({ language: 'zh' });
     await until(() => present('.ext-list'), 8000);
-    showPart('skills');
-    const before = getState().active;
-    click('.panel-head [data-act="add"]');
-    await until(() => present('.ext-ask [name="want"]'), 3000);
-    setField('.ext-ask [name="want"]', '整理会议纪要');
-    await pause(100);
-    click('[data-act="go-want"]');
-    click('[data-act="go-want"]');
-    const begun = await until(() => getState().active !== before && text('.chat').includes('新建一个技能，用途是：整理会议纪要'), 8000);
-    await until(() => !running(), 10_000);
-    await step('extend-new', [['new-said', () => begun && box()?.value === '' && extending.get().want.skills === '']]);
+    await askedInInputs(walk, programs);
     await sameFrame(step);
     if (getState().active === BENCH) await actions.newSession(bridge.selftestProject);
   },

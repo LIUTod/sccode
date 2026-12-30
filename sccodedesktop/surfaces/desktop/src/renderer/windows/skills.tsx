@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Segmented } from '../controls.tsx';
 import { extending, projectNow, showPart, watch } from '../extending.ts';
 import { t } from '../i18n.ts';
+import { useWanting } from '../mending.ts';
 import { HeadAdd, keysLost } from '../sections.tsx';
 import { useStore } from '../store.ts';
 import { backToList } from './extendparts.tsx';
@@ -75,15 +76,16 @@ export function Skills() {
   );
 }
 
-/** In the window's head: what adds one of those that are listed, and whether a skill is on its way in meanwhile. */
+/** In the window's head: what adds one of those that are listed, and whether one is on its way in meanwhile. */
 export function SkillsHead() {
   const part = extending.use((now) => now.part);
   const adding = extending.use((now) => now.adding);
   const broken = extending.use((now) => now.services?.problem !== undefined);
-  const busy = extending.use(({ installing }) => installing?.step === 'looking' || (installing?.step === 'looked' && installing.busy));
+  const installing = extending.use(({ installing: now }) => now?.step === 'looking' || (now?.step === 'looked' && now.busy));
+  const wanting = useWanting(part);
   return (
     <span className="head-acts">
-      <HeadAdd name={part === 'skills' ? t('添加技能') : t('添加服务')} act="add" on={adding} busy={part === 'skills' && busy && !adding} disabled={part === 'services' && broken} onPress={() => extending.set({ adding: true })} />
+      <HeadAdd name={part === 'skills' ? t('添加技能') : t('添加服务')} act="add" on={adding} busy={!adding && (wanting || (part === 'skills' && installing))} disabled={part === 'services' && broken} onPress={() => extending.set({ adding: true })} />
     </span>
   );
 }

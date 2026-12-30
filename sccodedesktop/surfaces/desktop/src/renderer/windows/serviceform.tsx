@@ -19,7 +19,8 @@ import { causeOf } from '../problems.ts';
 import { keyNote, useShutIn } from '../shutin.ts';
 import { actions } from '../store.ts';
 import { Tick } from '../tick.tsx';
-import { Head, Tile, Want } from './extendparts.tsx';
+import { Head, Tile } from './extendparts.tsx';
+import { Want } from './handled.tsx';
 import { Tools } from './services.tsx';
 
 type How = 'form' | 'paste';
@@ -39,7 +40,6 @@ export function AddService({ shown, onDone }: { readonly shown: boolean; readonl
         <section>
           <h4>{t('由 sccode 接入')}</h4>
           <Want part="services" label={t('工具名称或文档链接')} />
-          <p className="quiet">{t('在新会话中查找、安装并测试，操作按权限设置请求批准。')}</p>
         </section>
         <section>
           <div className="ext-bar">

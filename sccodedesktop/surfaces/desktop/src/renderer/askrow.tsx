@@ -2,8 +2,8 @@
  * Something that waits for the person, answered where it is seen: a step on its key with the thing itself and a yes or a
  * no for this once, a question with its few answers. What needs more (several questions, words, a rule to keep, a check on
  * a page) is one press away, in its session. Answered, a row says so and keeps its place until the list is let go, so the
- * next one never comes under a press meant for this one. In a card of the
- * workbench's stage (`stage.tsx`), and in the small window of the system's bar.
+ * next one never comes under a press meant for this one. In a card of the workbench's stage (`stage.tsx`), in the small
+ * window of the system's bar, and on the page the agent was given something on (`windows/handled.tsx`).
  */
 
 import { useLayoutEffect, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
@@ -46,8 +46,8 @@ const came = ({ clientX, clientY }: PointerEvent): void => {
   if (Math.abs(clientX - last.x) < 1 && Math.abs(clientY - last.y) < 1) cameUnder = performance.now();
 };
 
-/** What is asked, and its answers: in a row of the lists, and in a card of the workbench's stage. `gone`: it is answered, and the row stands still for now. */
-export function AskBody({ row, project, gone = false, stage = false, more, leave }: { /** One more key after its answers. */ readonly more?: ReactNode; /** In a card of the stage, which is as high as it is: what is asked is scrolled in it. */ readonly stage?: boolean; readonly row: WaitingRow; readonly project: string; readonly gone?: boolean; readonly leave?: (() => void) | undefined }) {
+/** What is asked, and its answers: in a row of the lists, in a card of the workbench's stage, and by itself. `gone`: it is answered, and the row stands still for now. */
+export function AskBody({ row, project, gone = false, stage = false, apart = false, more, leave }: { /** The way to its session stands beside a yes or a no already. */ readonly apart?: boolean; /** One more key after its answers. */ readonly more?: ReactNode; /** In a card of the stage, which is as high as it is: what is asked is scrolled in it. */ readonly stage?: boolean; readonly row: WaitingRow; readonly project: string; readonly gone?: boolean; readonly leave?: (() => void) | undefined }) {
   const said = answered.use((now) => now.said[row.key]);
   const { card } = row;
   useLayoutEffect(() => {
@@ -90,17 +90,19 @@ export function AskBody({ row, project, gone = false, stage = false, more, leave
             </button>
           ))
         )}
-        <button
-          type="button"
-          className={key === undefined && quick.length === 0 ? 'btn quiet small' : 'btn plain small'}
-          data-act="open"
-          onClick={() => {
-            leave?.();
-            void goTo(row);
-          }}
-        >
-          {quick.length > 0 ? t('其他回答') : t('打开会话')}
-        </button>
+        {apart && key !== undefined ? null : (
+          <button
+            type="button"
+            className={key === undefined && quick.length === 0 ? 'btn quiet small' : 'btn plain small'}
+            data-act="open"
+            onClick={() => {
+              leave?.();
+              void goTo(row);
+            }}
+          >
+            {quick.length > 0 ? t('其他回答') : t('打开会话')}
+          </button>
+        )}
         {more}
       </div>
     </>

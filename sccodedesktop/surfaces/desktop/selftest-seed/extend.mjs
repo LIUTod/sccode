@@ -55,8 +55,10 @@ function zip(files) {
 
 /**
  * A stand-in for what the servers known beforehand are started with, so that nothing is brought from the network: the
- * first time it takes long, then it fails, then no program is behind it, and from then on all is well. The shell the
- * environment is read from finds it before one there may be on this computer; the walk looks that it is this one.
+ * first time it takes long, then it fails, then no program is behind it, and from then on all is well. Beside it the
+ * programs the fake model mends other servers with (`surfaces/service/scripts/extend.ts`), and a key one of them wants.
+ * The shell the environment is read from finds them before any there may be on this computer; the walk looks that it is
+ * this one.
  */
 function standIn(root) {
   const bin = join(root, 'bin');
@@ -74,9 +76,11 @@ function standIn(root) {
     'esac',
     '',
   ].join('\n'));
+  const others = ['board-server', 'mail-server', 'search-server', 'notes-server'];
+  for (const name of others) write(join(bin, name), `#!/bin/sh\nFAKE_TOOLS=few exec ${server}\n`);
   // Started as a login shell, or to run one command: what is before the command is left out either way.
-  write(join(bin, 'shell'), `#!/bin/sh\nwhile [ $# -gt 1 ] && [ "$1" != -c ]; do shift; done\nPATH="${bin}:$PATH" exec /bin/sh "$@"\n`);
-  for (const name of ['uvx', 'shell']) chmodSync(join(bin, name), 0o755);
+  write(join(bin, 'shell'), `#!/bin/sh\nwhile [ $# -gt 1 ] && [ "$1" != -c ]; do shift; done\nMAIL_API_KEY=kept-for-mail PATH="${bin}:$PATH" exec /bin/sh "$@"\n`);
+  for (const name of ['uvx', 'shell', ...others]) chmodSync(join(bin, name), 0o755);
   return { SHELL: join(bin, 'shell') };
 }
 

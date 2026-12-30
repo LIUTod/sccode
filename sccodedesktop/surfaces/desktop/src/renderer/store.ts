@@ -565,6 +565,19 @@ async function take(id: string, answer: Response): Promise<string | undefined> {
   return undefined;
 }
 
+/** A new session of a project, asked of the service; undefined, and it is said why, where there is none. */
+async function openNew(project: string): Promise<Extract<Response, { lines: unknown }> | undefined> {
+  const answer = await ask({ kind: 'open', project });
+  if (!('lines' in answer)) {
+    fail(t('未能新建会话'), failure(answer));
+    return undefined;
+  }
+  // By the folder's own name, as the record has it: a link to it is the same project.
+  const head = answer.lines[0];
+  remember(head?.kind === 'session' ? projectOf(head) : project);
+  return answer;
+}
+
 /**
  * What new sessions start with, where it is not what the session has and no one chose that in it; `like` another
  * session, what that one has. Sent all at once, before anything can be pressed in it: what the person chooses comes
@@ -799,16 +812,9 @@ export const actions = {
   /** A new session in a project: the one in front, unless another is given; a folder is asked for when none is known. */
   async newSession(project?: string, /** What is typed in that one comes along. */ from?: string, /** The one in front stays there. */ behind = false, /** With the model, thinking and permission of this one. */ like?: SessionState): Promise<string | undefined> {
     const where = project ?? projectIn(state, state.active) ?? (await bridge.pickFolder());
-    if (where === undefined) return undefined;
-    const answer = await ask({ kind: 'open', project: where });
-    if (!('lines' in answer)) {
-      fail(t('未能新建会话'), failure(answer));
-      return undefined;
-    }
+    const answer = where === undefined ? undefined : await openNew(where);
+    if (answer === undefined) return undefined;
     const id = answer.session;
-    // By the folder's own name, as the record has it: a link to it is the same project.
-    const head = answer.lines[0];
-    remember(head?.kind === 'session' ? projectOf(head) : where);
     // What was left in the input where no session was in front comes into the first one there is.
     if (!behind && (from !== undefined || typedIn(BENCH))) takeOver(from ?? BENCH, id);
     if (!behind) going += 1;
@@ -826,6 +832,24 @@ export const actions = {
     // Nothing was said in it: the words are still where they were written.
     actions.close(id);
     return undefined;
+  },
+
+  /**
+   * Words said in a new session of a project that gets no tab until it is gone to, being shown where it was begun. `mode`
+   * stands before they are said, or they are not. The service has it for as long as something goes on in it, as one whose
+   * tab was closed. Its id, undefined when they did not get there.
+   */
+  async beginApart(project: string, text: string, mode: Mode): Promise<string | undefined> {
+    const answer = await openNew(project);
+    if (answer === undefined) return undefined;
+    const id = answer.session;
+    const why = answer.mode === mode ? undefined : failure(await ask({ kind: 'mode', session: id, mode }));
+    fail(t('未能更改权限'), why);
+    // The permission is its own; how hard it thinks is as in any new one.
+    if (why === undefined) await asNew(id, { ...answer, mode: state.defaults.mode });
+    const said = why === undefined && (await actions.send(text, [], id));
+    letGo(id);
+    return said ? id : undefined;
   },
 
   /** A new session in place of this one's tab, with its model, thinking and permission; this one stays in the history. In another folder when one is given, and then with what is typed. */
