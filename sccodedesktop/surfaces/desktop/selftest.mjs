@@ -73,7 +73,7 @@ const WORDS = {
   'fn-open': '菜單打開', 'fn-groups': '至少兩組', 'fn-narrow': '打 /压缩：只剩壓縮上下文，字標出來', 'fn-one': '只剩一項', 'fn-mark': '打的字標亮', 'fn-chip': '選「記住」：輸入框裡一個標記，後面接著寫', 'chip-shown': '標記在輸入框裡', 'fn-closed': '菜單關了',
   'fn-sent': '發出去是「记住：…」一句話', 'chip-words-sent': '對話裡是「记住：commits in English」', 'plus-menu': '點 +：短菜單（圖片或文件、技能、壓縮、全部功能）', 'plus-open': '菜單打開', 'plus-mention': '從 + 引用文件：字裡多一個 @，名單打開', 'plus-at': '名單打開了', 'fn-export': '/导出：存成 Markdown', exported: '寫出了文件',
   'fn-fork': '/另开：新會話帶著對話', forked: '多了一個標籤', 'fork-carries': '新會話先顯示帶過來的對話（沒有編輯、撤銷按鈕），再是一行分界', compacted: '壓縮上下文：單獨一輪只寫交接，對話裡一行，點開看摘要', 'compact-line': '對話裡有「已压缩上下文」一行', 'handoff-shown': '交接摘要點開看得見', 'git-branch': '標題欄寫著分支 main', 'git-dirty': '標題欄寫著未提交的數',
-  'rail-memory': '按鈕欄：記憶', 'rail-skills': '按鈕欄：技能', 'rail-tasks': '按鈕欄：定時任務', 'rail-settings': '按鈕欄：設置', rail: '左側按鈕欄：八顆，工作台亮著', 'rail-buttons': '八顆按鈕', 'workbench-on': '工作台是當前頁', 'menu-open': '菜單打開了',
+  'rail-memory': '按鈕欄：記憶', 'rail-skills': '按鈕欄：技能', 'rail-tasks': '按鈕欄：定時任務', 'rail-settings': '按鈕欄：設置', rail: '左側按鈕欄：九顆，工作台亮著', 'rail-buttons': '九顆按鈕', 'workbench-on': '工作台是當前頁', 'menu-open': '菜單打開了',
   'thinking-in-model-menu': '思考強度在模型菜單裡', 'stopped-by-escape': '停下來了', 'button-missing': '按鈕不在', 'rail-sessions': '按鈕欄：會話',
   thinking: '思考中：一行在動，秒數在走，後面是最後想到的一句', 'thinking-shown': '思考那一行出現了', 'thinking-last-line': '有最後想到的一句', 'thought-kept': '答完收成「已思考 N 秒」',
   approval: '「默认」檔：跑命令前，待批准長在輸入框裡', 'approval-shown': '待批准的卡片在輸入框裡', 'four-answers': '四顆鍵：拒絕、批准、本會話批准、始終批准', 'rule-said': '寫明會保存的規則',

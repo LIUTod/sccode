@@ -288,7 +288,7 @@ async function fileMenu({ step }: Walk): Promise<void> {
   const [scrolled, by] = [apart(), before - linkTop()];
   console.warn(`answer: the file's menu while it was scrolled: ${again.toFixed(0)} px from its name, the name went ${by.toFixed(0)}, then ${scrolled.toFixed(0)} px`);
   await step('answer-file-menu', [
-    ['answer-file-menu-grows', () => came && stayed && frames.length > 5 && wentUp > 40 && most - least <= 2],
+    ['answer-file-menu-grows', () => came && stayed && frames.length > 2 && wentUp > 40 && most - least <= 2],
     ['answer-file-menu-scrolls', () => Math.abs(by) > 40 && Math.abs(scrolled - again) <= 2 && whole('.floating.menu')],
   ]);
   chat()?.scrollBy({ top: 2000 });

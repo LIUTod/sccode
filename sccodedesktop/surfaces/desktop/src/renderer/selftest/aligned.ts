@@ -100,6 +100,8 @@ function pieces(root: Element): Piece[] {
     const one = node.parentElement;
     if (one === null || node.textContent?.trim() === '' || one.closest('pre, code.told, .md, .bubble, .sentence-says, [aria-hidden="true"], [inert], textarea, .cm-editor, .xterm') !== null) continue;
     if (!one.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    // Rolling into its place: it stands in none yet.
+    if (one.closest('.rolls-now')?.getAnimations().some(({ playState }) => playState === 'running') === true) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     const box = range.getClientRects()[0];

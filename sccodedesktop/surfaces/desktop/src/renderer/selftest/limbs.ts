@@ -123,8 +123,9 @@ async function evenly(): Promise<number> {
     const at = (column: number, channel: number): number => points[(row * wide + column) * 4 + channel]!;
     return Math.max(...Array.from({ length: wide }, (__, column) => [0, 1, 2].reduce((sum, channel) => sum + Math.abs(at(column, channel) - at(0, channel)), 0)));
   });
-  const [least, most] = [Math.min(...seen), Math.max(...seen)];
-  console.warn(`the trunk: ${String(least)} to ${String(most)} of 765 off the ground beside it`);
+  // A light on its way stands out of most of it, which is as the middle of all is.
+  const [least, most] = [Math.min(...seen), seen.toSorted((a, b) => a - b)[Math.floor(seen.length / 2)]!];
+  console.warn(`the trunk: ${String(least)} at the least, ${String(most)} for most of it, of 765 off the ground beside it`);
   return least / most;
 }
 

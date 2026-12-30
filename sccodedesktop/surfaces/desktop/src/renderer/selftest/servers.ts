@@ -92,6 +92,8 @@ export const walk: AreaWalk = {
   },
   async run({ step }) {
     const was = [window.innerWidth, window.innerHeight] as const;
+    // One of its own: another area's may be at work, and what is said in that waits.
+    await actions.newSession(bridge.selftestProject);
     const before = getState().active;
     const [web, db] = ['web-1', 'db'] as const;
     const world = (changed: object): Promise<unknown> => actions.send(`servers: ${JSON.stringify(changed)}`, [], before);

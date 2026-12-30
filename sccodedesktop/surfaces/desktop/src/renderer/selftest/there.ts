@@ -73,6 +73,8 @@ export const walk: AreaWalk = {
     // No project lies on a server of Windows yet, and none can be made up there.
     if (bridge.platform === 'win32') return;
     const was = [window.innerWidth, window.innerHeight] as const;
+    // One of its own: another area's may be at work, and what is said in that waits.
+    await actions.newSession(bridge.selftestProject);
     const before = getState().active;
     const world = (changed: object): Promise<unknown> => actions.send(`servers: ${JSON.stringify(changed)}`, [], before);
     await sizeTo(1280, 860);

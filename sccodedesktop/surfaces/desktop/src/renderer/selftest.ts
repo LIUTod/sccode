@@ -67,7 +67,7 @@ export async function run(): Promise<void> {
     await opens('title-projects', '.floating.menu [data-item="projects"]');
     // The rail: each of its small windows, then the workbench again.
     for (const tool of ['sessions', 'tasks', 'memory', 'skills', 'settings']) await opens(`rail-${tool}`, `.rail [data-rail="${tool}"]`);
-    await step('rail', [['rail-buttons', () => document.querySelectorAll('.rail .rail-btn').length === 8], ['workbench-on', () => present('.rail .rail-btn.home.on')]]);
+    await step('rail', [['rail-buttons', () => document.querySelectorAll('.rail .rail-btn').length === 9], ['workbench-on', () => present('.rail .rail-btn.home.on')]]);
 
     await actions.newSession(bridge.selftestProject);
     await until(() => getState().active !== BENCH);
