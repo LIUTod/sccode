@@ -12,7 +12,7 @@ import { openHome, sessionFolder } from '@sccode/home/store';
 import type { Answer, Failure, HandContext, HandResult, Model, Request } from '@sccode/kernel';
 
 import { atLeast, patience } from '../limits.ts';
-import { checkCame, goalHands, goalNews as goalNewsOf, goalOf, goalTurnOf, restBeside, used, type Goal } from './goal.ts';
+import { checkCame, goalHands, goalNews as goalNewsOf, goalOf, goalTurnOf, idleTurns, restBeside, used, type Goal } from './goal.ts';
 import { APP_SEED, ENDED_INSIDE, openSession, type Session, type SessionSetup } from './session.ts';
 import { counting } from './tokens.ts';
 import { asCrashed, LONG_MS, posixShell, until as came } from './testing.ts';
@@ -654,6 +654,96 @@ describe('a goal beside a command that went to the background by its time, or by
     await settled(() => requests.length > 4);
     expect(turnsBy(session).slice(0, 4)).toEqual(['app', 'person', 'app', 'app']);
     session.goalState('ended');
+  });
+});
+
+describe('a goal no step is taken for', () => {
+  const IDLE = 'three turns in a row took no step, now waiting for the person';
+  const step = () => said('', [call('shell', { command: 'echo a step' })]);
+  const idle = (...words: readonly string[]) => words.map((text) => () => said(text));
+
+  it('is paused after three turns in a row without one, saying why, and waits for the person; set going again, three more', async () => {
+    const { session, requests } = setup(idle('One.', 'Two.', 'Three.', 'Four.', 'Five.', 'Six.', 'Not asked.'));
+    session.setGoal('Make it green.', {});
+    await settled(() => session.goal()?.state === 'paused' && !session.running);
+    expect([requests.length, session.goal()?.why]).toEqual([3, IDLE]);
+    expect(session.lines().findLast((line) => line.kind === 'set')).toMatchObject({ what: 'goal', by: 'app' });
+    session.goalState('active');
+    await settled(() => requests.length === 6 && session.goal()?.state === 'paused' && !session.running);
+    expect(session.goal()).toMatchObject({ why: IDLE });
+  });
+
+  it('a step in one of them, or the person\'s words, and three more are begun; its limit reached at the third, it has reached that', async () => {
+    const steps = setup([...idle('One.', 'Two.'), step, ...idle('A step.', 'Four.', 'Five.', 'Six.', 'Not asked.')]);
+    steps.session.setGoal('Make it green.', {});
+    await settled(() => steps.session.goal()?.state === 'paused' && !steps.session.running);
+    expect([goalNews(steps.session).length, steps.session.goal()?.why]).toEqual([6, IDLE]);
+
+    let spoken!: Session;
+    ({ session: spoken } = setup([() => said('One.'), () => (spoken.sayLater('How far is it?'), said('Two.')), ...idle('Half way.', 'Four.', 'Five.', 'Six.', 'Not asked.')]));
+    spoken.setGoal('Make it green.', {});
+    await settled(() => spoken.goal()?.state === 'paused' && !spoken.running);
+    expect(turnsBy(spoken)).toEqual(['app', 'app', 'person', 'app', 'app', 'app']);
+
+    const { session } = setup(idle('One.', 'Two.', 'Three.', 'Not asked.'));
+    session.setGoal('Make it green.', { turns: 3 });
+    await settled(() => session.goal()?.state === 'out' && !session.running);
+    expect(turnsBy(session)).toHaveLength(3);
+  });
+
+  it('turns taken while something in the background was at work are none of them', { timeout: atLeast(30_000) }, async () => {
+    const { session, project } = setup([() => said('', [call('shell', { command: 'while [ ! -e built ]; do sleep 0.05; done' })]), ...idle('It is building.', 'Still.', 'Still.', 'Still.'), () => (writeFileSync(join(project, 'built'), ''), said('Still.')), ...idle('It is built.', 'Seen.', 'Seen.', 'Not asked.')], { restBeside: (times) => (times < 5 ? 30 : 60_000) });
+    session.setGoal('Make it green.', {});
+    await settled(() => session.steps.background('c1.1'));
+    await settled(() => session.goal()?.state === 'paused' && !session.running);
+    // Five beside it; of those after it, the one its end began and two more.
+    expect([turnsBy(session).length, session.goal()?.why]).toEqual([8, IDLE]);
+  });
+
+  it('nor is anything a turn taken back left at work waited for, or a reason to go on', { timeout: atLeast(30_000) }, async () => {
+    const asked: number[] = [];
+    const { session } = setup([() => said('', [call('shell', { command: 'while [ ! -e never ]; do sleep 0.05; done' })]), ...idle('It runs.', 'One.', 'Two.', 'Three.', 'Not asked.')], { restBeside: (times) => (asked.push(times), 60_000) });
+    session.setGoal('Make it green.', {});
+    await settled(() => session.steps.background('c1.1'));
+    await settled(() => asked.length === 1);
+    await session.undo(0);
+    expect(session.jobList()).toMatchObject([{ id: 'c1.1', wake: true }]);
+    session.goalState('active');
+    await settled(() => session.goal()?.why === IDLE && !session.running);
+    expect([asked, turnsBy(session).length, session.jobs()]).toEqual([[1], 4, 1]);
+  });
+
+  it('opened again, those before are counted with those after', async () => {
+    let session!: Session;
+    const made = setup([() => said('One.'), () => (session.restGoal(true), said('Two.'))]);
+    ({ session } = made);
+    session.setGoal('Make it green.', {});
+    await settled(() => made.requests.length === 2 && !session.running);
+    const { id } = session;
+    await session.close();
+    const again = setup(idle('Three.', 'Not asked.'), { home: made.home, project: made.project, id });
+    expect(again.session.goal()).toMatchObject({ state: 'active' });
+    again.session.restGoal(false);
+    await settled(() => again.session.goal()?.state === 'paused' && !again.session.running);
+    expect([again.requests.length, again.session.goal()?.why]).toEqual([1, IDLE]);
+  });
+
+  it('counted from the record: turns the program began that ended as they should, since it was last set going', () => {
+    const at = (second: number): string => new Date(Date.UTC(2026, 11, 30, 8, 0, second)).toISOString();
+    const goal: Goal = { text: 'x', budget: {}, state: 'active', from: 0 };
+    /** Each a letter: a turn of the program's (`i`), one cut short (`c`), with a step (`s`), failed (`f`), the person's (`p`); the goal said to be going still (`g`), paused (`-`), going again (`+`). */
+    const count = (story: string, beside: (from: string, to: string) => boolean = () => false): number => {
+      const facts = [...story].flatMap((one, n): object[] => {
+        const set = (state: Goal['state']) => [{ kind: 'set', what: 'goal', to: { ...goal, state }, by: 'person' }];
+        if (one === 'g' || one === '+') return set('active');
+        if (one === '-') return set('paused');
+        return [{ kind: 'turn-start', n, after: n - 1, by: one === 'p' ? 'person' : 'app' }, ...(one === 's' ? [{ kind: 'call', id: `c${String(n)}.1`, tool: 'read', args: {} }] : []), { kind: 'turn-end', n, reason: one === 'f' ? 'failed' : one === 'c' ? 'cut' : 'done' }];
+      });
+      return idleTurns(goal, [{ kind: 'set', what: 'goal', to: goal, by: 'person' }, ...facts].map((fact, line) => ({ at: at(line), line, ...fact })) as Line[], beside);
+    };
+    expect(['', 'i', 'iii', 'ici', 'iis', 'siii', 'iifi', 'iipi', 'iigi', 'ii-+i', 'ii-+'].map((story) => count(story))).toEqual([0, 1, 3, 3, 0, 3, 1, 1, 3, 1, 0]);
+    // Of three, the second had something at work beside it.
+    expect(count('iii', (from) => from === at(3))).toBe(1);
   });
 });
 

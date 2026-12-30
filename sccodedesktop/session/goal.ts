@@ -189,6 +189,36 @@ export function runOut(goal: Goal, use: GoalUse): string | undefined {
   return undefined;
 }
 
+/** So many turns in a row without a step, and the goal waits for the person: `NO_STEP` is why (`goalview.ts` has the window's words for it). */
+export const MOST_IDLE = 3;
+export const NO_STEP = 'three turns in a row took no step, now waiting for the person';
+
+/**
+ * How many turns in a row have taken no step by now, since the goal was last set going: turns the program began that
+ * ended by themselves, without a single call; what they say is not looked at. One of the person's begins the count anew,
+ * and so does one with something at work in the background meanwhile, which had that to wait for (`beside`, from one
+ * moment to another).
+ */
+export function idleTurns(goal: Goal, lines: readonly Line[], beside: (from: string, to: string) => boolean): number {
+  let idle = 0;
+  let works = true;
+  let turn: { readonly at: string; readonly by: string; steps: number } | undefined;
+  for (let i = upTo(lines, goal.from); i < lines.length; i += 1) {
+    const line = lines[i]!;
+    if (line.kind === 'set' && line.what === 'goal') {
+      const now = goalOf(line.to)?.state === 'active';
+      if (now && !works) idle = 0;
+      works = now;
+    } else if (line.kind === 'turn-start') turn = { at: line.at, by: line.by, steps: 0 };
+    else if (line.kind === 'call' && turn !== undefined) turn.steps += 1;
+    else if (line.kind === 'turn-end' && turn !== undefined) {
+      idle = turn.by === 'app' && turn.steps === 0 && (line.reason === 'done' || line.reason === 'cut') && !beside(turn.at, line.at) ? idle + 1 : 0;
+      turn = undefined;
+    }
+  }
+  return idle;
+}
+
 /** What the model is told as a turn of the goal begins: the goal, which turn, what is left of its budget. Facts only. */
 export function goalNews(goal: Goal, use: GoalUse): string {
   const left: string[] = [];

@@ -641,6 +641,30 @@ describe('members not waited for', () => {
     expect(appSaid(session)).toEqual(['Member m1: done, 0 steps.\n\n12 files.']);
   });
 
+  it('turns without a step while a member works are none of those a goal is paused for', async () => {
+    let answers = 0;
+    let done!: () => void;
+    const working = new Promise<void>((resolve) => (done = resolve));
+    const { session } = setup(
+      () => {
+        answers += 1;
+        if (answers === 1) return said('', [{ tool: 'member', args: { task: 'Count the files.', wait: false } }]);
+        // It ends in the fifth turn beside it.
+        if (answers === 6) done();
+        return said('Seen.');
+      },
+      async () => (await working, said('Twelve.')),
+      { goalWaits: 30, now: () => new Date() },
+    );
+    session.setGoal('Count them.', {});
+    await until(() => session.goal()?.state === 'paused' && !session.running);
+    expect(session.goal()).toMatchObject({ why: 'three turns in a row took no step, now waiting for the person' });
+    // Those five, and three; one more where the member took longer to end than the goal waited.
+    const turns = session.lines().filter((line) => line.kind === 'turn-start').length;
+    expect(turns).toBeGreaterThanOrEqual(8);
+    expect(turns).toBeLessThanOrEqual(9);
+  });
+
   it('a goal that waits for a member is paused by a stop, the member stopped with it', async () => {
     let leadTurn = 0;
     const { session } = setup(

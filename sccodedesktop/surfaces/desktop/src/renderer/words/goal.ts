@@ -30,6 +30,7 @@ export const words: Readonly<Record<string, string>> = {
   检查未通过: 'Check failed',
   检查未能运行: 'Check could not run',
   '检查已通过|goal': 'Check passed',
+  '连续 3 轮没有执行任何步骤，等待处理': '3 turns in a row took no step; needs attention',
   目标已完成: 'The goal is done',
   '目标已完成，检查已通过': 'The goal is done; its check passed',
   '目标已完成，检查已通过；本轮结束时停止': 'The goal is done; its check passed. It stops when this turn ends',

@@ -50,7 +50,7 @@ import { give, put } from './give.ts';
 import { noticeSeed } from './grow.ts';
 import { goalFileIn, goalSaidIn, keepGoalSaid } from './nextgoal.ts';
 import { judgeTrial, seedHand, seedNow } from './trial.ts';
-import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal, limitsOf, CHECK_SECONDS, checkCame, checkIn, sameGoal, textIn, type Checked, type GoalMeant, restBeside } from './goal.ts';
+import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal, limitsOf, CHECK_SECONDS, checkCame, checkIn, sameGoal, textIn, type Checked, type GoalMeant, restBeside, idleTurns, MOST_IDLE, NO_STEP } from './goal.ts';
 import { asTold, changedSections, computerName, foldersTo, gitOf, besideHolds, hereText, inFolder, layersFor, partsShown, partsSince, partsTold, sectionsOf, systemText, type Section, type ToldSection } from './prompt.ts';
 import { commandNews } from './owncommands.ts';
 import { openOwnRuns } from './ownrun.ts';
@@ -1932,7 +1932,11 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
   /** No turn of it begins, though it is being worked on (`restGoal`). */
   let goalRests = false;
-  /** A turn of the goal, telling the model the goal and what is left; or, the budget run out, the goal's end. */
+  /** Whether something in the background was at work in that time whose end wakes. */
+  const workedBeside = (from: string, to: string): boolean =>
+    shell.jobs.list().some((job) => job.wake && job.began <= to && (job.ended === undefined || job.ended.at > from) && stands(job.id)) ||
+    (crew?.views() ?? []).some(({ began, over, working }) => began !== undefined && began <= to && (working || (over ?? '') > from));
+  /** A turn of the goal, telling the model the goal and what is left; or, the budget run out, the goal's end; or, no step taken for some turns, its waiting for the person. */
   const goalTurn = (): void => {
     restOver();
     if (goal === undefined || goal.state !== 'active' || running !== undefined || closing || goalRests) return;
@@ -1940,6 +1944,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const out = runOut(goal, use);
     if (out !== undefined) {
       setGoalTo({ ...goal, state: 'out', why: out }, 'app');
+      return;
+    }
+    if (idleTurns(goal, writer.lines(), workedBeside) >= MOST_IDLE) {
+      setGoalTo({ ...goal, state: 'paused', why: NO_STEP }, 'app');
       return;
     }
     void begin(goalNews(goal, use), 'app', 'app');

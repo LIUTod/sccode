@@ -5,7 +5,7 @@
  * what its members spent.
  */
 
-import { goalOf, goalTurnOf, type Goal, type GoalUse, type NextGoal } from '@sccode/session/goal';
+import { goalOf, goalTurnOf, NO_STEP, type Goal, type GoalUse, type NextGoal } from '@sccode/session/goal';
 
 import { phrase, t } from './i18n.ts';
 import { tokens } from './meters.ts';
@@ -75,6 +75,7 @@ export function goalWhy(goal: Goal): string | undefined {
   if (why === 'the person stopped it') return t('已按停止键暂停');
   if (why === 'sccode was closed, and it was not taken up again') return t('sccode 退出后未自动继续');
   if (why === "the session's budget is spent") return t('会话预算已用完');
+  if (why === NO_STEP) return t('连续 3 轮没有执行任何步骤，等待处理');
   const failed = /^the last turn failed: ([\s\S]*)$/.exec(why);
   if (failed !== null) return t('上一轮失败：{error}', { error: causeOf(failed[1]!) });
   const later = /^the model service could not be reached \(([\s\S]*)\); trying again at /.exec(why);

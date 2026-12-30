@@ -56,6 +56,7 @@ describe('a goal in the window (prototype 3.2)', () => {
     expect(goalWhy(goal({ state: 'paused', why: 'the last turn failed: rate limited' }))).toBe('上一轮失败：rate limited');
     expect(goalWhy(goal({ state: 'paused', resumeAt: '2026-12-23T09:30:00.000Z', why: 'the model service could not be reached (timeout); trying again at 2026-12-23T09:30:00.000Z' }))).toMatch(/^模型服务暂时无法连接（timeout），.+ 重试$/);
     expect(goalWhy(goal({ state: 'paused', why: 'the model service could not be reached (timeout); tried 12 times, now waiting for the person' }))).toBe('模型服务无法连接（timeout），已重试 12 次，等待处理');
+    expect(goalWhy(goal({ state: 'paused', why: 'three turns in a row took no step, now waiting for the person' }))).toBe('连续 3 轮没有执行任何步骤，等待处理');
     expect(goalWhy(goal({ state: 'out', why: 'its 10 turns are used' }))).toBe('10 轮已用完');
     expect(goalWhy(goal({ state: 'out', why: 'its 200,000 tokens are spent' }))).toBe('200,000 token 已用完');
     expect(goalWhy(goal({ state: 'out', why: 'its 30 minutes are used' }))).toBe('30 分钟已用完');

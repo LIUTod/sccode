@@ -58,6 +58,11 @@ describe('what waits for the person', () => {
     expect(owedAfter([], [away('c', { refused: [refusal(2, 'git push')] })], { c: 2 })).toEqual([]);
     expect(said(owedAfter([], [away('c', { refused: [refusal(2, 'git push'), refusal(3, 'npm publish')] })], { c: 2 }))).toEqual([['c', 3, '1 项操作未获批准：npm publish']]);
   });
+  it('a goal no step was taken for is among them, with why it stopped; one the person paused is not', () => {
+    const paused = (why: string) => ({ goal: { text: 'all green', state: 'paused' as const, why } });
+    const summaries = [summary('a', paused('three turns in a row took no step, now waiting for the person')), summary('b', paused('the person stopped it'))];
+    expect(waitingRows({ questions: [], summaries, owed: [] }).map((row) => [row.key, row.why])).toEqual([['g:a', '连续 3 轮没有执行任何步骤，等待处理']]);
+  });
   it('one deleted or archived is no longer waited for', () => {
     const owed = owedAfter([], [away('c', { refused: [refusal(2, 'git push')] }), away('d', { refused: [refusal(2, 'git push')] })], {});
     expect(waitingRows({ questions: [], summaries: [summary('d', { archived: '2026-12-23' })], owed })).toEqual([]);
