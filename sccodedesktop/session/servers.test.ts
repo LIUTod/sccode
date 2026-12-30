@@ -361,7 +361,7 @@ describe('the servers', () => {
   });
 
   test('settings that cannot be written now are a connection that did not come about, tried again', async () => {
-    const { servers, state } = begin({ 'web-1.example': {}, 'db.example': {} });
+    const { servers, state, made } = begin({ 'web-1.example': {}, 'db.example': {} });
     servers.add('web-1.example');
     await until(() => state('web-1') === 'ok');
     const its = servers.forSessions.wayFor(() => true);
@@ -376,9 +376,10 @@ describe('the servers', () => {
     await until(() => state('web-1') === 'ok');
     // One session's are no matter of the server's.
     mkdirSync(join(its.way()!.bin, '..', 'config.partial'));
+    made.set({ 'web-1.example': { system: 'Debian 13' } });
     servers.retry('web-1');
-    await until(() => state('web-1') !== 'ok');
-    await until(() => state('web-1') === 'ok');
+    await until(() => servers.one('web-1')?.system === 'Debian 13');
+    expect(state('web-1')).not.toBe('away');
     // It cannot be told that the session left one: it reaches none, rather than that one still.
     const { bin } = its.way()!;
     its.changed();

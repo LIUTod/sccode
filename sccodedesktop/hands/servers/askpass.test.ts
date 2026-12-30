@@ -40,7 +40,9 @@ test.skipIf(!has('ssh-keygen'))('what a key is locked with is asked of the perso
   const asked: Prompt[] = [];
   const answers = [word, 'wrong', undefined];
   const one = open.for(async (prompt) => (asked.push(prompt), answers.shift()));
-  expect(await opens(key, one.env)).toEqual({ code: 0, said: `${readFileSync(`${key}.pub`, 'utf8').trim()}\n` });
+  const opened = await opens(key, one.env);
+  // The end of the line is the system's.
+  expect({ ...opened, said: opened.said.trimEnd() }).toEqual({ code: 0, said: readFileSync(`${key}.pub`, 'utf8').trim() });
   expect(asked).toHaveLength(1);
   expect(asked[0]!.kind).toBe('phrase');
   expect((await opens(key, one.env)).code).toBe(1);

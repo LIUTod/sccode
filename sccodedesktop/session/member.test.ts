@@ -35,6 +35,7 @@ const taskOf = (request: Request): string => {
 /** The time stands still unless a test moves it: a report says how long a member worked, and a slow computer takes a second where a fast one does not. */
 const still = (): Date => new Date(Date.UTC(2026, 11, 17, 9));
 
+/** Each session with places of its own: one test leaves members at work behind it, and a small computer has no more than two or three. */
 function setup(lead: (request: Request, signal: AbortSignal) => Answer | Promise<Answer>, member: (request: Request, signal: AbortSignal) => Answer | Promise<Answer>, more: Partial<SessionSetup> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'sccode-member-'));
   made.push(root);
@@ -48,7 +49,7 @@ function setup(lead: (request: Request, signal: AbortSignal) => Answer | Promise
       return isMember(request) ? member(request, signal) : lead(request, signal);
     },
   };
-  const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', now: still, ...more });
+  const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', now: still, places: new Places(8), ...more });
   open.push(session);
   return { home, project, session, asked, model };
 }
