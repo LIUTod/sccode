@@ -82,6 +82,8 @@ export const farScript = ({ command, folder, shell, env, own }: FarCommand, mark
     'w=$!',
     'exec 3<&-',
     'wait "$p"; code=$?',
+    // What was ended with it takes a moment to go, and longer until the system has put it away: that is nothing left.
+    'n=0; while [ "$n" -lt 5 ] && kill -0 "-$p"; do sleep 0.05; n=$((n + 1)); done',
     'if kill -0 "-$p"; then say "left $code"; exec >/dev/null; while kill -0 "-$p"; do sleep 1; done; fi',
     'say "done $code"',
     'kill "$w"',

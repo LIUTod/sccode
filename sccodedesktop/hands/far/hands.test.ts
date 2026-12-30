@@ -154,6 +154,8 @@ describe.skipIf(!canBeFar)('commands of a project on a server', () => {
     const { shell, far } = setup();
     const pid = join(far.folder, 'pid');
     expect((await shell.run({ command: `echo $$ > pid; sleep 60`, timeout: 1 }, context())).text).toBe('(stopped after 1 s: it ran past its time)');
+    // One of its programs is a moment longer about it, or its end is not yet known to the system: that is no program left there.
+    expect((await shell.run({ command: `(trap 'sleep 0.1; exit' TERM; while :; do sleep 0.02; done) & echo $$ > pid; wait`, timeout: 1 }, context())).text).not.toContain('still running');
     const gone = (): boolean => {
       try {
         process.kill(Number(readFileSync(pid, 'utf8')), 0);

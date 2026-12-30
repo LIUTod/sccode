@@ -5,7 +5,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -31,6 +31,16 @@ export interface MadeUpMachine {
   /** What takes connections at its ports: a socket of this computer in place of each. */
   readonly ports: Map<number, string>;
 }
+/** Where its folders are made: not under `/tmp`, which on a server is free to be written in. Linux has its temporary files there. */
+const apart = (): string => {
+  if (process.platform !== 'linux') return tmpdir();
+  try {
+    accessSync('/dev/shm', constants.W_OK);
+    return '/dev/shm';
+  } catch {
+    return tmpdir();
+  }
+};
 /** An ssh with `-W`: joined to that socket, or refused. */
 const JOINS = `const its = process.argv[1] === undefined ? undefined : require('net').connect(process.argv[1]);
 if (its === undefined) { process.stderr.write('channel 0: open failed: connect failed: Connection refused\\nstdio forwarding failed\\n'); process.exitCode = 255; }
@@ -38,7 +48,8 @@ else { process.stdin.pipe(its); its.pipe(process.stdout); its.on('close', () => 
 
 export function madeUpMachine(name = 'web-1', idle?: number): MadeUpMachine {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-farhost-')));
-  const [folder, user] = [join(root, 'srv', 'shop'), join(root, 'home', 'deploy')];
+  const its = realpathSync.native(mkdtempSync(join(apart(), 'sccode-farplace-')));
+  const [folder, user] = [join(its, 'srv', 'shop'), join(its, 'home', 'deploy')];
   for (const one of [folder, user]) mkdirSync(one, { recursive: true });
   const pids = join(root, 'pids');
   // What ssh leads to there: it notes its number, so that a connection can be broken from outside.
