@@ -41,8 +41,13 @@ export const hides = (selector: string, pseudo?: string): boolean => ((its) => i
 const words = async (rests = 5000): Promise<readonly [string, () => boolean]> => {
   await withPaper();
   // What is still coming in is not read yet: on a slow computer that takes longer than any wait set beforehand.
-  await until(() => document.getAnimations().every((one) => one.playState !== 'running' || one.effect?.getTiming().iterations === Infinity), rests);
-  const { least, of } = await leastContrast('body', NOT_THESE);
+  const read = async (): ReturnType<typeof leastContrast> => {
+    await until(() => document.getAnimations().every((one) => one.playState !== 'running' || one.effect?.getTiming().iterations === Infinity), rests);
+    return await leastContrast('body', NOT_THESE);
+  };
+  let { least, of } = await read();
+  // A figure of a session at work may have begun to roll while it was read: what is hard to read at rest still is the second time.
+  if (least < READABLE - 0.02) ({ least, of } = await read());
   if (least < READABLE - 0.02) console.warn(`words hard to read: ${least.toFixed(2)} ${of}`);
   return ['wall-words', () => least >= READABLE - 0.02];
 };
