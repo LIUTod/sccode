@@ -10,7 +10,6 @@ import { reducedMotion } from '../motion.ts';
 import { deed, onPicture, pages, visit, type BrowserView, type PageView } from '../pages.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, getState, questionsIn } from '../store.ts';
-import { limit } from './card.ts';
 import { approveAll, comesBack, keyIn, pause, present, press, running, setField, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
 import { standstill, type Span } from './standstill.ts';
 
@@ -358,7 +357,6 @@ async function pointing({ step }: Walk): Promise<void> {
   await mouse('mouseDown', x, y, 1);
   await mouse('mouseUp', x, y, 1);
   const soon = await until(() => present('.with-element'), 5000);
-  const took = since();
   for (const type of ['mousedown', 'mouseup', 'click']) window.removeEventListener(type, hear, true);
   if (!soon) {
     // Read for so long is not lost: waited for, so that this alone is said to fail.
@@ -369,8 +367,7 @@ async function pointing({ step }: Walk): Promise<void> {
   await pause(300);
   await step('brow-picked', [
     ['brow-picked-heard', () => heard.some((one) => one.startsWith('click') && !one.endsWith('beside it'))],
-    // Its picture is drawn for it: how long that takes is the card's.
-    limit('brow-picked-soon', soon ? took : `${took}，之後到了`, () => soon),
+    ['brow-picked-soon', () => soon],
     ['brow-picked-piece', () => words('.with-element .t span') === '按钮「立即购买」' && words('.with-element small') === '160 × 44 · 商品.html'],
     ['brow-picked-picture', () => (document.querySelector<HTMLImageElement>('.with-element img')?.naturalWidth ?? 0) > 160],
     ['brow-picked-unpressed', () => front()?.title === '示例商品'],

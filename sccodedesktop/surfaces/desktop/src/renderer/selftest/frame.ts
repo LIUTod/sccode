@@ -18,16 +18,21 @@ const edges = (selector: string): string => {
   const at = document.querySelector(selector)?.getBoundingClientRect();
   return at === undefined ? '' : `${String(Math.round(at.left))}–${String(Math.round(at.right))}`;
 };
-/** What a part of the page does in so many ms: how often it was changed but for the instruments, which read the computer every two seconds, and what the whole renderer spent. */
-async function costOf(selector: string, ms: number): Promise<{ readonly changes: number; readonly layouts: number; readonly script: number }> {
+/** What a part of the page does in so many ms: how often it was changed but for the instruments, which read the computer every two seconds; how often those were; and what the whole renderer spent. */
+async function costOf(selector: string, ms: number): Promise<{ readonly changes: number; readonly instruments: number; readonly layouts: number; readonly script: number }> {
   let changes = 0;
-  const seen = new MutationObserver((records) => void (changes += records.filter(({ target }) => (target instanceof Element ? target : target.parentElement)?.closest('.gg-box') == null).length));
+  let instruments = 0;
+  const seen = new MutationObserver((records) => {
+    const others = records.filter(({ target }) => (target instanceof Element ? target : target.parentElement)?.closest('.gg-box') == null).length;
+    changes += others;
+    if (others < records.length) instruments += 1;
+  });
   seen.observe(document.querySelector(selector)!, { subtree: true, childList: true, characterData: true, attributes: true });
   const before = await counters();
   await pause(ms);
   const { layouts = 0, script = 0 } = spentBetween(before, await counters());
   seen.disconnect();
-  return { changes, layouts, script };
+  return { changes, instruments, layouts, script };
 }
 /** Nothing reaches out of the window sideways. */
 const fits = (selector: string): boolean => all(selector).every((one) => one.getBoundingClientRect().right <= window.innerWidth + 0.5 && one.getBoundingClientRect().left >= -0.5);
@@ -261,8 +266,8 @@ export const walk: AreaWalk = {
     const resting = await costOf('.bench', 2000);
     void keepNumbers('bench', { writing, resting });
     await step('frame-bench-rest', [
-      // Laid out is the whole page: once for each change, once for the counting itself, and for the instruments, which come round once or twice in that time.
-      ['bench-rest-behind', () => wrote && writing.changes <= 3 && writing.layouts <= writing.changes + 3],
+      // The whole page is laid out, so each time has its cause: a change, the instruments coming round, or the counting itself.
+      ['bench-rest-behind', () => wrote && writing.changes <= 3 && writing.instruments <= 2 && writing.layouts <= writing.changes + writing.instruments + 1],
       ['bench-rest-still', () => resting.changes === 0 && resting.layouts <= 2 && resting.script <= 40],
     ]);
     actions.activate(behind);
