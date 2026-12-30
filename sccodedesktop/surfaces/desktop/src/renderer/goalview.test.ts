@@ -35,6 +35,9 @@ describe('a goal in the window (prototype 3.2)', () => {
     const line = (fact: object): Line => ({ line: ++n, at: '2026-12-23T08:00:00Z', ...fact }) as Line;
     const lines = [set(goal()), line({ kind: 'turn-start', n: 1, after: 0, by: 'app' }), line({ kind: 'said', who: 'agent', text: 'One.' }), line({ kind: 'turn-end', n: 1, reason: 'done' }), line({ kind: 'undo', to: 0, by: 'person' })];
     expect(lines.map((_, at) => goalMarks(lines.slice(0, at + 1)).n)).toEqual([1, 2, 2, 3, 4]);
+    // Nor for each step: but for the answer to the word that it is done, by which its check has run.
+    const done = [...lines, line({ kind: 'call', id: 'c1.1', tool: 'shell', args: {} }), line({ kind: 'call', id: 'c1.1.1', parent: 'c1.1', tool: 'goal.done', args: {} }), line({ kind: 'result', call: 'c1.1.1', ok: false }), line({ kind: 'result', call: 'c1.1', ok: true })];
+    expect(done.map((_, at) => goalMarks(done.slice(0, at + 1)).n).slice(-4)).toEqual([4, 4, 5, 5]);
   });
 
   it('its pill says the part of the budget that counts first: turns, then tokens, then minutes', () => {

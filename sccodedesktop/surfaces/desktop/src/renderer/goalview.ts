@@ -31,9 +31,11 @@ const setIn = scanned<{ goal: unknown }>(() => ({ goal: undefined }), (seen, lin
   if (line.kind === 'set' && line.what === 'goal') seen.goal = line.to;
 });
 
-/** Counts what changes how much of a goal is used: a turn begun, ended or taken back, the goal itself. The host is asked again then, not for each line written. */
-export const goalMarks = scanned(() => ({ n: 0 }), (seen, line) => {
-  if (line.kind === 'turn-start' || line.kind === 'turn-end' || line.kind === 'undo' || (line.kind === 'set' && line.what === 'goal')) seen.n += 1;
+/** Counts what changes how much of a goal is used, or what came of its check: a turn begun, ended or taken back, the goal itself, an answer to the word that it is done. The host is asked again then, not for each line written. */
+export const goalMarks = scanned(() => ({ n: 0, said: new Set<string>() }), (seen, line) => {
+  if (line.kind === 'call' && line.tool === 'goal.done') seen.said.add(line.id);
+  else if (line.kind === 'result' && seen.said.delete(line.call)) seen.n += 1;
+  else if (line.kind === 'turn-start' || line.kind === 'turn-end' || line.kind === 'undo' || (line.kind === 'set' && line.what === 'goal')) seen.n += 1;
 });
 
 /** How it stands, in the window's words. */

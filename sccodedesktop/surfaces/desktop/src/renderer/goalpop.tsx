@@ -7,7 +7,7 @@
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import type { Goal, GoalUse } from '@sccode/session/goal';
+import type { Checked, Goal, GoalUse } from '@sccode/session/goal';
 import { longWords } from '@sccode/session/words';
 
 import { clock } from './clock.ts';
@@ -27,8 +27,8 @@ const NO_LINES: readonly Line[] = [];
 /** The dot each state shows: at work, waiting on the person, done, or still. */
 const DOTS: Readonly<Record<Goal['state'], string>> = { active: 'running', paused: 'unread', done: 'ok', blocked: 'waiting', out: 'unread', ended: 'unread' };
 const dotOf = ({ state, next }: GoalNow): string => (next === true ? 'unread' : DOTS[state]);
-/** What it has used, and which turns are its own. */
-type Used = GoalUse & { readonly its: readonly number[] };
+/** What it has used, and which turns are its own; and what came of its check, which the record is told of only as the turn ends. */
+type Used = GoalUse & { readonly its: readonly number[]; readonly checked?: Checked };
 const UNUSED: Used = { turns: 0, minutes: 0, tokens: 0, its: [] };
 
 /** The session's goal, and what it has used as the host counts it; `alone`: the permission is this goal's, while it is worked on. */
@@ -47,7 +47,7 @@ function useGoal(id: string): { readonly goal: GoalNow | undefined; readonly use
     }
     let live = true;
     void actions.ask({ kind: 'goal', session: id }).then((answer) => {
-      if (live && 'goal' in answer) setUse(answer.used);
+      if (live && 'goal' in answer) setUse(answer.used === undefined ? undefined : { ...answer.used, ...(answer.goal?.checked === undefined ? {} : { checked: answer.goal.checked }) });
     });
     return () => {
       live = false;
@@ -104,6 +104,7 @@ export function GoalPop({ id, onEdit }: { readonly id: string; readonly onEdit: 
   if (goal === undefined) return null;
 
   const why = goalWhy(goal);
+  const checked = use?.checked ?? goal.checked;
   const { language } = getPrefs();
   const shown = (part: (typeof PARTS)[number], value: number): string => (part === 'tokens' ? tokens(value) : String(Math.round(value)));
   return (
@@ -121,9 +122,9 @@ export function GoalPop({ id, onEdit }: { readonly id: string; readonly onEdit: 
         <p className="goal-checked">
           <span>{t('完成检查')}</span>
           <code title={goal.check}>{goal.check}</code>
-          <b title={goal.checked === undefined ? undefined : t('最近一次：{time}', { time: clock(goal.checked.at) })}>
-            <i className={`dot ${goal.checked?.how === 'passed' ? 'ok' : 'unread'}`} />
-            {checkWords(goal)}
+          <b title={checked === undefined ? undefined : t('最近一次：{time}', { time: clock(checked.at) })}>
+            <i className={`dot ${checked?.how === 'passed' ? 'ok' : 'unread'}`} />
+            {checkWords(checked === undefined ? {} : { checked })}
           </b>
         </p>
       ) : goal.state !== 'done' ? null : (

@@ -57,7 +57,9 @@
 /* 完成檢查的命令，和最近一次的結果 */
 .goal-checked { display: flex; align-items: baseline; gap: 16px; margin: 0; font-size: 12px; line-height: 20px; color: var(--fg-3); }
 .goal-checked > code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/20px var(--mono); color: var(--fg-2); }
-.goal-checked > b { flex: none; display: inline-flex; align-items: center; gap: 6px; font-weight: 500; color: var(--fg); }
+/* 點不算字：這一段的基線是字的，和命令在一條線上 */
+.goal-checked > b { flex: none; display: inline-flex; align-items: baseline; gap: 6px; font-weight: 500; color: var(--fg); }
+.goal-checked .dot { align-self: center; }
 /* 三樣各一行：名字、用了多少的樣子、數，各在一列 */
 .goal-parts { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 16px; font-size: 12px; line-height: 20px; color: var(--fg-3); }
 .goal-part { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
