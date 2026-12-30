@@ -75,7 +75,7 @@ export const walk: AreaWalk = {
     'sessions-tabs-enter': '在標籤上回車',
     'tabs-enter': '焦點到輸入框',
     'sessions-window': '「会话」：⌘K 打開；左邊是分類和項目，右邊按時間，每個會話兩行',
-    'window-second': '左欄七個，第二個是「会话」',
+    'window-second': '左欄八個，第二個是「会话」',
     'window-field': '打開時焦點在輸入框',
     'window-places': '左邊：全部、待處理、運行中、未讀、定時，再是項目；當前的一個有標記',
     'window-head': '標題旁邊是「从其他平台导入」和「新建会话」',
@@ -194,7 +194,7 @@ export const walk: AreaWalk = {
     'rail-used-folded': '格子不佔地方，指著圖標說今天的用量',
     'rail-used-stays': '圖標不動，焦點還在它上面',
     'sessions-usage-folded-keys': '收起以後用方向鍵往上',
-    'rail-used-passed': '跳過收起的格子，到「技能」',
+    'rail-used-passed': '跳過收起的格子，到「服务器」',
     'sessions-usage-unfolded': '再點一下：格子回來',
     'rail-used-back': '三十格都在，兩邊都不碰到',
     'sessions-rail-models': '左側欄的「模型」：直接到設置的模型頁', 'rail-models': '在模型頁，只亮「模型」', 'sessions-rail-models-shut': '再按一次關上', 'rail-models-general': '在模型頁按「設置」到通用，只亮「設置」', 'rail-models-back': '來回連點，以最後一下為準', 'rail-models-shut': '關上了，亮回工作台',
@@ -643,7 +643,7 @@ async function listing(step: Parameters<AreaWalk['run']>[0]['step']): Promise<vo
   const [still, today] = [places(), getState().summaries.filter((one) => one.archived === undefined).length];
   const line = (one: HTMLElement): string => one.querySelector('small')?.textContent ?? '';
   await step('sessions-window', [
-    ['window-second', () => all('.rail [data-rail]').map((one) => one.dataset['rail']).join() === 'bench,sessions,tasks,memory,skills,usage-fold,models,settings'],
+    ['window-second', () => all('.rail [data-rail]').map((one) => one.dataset['rail']).join() === 'bench,sessions,tasks,memory,skills,servers,usage-fold,models,settings'],
     ['window-field', () => focused],
     ['window-places', () => all('.places > .place').map((one) => one.dataset['place']).join().startsWith('all,waiting,running,unread,schedule') && all('.place-row .place').length >= 3 && place('all')?.ariaCurrent === 'true'],
     ['window-groups', () => ['置顶', '今天', '昨天', '近 7 天'].every((one) => days.some((said) => said.includes(one)))],
@@ -1139,7 +1139,7 @@ async function usage(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
   actions.activate(BENCH);
   await until(() => all('.rail-used i').length === 30, 5000);
   const place = (selector: string): DOMRect => document.querySelector(selector)!.getBoundingClientRect();
-  const clear = (): boolean => place('.rail-used').top >= place('[data-rail="skills"]').bottom && place('.rail-used').bottom <= place('[data-rail="usage-fold"]').top && place('[data-rail="usage-fold"]').bottom <= place('[data-rail="models"]').top && place('[data-rail="models"]').bottom <= place('[data-rail="settings"]').top && place('[data-rail="settings"]').bottom <= innerHeight;
+  const clear = (): boolean => place('.rail-used').top >= place('[data-rail="servers"]').bottom && place('.rail-used').bottom <= place('[data-rail="usage-fold"]').top && place('[data-rail="usage-fold"]').bottom <= place('[data-rail="models"]').top && place('[data-rail="models"]').bottom <= place('[data-rail="settings"]').top && place('[data-rail="settings"]').bottom <= innerHeight;
   const point = (kind: string, at: number): void => void all('.rail-used i').at(at)?.dispatchEvent(new PointerEvent(kind, { bubbles: true }));
   point('pointerover', -2);
   await until(() => present('.rail-used .use-tip'), 1000);
@@ -1150,7 +1150,7 @@ async function usage(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
   ]);
   document.querySelector('.rail-used')?.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body }));
   await sizeTo(1000, 520);
-  await step('sessions-usage-low', [['rail-used-low', () => !present('.rail-used') && place('[data-rail="usage-fold"]').top >= place('[data-rail="skills"]').bottom && place('[data-rail="settings"]').bottom <= innerHeight]]);
+  await step('sessions-usage-low', [['rail-used-low', () => !present('.rail-used') && place('[data-rail="usage-fold"]').top >= place('[data-rail="servers"]').bottom && place('[data-rail="settings"]').bottom <= innerHeight]]);
   await sizeTo();
   const key = (name: string): HTMLButtonElement => document.querySelector<HTMLButtonElement>(`.rail [data-rail="${name}"]`)!;
   const lit = (): string => all('.rail .rail-btn.on').map((one) => one.dataset['rail']).join();
@@ -1180,7 +1180,7 @@ async function usage(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
     ['rail-used-stays', () => fold.getBoundingClientRect().top === stood && document.activeElement === fold],
   ]);
   press('ArrowUp');
-  await step('sessions-usage-folded-keys', [['rail-used-passed', () => document.activeElement?.matches('[data-rail="skills"]') === true]]);
+  await step('sessions-usage-folded-keys', [['rail-used-passed', () => document.activeElement?.matches('[data-rail="servers"]') === true]]);
   fold.click();
   await until(() => present('.rail-used .plot'), 1000);
   await pause(300);

@@ -1,0 +1,254 @@
+/**
+ * One area of the self-test: the person's servers, from the first one added to many on the workbench. They are made up
+ * (`surfaces/service/scripts/servers.ts`), over a program that stands for ssh and connects to nothing.
+ */
+
+import { bridge } from '../bridge.ts';
+import { closeSmallWindow } from '../panels.tsx';
+import { NO_BACKING, setPrefs } from '../prefs.ts';
+import { serverActions, servers, type ServerView } from '../servers.ts';
+import { actions, BENCH, getState } from '../store.ts';
+import { aligned } from './aligned.ts';
+import { daylight, hang, painted } from './hang.ts';
+import { approveAll, box, keyIn, pause, present, press, setField, sizeTo, typeIn, until, whole, type AreaWalk } from './kit.ts';
+
+const find = <T extends HTMLElement = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
+const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
+const text = (selector: string): string => find(selector)?.textContent ?? '';
+const click = (selector: string): void => find(selector)?.click();
+const one = (name: string): ServerView | undefined => servers.get().list.find((its) => its.name === name);
+const row = (name: string): string => text(`.ext-list [data-server="${name}"] small`);
+const page = (name: string): boolean => present(`.ext-one[data-of="${name}"]`);
+const machines = (): string[] => all('.gg-machine').map((its) => its.textContent ?? '');
+/** Nothing in the page goes over its edge. */
+const fits = (): boolean => {
+  const edge = find('.panel .ext-page')?.getBoundingClientRect();
+  const out = edge === undefined ? [] : all('.panel .ext-page :is(p, b, small, span, button, h4, li, input)').filter((its) => its.closest('pre, .sv-mark') === null && ((at) => at.width > 0 && (at.right > edge.right + 0.5 || at.left < edge.left - 0.5))(its.getBoundingClientRect()));
+  if (out.length > 0) console.warn(`servers: goes over: ${out.map((its) => `${its.className || its.tagName} “${its.textContent ?? ''}”`).join('; ')}`);
+  return out.length === 0 && whole('.panel');
+};
+const add = async (to: string): Promise<void> => {
+  if (!present('.sv-add')) click('.panel-head [data-act="add"]');
+  await until(() => present('.sv-add input[name="at"]'), 3000);
+  setField('.sv-add input[name="at"]', to);
+  await pause(60);
+  click('.sv-add [data-act="go-at"]');
+};
+const open = async (name: string): Promise<void> => {
+  if (!present('.panel .ext-list')) actions.togglePanel('servers');
+  await until(() => present(`.ext-list [data-server="${name}"]`), 5000);
+  click(`.ext-list [data-server="${name}"]`);
+  await until(() => page(name), 3000);
+};
+
+export const walk: AreaWalk = {
+  titles: {
+    'servers-none': '還沒有服務器：輸入框、本機 SSH 配置裡的兩台', 'none-known': '兩台都列著，有用戶、地址和端口', 'add-focus': '點「添加服务器」以後焦點在輸入框', 'page-fits': '內容不超出窗口的寬',
+    'servers-wrong': '地址寫錯：原因在輸入框下面', 'wrong-said': '寫著格式，輸入的還在',
+    'servers-print': '首次連接：指紋要人確認', 'print-shown': '連接過程停在指紋，寫著指紋本身', 'print-not-kept': '還沒有加進清單',
+    'servers-added': '加進來了：讀數、最近 24 小時、服務和容器、記錄、巡檢', 'added-reads': '三項讀數和網絡都有', 'added-off': '巡檢沒有打開，超過閾值時只通知',
+    'servers-password': '要密碼：輸入時不顯示，寫明只在內存', 'password-hidden': '輸入框是密碼框', 'servers-password-again': '密碼不對：說沒有被接受，再問一次', 'again-said': '寫著未被接受',
+    'servers-timeout': '連不上：原因、ssh 的原話、重試', 'timeout-said': '寫著超時和重試',
+    'servers-bench-one': '工作台：本機和一台，各佔一行', 'bench-one': '兩行', 'bench-in-line': '沒有差一點點沒對上的',
+    'servers-bench-three': '工作台：本機和三台，各佔一格', 'bench-three': '四格，標題是名字',
+    'servers-over': '內存超過閾值：標題、佔用最多的程序、檢查原因', 'over-said': '寫著 93% 和 shop-worker', 'over-list': '列表裡也寫著',
+    'servers-bench-over': '工作台：超過的一項是黃的', 'bench-over': '只有內存那一項',
+    'servers-look': '檢查原因：在這一頁進行', 'look-here': '前面的會話沒換，列表裡寫著正在檢查',
+    'servers-asks': '查明原因，要改動時請求批准', 'asks-said': '原因在命令上面，命令前是服務器的名字',
+    'servers-bench-asks': '工作台：那一台寫著待批准', 'bench-asks': '也列在等批准的裡面',
+    'servers-well': '處理好了', 'well-said': '寫著已恢復正常，讀數回到閾值以下，記錄裡有這次檢查',
+    'servers-stage': '工作台：會話連著它用的服務器', 'stage-there': '沒展開時，命令前寫著在哪一台', 'stage-branch': '服務器在這個會話的分支裡',
+    'servers-session': '會話裡寫 @web-1：接入，命令前有服務器的名字', 'session-joined': '輸入框下面有 web-1', 'session-marks': '三條命令都寫著在 web-1 上',
+    'servers-join': '沒有接入的服務器：完全放行也先問', 'join-asked': '標題是接入 db 並運行命令，寫明批准後可以繼續使用', 'servers-joined': '批准之後接入了兩台', 'joined-two': '輸入框下面是兩台',
+    'servers-line': '拖動閾值', 'line-kept': '內存的閾值改了，另外兩項沒變',
+    'servers-away': '連接中斷：讀數變淡，寫明上次何時讀到', 'away-said': '寫著原因和每 30 秒重試',
+    'servers-many': '十台：每台一行小字，三根柱', 'many-short': '本機在前，十台都在', 'servers-many-narrow': '十台，620 寬',
+    'servers-light': '淺色、英文', 'servers-wall': '壁紙', 'servers-day': '淺色的壁紙', 'servers-narrow': '480 寬：只有列表', 'servers-narrow-one': '480 寬：點開的一台佔滿',
+    'servers-bench-wall': '工作台，壁紙', 'servers-bench-light': '工作台，淺色、英文',
+    'servers-removed': '全部移除之後', 'removed-none': '清單空了，工作台只有本機',
+  },
+  async run({ step }) {
+    const was = [window.innerWidth, window.innerHeight] as const;
+    const before = getState().active;
+    const [web, db] = ['web-1', 'db'] as const;
+    const world = (changed: object): Promise<unknown> => actions.send(`servers: ${JSON.stringify(changed)}`, [], before);
+    await sizeTo(1280, 860);
+
+    // ---------- the first one
+    typeIn('/servers');
+    await until(() => present('.fn-list .on, [role="option"][aria-selected="true"]'), 3000);
+    keyIn('Enter');
+    await until(() => present('.sv-known li:nth-child(2)'), 8000);
+    await step('servers-none', [
+      ['none-known', () => all('.sv-known li').map((its) => its.querySelector('small')?.textContent).join() === 'deploy@staging.shop.test,ops@nas.shop.test:2222'],
+      ['page-fits', fits],
+    ]);
+    click('.panel-head [data-act="add"]');
+    const focused = await until(() => document.activeElement === find('.sv-add input[name="at"]'), 2000);
+    await add('no address');
+    await until(() => present('.sv-add .bad'), 3000);
+    await step('servers-wrong', [['add-focus', () => focused], ['wrong-said', () => text('.sv-add .bad').includes('用户@地址') && find<HTMLInputElement>('.sv-add input')!.value === 'no address']]);
+    click('.sv-known [data-host="staging"]');
+    await until(() => present('[data-act="print-yes"]'), 15_000);
+    await step('servers-print', [
+      ['print-shown', () => /ED25519 {2}SHA256:/.test(text('.ext-why pre'))],
+      ['print-not-kept', () => servers.get().list.length === 0],
+      ['page-fits', fits],
+    ]);
+    click('[data-act="print-yes"]');
+    await until(() => one('staging') !== undefined && page('staging'), 15_000);
+    await add('deploy@web-1.shop.test');
+    await until(() => page(web) && all('.sv-row').length === 4, 15_000);
+    await pause(1800);
+    await step('servers-added', [
+      ['added-reads', () => all('.sv-row b').every((its) => /^\d+%$/.test(its.textContent ?? '')) && /接收/.test(text('.sv-net'))],
+      ['added-off', () => one(web)!.patrol === undefined && !one(web)!.looks],
+      ['page-fits', fits],
+    ]);
+    await add('deploy@db.shop.test');
+    await until(() => present('input[name="secret"]'), 15_000);
+    setField('input[name="secret"]', 'not this one');
+    await step('servers-password', [['password-hidden', () => find<HTMLInputElement>('input[name="secret"]')!.type === 'password'], ['page-fits', fits]]);
+    click('[data-act="go-secret"]');
+    const again = await until(() => text('.ext-why p').includes('未被接受'), 8000);
+    await step('servers-password-again', [['again-said', () => again]]);
+    setField('input[name="secret"]', 'open sesame');
+    await pause(60);
+    click('[data-act="go-secret"]');
+    await until(() => one(db) !== undefined && page(db), 15_000);
+    await add('deploy@web-2.shop.test');
+    await until(() => present('.sv-add [data-act="retry"]'), 15_000);
+    await step('servers-timeout', [['timeout-said', () => text('.sv-add .ext-why b') === '连接超时'], ['page-fits', fits]]);
+    click('.sv-add [data-act="ask-no"]');
+    // Those that are known again below, by what the person gave before.
+    for (const name of ['staging', db]) serverActions.act(name, 'remove');
+    await until(() => servers.get().list.length === 1, 5000);
+
+    // ---------- on the workbench
+    closeSmallWindow();
+    actions.activate(BENCH);
+    await until(() => machines().length === 2 && /%/.test(machines()[1] ?? ''), 8000);
+    await step('servers-bench-one', [['bench-one', () => present('.gg-machines.in-line') && all('.gg-machine').length === 2], ['bench-in-line', () => aligned('.gg-box')]]);
+    await serverActions.add('nas', true);
+    await until(() => one('nas') !== undefined, 8000);
+    await serverActions.add('staging', true);
+    await until(() => one('staging') !== undefined, 8000);
+    await until(() => machines().length === 4 && machines().every((its) => /%.*%.*%/.test(its)), 8000);
+    await step('servers-bench-three', [['bench-three', () => present('.gg-machines.in-cell') && all('.gg-machine h4').map((its) => its.querySelector('b, button')?.textContent).join() === '本机,web-1,nas,staging'], ['bench-in-line', () => aligned('.gg-box')]]);
+
+    // ---------- one goes over its line, and is looked into
+    await world({ 'web-1.shop.test': { system: 'Ubuntu 24.04', cpu: 0.42, memory: 0.93, disk: 0.58, programs: { 'shop-worker': 9.8e9 }, services: 'Id=shop-worker.service\nActiveState=active\nSubState=running\nNRestarts=3\nActiveEnterTimestampMonotonic=1000000', runs: { 'free -m': 'Mem: 15993 14874\n' } } });
+    await until(() => one(web)?.state === 'over', 15_000);
+    await step('servers-bench-over', [['bench-over', () => all('.gg-machine [data-over]').length === 1]]);
+    await open(web);
+    await until(() => present('[data-act="look"]'), 5000);
+    await step('servers-over', [
+      ['over-said', () => /内存 93%/.test(text('.ext-why b')) && /shop-worker/.test(text('.ext-why p'))],
+      ['over-list', () => /内存 93%/.test(row(web))],
+      ['page-fits', fits],
+    ]);
+    const front = getState().active;
+    click('[data-act="look"]');
+    await until(() => present('.ext-hand') && all('.ext-hand li').length > 0, 12_000);
+    await step('servers-look', [['look-here', () => getState().active === front && row(web) === 'sccode 正在检查'], ['page-fits', fits]]);
+    await until(() => present('.ext-hand [data-act="yes"]'), 20_000);
+    await step('servers-asks', [['asks-said', () => /没有释放内存/.test(text('.ext-hand')) && /web-1/.test(text('.ext-hand .sv-at'))], ['page-fits', fits]]);
+    closeSmallWindow();
+    actions.activate(BENCH);
+    await until(() => machines().some((its) => its.includes('待批准')), 5000);
+    await step('servers-bench-asks', [['bench-asks', () => machines().filter((its) => its.includes('待批准')).length === 1]]);
+    await open(web);
+    await pause(700);
+    click('.ext-hand [data-act="yes"]');
+    const well = await until(() => one(web)?.state === 'ok' && /已恢复正常/.test(text('.ext-hand')), 20_000);
+    await step('servers-well', [['well-said', () => well && one(web)!.notes.some((its) => its.kind === 'check') && one(web)!.notes.some((its) => its.kind === 'back')], ['page-fits', fits]]);
+
+    // ---------- a line of its own
+    const mark = find('.sv-row:nth-child(2) .sv-mark');
+    mark?.focus();
+    for (let n = 0; n < 4; n += 1) mark?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+    await until(() => one(web)!.readings[1]!.line < 0.9, 4000);
+    await step('servers-line', [['line-kept', () => one(web)!.readings[1]!.line < 0.9 && one(web)!.readings[0]!.line === 0.9 && one(web)!.readings[2]!.line === 0.85]]);
+    await world({ 'web-1.shop.test': { down: 'ssh: connect to host web-1.shop.test port 22: Operation timed out' } });
+    await until(() => one(web)?.state === 'away' && present('.ext-page [data-act="retry"]'), 15_000);
+    await pause(1500);
+    await step('servers-away', [['away-said', () => /^连接超时，已持续/.test(text('.ext-why b')) && /每 30 秒/.test(text('.ext-why p'))], ['page-fits', fits]]);
+    await world({ 'web-1.shop.test': { system: 'Ubuntu 24.04', cpu: 0.42, memory: 0.61, disk: 0.58, runs: { 'free -m': '               total        used        free\nMem:           15993       14874         402\n', 'df -h': '/dev/vda1  80G  46G  34G  58% /\n' } } });
+    click('.ext-page [data-act="retry"]');
+    await until(() => one(web)?.state === 'ok', 10_000);
+
+    // ---------- in a session
+    closeSmallWindow();
+    await actions.newSession(bridge.selftestProject);
+    await until(() => getState().active !== BENCH && getState().active !== before && box() !== null);
+    const mine = getState().active;
+    await actions.choose('mode', 'trust');
+    await actions.send('@web-1 订单处理变慢了，看看原因。');
+    await until(() => getState().sessions[mine]?.running === true, 8000);
+    const marked = await until(() => all('.chat .sv-at').length > 0, 12_000);
+    // On the workbench while it is at work there, its line pressed: the one that waits for the person is the open one.
+    actions.activate(BENCH);
+    const line = (): HTMLElement | null => find(`.st-card[data-node="${mine}"] .st-name`);
+    const there = await until(() => all('.st-says .sv-at').some((one) => one.textContent === 'web-1'), 4000);
+    // Another may be the open one a moment later, when what waits for the person is known.
+    const branch = await until(() => (line()?.getAttribute('aria-expanded') === 'false' && line()?.click(), all('.st-open').some((one) => (one.textContent ?? '').includes('web-1'))), 3000);
+    await step('servers-stage', [['stage-there', () => there], ['stage-branch', () => branch]]);
+    actions.activate(mine);
+    await until(() => getState().sessions[mine]?.running === false, 20_000);
+    await step('servers-session', [['session-joined', () => text('.pick.server').includes('web-1')], ['session-marks', () => marked]]);
+    await serverActions.add('deploy@db.shop.test');
+    await until(() => servers.get().coming?.asks !== undefined, 10_000);
+    serverActions.answer(undefined, 'open sesame');
+    await until(() => one(db) !== undefined, 10_000);
+    await actions.send('看看数据库服务器的磁盘');
+    await until(() => present('.ask'), 12_000);
+    await step('servers-join', [['join-asked', () => /接入 db 并运行命令/.test(text('.ask .q-head')) && /可以继续使用该服务器/.test(text('.ask'))]]);
+    await pause(700);
+    approveAll();
+    await until(() => getState().sessions[mine]?.running === false && (getState().sessions[mine]?.servers?.length ?? 0) === 2, 15_000);
+    click('.pick.server');
+    await step('servers-joined', [['joined-two', () => /web-1 \+1|db \+1/.test(text('.pick.server'))]]);
+    press('Escape');
+
+    // ---------- many
+    for (let n = 1; n <= 6; n += 1) {
+      await serverActions.add(`deploy@job-${String(n)}.shop.test`);
+      await until(() => one(`job-${String(n)}`) !== undefined, 8000);
+    }
+    actions.activate(BENCH);
+    await until(() => machines().length === 11 && machines().every((its) => /%/.test(its)), 10_000);
+    await pause(900);
+    await step('servers-many', [['many-short', () => present('.gg-machines.in-short') && machines()[0]!.startsWith('本机')], ['bench-in-line', () => aligned('.gg-box')]]);
+    await hang(painted('dusk'));
+    await step('servers-bench-wall');
+    await open(web);
+    await step('servers-wall', [['page-fits', fits]]);
+    await hang(await daylight());
+    await step('servers-day', [['page-fits', fits]]);
+    setPrefs({ theme: 'light', language: 'en', back: NO_BACKING });
+    await pause(500);
+    await step('servers-light', [['page-fits', fits]]);
+    closeSmallWindow();
+    await step('servers-bench-light', [['bench-in-line', () => aligned('.gg-box')]]);
+    setPrefs({ theme: 'dark', language: 'zh' });
+    await sizeTo(620, 800);
+    await pause(400);
+    await step('servers-many-narrow', [['page-fits', () => whole('.gg-box')]]);
+    await sizeTo(480, 800);
+    servers.set({ open: undefined, adding: false });
+    actions.togglePanel('servers');
+    await until(() => present('.ext-list [data-server]'), 5000);
+    await step('servers-narrow', [['page-fits', fits]]);
+    click(`.ext-list [data-server="${web}"]`);
+    await until(() => page(web), 3000);
+    await step('servers-narrow-one', [['page-fits', fits]]);
+    await sizeTo(1280, 860);
+
+    for (const { name } of servers.get().list) serverActions.act(name, 'remove');
+    await until(() => servers.get().list.length === 0, 8000);
+    await step('servers-removed', [['removed-none', () => present('.sv-add') && machines().length <= 1]]);
+    closeSmallWindow();
+    await sizeTo(...was);
+    actions.activate(before);
+  },
+};
