@@ -22,7 +22,7 @@ import { asideNews, judgeSkills, noticeSkills, writtenIn } from './aside.ts';
 import { places, Seat, type Places } from './atonce.ts';
 import { edgesOf } from './changes.ts';
 import { byHandNews, editing, keptChange, type Edit, type EditDone } from './byhand.ts';
-import { chainOf, standingTurns } from './undo.ts';
+import { standingTurns } from './undo.ts';
 import { compositionOf, type Composition, type Told } from './composition.ts';
 import { openCrew, type MemberNow, type MemberOf, type MemberView } from './crew.ts';
 import { canWaitUntil, cutOff, goesOnAt, goOnNews, notWritten } from './cutoff.ts';
@@ -51,7 +51,7 @@ import { noticeSeed } from './grow.ts';
 import { goalFileIn, goalSaidIn, keepGoalSaid } from './nextgoal.ts';
 import { judgeTrial, seedHand, seedNow } from './trial.ts';
 import { badBudget, goesByItself, goalHands, goalNews, goalOf, MOST_REST_MS, MOST_WAITS, runOut, used, waitBeforeRetry, type Goal, type GoalBudget, type NextGoal } from './goal.ts';
-import { asTold, changedSections, computerName, foldersTo, gitOf, besideHolds, hereText, inFolder, layersFor, sectionsOf, systemText, type Section } from './prompt.ts';
+import { asTold, changedSections, computerName, foldersTo, gitOf, besideHolds, hereText, inFolder, layersFor, partsShown, partsSince, partsTold, sectionsOf, systemText, type Section, type ToldSection } from './prompt.ts';
 import { commandNews } from './owncommands.ts';
 import { openOwnRuns } from './ownrun.ts';
 import { restoring, type Otherwise, type Restoring, type StillRunning, type Undone, type UndoPlan } from './restore.ts';
@@ -1543,63 +1543,71 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const conversationOf = (messages: readonly Message[]): string => messages[0]?.source.session ?? id;
 
   /**
-   * What the model was told as this stretch began: from the first question after the session
-   * opens and from each handoff, it stays as it is, so the head of every request is the same and a service's cache holds.
-   * What changes in it meanwhile is said after the conversation (`beforeAsking`). With it, the line up to which the
-   * model's own changes have been looked for.
+   * What the model knows by now of what it was told: from the first question and from each handoff, the texts stay as
+   * they are, so the head of every request is the same and a service's cache holds. What changes in them meanwhile is
+   * said after the conversation (`beforeAsking`). With it, the line up to which the model's own changes have been
+   * looked for. The record has it too: undefined until it is read there.
    */
-  let stretch: { readonly sections: Section[]; readonly checked: number } | undefined;
-  /** The same as each turn left it: after an undo, what was told in the turns undone is not in the conversation. */
-  const stretches = new Map<number, NonNullable<typeof stretch>>();
-  const toldNow = (sections: Section[], checked: number): void => {
-    stretch = { sections, checked };
-    stretches.set(rebuildNow().current, stretch);
-  };
-  /** Opened again, or gone on from another: still in its last stretch when only the day, or who else works, is different. */
+  let stretch: { readonly parts: readonly ToldSection[]; readonly checked: number } | undefined;
+  /** Opened again, gone on from another or gone back in: still in the stretch it was in, unless this version tells another floor or has other tools, or it goes on in another folder. Then it is told all of it anew. */
   const goOn = (): void => {
     if (stretch !== undefined) return;
-    const sections = asTold(rebuildNow(), sectionsNow());
-    if (sections !== undefined) toldNow(sections, writer.lines().length);
+    const rebuilt = rebuildNow();
+    const tools = hands.map(declaration);
+    if (rebuilt.tools.length !== tools.length || !tools.every((tool) => rebuilt.tools.some((had) => sameTool(had, tool)))) return;
+    const lines = writer.lines();
+    const parts = partsTold(rebuilt.told, project);
+    if (parts !== undefined) {
+      const { session, line } = rebuilt.told!.source;
+      const after = session === id ? lines.findIndex((one) => one.line > line) : 0;
+      stretch = { parts, checked: after === -1 ? lines.length : after };
+      return;
+    }
+    const sections = asTold(rebuilt, sectionsNow());
+    if (sections === undefined) return;
+    write({ kind: 'shown', parts: partsShown(sections) });
+    stretch = { parts: sections, checked: lines.length };
   };
 
   /**
-   * The request. At the start of a stretch (`full` after a handoff), what the model is told is made afresh and a `shown`
-   * is written if it differs from the one in force (`full`: written whole); within a stretch it stays.
+   * The request. At the start of a stretch (`full` after a handoff), what the model is told is made afresh and written
+   * whole (`shown`); within a stretch it stays, but for tools that came or went.
    */
   const context = (full = false): Request => {
     if (!full) goOn();
     let rebuilt = rebuildNow();
     const tools = hands.map(declaration);
-    const first = rebuilt.system === '' && rebuilt.tools.length === 0;
-    const starts = full || first || stretch === undefined;
-    if (starts) {
+    if (full || stretch === undefined) {
       inProject = inFolder(project);
       instructed = snapshots?.instructed();
       seen.clear();
+      const sections = sectionsNow();
+      write({ kind: 'shown', system: systemText(sections), here: hereText(sections), tools, parts: partsShown(sections) });
+      stretch = { parts: sections, checked: writer.lines().length };
+      rebuilt = rebuildNow();
+    } else {
+      const added = tools.filter((tool) => !rebuilt.tools.some((had) => sameTool(had, tool)));
+      const removed = rebuilt.tools.filter((had) => !tools.some((tool) => tool.name === had.name)).map((had) => had.name);
+      if (added.length > 0 || removed.length > 0) {
+        write({ kind: 'shown', ...(added.length === 0 ? {} : { toolsAdded: added }), ...(removed.length === 0 ? {} : { toolsRemoved: removed }) });
+        rebuilt = rebuildNow();
+      }
     }
-    const sections = starts ? sectionsNow() : stretch!.sections;
-    const system = starts ? systemText(sections) : rebuilt.system;
-    const here = starts ? hereText(sections) : rebuilt.here;
-    const added = tools.filter((tool) => !rebuilt.tools.some((had) => sameTool(had, tool)));
-    const removed = rebuilt.tools.filter((had) => !tools.some((tool) => tool.name === had.name)).map((had) => had.name);
-    if (full || first) write({ kind: 'shown', system, here, tools });
-    else if (rebuilt.system !== system || rebuilt.here !== here || added.length > 0 || removed.length > 0) {
-      write({ kind: 'shown', ...(rebuilt.system === system ? {} : { system }), ...(rebuilt.here === here ? {} : { here }), ...(added.length === 0 ? {} : { toolsAdded: added }), ...(removed.length === 0 ? {} : { toolsRemoved: removed }) });
-    }
-    if (starts) toldNow(sections, writer.lines().length);
-    if (full || first || rebuilt.system !== system || rebuilt.here !== here || added.length > 0 || removed.length > 0) rebuilt = rebuildNow();
     const messages = messagesNow();
     return { system: rebuilt.system, here: rebuilt.here, tools: rebuilt.tools, messages, ...countedOf(rebuilt), conversation: conversationOf(messages) };
   };
 
   /**
-   * What changed in the system text since this stretch began, as words for the model, and the stretch brought up to
-   * date. Changes the model made itself since the last look (a note it kept, the seed it changed) are not said back.
+   * What changed since in what the model was told, as words for it, and `told`, for once they are in the record: it
+   * knows it so from then on. Changes it made itself since the last look (a note it kept, the seed it changed) are not
+   * said back.
    */
-  const sinceStretch = (): string | undefined => {
+  const sinceStretch = (): { readonly words?: string; told(): void } => {
     goOn();
-    if (stretch === undefined) return undefined;
+    if (stretch === undefined) return { told: () => undefined };
+    const { parts } = stretch;
     const lines = writer.lines();
+    const checked = lines.length;
     const own: string[] = [];
     const noted: string[] = [];
     const done = new Map(lines.slice(stretch.checked).flatMap((line) => (line.kind === 'result' && line.ok ? [[line.call, line.text ?? ''] as const] : [])));
@@ -1610,9 +1618,15 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       if (line.tool === 'seed') own.push('# How you work');
     }
     const now = sectionsNow();
-    const said = changedSections(stretch.sections, now, own, noted);
-    toldNow(now, lines.length);
-    return said;
+    const words = changedSections(parts, now, own, noted);
+    return {
+      ...(words === undefined ? {} : { words }),
+      told() {
+        const since = partsSince(parts, now);
+        if (since.length > 0) write({ kind: 'shown', parts: since });
+        stretch = { parts: now, checked };
+      },
+    };
   };
 
   /** Whether the model has answered since the last handoff: with nothing worked on yet there is nothing to hand off, and if the question is too big after all, the service says so (`full`). */
@@ -2007,9 +2021,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const ofCopy = copyNews(writer.lines(), project);
     if (ofCopy !== undefined) told.push(ofCopy);
     const changed = sinceStretch();
-    if (changed !== undefined) told.push(changed);
+    if (changed.words !== undefined) told.push(changed.words);
     if (told.length > 0) write({ kind: 'said', who: 'app', text: told.join('\n') });
     // Only now: what the record refused is told with the next question.
+    changed.told();
     [budgetShown, presenceNews, terminalNews] = [mark, undefined, []];
     // What the person ran themselves meanwhile: a line of its own, which says which they were.
     const own = commandNews(writer.lines(), (id) => ownRuns.printed(id) ?? '');
@@ -2414,7 +2429,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         app,
         from: { session: id, turn: rebuilt.current, line: lines.at(-1)!.line + 1 },
         pending: running === undefined ? [] : lines.flatMap((line) => (line.kind === 'call' && line.parent === undefined && !answered.has(line.id) ? [line.id] : [])),
-        ...(fresh ? { shown: ((sections) => ({ system: systemText(sections), here: hereText(sections), tools: hands.map(declaration) }))(sectionsNow()) } : {}),
+        ...(fresh ? { shown: ((sections) => ({ system: systemText(sections), here: hereText(sections), tools: hands.map(declaration), parts: partsShown(sections) }))(sectionsNow()) } : {}),
         request(read) {
           const rebuilt = rebuildFor(read, to.speaking);
           const { system, here, tools, messages } = rebuilt;
@@ -2698,8 +2713,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         lookedFor = undefined;
         found = [];
         write({ kind: 'undo', to, by: 'person', ...(undone.restored.length === 0 ? {} : { restored: undone.restored }), ...(undone.kept.length === 0 ? {} : { kept: undone.kept.map((file) => ({ path: file.path, why: file.reason })) }) });
-        // What the model was told by then: said after it, it has to be said again.
-        stretch = stretches.get(chainOf(writer.lines(), to).find((n) => stretches.has(n)) ?? 0);
+        // What the model was told by then is read from the record: said after it, it has to be said again.
+        stretch = undefined;
         budgetShown = 100;
         // What went badly under a seed or with a skill on trial counts at once: the session opened next is not to begin under it.
         await quietly(judgeSkills(setup.home, history, now).then(() => judgeTrial(setup.home, history, now)));

@@ -55,6 +55,26 @@ export interface SessionFact extends At {
 /** The project a session belongs to, also when it works in a copy of it. */
 export const belongsTo = (head: SessionFact): string => head.copy?.of ?? head.project;
 
+/**
+ * A part of what the model was told before the conversation, as the record keeps it, for what is different in it later to
+ * be told by itself. Told in a text: how much of it it is. Different since: as it is by then, its words where the next
+ * difference is told from them, else a mark to know them by; or `gone`.
+ */
+export interface ShownPart {
+  /** The line it begins with. */
+  readonly heading: string;
+  /** Told before the conversation, not in the system text. */
+  readonly here?: true;
+  readonly chars?: number;
+  readonly text?: string;
+  readonly hash?: string;
+  /** For a file of instructions: the file. */
+  readonly file?: string;
+  /** For the notes: their lines as the files have them, by what they are about. */
+  readonly notes?: Readonly<Record<string, readonly string[]>>;
+  readonly gone?: true;
+}
+
 /** What the model was shown: the whole system text and tools the first time, then only what changed. */
 export interface ShownFact extends At {
   readonly kind: 'shown';
@@ -64,6 +84,8 @@ export interface ShownFact extends At {
   readonly tools?: readonly ToolDeclaration[];
   readonly toolsAdded?: readonly ToolDeclaration[];
   readonly toolsRemoved?: readonly string[];
+  /** With `chars`, all of what `system` (after its beginning) and `here` are made of, in order, an empty line between; without, those that are different since, told after the conversation or changed by the model itself. */
+  readonly parts?: readonly ShownPart[];
 }
 
 export interface SaidFact extends At {

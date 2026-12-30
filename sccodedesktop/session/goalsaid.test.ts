@@ -161,7 +161,8 @@ describe('said of a goal in a turn sccode stops in', () => {
     const its = await after(END!, goal('Second.'));
     expect(its.carried).toEqual([its.session]);
     await until(its.waits);
-    const told = its.lines().flatMap((line) => (line.kind === 'said' && line.who === 'app' ? [line.text?.split('\n')[0]] : []));
+    // The home was taken elsewhere for this, which is told as well.
+    const told = its.lines().flatMap((line) => (line.kind === 'said' && line.who === 'app' && line.text?.startsWith('The goal') === true ? [line.text.split('\n')[0]] : []));
     expect(told).toEqual(['The goal the person set: First.', 'The goal the person set: Second.']);
   });
 

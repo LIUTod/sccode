@@ -121,7 +121,10 @@ describe('a turn', () => {
     expect(kinds(session.lines()).filter((kind) => kind === 'shown')).toHaveLength(1);
     writeFileSync(home.seed, `${readFileSync(home.seed, 'utf8')}\nAnswer in one line.\n`);
     await session.send('three');
-    expect(kinds(session.lines()).filter((kind) => kind === 'shown')).toHaveLength(1);
+    // The texts once; then only how a part of them is by now, for the session opened again.
+    const shown = session.lines().flatMap((line) => (line.kind === 'shown' ? [line] : []));
+    expect(shown.map((line) => line.system !== undefined)).toEqual([true, false]);
+    expect(shown[1]).toEqual({ kind: 'shown', at: shown[1]!.at, line: shown[1]!.line, parts: [{ heading: '# How you work (your seed, adjusted over time to this person)', hash: expect.any(String) }] });
     expect(model.requests[2]!.system).toBe(model.requests[0]!.system);
     const told = model.requests[2]!.messages.find((message) => message.role === 'user' && message.who === 'app')!;
     expect(told).toBeDefined();

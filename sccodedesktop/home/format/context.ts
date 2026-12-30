@@ -6,7 +6,7 @@
  * in `problems`.
  */
 
-import type { Part, ToolDeclaration, Who } from './facts.ts';
+import type { Part, ShownFact, ShownPart, ToolDeclaration, Who } from './facts.ts';
 import type { Line, Read } from './lines.ts';
 
 export interface Source {
@@ -29,11 +29,22 @@ export type Message =
   | { readonly role: 'assistant'; readonly parts: readonly Part[]; readonly calls: readonly ContextCall[]; readonly source: Source }
   | { readonly role: 'tool'; readonly call: string; readonly ok: boolean; readonly parts: readonly Part[]; readonly source: Source };
 
+/** What the model has been told before the conversation and since, part by part, as it knows them by now. */
+export interface Told {
+  /** What the system text begins with, before its first part. */
+  readonly begins: string;
+  readonly parts: readonly (Omit<ShownPart, 'chars' | 'gone'> & { readonly at: string })[];
+  /** The line that says so last. */
+  readonly source: Source;
+}
+
 export interface Context {
   readonly system: string;
   /** What is told of the project and the session before the conversation (`shown`); empty in older records. */
   readonly here: string;
   readonly tools: readonly ToolDeclaration[];
+  /** The parts of both, where the record has them. */
+  readonly told?: Told;
   readonly messages: readonly Message[];
   /** The turn the conversation stands at: the last one started, or where an undo pointed. `0` before any. */
   readonly current: number;
@@ -129,6 +140,38 @@ function walkOf(read: Read, upTo: number | undefined, problems: string[], before
   return { id, items, nested: lines.flatMap((line) => (line.kind === 'call' && line.parent !== undefined ? [line.id] : [])), settings, current, turns, ...(open === undefined ? {} : { open: open.n }) };
 }
 
+/** The texts of the parts a text ends with, by their lengths, and what stands before them; undefined when it is not made of them. */
+function cutInto(text: string, parts: readonly ShownPart[]): { readonly begins: string; readonly texts: ReadonlyMap<string, string> } | undefined {
+  const texts = new Map<string, string>();
+  let end = text.length;
+  for (const { heading, chars = 0 } of parts.toReversed()) {
+    const from = end - chars;
+    if (chars > 0 && (from < 0 || !text.startsWith(heading, from) || (from > 0 && !text.startsWith('\n\n', from - 2)))) return undefined;
+    texts.set(heading, text.slice(from, end));
+    if (chars > 0) end = Math.max(0, from - 2);
+  }
+  return { begins: text.slice(0, end), texts };
+}
+
+/** What the model knows by now of what it was told, after a line that says some of it; `system` and `here` as they are with it. */
+function toldBy(line: ShownFact, source: Source, before: Told | undefined, system: string, here: string): Told | undefined {
+  // Written by a version that does not say what its texts are made of.
+  if (line.parts === undefined) return line.system === undefined && line.here === undefined ? before : undefined;
+  const known = ({ chars: _chars, gone: _gone, ...part }: ShownPart) => ({ ...part, at: line.at });
+  if (line.parts.some((part) => part.chars !== undefined)) {
+    const [first, then] = [cutInto(system, line.parts.filter((part) => part.here !== true)), cutInto(here, line.parts.filter((part) => part.here === true))];
+    if (first === undefined || then === undefined || then.begins !== '') return undefined;
+    return { begins: first.begins, parts: line.parts.map((part) => ({ ...known(part), text: (part.here === true ? then : first).texts.get(part.heading)! })), source };
+  }
+  if (before === undefined) return undefined;
+  const parts = new Map(before.parts.map((part) => [part.heading, part]));
+  for (const part of line.parts) {
+    if (part.gone === true) parts.delete(part.heading);
+    else parts.set(part.heading, known(part));
+  }
+  return { begins: before.begins, parts: [...parts.values()], source };
+}
+
 const partsOf = (line: { readonly text?: string; readonly parts?: readonly Part[]; readonly file?: string }): Part[] => {
   const parts: Part[] = [...(line.parts ?? (line.text === undefined ? [] : [{ type: 'text' as const, text: line.text }]))];
   if (line.file !== undefined) parts.push({ type: 'file', path: line.file });
@@ -153,6 +196,7 @@ function reading(): Reading {
   let system = '';
   let here = '';
   let tools: ToolDeclaration[] = [];
+  let told: Told | undefined;
   let messages: Message[] = [];
   let forgot: Source | undefined;
   let counted: { readonly tokens: number; readonly upTo: number } | undefined;
@@ -198,6 +242,7 @@ function reading(): Reading {
           if (line.tools !== undefined) tools = [...line.tools];
           if (line.toolsRemoved !== undefined) tools = tools.filter((tool) => !line.toolsRemoved?.includes(tool.name));
           if (line.toolsAdded !== undefined) tools = [...tools.filter((tool) => !line.toolsAdded?.some((added) => added.name === tool.name)), ...line.toolsAdded];
+          told = toldBy(line, source, told, system, here);
           break;
         case 'model': {
           // A new answer: whatever the last step left open is closed first.
@@ -266,7 +311,7 @@ function reading(): Reading {
       endStep(all, wrong);
       // The answer it counted is the message after.
       const its = counted !== undefined && all[counted.upTo]?.role === 'assistant' ? { ...counted, upTo: counted.upTo + 1 } : counted;
-      return { system, here, tools, messages: all, current, ...(forgot === undefined ? {} : { forgot }), ...(its === undefined ? {} : { counted: its }), settings: { ...settings }, problems: wrong };
+      return { system, here, tools, ...(told === undefined ? {} : { told }), messages: all, current, ...(forgot === undefined ? {} : { forgot }), ...(its === undefined ? {} : { counted: its }), settings: { ...settings }, problems: wrong };
     },
   };
 }

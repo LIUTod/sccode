@@ -16,7 +16,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { tokensOf, Unsure, type Fact, type Line, type Read, type ToolDeclaration } from '@sccode/home/format';
+import { tokensOf, Unsure, type Fact, type Line, type Read, type ShownPart, type ToolDeclaration } from '@sccode/home/format';
 import { listSessions, mend, openWriter, readRecord, sessionFolder, sessionId, type Home, type Rule, type Search, type WriterIo } from '@sccode/home/store';
 import { fileHands, lockOf, shellHand, type Confinement, type Environment, type Places } from '@sccode/hands';
 import { runTurn, type Hand, type HandResult, type Live, type Model, type Request, type TurnEnd, type World } from '@sccode/kernel';
@@ -38,7 +38,7 @@ export interface AsideGround {
   /** Calls of that conversation still running. */
   readonly pending: readonly string[];
   /** What the model is shown first, when that conversation has not asked it anything yet. */
-  readonly shown?: { readonly system: string; readonly here: string; readonly tools: readonly ToolDeclaration[] };
+  readonly shown?: { readonly system: string; readonly here: string; readonly tools: readonly ToolDeclaration[]; readonly parts: readonly ShownPart[] };
   /** The request a record that goes on from there makes: the head of it is that conversation's own. */
   readonly request: (read: Read) => Request;
   readonly model: Model;
@@ -198,7 +198,7 @@ export function openSide(opened: AsideGround, hear: (event: SideEvent) => void, 
       // The conversation's own calls, still running as this begins: the step they are in needs a result for each. With the first question, or the next where that one could not be written.
       const has = writer.lines();
       for (const call of pending) if (!has.some((line) => line.kind === 'result' && line.call === call)) record({ kind: 'result', call, ok: true, text: STILL_RUNNING });
-      if (shown !== undefined && !has.some((line) => line.kind === 'shown')) record({ kind: 'shown', system: shown.system, here: shown.here, tools: [...shown.tools] });
+      if (shown !== undefined && !has.some((line) => line.kind === 'shown')) record({ kind: 'shown', ...shown });
     }
   };
   /** The model it is set to, where its record names another, or none. */

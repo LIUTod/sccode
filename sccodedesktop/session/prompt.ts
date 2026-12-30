@@ -13,7 +13,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 
 import type { Mode } from '@sccode/hands';
 import { textIn } from '@sccode/hands/encoding';
-import { readNote, type SessionFact } from '@sccode/home/format';
+import { readNote, type SessionFact, type ShownPart, type Told } from '@sccode/home/format';
 import { readGrowth, type Home } from '@sccode/home/store';
 import { sameSentence } from '@sccode/ruler/memory';
 
@@ -103,6 +103,8 @@ function day(today: Date, timeZone: string): string {
 const NO_GIT = ' (not a git repository)';
 const GIT = ', a git repository';
 const BESIDE = '- Beside the project: ';
+const PROJECT = '# This project';
+const OF_PROJECT = '- The project: ';
 
 /** The modes as the window calls them, in its two languages: the lock's own names for them are not the person's words, and the model passes on the name it is given. */
 export const MODE_NAMES: Readonly<Record<Mode, string>> = {
@@ -115,7 +117,7 @@ export const MODE_NAMES: Readonly<Record<Mode, string>> = {
 /** The project, the folders beside it, and how the person has set this session. */
 function project(s: Surroundings): string {
   const at = (path: string, git: Surroundings['git']): string => `${path}${git === null ? NO_GIT : `${GIT}${git.branch === undefined ? '' : ` on branch ${git.branch}`}`}.`;
-  const lines = [`- The project: ${at(s.project, s.git)}`];
+  const lines = [`${OF_PROJECT}${at(s.project, s.git)}`];
   if (s.copy !== undefined) {
     const { of, left = [], more = 0, waiting } = s.copy;
     const lacks = [...(left.length === 0 ? [] : [`what git ignores there (${left.join(', ')}${more === 0 ? '' : `, and ${String(more)} more`})`]), ...(waiting === undefined ? [] : [`what was not committed there (${String(waiting)} ${waiting === 1 ? 'file' : 'files'})`])];
@@ -191,8 +193,8 @@ const INSTRUCTED = instructedIn('the project');
 const momentOf = (line: string): string | undefined => /^- (?:In .+? as (?:this|work there) began|Folders of .+? with instructions for agents of their own, named here, not shown): /.exec(line)?.[0];
 
 /**
- * The parts a conversation opened again was told, when all that differs from `now` is in the last of them: that one as
- * it stands in the text it was told. So its requests can go on beginning as they did. Undefined otherwise.
+ * The parts a conversation opened again was told, where its record does not have them (`partsTold`): when all that
+ * differs from `now` is in the last of them, that one as it stands in the text it was told. Undefined otherwise.
  */
 export function asTold(told: { readonly system: string; readonly here: string }, now: readonly Section[]): Section[] | undefined {
   const at = `\n\n${told.here}`.lastIndexOf(`\n\n${NOW}\n\n`);
@@ -201,21 +203,28 @@ export function asTold(told: { readonly system: string; readonly here: string },
   return [...rest, { ...now.at(-1)!, text: told.here.slice(at) }];
 }
 
-/** One part of what the model is told after the floor: its heading line (`# …`), and the whole of it, heading included. */
-export interface Section {
+/** One part of what the model was told after the floor, as far as it is known by now: read back from the record, some have no words any more, or only a mark of them. */
+export interface ToldSection {
+  /** Its heading line (`# …`). */
   readonly heading: string;
-  readonly text: string;
+  /** The whole of it, heading included. */
+  readonly text?: string;
+  readonly hash?: string;
   /** Of this project or this session: told before the conversation, not in the system text. */
   readonly here?: true;
   /** For a file of instructions: the file, which holds what it says. */
   readonly file?: string;
-  /** For a list: what is different in it from an earlier telling of it, instead of the whole; undefined, nothing. */
-  readonly since?: (before: Section, mine: readonly string[]) => string | undefined;
   /** For the notes: their lines as the files have them, each with what it is about; and when they were read. The text is empty with none. */
   readonly lines?: readonly { readonly about: string; readonly line: string }[];
   readonly at?: string;
+}
+/** The same as it is now. */
+export interface Section extends ToldSection {
+  readonly text: string;
+  /** For a list: what is different in it from an earlier telling of it, instead of the whole; undefined, nothing. */
+  readonly since?: (before: ToldSection, mine: readonly string[]) => string | undefined;
   /** For the seed: who changed it since it was told. */
-  readonly whose?: (before: Section) => string | undefined;
+  readonly whose?: (before: ToldSection) => string | undefined;
 }
 
 const ABOUT = { person: 'About the person', self: 'About how you work together', project: 'About this project' } as const;
@@ -227,15 +236,15 @@ export function sectionsOf(layers: Layers): Section[] {
   const add = (heading: string, body: string, more: Omit<Section, 'heading' | 'text'> = {}): void => {
     sections.push({ heading, text: `${heading}\n\n${body}`, ...more });
   };
-  const facts = (heading: string, body: string, here?: true): void => add(heading, body, { ...(here === undefined ? {} : { here }), since: (before) => linesSince(before.text, body) });
+  const facts = (heading: string, body: string, here?: true): void => add(heading, body, { ...(here === undefined ? {} : { here }), since: (before) => linesSince(before.text ?? '', body) });
   const known = (heading: string, about: readonly (readonly ['person' | 'self' | 'project', string])[], here?: true): void => {
     const bodies = about.flatMap(([key, title]) => ((body) => (body === '' ? [] : [here === true ? body : `## ${title}\n\n${body}`]))(stripComments(notes[key] ?? '')));
     const lines = about.flatMap(([key, title]) => stripComments(noted[key] ?? '').split('\n').filter((line) => line.trim() !== '').map((line) => ({ about: title, line })));
-    const since = (before: Section, mine: readonly string[]): string | undefined => cameAndWent(before.lines ?? [], lines, mine, () => layers.tidied?.(before.at ?? '') ?? []);
+    const since = (before: ToldSection, mine: readonly string[]): string | undefined => cameAndWent(before.lines ?? [], lines, mine, () => layers.tidied?.(before.at ?? '') ?? []);
     sections.push({ heading, text: bodies.length === 0 ? '' : `${heading}\n\n${bodies.join('\n\n')}`, ...(here === undefined ? {} : { here }), lines, at: s.today.toISOString(), since });
   };
   // Of its own: a list that may be long is not told again whole because a mode or a day changed, nor for one skill.
-  const skills = (heading: string, body: string, here?: true): void => add(heading, body, { ...(here === undefined ? {} : { here }), since: (before) => skillsChanged(before.text, `${heading}\n\n${body}`) });
+  const skills = (heading: string, body: string, here?: true): void => add(heading, body, { ...(here === undefined ? {} : { here }), since: (before) => skillsChanged(before.text ?? '', `${heading}\n\n${body}`) });
 
   const seed = stripComments(layers.seed);
   if (seed !== '') add('# How you work (your seed, adjusted over time to this person)', seed, { at: s.today.toISOString(), whose: (before) => layers.seeded?.(before.at ?? '') });
@@ -252,7 +261,7 @@ export function sectionsOf(layers: Layers): Section[] {
   known('# What you know about this project', [['project', ABOUT.project]], true);
   const its = s.skills.filter((one) => one.place === 'project');
   if (its.length > 0) skills('# Skills of this project', skillsText(own, its), true);
-  facts('# This project', project(s), true);
+  facts(PROJECT, project(s), true);
   facts(NOW, now(s), true);
   return sections;
 }
@@ -262,6 +271,43 @@ const joined = (texts: readonly string[]): string => texts.filter((text) => text
 export const systemText = (sections: readonly Section[]): string => joined([FLOOR, ...sections.filter((one) => one.here !== true).map((one) => one.text)]);
 /** What is told of this project and this session, before the conversation. */
 export const hereText = (sections: readonly Section[]): string => joined(sections.filter((one) => one.here === true).map((one) => one.text));
+
+const markOf = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16);
+/** What the record keeps of a part to tell what is different in it later, which `like` is told by: the notes' lines, a mark where all of it is told again or only its file is named, else its words. */
+function keptOf(part: ToldSection, like: Section): Pick<ShownPart, 'notes' | 'hash' | 'text'> {
+  if (like.lines !== undefined) {
+    const notes: Record<string, string[]> = {};
+    for (const { about, line } of part.lines ?? []) (notes[about] ??= []).push(line);
+    return { notes };
+  }
+  return like.file === undefined && like.whose === undefined ? { text: part.text ?? '' } : { hash: part.hash ?? markOf(part.text ?? '') };
+}
+const alike = (was: ToldSection, now: Section): boolean => JSON.stringify(keptOf(was, now)) === JSON.stringify(keptOf(now, now));
+
+/** What both texts are made of, for the record to have with them. */
+export const partsShown = (sections: readonly Section[]): ShownPart[] =>
+  sections.map((part) => ({ heading: part.heading, ...(part.here === undefined ? {} : { here: part.here }), chars: part.text.length, ...(part.file === undefined ? {} : { file: part.file }), ...(part.lines === undefined ? {} : keptOf(part, part)) }));
+/** The parts that are different since, as the record keeps them. */
+export function partsSince(before: readonly ToldSection[], now: readonly Section[]): ShownPart[] {
+  const had = new Map(before.map((part) => [part.heading, part]));
+  const there = new Set(now.map((part) => part.heading));
+  const changed = now.filter((part) => ((was) => was === undefined || !alike(was, part))(had.get(part.heading)));
+  return [
+    ...changed.map((part): ShownPart => ({ heading: part.heading, ...(part.here === undefined ? {} : { here: part.here }), ...(part.file === undefined ? {} : { file: part.file }), ...keptOf(part, part) })),
+    ...before.filter((part) => !there.has(part.heading)).map((part): ShownPart => ({ heading: part.heading, gone: true })),
+  ];
+}
+/**
+ * The parts a conversation was told by now, from its record, for one opened again to go on from. Undefined where the
+ * record does not have them, or where little of it holds here: told another floor than this version's, or of another
+ * project (gone on from in the project itself, its copy taken away).
+ */
+export function partsTold(told: Told | undefined, project: string): ToldSection[] | undefined {
+  if (told?.begins !== FLOOR) return undefined;
+  const its = told.parts.find((part) => part.heading === PROJECT)?.text;
+  if (![NO_GIT, GIT].some((git) => its?.startsWith(`${PROJECT}\n\n${OF_PROJECT}${project}${git}`))) return undefined;
+  return told.parts.map(({ notes, ...part }) => ({ ...part, ...(notes === undefined ? {} : { lines: Object.entries(notes).flatMap(([about, lines]) => lines.map((line) => ({ about, line }))) }) }));
+}
 
 /**
  * The lines of a part that are new or changed, and those gone with none in their place (one that begins with the same
@@ -326,13 +372,13 @@ function wentBy(line: string, about: string, ops: readonly TidyOp[]): string {
  * changed by the model's own doing and are not said, nor are the notes it kept (`noted`, their lines). Undefined when nothing is to
  * be said.
  */
-export function changedSections(before: readonly Section[], after: readonly Section[], own: readonly string[] = [], noted: readonly string[] = []): string | undefined {
+export function changedSections(before: readonly ToldSection[], after: readonly Section[], own: readonly string[] = [], noted: readonly string[] = []): string | undefined {
   const said: string[] = [];
   const mine = (heading: string): boolean => own.some((start) => heading.startsWith(start));
   for (const section of after) {
     if (mine(section.heading)) continue;
     const was = before.find((one) => one.heading === section.heading);
-    if (was !== undefined && was.text === section.text) continue;
+    if (was !== undefined && (was.text === undefined ? alike(was, section) : was.text === section.text)) continue;
     if (section.file !== undefined) said.push(`${section.heading}: ${was === undefined ? 'new' : 'changed'}; the file holds what it says now.`);
     else if (was !== undefined && section.since !== undefined) {
       const different = section.since(was, noted);

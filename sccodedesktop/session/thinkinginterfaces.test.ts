@@ -6,7 +6,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -260,7 +260,7 @@ describe.each([['chat completions', CHAT], ['messages', MESSAGES], ['responses',
   });
 
   it('a turn undone, forked from, opened again; and opened again with other instructions', async () => {
-    const { back, refused } = service(its, [{ think: 'A.', runs: ['echo a'] }, { think: 'B.', text: 'One.' }, { think: 'Gone.', text: 'Two.' }, { think: 'C.', text: 'Two.' }, { think: 'F.', text: 'Forked.' }, { think: 'D.', text: 'Three.' }, { think: 'E.', text: 'Four.' }, { text: 'Five.' }]);
+    const { back, refused } = service(its, [{ think: 'A.', runs: ['echo a'] }, { think: 'B.', text: 'One.' }, { think: 'Gone.', text: 'Two.' }, { think: 'C.', text: 'Two.' }, { think: 'F.', text: 'Forked.' }, { think: 'D.', text: 'Three.' }, { think: 'E.', text: 'Four.' }, { text: 'Five.' }, { text: 'Six.' }]);
     const { session, folder } = start(its);
     expect(await session.send('One.')).toEqual(DONE);
     expect(await session.send('Two.')).toEqual(DONE);
@@ -280,7 +280,16 @@ describe.each([['chat completions', CHAT], ['messages', MESSAGES], ['responses',
     const { session: other } = start(its, { id: session.id }, folder);
     expect(await other.send('Four.')).toEqual(DONE);
     expect(await other.send('Five.')).toEqual(DONE);
-    expect(back()).toEqual(its === MESSAGES ? [none, none, none, none, 'E.'] : ['A.', 'B.', 'C.', 'D.', 'E.']);
+    // They are told after the conversation: it begins as it did, and what was signed for that beginning holds.
+    expect(back()).toEqual(['A.', 'B.', 'C.', 'D.', 'E.']);
+    expect(refused).toEqual([]);
+    await other.close();
+    // Begun by a version that told another floor: it begins anew, and what was signed for the one before is refused once.
+    writeFileSync(other.folder.records, readFileSync(other.folder.records, 'utf8').replace('"system":"You are sccode', '"system":"You were sccode'));
+    rmSync(other.folder.lock, { force: true });
+    const { session: newer } = start(its, { id: session.id }, folder);
+    expect(await newer.send('Six.')).toEqual(DONE);
+    expect(back()).toEqual(its === MESSAGES ? [none, none, none, none, none, none] : ['A.', 'B.', 'C.', 'D.', 'E.', none]);
     expect(refused).toHaveLength(its === MESSAGES ? 1 : 0);
   });
 
