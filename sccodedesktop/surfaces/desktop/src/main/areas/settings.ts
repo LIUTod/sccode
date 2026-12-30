@@ -5,6 +5,8 @@ import { isAbsolute, join } from 'node:path';
 
 import { app, dialog, nativeImage, screen, shell } from 'electron';
 
+import { machineHere } from '@sccode/session/machine';
+
 import { canStay, loginItem, loginPlace, renewLogin, runItem, SERVICE_ONLY, type LoginItem } from '../login.ts';
 import { bytesIn, pictures } from '../pictures.ts';
 import type { MainKit } from './kit.ts';
@@ -84,11 +86,13 @@ export function settings(kit: MainKit): void {
   kit.answer('settings.region', () => (kit.selftest === undefined ? app.getLocaleCountryCode() : ''));
 
   // Facts about the system for a report: nothing that names the person, their computer or their folders.
-  kit.answer('settings.system', () => {
+  kit.answer('settings.system', async () => {
     const { size, scaleFactor } = screen.getPrimaryDisplay();
+    // By the name people know, as an exported session says it: the kernel has a number of its own.
+    const { system = `${process.platform} ${release()}`, arch: made = arch() } = await machineHere();
     return {
       app: app.isPackaged ? app.getVersion() : '',
-      system: `${process.platform} ${release()} ${arch()}`,
+      system: `${system} ${made}`,
       runtime: `Electron ${process.versions['electron'] ?? ''}, Chromium ${process.versions['chrome'] ?? ''}, Node ${process.versions.node}`,
       locale: app.getLocale(),
       screen: `${String(size.width)}x${String(size.height)} @${String(scaleFactor)}x`,

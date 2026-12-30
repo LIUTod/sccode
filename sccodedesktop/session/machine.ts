@@ -10,7 +10,7 @@ import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { release, totalmem, version } from 'node:os';
 
-import { printedText } from '@sccode/hands';
+import { printedText } from '@sccode/hands/encoding';
 import { programAt } from '@sccode/home/store';
 
 export interface Machine {

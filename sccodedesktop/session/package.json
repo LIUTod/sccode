@@ -16,6 +16,7 @@
     "./handoff": "./handoff.ts",
     "./keys": "./keys.ts",
     "./linediff": "./linediff.ts",
+    "./machine": "./machine.ts",
     "./meters": "./meters.ts",
     "./missed": "./missed.ts",
     "./network": "./network.ts",
