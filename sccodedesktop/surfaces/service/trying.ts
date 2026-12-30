@@ -20,6 +20,7 @@ export const trying = {
   plainShells: true as const,
   tools: standIns,
   servers: madeUpServers(),
+  places: 8,
   // The catalogue that comes with the program, or the one the home was given: nothing is fetched.
   pullCatalog: (): Promise<unknown> => Promise.reject(new Error('no network here')),
 };

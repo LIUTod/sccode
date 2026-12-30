@@ -57,6 +57,7 @@ import { projectOf } from './requests/extend.ts';
 import { openAreas } from './requests/index.ts';
 import { wrongIn } from './requests/settings.ts';
 import { sidesOf } from './side.ts';
+import { Places } from './atonce.ts';
 import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
 import { CHECK_TOKENS, checkOf, namedIn, openServers, pointedAt, type ServersSetup } from './servers.ts';
 import { standInFrom } from './standin.ts';
@@ -98,6 +99,8 @@ export interface HostSetup {
   readonly face?: 'window';
   /** For trying the app: what stands for the system's ssh, the folder of the person's its settings are in, and how often is looked. */
   readonly servers?: Pick<ServersSetup, 'ssh' | 'person' | 'paces'>;
+  /** So many members work at once, whatever this computer has room for: for trying the app, which is the same everywhere then. */
+  readonly places?: number;
   /** The person's terminals start without their own start-up files and history: for trying the app, which must not touch them. */
   readonly plainShells?: true;
 }
@@ -265,6 +268,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     return underWay.of(session);
   };
   const tell = gathered.tell;
+  const membersAtOnce = setup.places === undefined ? undefined : new Places(setup.places);
   const home = openHome(setup.home ?? defaultHome(), APP_SEED);
   const confinement = setup.confinement ?? findConfinement();
   const make =
@@ -769,6 +773,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       search,
       connections,
       servers: servers.forSessions,
+      ...(membersAtOnce === undefined ? {} : { places: membersAtOnce }),
       ...(joins === undefined ? {} : { joins }),
       book,
       meant: lookFor,
