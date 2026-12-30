@@ -13,7 +13,8 @@ import { approveAll, armed, keyIn, pause, present, running, setField, sizeTo, ty
 
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const words = (selector: string): string => all(selector).at(-1)?.textContent ?? '';
-const CHECK = 'grep 5_000 src/limit.ts';
+/** Passes once the file has the limit. Not `grep` by itself: a command that only looks (`hands/lock/looks.ts`) runs unasked where the system shuts commands in, as on Linux, and there would be no card to look at. */
+const CHECK = 'env grep 5_000 src/limit.ts';
 /** Nothing sticks out of the window, and what stands in a line stands in one. */
 const fits = (line: string) => (): boolean => document.documentElement.scrollWidth <= innerWidth && aligned(line);
 /**

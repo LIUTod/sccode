@@ -2,12 +2,18 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
+import { looksOnly } from '../../../../../hands/lock/looks.ts';
 import { dealt, takes } from './parts.ts';
 
 /** The names in the list of `index.ts`, which itself needs a window to be read. */
 const source = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
 const all = /AREA_WALKS[^{]*\{([^}]+)\}/.exec(source)![1]!.split(',').map((one) => one.split(':')[0]!.trim()).filter((one) => one !== '');
 const areas = all.filter((name) => !['memory', 'first', 'theme', 'year', 'pace', 'aligned'].includes(name));
+
+it('the check a goal is given (`goal.ts`) is asked about on every system: no command that only looks, which runs unasked where the system shuts commands in', () => {
+  const check = /const CHECK = '([^']+)'/.exec(readFileSync(new URL('./goal.ts', import.meta.url), 'utf8'))![1]!;
+  expect([looksOnly(check, { cwd: '/p', dialect: 'posix' }), looksOnly('grep x a.ts', { cwd: '/p', dialect: 'posix' })]).toEqual([undefined, { unnamed: [] }]);
+});
 
 describe('the self-test in parts', () => {
   it.each([2, 3, 4])('of %i: every area in one of them, in the order they are walked in', (parts) => {
