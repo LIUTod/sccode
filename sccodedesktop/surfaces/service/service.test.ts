@@ -294,6 +294,35 @@ describe('the service', () => {
     await until(() => gone);
   });
 
+  it('not while a command of a member\'s runs in the background, the member and its lead both at nothing', async () => {
+    const { home: at, project } = home();
+    const asked = { lead: 0, member: 0 };
+    const crew: Ask = async (request) => {
+      const first = request.messages[0];
+      const who = first?.role === 'user' && first.who === 'lead' ? 'member' : 'lead';
+      asked[who] += 1;
+      if (asked[who] > 1) return words(who === 'lead' ? 'They still run.' : 'They run.');
+      return { said: [], calls: [who === 'lead' ? { tool: 'member', args: { task: 'Run the tests.' } } : { tool: 'shell', args: { command: 'while [ ! -e go ]; do sleep 0.05; done', background: true, wake: true } }], cost: {}, finish: 'calls' };
+    };
+    const service = await startService({ home: at, host: { connect: answering(crew), scheduleEveryMs: 0, shell: posixShell }, graceMs: 50 });
+    services.push(service);
+    const a = await face(service.socket);
+    await a.ask({ kind: 'save-settings', models });
+    const opened = (await a.ask({ kind: 'open', project })) as Extract<Response, { lines: unknown }>;
+    await a.ask({ kind: 'send', session: opened.session, text: 'test it' });
+    await until(() => a.heard.some((notice) => (notice as { notice?: string }).notice === 'turn' && (notice as { running?: unknown }).running === false));
+    a.link.close();
+    let gone = false;
+    void service.done.then(() => (gone = true));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(gone).toBe(false);
+    expect(a.heard).toContainEqual({ notice: 'jobs', session: opened.session, running: 1 });
+    writeFileSync(join(project, 'go'), '');
+    await until(() => gone);
+    // What came of it began a turn of the member's, and that one of its lead's.
+    expect(asked).toEqual({ lead: 3, member: 3 });
+  });
+
   it('not while a member it was not made to wait for is at work, though the turn that gave the task has ended', async () => {
     const { home: at, project } = home();
     let release!: () => void;

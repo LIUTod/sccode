@@ -359,7 +359,7 @@ export type Notice =
   | AreaNotice
   | { readonly notice: 'fact'; readonly session: string; readonly line: Line }
   | { readonly notice: 'live'; readonly session: string; readonly live: Live }
-  /** Background jobs of a session running now, for a face to show; the service does not leave while there are any. */
+  /** Background jobs of a session running now, its members' among them, for a face to show; the service does not leave while there are any. */
   | { readonly notice: 'jobs'; readonly session: string; readonly running: number }
   /** `goesOn`: it ended, and something it left at work (a member, a command) begins the next when that ends. */
   | { readonly notice: 'turn'; readonly session: string; readonly running: boolean; readonly end?: TurnEnd; readonly goesOn?: true }

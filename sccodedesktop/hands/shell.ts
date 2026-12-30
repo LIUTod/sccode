@@ -46,10 +46,20 @@ export interface ShellSetup {
   readonly library?: Library | (() => Library | undefined);
   /** Seconds a command runs, when the model gives no timeout, before it goes on in the background. 120 by default. */
   readonly defaultTimeout?: number;
+  /** How long a turn waits for a command with a longer timeout of the model's. Without it, until that is over. */
+  readonly front?: Front;
+}
+
+/** How long a turn waits for something that only waits (ms), and who is told once it has: it is let go of then (`LetGo`), with what else the turn waits for. */
+export interface Front {
+  readonly ms: number;
+  readonly over: () => void;
 }
 
 const DEFAULT_TIMEOUT_S = 120;
 const MAX_TIMEOUT_S = 3600;
+/** One time for all of it: a command without a timeout goes on in the background after as long. */
+export const FRONT_MS = DEFAULT_TIMEOUT_S * 1000;
 
 const parameters = {
   type: 'object',
@@ -152,12 +162,14 @@ export interface ShellHand extends Hand {
   /** The person moves the command a call runs to the background: the call comes back, the command goes on as a job. False when none runs there. */
   background(call: string): boolean;
   /**
-   * When the command a call runs began (`performance.now()`), and how to let it go on as a job for something else that
-   * is to be heard: a time the model gave it stays its time. Undefined when none runs there, or it waits for the person.
+   * How the command a call runs is let go of, to go on as a job: a time the model gave it stays its time. Undefined when
+   * none runs there, or it waits for the person.
    */
   letGo(call: string): LetGo | undefined;
-  /** The clock of the command a call runs stands still until what this returns is called. */
+  /** It has the person asked something: its clocks stand still until what this returns is called, in the background too. */
   hold(call: string): () => void;
+  /** The same of the time after which it is stopped alone, for what is not to use that up: a turn waits for it no longer. */
+  spare(call: string): () => void;
   /**
    * Ends everything commands are running: the ones running now (their results say why), jobs, and what they left in
    * the background; a command the lock let through before it does not start. When the session closes, or turns
@@ -232,7 +244,7 @@ export function shellHand(setup: ShellSetup): ShellHand {
       // Closed since it began (turned read-only while the person was asked, say): the decision was for before.
       if (closes !== seen) return { ok: false, text: `Not run: ${closedFor}.` };
       const env = library === undefined ? base : library.environment(base, ctx.call);
-      if (args.background === true) return startJob(argv, { cwd, env, verbatim: line.verbatim, signal: ctx.signal, ...(refused === undefined ? {} : { refused }), ...(own ? { late: { after: timeout, stop: () => void jobs.stop(ctx.call, 'it ran past its time') } } : {}) }, (child) => jobs.adopt(ctx.call, command, child, wake));
+      if (args.background === true) return startJob(argv, { cwd, env, verbatim: line.verbatim, signal: ctx.signal, ...(refused === undefined ? {} : { refused }), ...(own ? { late: { after: timeout, stop: () => void jobs.stop(ctx.call, 'it ran past its time') } } : {}) }, (child) => jobs.adopt(ctx.call, command, child, wake, own ? { until: new Date(Date.now() + timeout * 1000) } : {}));
       return run(argv, {
         cwd,
         env,
@@ -242,6 +254,7 @@ export function shellHand(setup: ShellSetup): ShellHand {
         adopt: (child, moving) => jobs.adopt(ctx.call, command, child, true, moving),
         stops: own,
         late: () => void jobs.stop(ctx.call, 'it ran past its time'),
+        ...(setup.front === undefined ? {} : { front: setup.front }),
         linger: setup.linger ?? 1500,
         signal: ctx.signal,
         files: setup.files,
@@ -264,15 +277,13 @@ export function shellHand(setup: ShellSetup): ShellHand {
 
     jobs,
 
-    background(call) {
-      const held = running.get(call);
-      held?.move();
-      return held !== undefined;
-    },
+    background: (call) => running.get(call)?.move() === true,
 
     letGo: (call) => running.get(call)?.letGo(),
 
     hold: (call) => running.get(call)?.hold() ?? ((): void => undefined),
+
+    spare: (call) => running.get(call)?.spare() ?? ((): void => undefined),
 
     close(why = 'the session ended') {
       closes += 1;
@@ -285,18 +296,23 @@ export function shellHand(setup: ShellSetup): ShellHand {
   };
 }
 
-/** Something a call waits for: since when (`performance.now()`), and how to have the call come back while it goes on. */
+/** Why something is not waited for any longer: the turn had waited for as long as it does, the person sent it to the background, or they said something that is to be heard. */
+export type Mover = 'time' | 'person' | 'heard';
+
+/** Something a call waits for: since when (`performance.now()`), whether the turn has waited for it as long as it does (`Front`), and how to have the call come back while it goes on. */
 export interface LetGo {
   readonly began: number;
-  readonly go: () => void;
+  readonly over: boolean;
+  readonly go: (by: Mover) => void;
 }
 
-/** A command while it runs as its call: how to end it (with the reason its result gives), to move it to the background, and to hold its clock. */
+/** A command until it has ended, in the background too: how to end it (with the reason its result gives), to move it to the background (false: it was not), and to hold its clocks. */
 interface Held {
   readonly end: (why: string) => void;
-  readonly move: () => void;
+  readonly move: () => boolean;
   readonly letGo: () => LetGo | undefined;
   readonly hold: () => () => void;
+  readonly spare: () => () => void;
 }
 
 interface Running {
@@ -323,9 +339,14 @@ interface Running {
   readonly stops?: boolean;
   /** Stops the job it became, when a time of the model's own is over. */
   readonly late?: () => void;
-  /** Given the command while it runs as this call; returns how to forget it. */
+  /** How long it is waited for when it is stopped at its time (`stops`). Absent: until then. */
+  readonly front?: Front;
+  /** Given the command until it has ended; returns how to forget it. */
   readonly running?: (held: Held) => () => void;
 }
+
+/** Where a command is to be stopped as soon as it is no longer waited for, stopping it comes first by so much (ms). */
+const STOPS_FIRST_MS = 100;
 
 /** How long the call that starts a job stays for its first output at most, and for how long nothing more is printed then (ms). */
 const FIRST_MS = 1500;
@@ -427,7 +448,7 @@ export function run(argv: readonly string[], how: Running): Promise<HandResult> 
     const since = performance.now();
     /** The job it became, when it ran past its time with no timeout of the model's own, the person moved it, or it was let go of. */
     let moved: JobHook | undefined;
-    let movedBy: 'time' | 'person' | 'heard' = 'time';
+    let movedBy: Mover = 'time';
     let ended: 'timeout' | 'stopped' | undefined;
     /** Why it was ended from outside the call (the session turned read-only, say). */
     let because: string | undefined;
@@ -453,15 +474,16 @@ export function run(argv: readonly string[], how: Running): Promise<HandResult> 
       ending = killGroup(child, 'SIGTERM');
       setTimeout(() => void killGroup(child, 'SIGKILL'), 2000).unref();
     };
-    /** It goes on as a job, and the call comes back with what it printed so far. */
-    const toBackground = (by: typeof movedBy): void => {
-      if (ended !== undefined || settled || how.adopt === undefined) return;
+    /** It goes on as a job, and the call comes back with what it printed so far. False: it is ending, or is one already. */
+    const toBackground = (by: Mover): boolean => {
+      if (ended !== undefined || settled || how.adopt === undefined) return false;
       const whole = output.end();
-      if (by === 'heard' && how.stops === true && how.late !== undefined && allowed !== undefined) setTimeout(how.late, allowed.left()).unref();
-      const job = how.adopt(child, { began, moved: by, before: whole.then(({ body, kept }) => (kept === undefined ? { text: body } : { file: kept.absolute })) });
+      if (by === 'person') limit?.end();
+      const until = limit === undefined || by === 'person' ? {} : { until: stoppedAt(limit) };
+      const job = how.adopt(child, { began, moved: by, ...until, before: whole.then(({ body, kept }) => (kept === undefined ? { text: body } : { file: kept.absolute })) });
       moved = job;
       movedBy = by;
-      forget();
+      front?.end();
       how.signal.removeEventListener('abort', onAbort);
       for (const [stream, decoder] of [[child.stdout!, out], [child.stderr!, err]] as const) {
         stream.removeAllListeners('data');
@@ -471,29 +493,56 @@ export function run(argv: readonly string[], how: Running): Promise<HandResult> 
         });
       }
       finish(null, null, undefined, whole);
+      return true;
     };
-    const allowed = how.timeout === undefined ? undefined : new Allowed(how.timeout * 1000, () => (how.stops === true || how.adopt === undefined ? stop('timeout') : toBackground('time')));
+    const stops = how.stops === true || how.adopt === undefined;
+    const ms = (how.timeout ?? 0) * 1000;
+    /** Its own time, after which it is stopped, in the background too. */
+    const limit = how.timeout === undefined || !stops ? undefined : new Allowed(ms, () => (moved === undefined ? stop('timeout') : how.late?.()));
+    /** How long it is waited for. Without a time of its own it goes to the background by itself then; otherwise it is let go of with what else the turn waits for. */
+    const front = how.timeout === undefined ? undefined : !stops ? new Allowed(ms, () => void toBackground('time')) : how.front === undefined ? undefined : new Allowed(how.front.ms + (ms <= how.front.ms ? STOPS_FIRST_MS : 0), how.front.over);
+    const stoppedAt = (its: Allowed): Date => new Date(Date.now() + its.left());
+    const holding = (...clocks: readonly (Allowed | undefined)[]): (() => void) => {
+      const goOn = clocks.map((clock) => clock?.hold());
+      return () => {
+        for (const one of goOn) one?.();
+        if (limit !== undefined) moved?.until(stoppedAt(limit));
+      };
+    };
     const onAbort = (): void => stop('stopped');
     how.signal.addEventListener('abort', onAbort, { once: true });
     if (how.signal.aborted) onAbort();
-    // As a job it is the jobs' to end; until then, a close ends it here.
-    const forget = how.running?.({ end: (reason) => stop('stopped', reason), move: () => toBackground('person'), letGo: () => (settled || ended !== undefined || how.adopt === undefined || allowed?.held === true ? undefined : { began: since, go: () => toBackground('heard') }), hold: () => allowed?.hold() ?? ((): void => undefined) }) ?? ((): void => undefined);
+    const forget = how.running?.({
+      // As a job it is the jobs' to end; until then, a close ends it here.
+      end: (reason) => stop('stopped', reason),
+      move: () => toBackground('person'),
+      letGo: () => (settled || ended !== undefined || how.adopt === undefined || (front ?? limit)?.held === true ? undefined : { began: since, over: front?.over === true, go: (by) => void toBackground(by) }),
+      hold: () => holding(limit, front),
+      spare: () => holding(limit),
+    });
+    /** Nothing of it is left to time or to move. */
+    const gone = (): void => {
+      limit?.end();
+      front?.end();
+      forget?.();
+    };
 
     const finish = (code: number | null, signal: NodeJS.Signals | null, error?: Error, whole?: ReturnType<Output['end']>): void => {
       if (settled) return;
       settled = true;
-      allowed?.end();
-      forget();
       how.signal.removeEventListener('abort', onAbort);
       if (moved === undefined) {
+        gone();
         output.take(out.end());
         output.take(err.end());
       }
       const notes: string[] = [];
       if (moved !== undefined) {
-        const after = movedBy === 'time' ? String(how.timeout) : String(Math.round((Date.now() - began.getTime()) / 1000));
+        const taken = Date.now() - began.getTime();
+        const after = movedBy === 'time' && !stops ? String(how.timeout) : String(Math.round(taken / 1000));
         const where = movedBy === 'person' ? `the person moved it to the background after ${after} s: it goes on as job ${moved.id}` : `still running after ${after} s: it goes on in the background as job ${moved.id}`;
-        const until = movedBy === 'heard' && how.stops === true ? ` it is stopped after ${String(how.timeout)} s,` : '';
+        // Counted as the time before it is, with what its own stood still for; not known while it does.
+        const until = movedBy === 'person' || limit === undefined || limit.held ? '' : ` it is stopped after ${String(Math.round((taken + limit.left()) / 1000))} s,`;
         notes.push(`(${where}; its whole output is in ${moved.output},${until} and you are told when it ends, by a turn of its own if none runs then)`);
       }
       else if (error !== undefined) notes.push(`(could not run: ${error.message})`);
@@ -506,35 +555,50 @@ export function run(argv: readonly string[], how: Running): Promise<HandResult> 
       void (whole ?? output.end()).then(({ body, kept }) => done({ ok, text: said(body, [...notes, how.refused?.(body) ?? '']), ...(kept === undefined ? {} : { file: kept.path }) }));
     };
 
-    child.on('error', (error) => (moved === undefined ? finish(null, null, error) : moved.end(null, null, error.message)));
+    child.on('error', (error) => {
+      if (moved === undefined) return finish(null, null, error);
+      gone();
+      moved.end(null, null, error.message);
+    });
     /** Something it started runs on. What is left of one that was ended is ended with it, and is not handed on. */
     const leave = (its: boolean): void => {
       lingering = true;
       if (its && ended === undefined) how.left?.(child, began);
     };
     const itself = (): boolean => moved === undefined && ended === undefined && !settled;
+    let told = false;
+    /** The end of the job it became, told once. */
+    const endMoved = (job: JobHook, code: number | null, signal: NodeJS.Signals | null): void => {
+      if (told) return;
+      told = true;
+      gone();
+      job.take(out.end());
+      job.take(err.end());
+      void endJob(job, child, code, signal);
+    };
     const close = async (code: number | null, signal: NodeJS.Signals | null): Promise<void> => {
       if (itself() && how.mayLeave === true && (await leaves(child)) && itself()) leave(true);
-      if (moved === undefined) return finish(code, signal);
-      moved.take(out.end());
-      moved.take(err.end());
-      void endJob(moved, child, code, signal);
+      if (moved === undefined) finish(code, signal);
+      else endMoved(moved, code, signal);
     };
     child.on('close', (code, signal) => void close(code, signal));
-    // The shell exited but something it started still holds the output open: come back after a moment, and let it run.
+    // The shell exited but something it started still holds the output open: come back after a moment, or tell of the
+    // job's end, and let it run.
     child.on('exit', (code, signal) => {
+      const over = (): boolean => (moved === undefined ? settled : told);
       const comeBack = async (): Promise<void> => {
-        if (settled) return;
+        if (over()) return;
         // What holds the output open may be in no group of the command's: it runs on, and cannot be followed.
         const its = await remains(child);
-        if (settled) return;
-        leave(its);
+        if (over()) return;
+        if (moved === undefined) leave(its);
         for (const stream of [child.stdout, child.stderr]) {
           stream?.removeAllListeners('data');
           stream?.resume();
           (stream as unknown as { unref?: () => void } | null)?.unref?.();
         }
-        finish(code, signal);
+        if (moved === undefined) finish(code, signal);
+        else endMoved(moved, code, signal);
       };
       const after = async (): Promise<void> => {
         await ending;

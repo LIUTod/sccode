@@ -13,7 +13,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
 import { mend, openHistory, openWriter, readRecord, rulesNow, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
-import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn } from '@sccode/hands';
+import { badArguments, browserHands, type Browsing, defaultShell, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, shellHand, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
 import { withoutWritten } from '@sccode/model/written';
 
@@ -24,7 +24,7 @@ import { edgesOf } from './changes.ts';
 import { byHandNews, editing, keptChange, type Edit, type EditDone } from './byhand.ts';
 import { standingTurns } from './undo.ts';
 import { compositionOf, type Composition, type Told } from './composition.ts';
-import { openCrew, type MemberNow, type MemberOf, type MemberView } from './crew.ts';
+import { openCrew, type Crew, type MemberNow, type MemberOf, type MemberView } from './crew.ts';
 import { canWaitUntil, cutOff, goesOnAt, goOnNews, notWritten } from './cutoff.ts';
 import { doorsOf, kindOf, within } from './doors.ts';
 import { pictureHand, type Draws } from './drawing.ts';
@@ -166,6 +166,8 @@ export interface SessionSetup {
   readonly defaultTimeout?: number;
   /** How long a step that only waits, for commands and members, goes on once the person has spoken (ms); 5 s by default (`steps.ts`). */
   readonly letGoMs?: number;
+  /** How long a turn waits for a member, or for a command the model gave a longer timeout, before that goes on in the background (ms); 2 min by default. */
+  readonly frontMs?: number;
   /** How long a call waits for an outside service to start; 25 s by default. */
   readonly serviceWaitMs?: number;
   /** Done before a turn can run anything in this project, or in a folder beside it: what has to be known of it as the person left it. */
@@ -176,6 +178,14 @@ export interface SessionSetup {
   readonly leadFolders?: () => readonly string[];
   /** A member's: what its lead's turn waits for before it touches anything, which a member waits for too. */
   readonly leadReady?: (signal: AbortSignal) => Promise<void>;
+  /** A member's: it has the person asked something. What its lead waits for it is not counted until what this returns is called. */
+  readonly leadHolds?: () => () => void;
+}
+
+/** What a session goes on after, by itself: so many members, so many commands. */
+export interface Awaited {
+  readonly members: number;
+  readonly jobs: number;
 }
 
 export type { Edit, Edited } from './byhand.ts';
@@ -292,6 +302,8 @@ export interface Session {
   aside(): AsideGround;
   /** Background jobs running now. */
   jobs(): number;
+  /** Between turns: the members and the background commands at work whose end begins the next one by itself. Undefined when a turn runs, or nothing is to begin one. */
+  awaits(): Awaited | undefined;
   /** The outside services it has begun, as they stand. */
   services(): readonly ServiceNow[];
   /** The settings of outside services were changed: those it has that are gone or set otherwise end. */
@@ -434,6 +446,8 @@ const WAKE_LOOK_MS = 60_000;
 const STOPPED = 'the person stopped it';
 /** The model's own call that one was made inside, or is. */
 const outerOf = (call: string): string => call.split('.').slice(0, 2).join('.');
+/** The call, and each it was made inside, from the model's own on. */
+const callsOf = (call: string | undefined): readonly string[] => (call === undefined ? [] : call.split('.').flatMap((_, n, parts) => (n === 0 ? [] : [parts.slice(0, n + 1).join('.')])));
 /** The turn it was made in. */
 const turnOf = (call: string): number => Number(/^c(\d+)/.exec(call)?.[1]);
 /** Pictures that come with one command's output, at most: each takes about as much room as a page of words. */
@@ -683,14 +697,14 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const awaited = <T>(answer: Promise<T> | undefined): Promise<T | undefined> => (answer === undefined ? Promise.resolve(undefined) : seat === undefined ? still(answer) : seat.asks(still(answer)));
   /** Which call a library call runs inside, in all that comes of it. */
   const insideOf = new AsyncLocalStorage<string>();
-  /** An answer of the person's: until it is there, the clock of the command that has them asked stands still. */
+  const holding = <T>(answer: Promise<T>, holds: readonly (() => void)[]): Promise<T> => (holds.length === 0 ? answer : answer.finally(() => holds.forEach((goOn) => goOn())));
+  /** An answer of the person's: until it is there, the clocks of the command that has them asked stand still, and so do those of what waits for this member. */
   const still = <T>(answer: Promise<T>): Promise<T> => {
-    const call = insideOf.getStore();
-    if (call === undefined) return answer;
     // Of a goal's check, the one that asked for it is inside another.
-    const holds = call.split('.').flatMap((_, n, parts) => (n === 0 ? [] : [parts.slice(0, n + 1).join('.')])).flatMap((one) => [shell.hold(one), python.hold(one)]);
-    return answer.finally(() => holds.forEach((goOn) => goOn()));
+    return holding(answer, [...callsOf(insideOf.getStore()).flatMap((call) => [shell.hold(call), python.hold(call)]), ...(setup.leadHolds === undefined ? [] : [setup.leadHolds()])]);
   };
+  /** A picture being drawn: it does not use up the time the model gave the command that has it drawn. The turn waits for that command no longer than for any other. */
+  const spared = <T>(drawn: Promise<T>): Promise<T> => holding(drawn, callsOf(insideOf.getStore()).flatMap((call) => [shell.spare(call), python.hold(call)]));
   /** The model answering now, without the thinking level a `set model` adds: who the model's words are written as. */
   let speaking: string | undefined = setup.modelName ?? modelOf(settings['model']);
   /** The model as it was last chosen, with its thinking level: the one the record says is in use. */
@@ -872,8 +886,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   let library: Library | undefined;
   const shellPath = setup.shell ?? defaultShell();
   /** Each call's own stop, for the person (`steps.ts`). */
-  const steps = openSteps((call) => shell.background(outerOf(call)), (call) => shell.letGo(call) ?? crew?.letGo(call), setup.letGoMs);
-  const shell = shellHand({ lock, project, files: folder.files, ...env, shell: shellPath, library: () => library, ...(setup.defaultTimeout === undefined ? {} : { defaultTimeout: setup.defaultTimeout }) });
+  const steps = openSteps((call) => shell.background(call) || crew?.background(call) === true, (call) => shell.letGo(call) ?? crew?.letGo(call), setup.letGoMs);
+  const front: Front = { ms: setup.frontMs ?? FRONT_MS, over: () => steps.timeUp() };
+  const shell = shellHand({ lock, project, files: folder.files, ...env, shell: shellPath, library: () => library, front, ...(setup.defaultTimeout === undefined ? {} : { defaultTimeout: setup.defaultTimeout }) });
   libraryHands.push(...jobHands(shell.jobs));
   /** The commands the person runs themselves. */
   const ownRuns = openOwnRuns({ project, files: folder.files, shell: shellPath, ...env, lines: () => writer.lines(), write: (fact) => void write(fact), owed: (fact) => (owed.push({ ...fact, at: now().toISOString() }), missing(refused)), heard: (id, text) => emit({ kind: 'live', event: { kind: 'progress', call: id, text } }) });
@@ -932,7 +947,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     },
   };
   const environment = async (): Promise<Environment> => setup.env ?? (await personsEnvironment());
-  if (setup.draws !== undefined) libraryHands.push(pictureHand({ draws: setup.draws, lock, project, files: folder.files, environment, still }));
+  if (setup.draws !== undefined) libraryHands.push(pictureHand({ draws: setup.draws, lock, project, files: folder.files, environment, still: spared }));
   const history = setup.history ?? openHistory(setup.home, environment);
   const timeZone = setup.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
@@ -1122,7 +1137,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     );
   };
   /** This session's members; a member gives no tasks itself. */
-  const crew =
+  const crew: Crew | undefined =
     memberOf !== undefined
       ? undefined
       : openCrew({
@@ -1151,6 +1166,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
               leadRules: () => [...(setup.leadRules?.() ?? []), ...allowed],
               leadFolders: folders,
               leadReady: untilReady,
+              leadHolds: () => crew?.hold(opening.member.name) ?? ((): void => undefined),
               project: opening.project,
               model: given.model,
               window: given.window,
@@ -1159,7 +1175,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
               member: opening.member,
               ...(setup.ask === undefined ? {} : { ask: (question, signal) => still(setup.ask!({ ...question, member: opening.member.name }, signal)) }),
               ...(setup.answer === undefined ? {} : { answer: (question, signal, more) => still(setup.answer!(question, signal, { ...more, member: opening.member.name })) }),
-              ...(setup.person === undefined ? {} : { person: (page, signal) => setup.person!(page, signal, opening.member.name) }),
+              ...(setup.person === undefined ? {} : { person: (page, signal) => still(setup.person!(page, signal, opening.member.name)) }),
               snapshots: false,
               lost,
               history,
@@ -1170,6 +1186,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
             });
           },
           label: (name) => (name === undefined ? next().speaking : `${name} (${setup.modelChoices?.list().find((one) => one.name === name)?.model ?? name})`),
+          front,
           tell: (told, wake, call) => tell(told, wake, call),
           heard: (member, event) => emit({ kind: 'member', member, event }),
         });
@@ -2040,7 +2057,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const waking = (): boolean => checksGoal() || shell.jobs.list().some((job) => waitedFor(job) && stands(job.id)) || crew?.wakes() === true;
   /** A command in the background whose end wakes, though it went there by its time or by the person's hand, and may never end. */
   const beside = (): boolean => shell.jobs.list().some((job) => job.wake && job.ended === undefined && stands(job.id));
-  /** Whether something at work, or ended just now, begins the next turn. Not a command that went to the background by its time: it may never end. */
+  /** Whether something at work, or ended just now, begins the next turn. Not a command that went to the background by its time and has none of its own: it may never end. */
   const comesBack = (): boolean => waking() || news.some((one) => one.wake && stands(one.call));
   /** The person ended the last turn themselves: nothing it left at work begins another. */
   const letLie = (): boolean => {
@@ -2073,6 +2090,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
   /** Background commands whose end begins no turn: the person ended them. */
   const endedQuietly = new Set<string>();
+  /** Whether the end of this one begins a turn, or goes on in the one at work. */
+  const wakesUp = (job: JobView): boolean => job.wake && !endedQuietly.has(job.id) && (running !== undefined || !letLie());
   /** The words and what goes with them, as one said line holds them: the text first, then the pictures and files. */
   /**
    * Facts for the model, written just before a question (so they never keep a turn going): how much of a budget is
@@ -2632,6 +2651,13 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       return inLine;
     },
     jobs: () => shell.jobs.running(),
+    awaits() {
+      if (running !== undefined || closing || letLie()) return undefined;
+      const jobs = shell.jobs.list().filter((job) => job.ended === undefined && wakesUp(job) && stands(job.id)).length;
+      const members = crew?.awaited(stands) ?? 0;
+      // With nothing left to spend, the turn that begins ends before it asks the model anything.
+      return jobs + members === 0 || !canSpend() ? undefined : { members, jobs };
+    },
     services: () => services.now(),
     servicesChanged: () => services.settle(),
     jobList: () => shell.jobs.list(),
@@ -2919,7 +2945,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     } catch {
       // The record cannot be written now: they were ended all the same, and it is written with the next that can be.
     }
-    if (!closing) tell(told, job.wake && !endedQuietly.has(job.id) && (running !== undefined || !letLie()), job.id);
+    if (!closing) tell(told, wakesUp(job), job.id);
   });
 
   return session;

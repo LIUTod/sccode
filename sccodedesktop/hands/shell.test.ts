@@ -6,7 +6,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import fc from 'fast-check';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { HandContext } from '@sccode/kernel';
 
@@ -17,7 +17,8 @@ import { placesFor, readOnly, real, writeVerdict, type Places } from './lock/pla
 import { olderHere } from './encoding.ts';
 import { hashOf } from './keep.ts';
 import { KEEP_FILE_BYTES, KEEP_HEAD, KEEP_TAIL } from './output.ts';
-import { commandLine, defaultShell, LEAVES, shellHand } from './shell.ts';
+import { waitedFor } from './jobs.ts';
+import { commandLine, defaultShell, FRONT_MS, LEAVES, shellHand, type Front } from './shell.ts';
 import { folderPrinted, posixShell, printFolder, takeAway } from './testing.ts';
 
 const made: string[] = [];
@@ -30,7 +31,7 @@ const windows = process.platform === 'win32';
 const NOTICED_MS = windows ? 20_000 : 5_000;
 
 /** A project, a session's files folder, and a shell hand whose lock records the table each command was shut in to. */
-function setup(options: { mode?: Mode; answer?: boolean; linger?: number; confinement?: Confinement } = {}) {
+function setup(options: { mode?: Mode; answer?: boolean; linger?: number; confinement?: Confinement; front?: Front } = {}) {
   const root = real(mkdtempSync(join(tmpdir(), 'sccode-shell-')));
   made.push(root);
   const project = join(root, 'project');
@@ -58,7 +59,7 @@ function setup(options: { mode?: Mode; answer?: boolean; linger?: number; confin
       return options.answer;
     },
   });
-  const hand = shellHand({ lock, project, files, shell: posixShell, env: process.env, linger: options.linger ?? 300 });
+  const hand = shellHand({ lock, project, files, shell: posixShell, env: process.env, linger: options.linger ?? 300, ...(options.front === undefined ? {} : { front: options.front }) });
   return { root, project, files, hand, tables, leaving, asked, places };
 }
 
@@ -455,6 +456,180 @@ describe('ending what is left', () => {
     const result = await broken.run({ command: `${node} -e "process.stdout.write('x'.repeat(30000))"` }, context().ctx);
     expect(result.ok).toBe(true);
     expect(result.text).toMatch(/characters in between; they could not be kept: .*(?:ENOTDIR|EEXIST|ENOENT)/);
+  });
+});
+
+/** The computer's own clock, where a test has one of its own: what a command does takes a moment of this. */
+const really = globalThis.setTimeout;
+const seen = async (is: () => boolean): Promise<void> => {
+  for (let n = 0; !is(); n += 1) {
+    if (n > NOTICED_MS / 5) throw new Error(`never came to be: ${String(is)}`);
+    await new Promise((done) => really(done, 5));
+  }
+};
+
+describe('how long a turn waits for a command, by a clock of the test\'s own', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] }));
+  afterEach(() => void vi.useRealTimers());
+  const MINUTE = 60_000;
+  const HOLDS = 'while [ ! -e go ]; do sleep 0.05; done; echo late';
+  /** A command that runs until the test ends it, once it has begun; `told`: when each time was said to be over, in minutes. */
+  const begin = async (args: { readonly timeout?: number }, command = HOLDS) => {
+    const from = Date.now();
+    const told: number[] = [];
+    const its = setup({ front: { ms: FRONT_MS, over: () => told.push((Date.now() - from) / MINUTE) } });
+    let came: string | undefined;
+    const result = its.hand.run({ command, ...args }, context().ctx).then(({ text }) => (came = text));
+    await seen(() => its.hand.letGo('c1.1') !== undefined);
+    const over = (): boolean => its.hand.jobs.list()[0]?.ended !== undefined;
+    // What was ended may take a moment of this clock to be gone.
+    return { ...its, told, result, from, came: () => came, job: () => its.hand.jobs.list()[0], letGo: () => its.hand.letGo('c1.1'), over, ends: () => seen(() => (vi.advanceTimersByTime(20), over())) };
+  };
+
+  it('two minutes, where it has a longer time of its own; in the background it is stopped at that time all the same', async () => {
+    const { told, result, letGo, job, over, ends, from } = await begin({ timeout: 600 });
+    vi.advanceTimersByTime(2 * MINUTE - 1);
+    expect([told, letGo()?.over]).toEqual([[], false]);
+    vi.advanceTimersByTime(1);
+    expect([told, letGo()?.over]).toEqual([[2], true]);
+    letGo()!.go('time');
+    expect(await result).toMatch(/\(still running after 120 s: it goes on in the background as job c1\.1; its whole output is in .*, it is stopped after 600 s, and you are told when it ends, by a turn of its own if none runs then\)$/);
+    expect(job()).toMatchObject({ moved: 'time', wake: true, until: new Date(from + 10 * MINUTE).toISOString() });
+    expect(waitedFor(job()!)).toBe(true);
+    expect(letGo()).toBeUndefined();
+    vi.advanceTimersByTime(8 * MINUTE - 1);
+    expect(over()).toBe(false);
+    vi.advanceTimersByTime(1);
+    await ends();
+    expect(job()!.ended).toMatchObject({ stopped: 'it ran past its time' });
+  });
+
+  it('what the person takes to answer something it asks is not of that time, nor of its own, before or after it is moved', async () => {
+    const { told, result, letGo, job, over, ends, from, hand } = await begin({ timeout: 600 });
+    vi.advanceTimersByTime(MINUTE / 2);
+    const goOn = hand.hold('c1.1');
+    vi.advanceTimersByTime(3 * MINUTE);
+    expect([told, letGo()]).toEqual([[], undefined]);
+    goOn();
+    vi.advanceTimersByTime(1.5 * MINUTE - 1);
+    expect([told, letGo()?.over]).toEqual([[], false]);
+    vi.advanceTimersByTime(1);
+    expect(told).toEqual([5]);
+    letGo()!.go('time');
+    // Both by the clock on the wall: it was asked something for three minutes of the five.
+    expect(await result).toMatch(/still running after 300 s: .*, it is stopped after 780 s, and you are told/);
+    expect(job()!.until).toBe(new Date(from + 13 * MINUTE).toISOString());
+    const again = hand.hold('c1.1');
+    vi.advanceTimersByTime(30 * MINUTE);
+    expect(over()).toBe(false);
+    again();
+    expect(job()!.until).toBe(new Date(from + 43 * MINUTE).toISOString());
+    vi.advanceTimersByTime(8 * MINUTE - 1);
+    expect(over()).toBe(false);
+    vi.advanceTimersByTime(1);
+    await ends();
+  });
+
+  it('what its own time is spared for (a picture being drawn) is waited for no longer than anything else', async () => {
+    const { told, result, letGo, job, over, ends, hand } = await begin({ timeout: 60 });
+    const goOn = hand.spare('c1.1');
+    vi.advanceTimersByTime(2 * MINUTE + 1000);
+    expect([told.length, letGo()?.over]).toEqual([1, true]);
+    letGo()!.go('time');
+    // When it is stopped is not known while its time stands still.
+    expect(await result).toMatch(/still running after 121 s: it goes on in the background as job c1\.1; its whole output is in \S+, and you are told/);
+    vi.advanceTimersByTime(10 * MINUTE);
+    expect(over()).toBe(false);
+    goOn();
+    expect(job()!.until).toBe(new Date(Date.now() + MINUTE).toISOString());
+    vi.advanceTimersByTime(MINUTE);
+    await ends();
+    // So is a command without a time of its own.
+    const other = await begin({});
+    other.hand.spare('c1.1');
+    vi.advanceTimersByTime(2 * MINUTE);
+    expect(await other.result).toMatch(/still running after 120 s: it goes on in the background as job c1\.1; its whole output is in \S+, and you are told/);
+  });
+
+  it('its own time as long as that, or shorter: it is stopped then, asked something meanwhile or not', async () => {
+    const { told, result, job } = await begin({ timeout: 120 });
+    vi.advanceTimersByTime(2 * MINUTE);
+    expect([await result, told, job()]).toEqual(['(stopped after 120 s: it ran past its time)', [], undefined]);
+    const asks = await begin({ timeout: 120 });
+    vi.advanceTimersByTime(MINUTE / 3);
+    const goOn = asks.hand.hold('c1.1');
+    vi.advanceTimersByTime(MINUTE);
+    goOn();
+    vi.advanceTimersByTime(MINUTE * (5 / 3));
+    expect([await asks.result, asks.told, asks.job()]).toEqual(['(stopped after 120 s: it ran past its time)', [], undefined]);
+  });
+
+  it('without a time of its own it goes there by itself then, and may never end: it is not waited for', async () => {
+    const { told, result, job, hand, letGo } = await begin({});
+    vi.advanceTimersByTime(MINUTE);
+    const goOn = hand.hold('c1.1');
+    vi.advanceTimersByTime(5 * MINUTE);
+    expect(letGo()).toBeUndefined();
+    goOn();
+    expect(letGo()?.over).toBe(false);
+    vi.advanceTimersByTime(MINUTE);
+    expect(await result).toMatch(/still running after 120 s: it goes on in the background as job c1\.1; its whole output is in \S+, and you are told/);
+    // By its own clock: no one had to be told, and no one else moves it.
+    expect(told).toEqual([]);
+    expect(job()).toMatchObject({ moved: 'time', wake: true });
+    expect(job()).not.toHaveProperty('until');
+    expect(waitedFor(job()!)).toBe(false);
+  });
+
+  it('moved by the person it has no time any more; one that is ending is not moved', async () => {
+    const { hand, result, job, over } = await begin({ timeout: 60 });
+    expect(hand.background('c1.1')).toBe(true);
+    expect(await result).not.toContain('it is stopped after');
+    expect(hand.background('c1.1')).toBe(false);
+    expect(job()).not.toHaveProperty('until');
+    vi.advanceTimersByTime(60 * MINUTE);
+    await new Promise((done) => really(done, 100));
+    expect(over()).toBe(false);
+    const late = await begin({ timeout: 60 });
+    vi.advanceTimersByTime(MINUTE);
+    expect([late.hand.background('c1.1'), late.letGo(), await late.result]).toEqual([false, undefined, '(stopped after 60 s: it ran past its time)']);
+  });
+
+  it('what it leaves running when it ends in time is not ended at that time', async () => {
+    const { letGo, result, job, project } = await begin({ timeout: 600 }, 'while [ ! -e go ]; do sleep 0.05; done; sleep 300 > /dev/null 2>&1 &');
+    vi.advanceTimersByTime(2 * MINUTE);
+    letGo()!.go('time');
+    await result;
+    writeFileSync(join(project, 'go'), '');
+    await seen(() => (vi.advanceTimersByTime(1), job()?.moved === 'left'));
+    expect(job()).not.toHaveProperty('until');
+    vi.advanceTimersByTime(8 * MINUTE);
+    await new Promise((done) => really(done, 100));
+    expect(job()).toMatchObject({ moved: 'left', wake: false });
+    expect(job()).not.toHaveProperty('ended');
+  });
+
+  it.each([
+    ['with a time of its own', { timeout: 600 }],
+    ['without one', {}],
+  ])('its shell ended there, what it left holding its output open (%s): told of then, as it is when the turn waits, and what it left is not ended with its time', async (_how, args) => {
+    const { hand, letGo, result, job, over, ends, project } = await begin(args, 'while [ ! -e go ]; do sleep 0.05; done; echo up; sleep 300 & exit 3');
+    vi.advanceTimersByTime(2 * MINUTE);
+    letGo()?.go('time');
+    await result;
+    const news: string[] = [];
+    hand.jobs.onEnd((one, words) => news.push(`${String(one.wake)} ${words}`));
+    writeFileSync(join(project, 'go'), '');
+    await seen(() => (vi.advanceTimersByTime(20), news.length > 0));
+    expect(news).toEqual([expect.stringMatching(/^true Background job c1\.1 ended with exit code 3 after \d+ s: .*\nIts output \(3 bytes\) is in .*\nIt ended with:\nup\nSomething it started is still running: jobs\.list shows it, jobs\.stop ends it\.$/)]);
+    expect(job()).toMatchObject({ moved: 'left', wake: false });
+    vi.advanceTimersByTime(20 * MINUTE);
+    await new Promise((done) => really(done, 100));
+    expect([over(), news.length]).toEqual([false, 1]);
+    hand.jobs.stop('c1.1', 'by you');
+    await ends();
+    expect(news[1]).toMatch(/^false Background job c1\.1 \(left running by a command that had exited\) was stopped \(by you\) after /);
+    expect(news).toHaveLength(2);
   });
 });
 

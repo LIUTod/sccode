@@ -9,10 +9,10 @@
 import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { endOf, inside, real, waitedFor } from '@sccode/hands';
+import { Allowed, endOf, inside, real, waitedFor } from '@sccode/hands';
 import { mends, type FailureKind, type Line, type Part, type TurnLeft, type TurnReason } from '@sccode/home/format';
 import { listSessions, readRecord, sessionFolder, type Home } from '@sccode/home/store';
-import type { JobView, LetGo } from '@sccode/hands';
+import type { Front, JobView, LetGo } from '@sccode/hands';
 import type { Hand, HandResult, TurnEnd } from '@sccode/kernel';
 
 import { LEFT_SAID } from './cutoff.ts';
@@ -104,6 +104,8 @@ export interface CrewSetup {
   readonly tell: (news: string, wake: boolean, call: string) => void;
   /** Everything a member's session says as it works, for the faces. */
   readonly heard?: (member: string, event: SessionEvent) => void;
+  /** How long a call waits for a member before it can be let go of for that alone. */
+  readonly front: Front;
 }
 
 /** A member's record as it stands, and how it is with it now: whether it works, what was said to it and is not in its record yet, and why its record could not be written, when something is missing in it. */
@@ -137,8 +139,14 @@ export interface Crew {
   unsay(member: string, at: string): ReturnType<Session['unsay']>;
   /** The wait of this call for a member, which goes on when it is let go of; undefined when it waits for none. */
   letGo(call: string): LetGo | undefined;
+  /** The person lets go of it: the call comes back, the member goes on. False when it waits for none. */
+  background(call: string): boolean;
+  /** This member has the person asked something: until what this returns is called, that is not counted into the time a call waits for it. */
+  hold(member: string): () => void;
   /** Whether one at work is to begin a turn of the lead's when it ends. */
   wakes(): boolean;
+  /** How many begin one once they have ended, those among them that wait for a command of theirs; `stands`: whether the call that gave the work is part of the conversation. */
+  awaited(stands: (call: string) => boolean): number;
   /** Of members whose end the lead was never told, sccode having stopped or been closed first: what became of each, and the call that gave its work. */
   untold(): readonly { readonly text: string; readonly call: string }[];
   /** Stops one member, or every one at work. */
@@ -402,7 +410,9 @@ export function openCrew(setup: CrewSetup): Crew {
 
   let closing = false;
   /** Calls that wait for a member now. */
-  const waits = new Map<string, LetGo>();
+  const waits = new Map<string, { readonly member: Member; readonly clock: Allowed; readonly letGo: () => LetGo | undefined }>();
+  /** What members have the person asked now, each with how the clocks that stand still for it go on. */
+  const asked = new Set<{ readonly member: string; readonly goOn: (() => void)[] }>();
   /** Closed once no call waits for it, it works on nothing, no command of its runs and no words wait to be said to it, unless it stays: its record is what it goes on from. */
   const settle = async (member: Member): Promise<void> => {
     const { session } = member;
@@ -548,9 +558,13 @@ export function openCrew(setup: CrewSetup): Crew {
       const stop = (): void => session.stop();
       ctx.signal.addEventListener('abort', stop, { once: true });
       member.waiting += 1;
+      const clock = new Allowed(setup.front.ms, setup.front.over);
+      for (const one of asked) if (one.member === member.name) one.goOn.push(clock.hold());
       try {
         let gone = false;
-        const letGo = new Promise<void>((done) => waits.set(ctx.call, { began: performance.now(), go: () => done(void (gone = true)) }));
+        const began = performance.now();
+        // One that has just ended is not let go of: the call has what it came to.
+        const letGo = new Promise<void>((done) => waits.set(ctx.call, { member, clock, letGo: () => (session.running ? { began, over: clock.over, go: () => done(void (gone = true)) } : undefined) }));
         const work = session.send(task);
         await Promise.race([work, letGo]);
         if (gone && session.running) {
@@ -564,6 +578,7 @@ export function openCrew(setup: CrewSetup): Crew {
         return { ok: end.reason === 'done', text: member.report?.text ?? reportOf(member, session.lines(), end), session: member.id };
       } finally {
         waits.delete(ctx.call);
+        clock.end();
         ctx.signal.removeEventListener('abort', stop);
         member.waiting -= 1;
         await settle(member);
@@ -670,8 +685,22 @@ export function openCrew(setup: CrewSetup): Crew {
       const back = member?.session?.unsay(at);
       return back;
     },
-    letGo: (call) => waits.get(call),
+    letGo: (call) => waits.get(call)?.letGo(),
+    background(call) {
+      const its = waits.get(call)?.letGo();
+      its?.go('person');
+      return its !== undefined;
+    },
+    hold(name) {
+      const one = { member: name, goOn: [...waits.values()].flatMap(({ member, clock }) => (member.name === name ? [clock.hold()] : [])) };
+      asked.add(one);
+      return () => {
+        asked.delete(one);
+        for (const goOn of one.goOn) goOn();
+      };
+    },
     wakes: () => read !== undefined && [...read.values()].some((one) => (one.wake || one.goesOn) && one.session !== undefined && (one.session.running || atWork(one.session).some(waitedFor))),
+    awaited: (stands) => [...(read?.values() ?? [])].filter((one) => (one.wake || one.goesOn) && one.session !== undefined && (one.session.running || waitsFor(one.session)) && stands(one.given)).length,
     untold() {
       const lines = setup.lines();
       const calls = new Set(lines.flatMap((line) => (line.kind === 'call' && line.tool === 'member' ? [line.id] : [])));

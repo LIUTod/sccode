@@ -1,22 +1,26 @@
-/** The time a command may take: it stands still while the command is held (a call inside it has the person asked). */
+/** The time something may take: a command until it is stopped, or what a turn waits for until it goes on in the background. It stands still while it is held (the person is asked something meanwhile). */
 export class Allowed {
-  readonly #over: () => void;
+  readonly #tell: () => void;
   #left: number;
   #since = performance.now();
   #timer: ReturnType<typeof setTimeout> | undefined;
   #held = 0;
+  #over = false;
   #done = false;
 
-  /** `over`: called once `ms` have passed, not counting what it was held for. */
+  /** `over`: called once `ms` have passed, not counting what it was held for; again after each time it is held from then on. */
   constructor(ms: number, over: () => void) {
-    this.#over = over;
+    this.#tell = over;
     this.#left = ms;
     this.#run();
   }
 
   #run(): void {
     this.#since = performance.now();
-    this.#timer = setTimeout(this.#over, Math.max(0, this.#left));
+    this.#timer = setTimeout(() => {
+      this.#over = true;
+      this.#tell();
+    }, Math.max(0, this.#left));
   }
 
   /** Stands still until what this returns is called; held by several, until the last of them. */
@@ -38,6 +42,11 @@ export class Allowed {
   /** Whether it stands still now. */
   get held(): boolean {
     return this.#held > 0;
+  }
+
+  /** Whether all of it has passed, and nothing holds it. */
+  get over(): boolean {
+    return this.#over && !this.held;
   }
 
   /** What is left of it now (ms). */

@@ -49,6 +49,8 @@ export interface JobView {
   readonly tail: string;
   /** Whether its end begins a turn when none is running. */
   readonly wake: boolean;
+  /** When it is stopped, if it runs until then: the model gave it a time of its own. */
+  readonly until?: string;
   /**
    * `lost`: sccode stopped while it ran, and it ended with it, at a time not seen; `unknown`: on this system it cannot be
    * told whether it still runs.
@@ -58,14 +60,17 @@ export interface JobView {
 
 /**
  * Whether its end is waited for, and begins a turn: as the model asked, or as it did before the person's words came
- * first (`heard`). Not of one that went there by its time or the person's hand: that may be a server, which never ends.
+ * first (`heard`), or before the turn had waited for it long enough (`time`) where it has a time of its own, so that it
+ * ends. Not of any other that went there by its time, or by the person's hand: that may be a server, which never ends.
  */
-export const waitedFor = ({ wake, moved, ended }: JobView): boolean => wake && ended === undefined && (moved === undefined || moved === 'heard');
+export const waitedFor = ({ wake, moved, until, ended }: JobView): boolean => wake && ended === undefined && (moved === undefined || moved === 'heard' || (moved === 'time' && until !== undefined));
 
 /** How a command comes to run in the background. */
 export interface Moving {
   readonly began?: Date;
   readonly moved?: NonNullable<JobView['moved']>;
+  /** When it is stopped, having a time of its own. */
+  readonly until?: Date;
   /** What it printed before: written first, so that its file holds all of its output. */
   readonly before?: Promise<{ readonly text: string } | { readonly file: string }>;
 }
@@ -75,6 +80,8 @@ export interface JobHook {
   readonly id: string;
   readonly output: string;
   take(text: string): void;
+  /** It is stopped later than it was to be: its time stood still for a while. */
+  until(at: Date): void;
   /** Its shell has ended, and something it started runs on: how the command ended is told now, and what it left stays, until `end`. */
   leave(code: number | null, signal: NodeJS.Signals | null): void;
   end(code: number | null, signal: NodeJS.Signals | null, error?: string): void;
@@ -169,7 +176,7 @@ export class Jobs {
     stream.on('error', () => {});
     const started = new Date();
     const entry: Entry = {
-      view: { id, command, began: (moving.began ?? started).toISOString(), started: started.toISOString(), ...(moving.moved === undefined ? {} : { moved: moving.moved }), output, bytes: 0, tail: '', wake },
+      view: { id, command, began: (moving.began ?? started).toISOString(), started: started.toISOString(), ...(moving.moved === undefined ? {} : { moved: moving.moved }), output, bytes: 0, tail: '', wake, ...(moving.until === undefined ? {} : { until: moving.until.toISOString() }) },
       child,
       stream,
       tail: '',
@@ -217,11 +224,19 @@ export class Jobs {
         entry.view = { ...entry.view, bytes: entry.view.bytes + bytes };
         write(text);
       },
+      until: (at) => {
+        if (entry.view.ended !== undefined || entry.view.until === undefined) return;
+        entry.view = { ...entry.view, until: at.toISOString() };
+        this.#keep(entry);
+        this.#tell(entry);
+      },
       leave: (code, signal) => {
         // Being stopped, it is told of once all of it has ended.
         if (entry.view.ended !== undefined || entry.stopping !== undefined) return;
         const over = { ...entry, view: { ...entry.view, ended: { at: new Date().toISOString(), code, signal } } };
-        entry.view = { ...entry.view, moved: 'left', wake: false };
+        // The time was the command's: what it left has none.
+        const { until: _until, ...view } = entry.view;
+        entry.view = { ...view, moved: 'left', wake: false };
         this.#keep(entry);
         for (const listener of this.#listeners) listener(over.view, `${newsOf(over)}\nSomething it started is still running: jobs.list shows it, jobs.stop ends it.`);
         this.#tell(entry);

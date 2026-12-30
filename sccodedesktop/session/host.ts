@@ -17,7 +17,7 @@ import { endedBy, openAllowance, spentThen } from './allowance.ts';
 import { askedAbout, type AskedAbout } from './asking.ts';
 import { isNear, type FetchJson } from './connecting.ts';
 import { MOST_AHEAD_MS } from './cutoff.ts';
-import { goesOn } from './doing.ts';
+import { commandsIn, goesOn } from './doing.ts';
 import { goalGoesOn, goalOf } from './goal.ts';
 import { exportMarkdown } from './export.ts';
 import { lastSaid } from './folders.ts';
@@ -736,11 +736,13 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       else if (event.kind === 'spoken') tell({ notice: 'spoken', session: id, spoken: event.spoken });
       else if (event.kind === 'goal-next') tell({ notice: 'goal-next', session: id, ...(event.goal === undefined ? {} : { goal: event.goal }) });
       else if (event.kind === 'unsaved') tell({ notice: 'unsaved', session: id, ...(event.why === undefined ? {} : { why: event.why }) });
-      else if (event.kind === 'jobs') tell({ notice: 'jobs', session: id, running: event.running });
+      else if (event.kind === 'jobs') tell({ notice: 'jobs', session: id, running: id === opened.id ? commandsIn(opened).length : event.running });
       else if (event.kind === 'turn') tell({ notice: 'turn', session: id, running: event.running, ...(event.end === undefined ? {} : { end: event.end }), ...(event.goesOn === true ? { goesOn: true as const } : {}) });
       else if (event.kind === 'member') {
         // A member of this session: how it stands goes to its lead's faces; what it does, to those that opened it.
         if (event.event.kind === 'fact' || event.event.kind === 'turn' || event.event.kind === 'spoken') membersChanged(id);
+        // A command of its may go on while neither it nor this session is at a turn: the service stays for that too.
+        if (event.event.kind === 'jobs') tell({ notice: 'jobs', session: id, running: commandsIn(opened).length });
         if (shown.has(event.member)) pass(event.member, event.event);
       }
     };
@@ -832,7 +834,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   const leaves = async (entry: Entry): Promise<void> => {
     const { session } = entry;
     if (entry.left !== true || open.get(session.id) !== entry) return;
-    if (goesOn(session, new Set()) || session.jobs() > 0 || session.members().some((member) => (session.at(member.session)?.jobs() ?? 0) > 0) || session.later().length > 0) return;
+    if (goesOn(session, new Set()) || commandsIn(session).length > 0 || session.later().length > 0) return;
     await putAway(session.id);
   };
   /** A session opened for unwatched work, its turn done: left, unless a face has opened it meanwhile. */
@@ -1212,7 +1214,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
         turns: sum(({ running }) => Number(running)),
         steps: sum(({ steps }) => steps.running),
         members: sum((one) => one.members().filter(({ working }) => working).length),
-        'background commands': sum((one) => one.jobs()),
+        'background commands': sum((one) => commandsIn(one).length),
         terminals: terminals.list().filter(({ exited }) => exited === undefined).length,
       };
     },

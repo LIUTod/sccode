@@ -11,7 +11,7 @@ import { openHome } from '@sccode/home/store';
 
 import { pictureHand, whoDraws, type Draws } from './drawing.ts';
 import { APP_SEED, openSession } from './session.ts';
-import { posixShell } from './testing.ts';
+import { posixShell, until } from './testing.ts';
 
 const made: string[] = [];
 afterEach(() => {
@@ -74,17 +74,38 @@ it('a picture the service refuses is told as that, with its reason; one that fai
   expect(spent).toEqual({ ok: false, text: 'No picture: Another made none. It said: You have hit your usage limit. Try again at 5:00 PM.' });
 });
 
-it.each(['shell', 'python'] as const)('a picture takes its time: the step it is asked in (%s) is not over meanwhile', async (tool) => {
-  const its = setup(`setTimeout(() => keep(${PNG}), 5000);`);
+/** A session whose model has a picture drawn from one step, given three seconds. */
+const drawing = (its: ReturnType<typeof setup>, tool: 'shell' | 'python', more: object = {}) => {
   const args = { prompt: 'a kitten', path: 'kitten.png' };
   let asked = 0;
   const step = tool === 'shell' ? { command: `sccode call picture.make '${JSON.stringify(args)}'`, timeout: 3 } : { code: `sccode.call('picture.make', ${JSON.stringify(args)})`, timeout: 3 };
   const model = { ask: async () => ((asked += 1) === 1 ? { said: [], calls: [{ tool, args: step }], cost: { in: 1, out: 1 }, finish: 'calls' } : { said: [{ type: 'text', text: 'Done.' }], calls: [], cost: { in: 1, out: 1 }, finish: 'done' }) };
-  const session = openSession({ home: openHome(join(its.at, '.sccode'), APP_SEED), project: its.project, model: model as never, confinement: { kind: 'none', working: false, why: 'test', wrap: (argv: readonly string[]) => [...argv] }, snapshots: false, shell: posixShell, env: { ...process.env, KEEPS: join(its.at, 'keeps') }, timeZone: 'UTC', draws: its.draws, ask: async () => ({ allow: true }) } as never);
+  return openSession({ home: openHome(join(its.at, '.sccode'), APP_SEED), project: its.project, model: model as never, confinement: { kind: 'none', working: false, why: 'test', wrap: (argv: readonly string[]) => [...argv] }, snapshots: false, shell: posixShell, env: { ...process.env, KEEPS: join(its.at, 'keeps') }, timeZone: 'UTC', draws: its.draws, ask: async () => ({ allow: true }), ...more } as never);
+};
+
+it.each(['shell', 'python'] as const)('a picture takes its time: the step it is asked in (%s) is not over meanwhile', async (tool) => {
+  const its = setup(`setTimeout(() => keep(${PNG}), 5000);`);
+  const session = drawing(its, tool);
   try {
     await session.send('A kitten.');
     expect(session.lines().filter((line) => line.kind === 'result').map((line) => (line as { ok: boolean }).ok)).toEqual([true, true]);
     expect(existsSync(join(its.project, 'kitten.png'))).toBe(true);
+  } finally {
+    await session.close();
+  }
+}, 30_000);
+
+it('one that takes longer than a turn waits for a command goes on in the background with it, and does not use up its time there either', async () => {
+  const its = setup(`setTimeout(() => keep(${PNG}), 5000);`);
+  const session = drawing(its, 'shell', { frontMs: 1000 });
+  const turns = (): number => session.lines().filter((line) => line.kind === 'turn-end').length;
+  try {
+    await session.send('A kitten.');
+    expect([turns(), existsSync(join(its.project, 'kitten.png'))]).toEqual([1, false]);
+    expect(session.jobList()).toMatchObject([{ id: 'c1.1', moved: 'time', wake: true }]);
+    await until(() => turns() === 2, 20_000);
+    expect(existsSync(join(its.project, 'kitten.png'))).toBe(true);
+    expect(session.jobList()[0]?.ended).toMatchObject({ code: 0 });
   } finally {
     await session.close();
   }

@@ -1,0 +1,404 @@
+/** What only waits, for commands and members, holds a turn for two minutes at most: then it goes on in the background as it is. */
+
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+
+import { check, type Line } from '@sccode/home/format';
+import { openHome } from '@sccode/home/store';
+import { real, type Confinement } from '@sccode/hands';
+import type { Answer, Model, Request } from '@sccode/kernel';
+
+import { atLeast } from '../limits.ts';
+import { doingOf, follow, goesOn } from './doing.ts';
+import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
+import { LONG_MS, posixShell, until } from './testing.ts';
+
+const made: string[] = [];
+const open: Session[] = [];
+afterAll(async () => {
+  for (const session of open) await session.close();
+  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+afterEach(() => void vi.useRealTimers());
+
+const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
+const said = (text: string, calls: Answer['calls'] = []): Answer => ({ said: text === '' ? [] : [{ type: 'text', text }], calls, cost: { in: 10, out: 1 }, finish: calls.length > 0 ? 'calls' : 'end' });
+const shell = (args: Record<string, unknown>) => ({ tool: 'shell', args });
+const member = (task: string, more: Record<string, unknown> = {}) => ({ tool: 'member', args: { task, ...more } });
+const after = (ms: number): Promise<undefined> => new Promise((done) => setTimeout(() => done(undefined), ms));
+/** The same as `until`, by the computer's own clock where the test has one of its own. */
+const really = globalThis.setTimeout;
+const seen = async (is: () => boolean): Promise<void> => {
+  for (const end = process.uptime() + LONG_MS / 1000; !is(); ) {
+    if (process.uptime() > end) throw new Error(`never came to be: ${String(is)}`);
+    await new Promise((done) => really(done, 5));
+  }
+};
+
+type Step = (request: Request) => Answer | Promise<Answer>;
+const taskOf = (request: Request): string => {
+  const part = request.messages[0]?.parts[0];
+  return part?.type === 'text' ? part.text : '';
+};
+const isMember = (request: Request): boolean => request.messages[0]?.role === 'user' && request.messages[0].who === 'lead';
+
+/** What the lead answers, one after the other, and after them that it has heard; its members answer by `its`. */
+function setup(lead: Step[], its: Step = () => said('Done.'), more: Partial<SessionSetup> = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'sccode-behind-'));
+  made.push(root);
+  const home = openHome(join(root, '.sccode'), APP_SEED);
+  const project = real(join(root, 'project'));
+  mkdirSync(project);
+  const requests: Request[] = [];
+  const model: Model = {
+    async ask(request, signal) {
+      if (!isMember(request)) requests.push(request);
+      const step = isMember(request) ? its : (lead.shift() ?? (() => said('Heard.')));
+      // An answer the test has not given ends with a stop.
+      const stopped = new Promise<Answer>((done) => signal.addEventListener('abort', () => done({ said: [], calls: [], cost: {}, finish: 'stopped' }), { once: true }));
+      return Promise.race([step(request), stopped]);
+    },
+  };
+  const how: SessionSetup = { home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', ...more };
+  const session = openSession(how);
+  open.push(session);
+  return { session, requests, project, how };
+}
+
+const textOf = (session: Session, call: string): string | undefined => {
+  const found = session.lines().find((line): line is Extract<Line, { kind: 'result' }> => line.kind === 'result' && line.call === call);
+  return found === undefined ? undefined : (found.text ?? '');
+};
+const back = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'result' ? [line.call] : []));
+/** What the program told the model of commands and members that ended. */
+const news = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'said' && line.who === 'app' && /^(?:Background job|Member) /.test(line.text ?? '') ? [line.text!] : []));
+const turns = (session: Session): number => session.lines().filter((line) => line.kind === 'turn-start').length;
+/** Whether the turn at work ends within this long; what it waits for may never end by itself. */
+const within = <T>(turn: Promise<T>, ms = 8_000): Promise<T | 'it holds the turn'> => Promise.race([turn, after(ms).then(() => 'it holds the turn' as const)]);
+
+const FRONT_MS = 400;
+const FRONT = { frontMs: FRONT_MS };
+const HOLDS = 'echo early; while [ ! -e go ]; do sleep 0.05; done; echo late';
+const ADD = `sccode call schedule.add '{"task":"tidy","every":{"kind":"day","at":"09:00"}}'`;
+const ON_IT = (name: string): RegExp => new RegExp(`^Member ${name} is working on it; you are told when it ends\\. So far: \\d+ steps?(?: in [^.]+)?\\.$`);
+const MOVED = (call: string, more = ''): RegExp => new RegExp(`\\(still running after \\d+ s: it goes on in the background as job ${call.replace('.', '\\.')}; its whole output is in .*${call.replace('.', '\\.')}\\.txt,${more} and you are told when it ends, by a turn of its own if none runs then\\)$`);
+
+describe('the time a turn waits for what only waits', { timeout: atLeast(3 * LONG_MS) }, () => {
+  it('a command with a time of its own goes on in the background after it, is stopped at its time all the same, and its end begins a turn', async () => {
+    const { session } = setup([() => said('', [shell({ command: 'echo early; sleep 60', timeout: 3 })]), () => said('It goes on.')], undefined, FRONT);
+    const ends: unknown[] = [];
+    session.on((event: SessionEvent) => void (event.kind === 'turn' && !event.running && ends.push(event.goesOn)));
+    expect(await session.send('Build it.')).toEqual({ reason: 'done' });
+    expect(textOf(session, 'c1.1')).toMatch(MOVED('c1.1', ' it is stopped after 3 s,'));
+    const [job] = session.jobList();
+    expect(job).toMatchObject({ id: 'c1.1', moved: 'time', wake: true });
+    expect(Math.abs(Date.parse(job!.until!) - Date.parse(job!.began) - 3000)).toBeLessThan(500);
+    // It ends for certain, so it is waited for.
+    expect(ends).toEqual([true]);
+    await until(() => turns(session) === 2 && !session.running, LONG_MS);
+    expect(session.jobList()[0]?.ended).toMatchObject({ stopped: 'it ran past its time' });
+    expect(news(session)).toEqual([expect.stringMatching(/^Background job c1\.1 was stopped \(it ran past its time\) after \d+ s: /)]);
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('a member goes on with its work, and what it came to begins a turn: told once, and whole', async () => {
+    let answer: ((one: Answer) => void) | undefined;
+    const { session } = setup([() => said('', [member('Read it all.', { name: 'api' })]), () => said('It goes on.')], () => new Promise((done) => (answer = done)), FRONT);
+    expect(await within(session.send('Give it out.'))).toEqual({ reason: 'done' });
+    expect(textOf(session, 'c1.1')).toMatch(ON_IT('api'));
+    expect(session.members()).toMatchObject([{ name: 'api', working: true }]);
+    answer!(said('All of it read.'));
+    await until(() => turns(session) === 2 && !session.running, LONG_MS);
+    expect(news(session)).toEqual([expect.stringMatching(/^Member api: done, 0 steps\.[^]*\n\nAll of it read\.$/)]);
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('several in one answer, one of them waiting for the person: none comes back before the last of them has had its time, then all at once; what came after them is not begun', async () => {
+    let allow: ((yes: boolean) => void) | undefined;
+    const answers = new Map<string, (one: Answer) => void>();
+    const { session, project } = setup(
+      [() => said('', [member('One.', { name: 'a' }), shell({ command: HOLDS, timeout: 60 }), member('Two.', { name: 'b' }), shell({ command: HOLDS, timeout: 60, unconfined: true }), member('Three.', { name: 'c' }), { tool: 'write', args: { path: 'after.txt', content: 'x' } }])],
+      (request) => new Promise((done) => answers.set(taskOf(request), done)),
+      { ...FRONT, ask: () => new Promise((done) => (allow = done)) },
+    );
+    const turn = session.send('All of it.');
+    await until(() => allow !== undefined && answers.size === 3, LONG_MS);
+    await after(3 * FRONT_MS);
+    expect(back(session)).toEqual([]);
+    allow!(true);
+    expect(await within(turn)).toEqual({ reason: 'done' });
+    for (const [call, name] of [['c1.1', 'a'], ['c1.3', 'b'], ['c1.5', 'c']] as const) expect(textOf(session, call)).toMatch(ON_IT(name));
+    for (const call of ['c1.2', 'c1.4']) expect(textOf(session, call)).toMatch(MOVED(call, ' it is stopped after 60 s,'));
+    expect(session.jobList().map((job) => [job.id, job.moved])).toEqual([['c1.2', 'time'], ['c1.4', 'time']]);
+    expect(textOf(session, 'c1.6')).toBe('Not run: it was to come after c1.1, which goes on in the background.');
+    expect(existsSync(join(project, 'after.txt'))).toBe(false);
+    // Each is told of when it ends, once.
+    for (const [task, answer] of answers) answer(said(`Answer to: ${task}`));
+    writeFileSync(join(project, 'go'), '');
+    await until(() => news(session).length >= 5 && !session.running, LONG_MS);
+    expect(news(session).map((text) => /^(?:Member \w+: done|Background job c1\.\d ended with exit code 0)/.exec(text)?.[0]).sort()).toEqual(['Background job c1.2 ended with exit code 0', 'Background job c1.4 ended with exit code 0', 'Member a: done', 'Member b: done', 'Member c: done']);
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it.each([
+    ['a command that has them asked', shell({ command: `${ADD}; : > told; ${HOLDS}`, timeout: 600 }), MOVED('c1.1', ' it is stopped after 1200 s,')],
+    ['a member that asks for permission', member('Add it.', { name: 'api' }), ON_IT('api')],
+  ])('the time the person takes to answer is not of it (%s): what was left is waited for after that', async (_what, call, comes) => {
+    // A clock of the test's own: how long a program takes to begin is none of it.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+    let allow: ((yes: boolean) => void) | undefined;
+    const { session, project } = setup(
+      [() => said('', [call])],
+      (request) => (request.messages.length === 1 ? said('', [shell({ command: `${ADD}; : > told; ${HOLDS}`, timeout: 600 })]) : said('Added.')),
+      { ask: () => new Promise((done) => (allow = done)) },
+    );
+    const turn = session.send('Add it to the schedule.');
+    await seen(() => allow !== undefined);
+    vi.advanceTimersByTime(600_000);
+    allow!(true);
+    await seen(() => existsSync(join(project, 'told')));
+    vi.advanceTimersByTime(119_999);
+    await new Promise((done) => really(done, 100));
+    expect(back(session)).not.toContain('c1.1');
+    vi.advanceTimersByTime(1);
+    expect(await turn).toEqual({ reason: 'done' });
+    // Its own time is ten minutes, and the ten they took.
+    expect(textOf(session, 'c1.1')).toMatch(comes);
+    writeFileSync(join(project, 'go'), '');
+    await seen(() => (vi.advanceTimersByTime(20), news(session).length > 0 && !session.running));
+  });
+
+  it('answered in time, what waited for the person comes back as ever', async () => {
+    const { session } = setup([() => said('', [member('Ask them.', { name: 'api' })])], (request) => (request.messages.length === 1 ? said('', [{ tool: 'ask', args: { question: 'Left?' } }]) : said('Left it is.')), { frontMs: 1500, answer: () => after(3000).then(() => 'Yes.') });
+    await session.send('Ask.');
+    expect(textOf(session, 'c1.1')).toMatch(/^Member api: done, 1 step\.[^]*Left it is\.$/);
+  });
+
+  it('nor is it where the member had asked them before it was waited for', async () => {
+    let answer: ((text: string) => void) | undefined;
+    const { session } = setup(
+      [() => said('', [member('Which side?', { name: 'api', wait: false })]), () => said('It asks.'), () => said('', [{ tool: 'member', args: { to: 'api', task: 'Tell me then.' } }])],
+      (request) => (request.messages.length === 1 ? said('', [{ tool: 'ask', args: { question: 'Left?' } }]) : new Promise(() => undefined)),
+      { ...FRONT, answer: () => new Promise((done) => (answer = done)) },
+    );
+    await session.send('Give it out.');
+    await until(() => answer !== undefined, LONG_MS);
+    const turn = session.send('Wait for it.');
+    await after(3 * FRONT_MS);
+    expect(back(session)).toEqual(['c1.1']);
+    answer!('Yes.');
+    expect(await within(turn)).toEqual({ reason: 'done' });
+    expect(textOf(session, 'c2.1')).toMatch(/^Member api is working on it; you are told when it ends\. So far: 1 step/);
+  });
+
+  it('beside a question of its own to the person, nothing is let go of before they have answered; then at once', async () => {
+    let answer: ((text: string) => void) | undefined;
+    const { session, project } = setup([() => said('', [shell({ command: HOLDS, timeout: 60 }), { tool: 'ask', args: { question: 'Which?' } }])], undefined, { ...FRONT, answer: () => new Promise((done) => (answer = done)) });
+    const turn = session.send('Go.');
+    await until(() => answer !== undefined, LONG_MS);
+    await after(3 * FRONT_MS);
+    expect(back(session)).toEqual([]);
+    answer!('This one.');
+    expect(await within(turn)).toEqual({ reason: 'done' });
+    expect(textOf(session, 'c1.2')).toBe('This one.');
+    expect(session.jobList()).toMatchObject([{ id: 'c1.1', moved: 'time' }]);
+    writeFileSync(join(project, 'go'), '');
+    await until(() => news(session).length === 1 && !session.running, LONG_MS);
+  });
+
+  it('words said and taken back leave that time as it was', async () => {
+    const { session, project } = setup([() => said('', [shell({ command: HOLDS, timeout: 60 })])], undefined, { frontMs: 1000, letGoMs: 60_000 });
+    const turn = session.send('Go.');
+    await until(() => session.lines().some((line) => line.kind === 'gate'), LONG_MS);
+    void session.send('Wrong folder.');
+    expect(session.unsay(session.spoken().findLast((one) => one.joins)!.at)).toMatchObject({ text: 'Wrong folder.' });
+    expect(await within(turn)).toEqual({ reason: 'done' });
+    expect(session.jobList()).toMatchObject([{ id: 'c1.1', moved: 'time' }]);
+    writeFileSync(join(project, 'go'), '');
+    await until(() => news(session).length === 1 && !session.running, LONG_MS);
+  });
+
+  it('a member\'s own command holds the member as long, and no longer', async () => {
+    const { session, project } = setup([() => said('', [member('Test it.', { name: 'api', wait: false })])], (request) => (request.messages.length === 1 ? said('', [shell({ command: HOLDS, timeout: 60 })]) : said('It goes on.')), FRONT);
+    await session.send('Give it out.');
+    await until(() => session.members()[0]?.working === false, LONG_MS);
+    const its = session.at(session.members()[0]!.session)!;
+    expect(its.jobList()).toMatchObject([{ id: 'c1.1', moved: 'time' }]);
+    // Its command ends for certain: the lead is told that it goes on then.
+    expect(news(session)[0]).toMatch(/Still running in its background: c1\.1 .* It goes on when that ends, and you are told\./);
+    writeFileSync(join(project, 'go'), '');
+    await until(() => news(session).length === 2 && !session.running, LONG_MS);
+  });
+});
+
+describe('a member sent to the background by the person', { timeout: atLeast(3 * LONG_MS) }, () => {
+  it('at any time, and once: its call comes back, it goes on, and its end begins a turn', async () => {
+    let answer: ((one: Answer) => void) | undefined;
+    const { session } = setup([() => said('', [member('Read it all.', { name: 'api' })])], () => new Promise((done) => (answer = done)));
+    const turn = session.send('Give it out.');
+    await until(() => answer !== undefined, LONG_MS);
+    expect(session.steps.background('c1.1')).toBe(true);
+    // Pressed again before it is seen: nothing more comes of it.
+    session.steps.background('c1.1');
+    expect(await within(turn)).toEqual({ reason: 'done' });
+    expect(textOf(session, 'c1.1')).toMatch(ON_IT('api'));
+    expect(session.steps.background('c1.1')).toBe(false);
+    // There it is no step of the turn's any more.
+    expect(session.steps.stop('c1.1')).toBe(false);
+    answer!(said('All of it read.'));
+    await until(() => turns(session) === 2 && !session.running, LONG_MS);
+    expect(news(session)).toEqual([expect.stringMatching(/^Member api: done, 0 steps\.[^]*\n\nAll of it read\.$/)]);
+  });
+
+  it('one that has just ended is not: its call has what it came to', async () => {
+    const { session } = setup([() => said('', [member('Read it all.', { name: 'api' })])], () => said('All of it read.'));
+    const pressed: boolean[] = [];
+    session.on((event) => void (event.kind === 'member' && event.event.kind === 'turn' && !event.event.running && pressed.push(session.steps.background('c1.1'))));
+    await session.send('Give it out.');
+    expect(pressed).toEqual([false]);
+    expect(textOf(session, 'c1.1')).toMatch(/^Member api: done, 0 steps\.[^]*\n\nAll of it read\.$/);
+    expect(turns(session)).toBe(1);
+  });
+
+  it('one a script waits for is not the turn\'s to let go of', async () => {
+    const { session } = setup([() => said('', [shell({ command: `sccode call member '{"task":"Wait.","name":"api"}'; echo went on` })])], () => new Promise(() => undefined));
+    const turn = session.send('Give it out.');
+    await until(() => session.members()[0]?.working === true, LONG_MS);
+    expect(session.steps.background('c1.1.1')).toBe(false);
+    session.stopMember(session.members()[0]!.session);
+    await turn;
+    expect(textOf(session, 'c1.1')).toContain('went on');
+  });
+});
+
+describe('what a turn that is over goes on after, by itself', { timeout: atLeast(3 * LONG_MS) }, () => {
+  /** As the window is told of it. */
+  const awaits = (session: Session) => doingOf(session, follow())?.awaits;
+  const idle = async (session: Session, n: number): Promise<void> => void (await until(() => turns(session) === n && !session.running, LONG_MS));
+
+  it.each([
+    ['a member', [member('Read it all.')], { members: 1, jobs: 0 }],
+    ['a command with a time of its own', [shell({ command: HOLDS, timeout: 60 })], { members: 0, jobs: 1 }],
+    ['one without, moved by its time: when it does end, a turn begins', [shell({ command: HOLDS })], { members: 0, jobs: 1 }],
+    ['both', [member('Read it all.'), shell({ command: HOLDS, timeout: 60 })], { members: 1, jobs: 1 }],
+    ['a server started in the background, of which it asked no more', [shell({ command: HOLDS, background: true })], undefined],
+    ['a command started there, its end asked for', [shell({ command: HOLDS, background: true, wake: true })], { members: 0, jobs: 1 }],
+  ])('%s: told as it is, and that is what happens', async (_what, calls, left) => {
+    const answers: ((one: Answer) => void)[] = [];
+    const { session, project } = setup([() => said('', calls)], () => new Promise((done) => answers.push(done)), { ...FRONT, defaultTimeout: FRONT_MS / 1000 });
+    const during: unknown[] = [];
+    session.on((event) => void (event.kind === 'fact' && event.line.kind === 'result' && during.push(session.awaits())));
+    await session.send('Go.');
+    expect(during).toEqual(calls.map(() => undefined));
+    expect(awaits(session)).toEqual(left);
+    writeFileSync(join(project, 'go'), '');
+    await until(() => session.jobs() === 0, LONG_MS);
+    for (const answer of answers) answer(said('Read.'));
+    await until(() => session.members().every(({ working }) => !working), LONG_MS);
+    if (left === undefined) await after(300);
+    else await until(() => news(session).length === left.members + left.jobs && !session.running, LONG_MS);
+    expect(turns(session) > 1).toBe(left !== undefined);
+    expect(awaits(session)).toBeUndefined();
+  });
+
+  it('counted down as they end', async () => {
+    const answers = new Map<string, (one: Answer) => void>();
+    const { session } = setup([() => said('', ['One.', 'Two.'].map((task) => member(task)))], (request) => new Promise((done) => answers.set(taskOf(request), done)), FRONT);
+    await session.send('Go.');
+    expect(awaits(session)).toEqual({ members: 2, jobs: 0 });
+    answers.get('One.')!(said('First.'));
+    await idle(session, 2);
+    expect(awaits(session)).toEqual({ members: 1, jobs: 0 });
+    answers.get('Two.')!(said('Second.'));
+    await idle(session, 3);
+    expect(awaits(session)).toBeUndefined();
+  });
+
+  it('nothing after a turn the person stopped, nor of a command they ended, or of a turn undone', async () => {
+    let asked = false;
+    const { session, project } = setup([
+      () => said('', [shell({ command: HOLDS, timeout: 60 }), member('Read it all.')]),
+      () => new Promise(() => (asked = true)),
+      () => said('', [shell({ command: HOLDS, timeout: 60 })]),
+      () => said('It goes on.'),
+    ], () => new Promise(() => undefined), FRONT);
+    const stopped = session.send('Go.');
+    await until(() => asked, LONG_MS);
+    session.stop();
+    expect(await stopped).toMatchObject({ reason: 'stopped' });
+    expect(session.jobs()).toBe(1);
+    expect(awaits(session)).toBeUndefined();
+    await session.send('Another.');
+    // The one before it is waited for again: the last turn was not stopped.
+    expect(awaits(session)).toEqual({ members: 0, jobs: 2 });
+    session.stopJob('c1.1');
+    expect(awaits(session)).toEqual({ members: 0, jobs: 1 });
+    await until(() => session.jobs() === 1, LONG_MS);
+    await session.undo(1);
+    expect([session.jobs(), awaits(session)]).toEqual([1, undefined]);
+    writeFileSync(join(project, 'go'), '');
+    await until(() => session.jobs() === 0, LONG_MS);
+    await after(200);
+    expect(turns(session)).toBe(2);
+  });
+
+  it('nothing with nothing left to spend: the turn that began would be over before it asked the model', async () => {
+    const { session } = setup([() => said('', [shell({ command: HOLDS, timeout: 60 })])], undefined, FRONT);
+    // Two questions of eleven each.
+    session.setBudget(20);
+    expect(await session.send('Go.')).toEqual({ reason: 'done' });
+    expect(awaits(session)).toBeUndefined();
+    session.setBudget(undefined);
+    expect(awaits(session)).toEqual({ members: 0, jobs: 1 });
+  });
+
+  it('a member that waits for a command of its own, though it is at nothing itself; not one the person had answer them', async () => {
+    let steps = 0;
+    const { session, project } = setup([() => said('', [member('Test it.', { name: 'api', wait: false })])], () => {
+      steps += 1;
+      return steps === 1 ? said('', [shell({ command: HOLDS, background: true, wake: true })]) : steps < 4 ? said('It runs.') : new Promise(() => undefined);
+    });
+    await session.send('Give it out.');
+    await idle(session, 2);
+    expect(session.members()[0]).toMatchObject({ working: false });
+    expect(awaits(session)).toEqual({ members: 1, jobs: 0 });
+    // Its command is at work in the session: counted there, and no one need be there for it.
+    expect(doingOf(session, follow())).toMatchObject({ jobs: 1, behind: { command: HOLDS } });
+    expect(goesOn(session, new Set())).toBe(true);
+    writeFileSync(join(project, 'go'), '');
+    await idle(session, 3);
+    expect([awaits(session), goesOn(session, new Set())]).toEqual([undefined, false]);
+    void session.tellMember(session.members()[0]!.session, 'How far?');
+    await until(() => session.members()[0]!.working, LONG_MS);
+    expect(awaits(session)).toBeUndefined();
+  });
+});
+
+describe('moved there, it ends with what it belongs to', { timeout: atLeast(3 * LONG_MS) }, () => {
+  it('set read-only, the command is ended, and the model is told with what the person says next', async () => {
+    const { session } = setup([() => said('', [shell({ command: HOLDS, timeout: 60 })]), () => said('It goes on.')], undefined, FRONT);
+    await session.send('Go.');
+    session.setMode('read-only');
+    await until(() => session.jobs() === 0, LONG_MS);
+    await after(200);
+    expect(turns(session)).toBe(1);
+    await session.send('And now?');
+    expect(news(session)).toEqual([expect.stringMatching(/^Background job c1\.1 was stopped \(the person set read-only\)/)]);
+  });
+
+  it('closed and opened again, what became of a member and of a command is told once, with the next words', async () => {
+    const { session, how } = setup([() => said('', [member('Read it all.', { name: 'api' }), shell({ command: HOLDS, timeout: 60 })]), () => said('They go on.')], () => new Promise(() => undefined), FRONT);
+    await session.send('Go.');
+    expect(session.jobList()).toMatchObject([{ id: 'c1.2', moved: 'time', until: expect.any(String) as unknown }]);
+    await session.close();
+    const again = openSession({ ...how, id: session.id });
+    open.push(again);
+    expect([again.awaits(), again.jobs()]).toEqual([undefined, 0]);
+    await again.send('Where were we?');
+    await again.send('And now?');
+    expect(news(again).map((text) => text.split('\n')[0]).sort()).toEqual([expect.stringMatching(/^Background job c1\.2 (?:was stopped|ended when sccode stopped|was running when sccode stopped)/), expect.stringMatching(/^Member api: lost \(sccode stopped while it worked\), 0 steps\./)]);
+  });
+});

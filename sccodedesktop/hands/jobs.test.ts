@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { Jobs } from './jobs.ts';
+import { Jobs, waitedFor, type JobView } from './jobs.ts';
 import { killGroup } from './shell.ts';
 import { posixShell, takeAway } from './testing.ts';
 
@@ -76,6 +76,16 @@ describe('jobs a stopped sccode left', () => {
     killGroup(other, 'SIGKILL');
   });
 
+  it('one that had a time of its own says when it would have been stopped; one from before that was kept has none', () => {
+    const files = folder();
+    const at = '2026-12-20T08:00:00.000Z';
+    left(files, 'c1.1', { began: at, started: at, moved: 'time', wake: true, until: '2026-12-20T08:10:00.000Z' });
+    left(files, 'c1.2', { began: at, started: at, moved: 'time', wake: true });
+    const [one, older] = new Jobs(files, killGroup).list();
+    expect(one).toMatchObject({ until: '2026-12-20T08:10:00.000Z', ended: { lost: windows ? 'unknown' : 'ended' } });
+    expect(older).not.toHaveProperty('until');
+  });
+
   it('listed by when they started, not by name; a file that is not one is passed over', () => {
     const files = folder();
     const at = (s: number): string => `2026-12-01T08:00:${String(s).padStart(2, '0')}.000Z`;
@@ -106,4 +116,11 @@ describe('jobs a stopped sccode left', () => {
     expect(existsSync(join(files, 'jobs', 'c1.1.json'))).toBe(true);
     expect(JSON.parse(readFileSync(join(files, 'jobs', 'c1.1.json'), 'utf8'))).toMatchObject({ id: 'c1.1', ended: { code: 0 } });
   });
+});
+
+it('waited for is what ends and begins a turn then: not a command that may be a server, nor one that has ended', () => {
+  const job = (more: Partial<JobView>): JobView => ({ id: 'c1.1', command: 'x', began: '', started: '', output: '', bytes: 0, tail: '', wake: true, ...more });
+  const until = '2026-12-20T08:10:00.000Z';
+  expect([job({}), job({ moved: 'heard' }), job({ moved: 'heard', until }), job({ moved: 'time', until })].map(waitedFor)).toEqual([true, true, true, true]);
+  expect([job({ wake: false }), job({ moved: 'time' }), job({ moved: 'person' }), job({ moved: 'left', wake: false }), job({ moved: 'time', until, ended: { at: '', code: 0, signal: null } })].map(waitedFor)).toEqual([false, false, false, false, false]);
 });

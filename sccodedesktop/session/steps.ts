@@ -1,12 +1,14 @@
 /**
- * One step under the person's hand while its turn goes on: stopped alone, or, for a command, moved to the background.
- * Every hand a call reaches is run through here with a stop of its own, set off with the turn's; what the person did
- * is said in the call's result, so the model knows it was not the command that ended.
+ * One step under the person's hand while its turn goes on: stopped alone, or, a command or a member, moved to the
+ * background. Every hand a call reaches is run through here with a stop of its own, set off with the turn's; what the
+ * person did is said in the call's result, so the model knows it was not the command that ended.
  *
- * What the person says meanwhile is heard before the next question, and that waits for the step. A step that only waits,
- * for commands and members, is let go of soon after: they go on, each call comes back with how far it is, and the end
- * of each is told as of any that was not waited for. Any other call is waited for whole: a file is never half written.
- * What the person has read now is not waited with: the same, at once.
+ * A step that only waits, for commands and members, holds its turn for two minutes at most (`Front`). Then it is let go
+ * of: they go on, each call comes back with how far it is, and the end of each is told as of any that was not waited
+ * for. Any other call is waited for whole: a file is never half written.
+ *
+ * What the person says meanwhile is heard before the next question, and that waits for the step: for it, a step that
+ * only waits is let go of soon after. What they have read now is not waited with: the same, at once.
  */
 
 import type { LetGo } from '@sccode/hands';
@@ -20,7 +22,7 @@ export interface Steps {
   stop(call: string): boolean;
   /** How many calls run now, those a script made too. */
   readonly running: number;
-  /** Moves the command one running call is waiting for to the background. False when it runs none. */
+  /** Moves the command or the member the turn waits for in one call to the background: of a call made inside another, that one. False when it waits for none there. */
   background(call: string): boolean;
 }
 
@@ -35,6 +37,8 @@ export interface StepKeeper extends Steps {
   unsaid(): void;
   /** The next question has what was said. */
   heard(): void;
+  /** Something the turn waits for has had its time (`Front`): once all of it has, it is let go of. */
+  timeUp(): void;
 }
 
 /**
@@ -46,8 +50,8 @@ const LET_GO_MS = 5_000;
 const LOOK_MS = 1_000;
 
 /**
- * `move`: moves a call's command to the background, when it runs one (the shell's). `letGo`: what a call waits for, when
- * it only waits. `ms`: how long a step goes on once the person has spoken.
+ * `move`: moves what a call waits for to the background, when it only waits (a command, a member). `letGo`: what that is.
+ * `ms`: how long a step goes on once the person has spoken.
  */
 export function openSteps(move: (call: string) => boolean, letGo: (call: string) => LetGo | undefined, ms = LET_GO_MS): StepKeeper {
   /** Calls running now, by id, each with how to end it. */
@@ -57,22 +61,27 @@ export function openSteps(move: (call: string) => boolean, letGo: (call: string)
   /** When the person spoke, until that is heard. */
   let spoke: number | undefined;
   let soon = false;
-  /** The first call let go of for it: what the same answer has after that was to come after its end. */
+  /** The first call let go of: what the same answer has after that was to come after its end. */
   let left: string | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Gives whether the step at work is let go of. */
   const look = (): boolean => {
     clearTimeout(timer);
-    if (spoke === undefined || awaited.size === 0) return false;
+    if (awaited.size === 0) return false;
     const waits = [...awaited].flatMap((call) => letGo(call) ?? []);
     // Held by something else as well: letting go of the others would not end it.
-    const wait = waits.length < awaited.size ? LOOK_MS : soon ? 0 : Math.max(spoke, ...waits.map((one) => one.began)) + ms - performance.now();
-    if (wait > 0) {
-      timer = setTimeout(look, Math.ceil(wait));
-      return false;
+    const only = waits.length === awaited.size;
+    const late = only && waits.every((one) => one.over);
+    if (!late) {
+      if (spoke === undefined) return false;
+      const wait = !only ? LOOK_MS : soon ? 0 : Math.max(spoke, ...waits.map((one) => one.began)) + ms - performance.now();
+      if (wait > 0) {
+        timer = setTimeout(look, Math.ceil(wait));
+        return false;
+      }
     }
     [left] = awaited;
-    for (const one of waits) one.go();
+    for (const one of waits) one.go(late ? 'time' : 'heard');
     return true;
   };
   return {
@@ -94,6 +103,7 @@ export function openSteps(move: (call: string) => boolean, letGo: (call: string)
       clearTimeout(timer);
       [spoke, soon, left] = [undefined, false, undefined];
     },
+    timeUp: () => void look(),
     under: (hand, inside = false) => ({
       ...hand,
       async run(args, ctx): Promise<HandResult> {
@@ -137,7 +147,10 @@ export function openSteps(move: (call: string) => boolean, letGo: (call: string)
       end?.();
       return end !== undefined;
     },
-    background: (call) => running.has(call) && move(call),
+    background(call) {
+      const waited = [...awaited].find((one) => call === one || call.startsWith(`${one}.`));
+      return waited !== undefined && move(waited);
+    },
     get running() {
       return running.size;
     },

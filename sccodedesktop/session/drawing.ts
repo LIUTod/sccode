@@ -146,7 +146,7 @@ export interface DrawingSetup {
   /** The session's `files/`. */
   readonly files: string;
   readonly environment: () => Promise<Environment>;
-  /** The clock of the command this is asked from stands still until it is there. */
+  /** The time the command this is asked from was given stands still until it is there. */
   readonly still?: <T>(answer: Promise<T>) => Promise<T>;
   readonly waitMs?: number;
 }

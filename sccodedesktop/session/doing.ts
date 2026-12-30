@@ -11,7 +11,7 @@ import { paidFor, type Line, type TurnBy } from '@sccode/home/format';
 import { goesByItself, type Goal, type NextGoal } from './goal.ts';
 import { answered, metersFrom, noAnswers, type Answers, type Meters } from './meters.ts';
 import { personIn, saidOf, saying, type PersonSaid } from './personsaid.ts';
-import type { Session } from './session.ts';
+import type { Awaited, Session } from './session.ts';
 import { cameOf, wordsOfResult, type Came } from './stepcounts.ts';
 import { telling } from './telling.ts';
 import { itemsOf, todoIn, type TodoItem } from './todo.ts';
@@ -96,9 +96,11 @@ export interface Doing {
   readonly members?: { readonly working: number; readonly all: number; readonly used?: Readonly<Record<string, number>> };
   /** What the person lets it use in all, and what is used of that, its members' counted in. */
   readonly budget?: { readonly tokens: number; readonly spent: number };
-  /** Background commands running now; `behind`: the one that has run longest. */
+  /** Background commands running now, its members' among them; `behind`: the one that has run longest. */
   readonly jobs?: number;
   readonly behind?: { readonly command: string; readonly began: string };
+  /** No turn runs, and the next begins by itself once these have ended. */
+  readonly awaits?: Awaited;
   /** A turn cut off goes on by itself then: the person set it to (`cutoff.ts`). */
   readonly resumeAt?: string;
 }
@@ -268,16 +270,21 @@ export function follow(): (lines: readonly Line[], next?: NextGoal) => Pick<Doin
   };
 }
 
+/** The background commands at work in a session: its own, and its members', whether those are at work themselves or not. */
+export const commandsIn = (session: Session, members = session.members()): readonly JobView[] =>
+  [...session.jobList(), ...members.flatMap((member) => session.at(member.session)?.jobList() ?? [])].filter((job) => job.ended === undefined);
+
 /**
  * Whether something of an open session goes on without the person: its turn, a member's, a goal between its turns or
- * waiting for the model service, a turn set to go on at its time, a command whose end is waited for (`waitedFor`). Not what
- * waits for them (`asked`: who of it has a question before them, itself as undefined), nor a command left running that
- * may never end, such as a server.
+ * waiting for the model service, a turn set to go on at its time, a command whose end is waited for (`waitedFor`), a
+ * member's too. Not what waits for them (`asked`: who of it has a question before them, itself as undefined), nor a
+ * command left running that may never end, such as a server.
  */
 export function goesOn(session: Session, asked: ReadonlySet<string | undefined>): boolean {
   const goal = session.goal();
   if (session.running ? !asked.has(undefined) : goesByItself(goal) || session.goesOnAt() !== undefined) return true;
-  return session.members().some((member) => member.working && !asked.has(member.name)) || session.jobList().some(waitedFor);
+  const members = session.members();
+  return members.some((member) => member.working && !asked.has(member.name)) || commandsIn(session, members).some(waitedFor);
 }
 
 /** What an open session is doing; undefined when nothing is under way in it. */
@@ -285,11 +292,13 @@ export function doingOf(session: Session, followed: ReturnType<typeof follow>): 
   const { turn, step, did, lately, used, files = [], todo, person, answers, told } = followed(session.lines(), session.goalNext());
   const goal = session.goal();
   const waits = goesByItself(goal);
-  const jobs = session.jobs();
-  const behind = jobs === 0 ? undefined : session.jobList().reduce<JobView | undefined>((found, one) => (one.ended !== undefined || (found !== undefined && found.began <= one.began) ? found : one), undefined);
+  const awaits = session.awaits();
   const resumeAt = session.goesOnAt();
   const members = session.members();
   const working = members.filter((member) => member.working).length;
+  const commands = commandsIn(session, members);
+  const jobs = commands.length;
+  const behind = commands.reduce<JobView | undefined>((found, one) => (found !== undefined && found.began <= one.began ? found : one), undefined);
   if (!session.running && jobs === 0 && !waits && working === 0 && resumeAt === undefined) return undefined;
   const use = session.goalUse();
   const spent = turn === undefined ? {} : session.membersSpent(turn.since);
@@ -313,6 +322,7 @@ export function doingOf(session: Session, followed: ReturnType<typeof follow>): 
     ...(members.length === 0 ? {} : { members: { working, all: members.length, ...(Object.keys(spent).length === 0 ? {} : { used: spent }) } }),
     ...(limit === undefined ? {} : { budget: { tokens: limit, spent: whole } }),
     ...(jobs === 0 ? {} : { jobs, ...(behind === undefined ? {} : { behind: { command: cutCommand(behind.command), began: behind.began } }) }),
+    ...(awaits === undefined ? {} : { awaits }),
     ...(resumeAt === undefined ? {} : { resumeAt }),
   };
 }

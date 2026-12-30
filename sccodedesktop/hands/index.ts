@@ -1,5 +1,6 @@
 /** The hands: this computer, and the lock at the edge of the world. */
 
+export { Allowed } from './allowed.ts';
 export { fileHands, LINE_CHARACTERS, PICTURE_BYTES, READ_BYTES, READ_LINES, READ_TEXT, type FilesSetup } from './files.ts';
 export { hashOf, keep, Keeping, type Kept } from './keep.ts';
 export { openLibrary, type Library, type LibraryHandler } from './library.ts';
@@ -50,5 +51,5 @@ export { MOST_PERSON, Terminals, type Colors, type Terminal, type TerminalEvent,
 export { endAsked, endTogether } from './ending.ts';
 export { findPython, onPath } from './findpython.ts';
 export { pythonHand, type PythonHand, type PythonSetup } from './python.ts';
-export { commandLine, defaultShell, killGroup, personsCommand, personsEnvironment, programMissed, shellHand, type Environment, type LetGo, type ShellHand, type ShellSetup } from './shell.ts';
+export { commandLine, defaultShell, FRONT_MS, killGroup, personsCommand, personsEnvironment, programMissed, shellHand, type Environment, type Front, type LetGo, type ShellHand, type ShellSetup } from './shell.ts';
 export { badArguments, fitted, lineOf, listed, usageOf } from './usage.ts';
