@@ -37,6 +37,9 @@ const zh = {
 
   person: '用户', agent: 'Agent', lead: '主会话', ran: '用户运行的命令', handoff: '较早内容的交接摘要',
   omitted: (n: number) => `… 省略 ${String(n)} 行 …`,
+  attached: '附件', and: '、', picture: '图片', pasted: (lines: number) => `粘贴的文字 · ${String(lines)} 行`,
+  handed: { 'failed checks': '未通过的检查', 'review comments': '评论' } as Readonly<Record<string, string>>,
+  element: (what: string, its: string) => (its === '' ? `网页元素 ${what}` : `网页元素「${its}」`),
   switched: (from: string, to: string) => `模型由 ${spaced(from)}改为 ${to}`,
   stoodIn: (of: string, why: string, by: string) => `${spaced(of)}无法使用（${why}），本轮由备用模型 ${spaced(by)}继续`,
   neither: (of: string, why: string, by: string) => `${spaced(of)}无法使用（${why}），备用模型 ${spaced(by)}也未能回复`,
@@ -78,6 +81,9 @@ const en: Words = {
 
   person: 'User', agent: 'Agent', lead: 'Main session', ran: 'Command run by the user', handoff: 'Handoff summary of earlier content',
   omitted: (n) => `… ${some(n, 'line')} omitted …`,
+  attached: 'Attachments', and: ', ', picture: 'picture', pasted: (lines) => `pasted text · ${some(lines, 'line')}`,
+  handed: { 'failed checks': 'failed checks', 'review comments': 'comments' },
+  element: (what, its) => (its === '' ? `page element ${what}` : `page element “${its}”`),
   switched: (from, to) => `Model changed from ${from} to ${to}`,
   stoodIn: (of, why, by) => `${of} was unavailable (${why}); the fallback model ${by} continues this turn`,
   neither: (of, why, by) => `${of} was unavailable (${why}); the fallback model ${by} did not reply either`,

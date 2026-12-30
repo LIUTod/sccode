@@ -2,9 +2,9 @@
  * A session as a person reads it, and hands it on when something went wrong: Markdown of the conversation as it stands,
  * the turns along the branch the record is on, an undone one left out. At its head what it was done with: the version,
  * the computer, the model, the permission. Then what did not get done, each with where and why. Then the words said,
- * a line for each step (what it called, on what, and what came of it), and how each turn ended. No thinking, and none
- * of the program's words to the model. The words around them (`exportwords.ts`) are in the language the person's window
- * is in.
+ * and the names of what went with them, a line for each step (what it called, on what, and what came of it), and how
+ * each turn ended. No thinking, and none of the program's words to the model. The words around them (`exportwords.ts`)
+ * are in the language the person's window is in.
  *
  * What is the person's alone is taken out of all of it (`private.ts`) before anything is cut short, and how much of it
  * there was is said.
@@ -89,6 +89,8 @@ function closed(text: string): string {
 const OWN_LINE = /^(?:#|>|\||```|~~~|[*+-] |\d+[.)] )/;
 
 const textOf = (parts: readonly Part[] = []): string => parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
+/** Only what was typed: a text that was brought along has a name. */
+const typedIn = (parts: readonly Part[]): string => textOf(parts.filter((part) => part.type !== 'text' || part.name === undefined));
 /** A value with something else in the place of each text in it. */
 function eachIn(value: unknown, of: (text: string) => string): unknown {
   if (typeof value === 'string') return of(value);
@@ -221,7 +223,7 @@ function* given(turns: readonly TurnView[], known: Set<string>): Generator<void,
   let last = '';
   for (const item of turns.flatMap((turn) => turn.items)) {
     if (item.kind === 'words' && item.who !== 'app') {
-      const text = textOf(item.parts);
+      const text = typedIn(item.parts);
       if (item.who === 'person') learn(last, text);
       last = lastLine(text);
     }
@@ -241,6 +243,37 @@ function* given(turns: readonly TurnView[], known: Set<string>): Generator<void,
     }
   }
   return typed;
+}
+
+// ─── What went with the words ───
+
+/**
+ * Someone's words, with what they brought along by its name, all of it in one line; texts among it stand under that, for
+ * they are read nowhere else. What a name in the words stands for (`@…`) and what was noted of an element of a page are
+ * for the model, and the picture of an element is told with it.
+ */
+function saidWith(parts: readonly Part[], { words, hide }: Saying): { readonly typed: string; readonly names: readonly string[]; readonly texts: readonly string[] } {
+  const names: string[] = [];
+  const texts: string[] = [];
+  for (const [n, part] of parts.entries()) {
+    if (part.type === 'file') names.push(inline(oneLine(hide(part.name || part.path.split(/[\\/]/).at(-1)!))));
+    else if (part.type === 'image') {
+      const before = parts[n - 1];
+      if (before?.type === 'text' && before.name?.startsWith('element:') === true && /^element\.(?:png|jpg)$/.test(part.name ?? '')) continue;
+      names.push(part.name ? inline(oneLine(hide(part.name))) : words.picture);
+    } else if (part.type === 'text' && part.name !== undefined && !part.name.startsWith('@')) {
+      const [, what, its] = /^element:(\S*) ?([\s\S]*)$/.exec(part.name) ?? [];
+      if (what !== undefined) {
+        names.push(plain(words.element(what, oneLine(hide(its!)))));
+        continue;
+      }
+      const text = hide(unframed(part.text)).replace(/^(?:[ \t]*\n)+/, '').trimEnd();
+      const [, kind, number] = /^(failed checks|review comments) #(\d+)$/.exec(part.name) ?? [];
+      names.push(kind === undefined ? words.pasted(part.text.trim().split('\n').length) : `${words.handed[kind]!} · #${number!}`);
+      if (text !== '') texts.push(text);
+    }
+  }
+  return { typed: hide(typedIn(parts)).trim(), names, texts };
 }
 
 // ─── Steps ───
@@ -318,10 +351,12 @@ function* written(lines: readonly Line[], title: string, language: Language, abo
   const top = (): string[] => {
     const first = turns.flatMap((turn) => turn.items).find((item) => item.kind === 'words' && (item.who === 'person' || item.who === 'lead'));
     const from = head?.from ?? undefined;
+    const said = first?.kind === 'words' ? saidWith(first.parts, { words, hide: (text) => text }) : undefined;
     const called = [
       // One that was cut short may end in the middle of a key.
       title.endsWith('…') ? title.replace(/[!-~]*…$/, '…').replace(/^…$/, '') : title,
-      first?.kind === 'words' ? textOf(first.parts) : '',
+      said?.typed ?? '',
+      said?.texts[0] ?? '',
       from !== undefined && 'imported' in from ? (from.title ?? '') : '',
     ];
     const out = [`# ${called.map((one) => firstLine(hide(one))).find((one) => one !== '') ?? words.untitled}`, ''];
@@ -416,8 +451,10 @@ function* written(lines: readonly Line[], title: string, language: Language, abo
         if (item.kind === 'handoff') out.push(`**${words.handoff}${words.colon.trimEnd()}**`, '', ...closed(hide(item.note).trim()).split('\n').map((line) => (line === '' ? '>' : `> ${line}`)), '');
         // A handoff still being written is no part of what was said.
         else if (item.kind === 'words' && item.who !== 'app' && item.handoff !== true) {
-          const text = hide(textOf(item.parts)).trim();
-          if (text !== '') out.push(`**${words[item.who]}${words.colon.trimEnd()}**${OWN_LINE.test(text) ? '\n\n' : ' '}${closed(text)}`, '');
+          const { typed, names, texts } = saidWith(item.parts, writing);
+          const attached = names.length === 0 ? [] : [`*${words.attached}${words.colon}${names.join(words.and)}*`];
+          const [first, ...more] = [...(typed === '' ? [] : [closed(typed)]), ...attached, ...texts.map((text) => block(text, words, false))];
+          if (first !== undefined) out.push([`**${words[item.who]}${words.colon.trimEnd()}**${typed !== '' && OWN_LINE.test(typed) ? '\n\n' : ' '}${first}`, ...more].join('\n\n'), '');
         }
       }
       out.push(...modelsTo(Infinity));

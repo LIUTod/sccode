@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 
 import { fenced } from '@sccode/hands';
-import type { Fact, FailureKind, GateFact, Line, ModelFact, ResultFact, TurnEndFact, TurnLeft, TurnReason } from '@sccode/home/format';
+import type { Fact, FailureKind, GateFact, Line, ModelFact, Part, ResultFact, TurnEndFact, TurnLeft, TurnReason } from '@sccode/home/format';
 import { describe, expect, it } from 'vitest';
 
 import { exportInSlices, exportMarkdown, type ExportAbout } from './export.ts';
@@ -768,6 +768,7 @@ describe('what is the person\'s alone', () => {
     { kind: 'command-end', at: at(0), id: 'p1', ok: false, text: `denied for ${keyed(2)} from 11.22.33.44\n(exit code 1)` },
     begins(1),
     says(1, 'person', `用 ${keyed(3)} 部署，${LOGIN}`),
+    { kind: 'said', at: at(1), who: 'person', parts: [{ type: 'text', name: 'pasted text', text: `token ${keyed(23)}` }, { type: 'file', path: `/Users/ada/${keyed(24)}`, name: `${keyed(24)}.pem` }, { type: 'text', name: `element:button ${keyed(25)}`, text: keyed(26) }] },
     asks(2, { asked: `main (large-${keyed(4)})` }),
     says(2, 'agent', `好的，${keyed(5)}`),
     ...did('c1.1', 3, 'shell', { command: `curl -H "X-Api-Key: ${keyed(6)}" https://api.test` }, { ok: false, text: `bad key ${keyed(7)}\nsee ${LOGIN}\n(exit code 1)` }),
@@ -786,7 +787,7 @@ describe('what is the person\'s alone', () => {
   it('is out of every text there is, and the head says how much of it there was', () => {
     for (const language of ['zh', 'en'] as const) {
       const said = exportMarkdown(EVERYWHERE, `Deploy with ${keyed(21)}`, language, { ...ADA, model: `spare (${keyed(22)})`, host: '11.22.33.44' });
-      for (let n = 1; n <= 22; n += 1) expect(left(said, keyed(n), 12), `${String(n)} in ${language}`).toBeUndefined();
+      for (let n = 1; n <= 26; n += 1) expect(left(said, keyed(n), 12), `${String(n)} in ${language}`).toBeUndefined();
       for (const its of ['9f2c71ab', 'Yx81kQ', '11.22.33.44', '2408:8207', '/Users/ada', ' ada ']) expect(said).not.toContain(its);
       expect(said).toMatch(/^# Deploy with •••\n/);
       expect(marks(said)).toBeGreaterThan(30);
@@ -881,6 +882,63 @@ describe('what is the person\'s alone', () => {
     const lines = record(session({ project: '/Users/test/shop' }), begins(1), says(1, 'person', 'The test page, in /Users/test/shop.'), ends(2));
     const said = exportMarkdown(lines, '', 'zh', { person: { folder: '/Users/test' } });
     expect(said).toContain('**用户：** The test page, in ~/shop.');
+  });
+});
+
+// ─── What went with the words ───
+
+describe('what the person sent with their words', () => {
+  const sent = (...parts: Part[]): Fact => ({ kind: 'said', at: at(1), who: 'person', parts }) as Fact;
+  /** All there is of the first turn before it ended. */
+  const said = (language: 'zh' | 'en', ...parts: Part[]): string => /^## [^\n]*\n\n([\s\S]*?)\n\n\*(?:已完成|Done)/m.exec(exportMarkdown(record(session(), begins(1), sent(...parts), ends(9)), '', language, ADA))![1]!;
+  const picture: Part = { type: 'image', path: 'files/3f2a.png', name: 'login page.png' };
+  const file: Part = { type: 'file', path: '/Volumes/logs/build.log', name: 'build.log', bytes: 90_000_000 };
+  const typed: Part = { type: 'text', text: 'Nothing happens here.' };
+  const element: Part = { type: 'text', name: 'element:button Save', text: 'The person points at an element of page 1 in the browser: https://shop.test/' };
+
+  it('is told in one line, by name: pictures, files, an element of a page with its picture, texts brought along', () => {
+    const all: readonly Part[] = [
+      typed,
+      { type: 'text', name: 'pasted text 1', text: 'one\ntwo\n' },
+      { type: 'text', name: 'pasted text 2', text: 'alone' },
+      { type: 'text', name: 'failed checks #12', text: `The checks that failed.\n\n${fenced('git.test', 'build: exit code 1')}` },
+      { type: 'text', name: 'review comments #7', text: 'src/a.ts:3 Why?' },
+      element,
+      { type: 'image', path: 'files/9c1b.png', name: 'element.png' },
+      { type: 'text', name: 'element:<div>', text: 'The person points at an element.' },
+      picture,
+      { type: 'image', path: 'files/77aa.png' },
+      file,
+      { type: 'file', path: 'files/0b0b.csv' },
+    ];
+    const texts = ['```\none\ntwo\n```', '```\nalone\n```', '```\nThe checks that failed.\n\nbuild: exit code 1\n```', '```\nsrc/a.ts:3 Why?\n```'];
+    expect(said('zh', ...all).split('\n\n')).toEqual(['**用户：** Nothing happens here.', '*附件：粘贴的文字 · 2 行、粘贴的文字 · 1 行、未通过的检查 · #12、评论 · #7、网页元素「Save」、网页元素 \\<div>、`login page.png`、图片、`build.log`、`0b0b.csv`*', ...texts.join('\n\n').split('\n\n')]);
+    expect(said('en', ...all).split('\n\n')[1]).toBe('*Attachments: pasted text · 2 lines, pasted text · 1 line, failed checks · #12, comments · #7, page element “Save”, page element \\<div>, `login page.png`, picture, `build.log`, `0b0b.csv`*');
+  });
+
+  it('where nothing was typed, beside who sent it; nothing sent, nothing said', () => {
+    expect(said('zh', picture)).toBe('**用户：** *附件：`login page.png`*');
+    expect(said('zh', typed)).toBe('**用户：** Nothing happens here.');
+  });
+
+  it('what a name in the words stands for is not told again: that text is for the model', () => {
+    const lines = said('zh', { type: 'text', text: 'Go on as in @Fix login.' }, { type: 'text', name: '@Fix login', text: 'Session s-9, "Fix login", in /code/shop: 3 turns. recall reads a turn of it by session and turn.' });
+    expect(lines).toBe('**用户：** Go on as in @Fix login.');
+  });
+
+  it('a long text is shortened as an output is; a session is called by what was typed, else by the first words of such a text', () => {
+    const lines = Array.from({ length: 120 }, (_, n) => `row ${String(n + 1)}`);
+    const paste: Part = { type: 'text', name: 'pasted text', text: lines.join('\n') };
+    expect(said('zh', paste)).toBe(['**用户：** *附件：粘贴的文字 · 120 行*', '', '```', ...lines.slice(0, 12), '… 省略 102 行 …', ...lines.slice(-6), '```'].join('\n'));
+    expect(exportMarkdown(record(session(), begins(1), sent(paste), ends(9)))).toMatch(/^# row 1\n/);
+    expect(exportMarkdown(record(session(), begins(1), sent(paste, typed), ends(9)))).toMatch(/^# Nothing happens here\.\n/);
+    expect(exportMarkdown(record(session(), begins(1), sent(element), ends(9)))).toMatch(/^# Untitled session\n/);
+  });
+
+  it('without what is private in a name, nor a password given in answer with something beside it', () => {
+    expect(said('zh', { type: 'file', path: '/Users/ada/a.txt', name: `ada ${keyed(1)}.txt` }, { type: 'image', path: 'files/1.png', name: "ada's Mac.png" })).toBe('**用户：** *附件：`••• •••`、`•••\'s Mac.png`*');
+    const asked = [says(1, 'agent', 'What is the password of the server?'), ends(1), begins(1, 2)];
+    expect(exportMarkdown(record(session(), begins(1), ...asked, sent({ type: 'text', text: 'hunter2x' }, element), ...did('c2.1', 2, 'shell', { command: 'login hunter2x' }, { text: 'Welcome.' }), ends(9, 2)))).not.toContain('hunter2x');
   });
 });
 
