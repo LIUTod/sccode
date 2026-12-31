@@ -71,7 +71,7 @@ export const walk: AreaWalk = {
     'budget-english': '英文、淺色', 'budget-english-wide': '英文、鋪滿', 'english-fits': '沒有一處超出或疊在一起',
     'budget-narrow': '400 寬的窗口', 'narrow-fits': '沒有超出窗口',
     'budget-rest': '沒有從緩存讀的部分去了哪裡：每個原因一項，合起來就是未命中的全部', 'rest-told': '新內容、服務取整、改過強度、換過模型、服務未命中，各是該有的數', 'rest-why': '每一項懸停都寫著為什麼',
-    'budget-rest-en': '同一處，英文、淺色', 'budget-rest-narrow': '小窗旁邊最窄的一欄', 'acts-whole': '消息下面那排按鍵整排看得見，沒有伸出頁面',
+    'budget-rest-en': '同一處，英文、淺色', 'budget-rest-narrow': '小窗旁邊最窄的一欄', 'acts-whole': '消息下面那排按鍵整排看得見：沒有伸出頁面，有地方時文字不縮短',
     'again-model': '模型選單：換模型之前寫明已有的內容要重新讀取多少', 'again-lower': '窗口較矮', 'again-low': '窗口再矮：列表和那幾行說明之外，這一句讓出位置', 'again-other': '換到一個會思考、改強度會丟緩存的模型', 'again-en': '同一處，英文、淺色', 'again-whole': '那一句整句看得見，不多於兩行', 'again-keeps': '這個模型改強度不影響緩存，寫明', 'again-may': '換到另一個模型：寫明改強度後可能也會', 'again-room': '窗口矮的時候，選單整個在窗口裡，最後一行看得見',
   },
   async run({ step }) {
@@ -237,7 +237,14 @@ export const walk: AreaWalk = {
     setPrefs({ language: 'en', theme: 'light' });
     await until(() => words('.of-missed').includes('Not cached'), 5000);
     // The keys under what was said, in the longest words and the narrowest column there is beside a panel.
-    const keysWhole = (): boolean => all('.msg.person .acts').length > 0 && all('.msg.person .acts').every((one) => one.getBoundingClientRect().left >= document.querySelector('.page-main')!.getBoundingClientRect().left - 0.5);
+    const keysWhole = (): boolean => {
+      const edge = document.querySelector('.page-main')!.getBoundingClientRect().left;
+      return all('.msg.person .acts').length > 0 && all('.msg.person .acts').every((one) => {
+        const { left } = one.getBoundingClientRect();
+        const cut = [...one.querySelectorAll<HTMLElement>('.least > span')].some((words) => words.scrollWidth > words.clientWidth + 1);
+        return left >= edge - 0.5 && (!cut || left <= edge + 4);
+      });
+    };
     await step('budget-rest-en', [['english-fits', apart], ['budget-whole', () => whole('.panel .panel-body')], ['acts-whole', keysWhole]]);
     await sizeTo(960, 860);
     await step('budget-rest-narrow', [['acts-whole', keysWhole]]);
