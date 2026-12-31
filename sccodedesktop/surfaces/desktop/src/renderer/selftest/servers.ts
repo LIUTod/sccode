@@ -134,8 +134,8 @@ export const walk: AreaWalk = {
     await until(() => text('.sv-add .bad').includes('未找到密钥文件'), 3000);
     await step('servers-key-none', [['key-none-said', () => text('.sv-add .bad').includes('未找到密钥文件') && find<HTMLInputElement>('.sv-add input')!.value.startsWith('ssh -i gone.pem')], ['page-fits', fits]]);
     click('.sv-add [data-act="key"]');
-    await until(() => text('.sv-key .path').endsWith('web.pem'), 3000);
-    await step('servers-key', [['key-shown', () => text('.sv-key .path').endsWith('web.pem') && !present('.sv-add .bad')], ['page-fits', fits]]);
+    await until(() => text('.sv-key .path').startsWith('web.pem · '), 3000);
+    await step('servers-key', [['key-shown', () => text('.sv-key .path').startsWith('web.pem · ') && !present('.sv-add .bad')], ['page-fits', fits]]);
     click('.sv-key [data-act="key-off"]');
     await until(() => !present('.sv-key .path'), 3000);
     // One of the person's own settings goes at one press, and comes back from the message at the top.
@@ -176,7 +176,7 @@ export const walk: AreaWalk = {
     await pause(60);
     click('.ext-page [data-act="go-to"]');
     await until(() => present('.ext-page section > .bad'), 5000);
-    await step('servers-address', [['key-kept', () => text('.ext-page .sv-key .path').endsWith('web.pem')], ['address-said', () => text('.ext-page section > .bad') === '此服务器已添加' && find<HTMLInputElement>('.ext-page input[name="to"]')?.value === 'deploy@staging.shop.test' && getState().message === undefined], ['page-fits', fits]]);
+    await step('servers-address', [['key-kept', () => text('.ext-page .sv-key .path').startsWith('web.pem · ')], ['address-said', () => text('.ext-page section > .bad') === '此服务器已添加' && find<HTMLInputElement>('.ext-page input[name="to"]')?.value === 'deploy@staging.shop.test' && getState().message === undefined], ['page-fits', fits]]);
     setField('.ext-page input[name="to"]', 'deploy@web-1.shop.test');
     await pause(60);
     click('.ext-page [data-act="go-to"]');

@@ -567,11 +567,13 @@ function KeyFile({ file, onChange }: { readonly file: string | undefined; readon
     const picked = (await bridge.call('servers.pick-key')) as string | undefined;
     if (picked !== undefined) onChange(picked);
   };
+  // Its name first: of a long way there the end is what goes out of sight.
+  const cut = file === undefined ? 0 : Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\'));
   return (
     <div className="sv-set sv-key">
       <span>
         {t('密钥文件（可选）')}
-        {file === undefined ? <small>{t('也可粘贴带 -i 的 ssh 命令。只保存文件的位置，不保存内容。')}</small> : <small className="path" title={file}>{shownPath(file)}</small>}
+        {file === undefined ? <small>{t('也可粘贴带 -i 的 ssh 命令。只保存文件的位置，不保存内容。')}</small> : <small className="path" title={file}>{`${file.slice(cut + 1)} · ${shownPath(file.slice(0, cut))}`}</small>}
       </span>
       <button type="button" className="btn quiet small" data-act="key" onClick={() => void pick()}>
         {t('选择密钥文件')}
