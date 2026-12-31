@@ -216,6 +216,8 @@ export const DATABASE: ReadonlySet<string> = new Set(['mysql', 'mariadb', 'mysql
 const NONE = /(?!)/;
 const INSPECT_TAKES = /^(?:-n|-f|--(?:tail|since|until|filter|format|type))$/;
 const COMPOSE_TAKES = /^(?:-[fpn]|--(?:tail|since|until|file|project-name))$/;
+const HELM_TAKES = /^(?:-[nofl]|--(?:namespace|output|kube-context|kubeconfig|filter|selector|max|offset|version|repo|revision))$/;
+const ADMIN_TAKES = /^(?:-[huPSic]|--(?:host|user|port|socket|sleep|count))$/;
 const KUBECTL_TAKES = /^(?:-[noclL]|--(?:namespace|context|output|selector|field-selector|sort-by|tail|since|container|label-columns))$/;
 /** Options that make the log of the machine smaller, or write beside it. */
 export const KEEPS_LOG = /^--(?:vacuum-\w+|rotate|flush|sync|(?:smart-)?relinquish-var|setup-keys|update-catalog|cursor-file)(?:=.*)?$/;
@@ -239,6 +241,15 @@ const ON_ITS_SERVER: Readonly<Record<string, Program>> = {
   pm2: { flags: /^--(?:nostream|raw|err|out|json|timestamp|lines=\d+)$/, takes: /^--lines$/, only: (words) => /^(?:list|ls|status|show|describe|jlist|prettylist|logs)$/.test(said(words, /^--lines$/)[0] ?? '') },
   supervisorctl: { takes: /^-c$/, only: (words) => said(words, /^-c$/)[0] === 'status' },
   rabbitmqctl: { flags: /^-(?:[qs]|-(?:quiet|silent|longnames|no-table-headers|(?:node|timeout|vhost|formatter)=.*))$/, takes: /^(?:-[nptN]|--(?:node|timeout|vhost|formatter))$/, only: (words) => /^(?:list_\w+|status|cluster_status|version)$/.test(said(words, /^(?:-[nptN]|--(?:node|timeout|vhost|formatter))$/)[0] ?? '') },
+  crontab: { flags: /^-l$/, takes: /^-u$/, most: 0, only: (words) => words.some(({ text }) => text === '-l') },
+  lsof: { flags: /^-[A-CE-Za-z]/ },
+  blkid: { flags: /^-[kpiLUos]+$/, takes: /^-[osLUt]$/ },
+  dmidecode: { flags: /^(?:-[qtsu]|--(?:quiet|type=.*|string=.*))$/, takes: /^(?:-[ts]|--(?:type|string))$/, most: 0 },
+  lshw: { flags: /^-(?:short|json|html|xml|businfo|sanitize|numeric|quiet|notime)$/, takes: /^-(?:[Cc]|class)$/, most: 0 },
+  swapon: { flags: /^(?:-s|--(?:summary|show(?:=.*)?|noheadings|raw|bytes))$/, most: 0, only: (words) => words.some(({ text }) => /^(?:-s|--(?:summary|show(?:=.*)?))$/.test(text)) },
+  localectl: { flags: /^--no-pager$/, only: (words) => /^(?:status|list-locales|list-keymaps)?$/.test(said(words, NONE).join(' ')) },
+  helm: { flags: /^-/, takes: HELM_TAKES, only: (words) => /^(?:list|ls|status|history|version|search|show)$/.test(said(words, HELM_TAKES)[0] ?? '') },
+  mysqladmin: { flags: /^-(?:[huPS].+|p.*|[vfsrE]+|-(?:verbose|force|silent|relative|vertical|(?:host|user|password|port|socket|protocol|defaults-(?:extra-)?file)(?:=.*)?))$/, takes: ADMIN_TAKES, only: (words) => ((its) => its.length > 0 && its.every((word) => /^(?:status|extended-status|ping|processlist|version|variables)$/.test(word)))(said(words, ADMIN_TAKES)) },
   ufw: { only: ([does, ...more]) => does?.text === 'status' && more.every(({ text }) => /^(?:verbose|numbered)$/.test(text)) },
   ...Object.fromEntries(['iptables', 'ip6tables'].map((program): [string, Program] => [program, { flags: /^(?:-[LSnvx]+|--(?:list|list-rules|numeric|verbose|exact|line-numbers))$/, takes: /^(?:-t|--table)$/, only: (words) => words.some(({ text }) => /^(?:-[nvx]*[LS]|--list)/.test(text)) }])),
   // Its words may be cut short (`ip r a` adds one): only what is written out is known.
@@ -257,6 +268,7 @@ const ON_ITS_SERVER: Readonly<Record<string, Program>> = {
     only: (words) => {
       const [does, ...its] = said(words, KUBECTL_TAKES);
       if (does === 'get' || does === 'describe') return its.length > 0 && !words.some(({ text }) => text === '-f') && !its.some((text) => /(?:^|[,/])secrets?(?:$|[,/.])/i.test(text) || text.includes(UNTOLD));
+      if (does === 'config') return /^(?:current-context|get-contexts|get-clusters)$/.test(its[0] ?? '');
       return /^(?:logs|top|version|api-resources)$/.test(does ?? '') || (does === 'cluster-info' && its.length === 0);
     },
   },
@@ -287,6 +299,10 @@ export function asService(words: readonly Word[]): readonly Word[] {
   const its = head === undefined || head.open ? null : /^(?:\/usr\/local)?\/etc\/(?:init|rc)\.d\/(?:[^/]+\/)*([^/]+)$/.exec(head.text);
   return its === null ? words : [{ ...head!, text: 'service' }, { ...head!, text: its[1]! }, ...rest];
 }
+
+/** Whether a program of the machine, or one that works on a database, is only asked which one it is. */
+const saysVersion = ([head, asked, ...more]: readonly Word[]): boolean =>
+  head !== undefined && asked?.bare === true && more.length === 0 && (MACHINE.has(head.text) || DATABASE.has(head.text)) && (asked.text === '--version' || /^(?:(?:redis-cli|redis-server|pm2|docker-compose) -v|(?:mysql\w*|mariadb|psql|pg_\w+|createdb) -V)$/.test(`${head.text} ${asked.text}`));
 
 /** What is run by `sudo`, without the options that say as whom, and that nothing is asked. */
 function pastSudo(words: readonly Word[]): readonly Word[] {
@@ -401,6 +417,7 @@ export function looksOnly(line: string, shell: { readonly cwd: string; readonly 
     // On the project's own server whatever only looks does so with them as well.
     const its = shell.there === undefined || head!.text !== 'sudo' ? undefined : shell.there === 'project' ? asService(pastSudo(rest)) : rest.slice(rest[0]?.text === '-n' ? 1 : 0);
     if (its !== undefined && (shell.there === 'project' ? its.length === 0 || its[0]!.text === 'cd' : !Object.hasOwn(THERE, its[0]?.text ?? ''))) return undefined;
+    if (shell.there === 'project' && saysVersion(its ?? command.words)) continue;
     const seen = looks(its === undefined ? command : { ...command, words: its }, commands[index - 1], cwd, shell.user, known);
     if (seen === undefined) return undefined;
     for (const folder of seen.unnamed) unnamed.add(folder);

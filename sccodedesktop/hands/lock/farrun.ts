@@ -28,7 +28,8 @@ interface Mark {
 }
 
 /** Statements that only ask. */
-const ASKS = /^\s*(?:select|show|describe|desc|explain|\\[dl]\S*|info|get|ping|keys|ttl|dbsize)\b/i;
+const ASKS = /^\s*(?:select|show|describe|desc|explain|\\[dl]\S*)\b/i;
+const REDIS_ASKS = /^\s*(?:info|ping|echo|keys|scan|exists|type|p?ttl|dbsize|m?get|strlen|llen|lrange|lindex|hget|hmget|hgetall|hkeys|hvals|hlen|hexists|hscan|scard|smembers|sismember|sscan|zcard|zrange|zrevrange|zscore|zcount|zscan|xlen|xrange|lastsave|role|memory\s+(?:usage|stats)|config\s+get|client\s+(?:list|info|getname)|slowlog\s+(?:get|len)|cluster\s+(?:info|nodes))\b/i;
 const CHANGES = /;\s*(?!\s*(?:select|show|describe|desc|explain)\b)\S|\binto\s+(?:out|dump)file\b/i;
 /** Those that put something where their last word says; of what comes before it they only take. */
 const TO_LAST: ReadonlySet<string> = new Set(['cp', 'install', 'ln', 'rsync', 'scp']);
@@ -75,9 +76,22 @@ const SOMEWHERE = '/~';
 /** Where a word leads there; undefined when only the shell there knows. */
 const pathThere = (word: Pick<Word, 'text' | 'open' | 'tilde'>, cwd: string, user = SOMEWHERE): string | undefined => pathOf(word, cwd, user, true) ?? (word.open ? undefined : `/${word.text}`);
 
+/** A line in which the programs of the machine that are started by their path stand by their name. */
+function byName(line: string, ground: FarGround): string {
+  let text = line;
+  for (const { words } of [...(commandsIn(line) ?? [])].reverse()) {
+    const [head] = AS_KEEPER.test(programOf(words[0]!.text)) ? startedIn(words) : words;
+    const path = head === undefined || head.open || !head.text.includes('/') ? undefined : pathThere(head, ground.cwd, ground.user);
+    const name = path === undefined || isIn(path, ground.project) || NO_ONES.test(path) ? undefined : /\/s?bin\/([^/]+)$/.exec(path)?.[1];
+    if (name !== undefined) text = `${text.slice(0, head!.start)}${name}${text.slice(head!.end)}`;
+  }
+  return text;
+}
+const LOOKING = { cwd: '/', dialect: 'posix', user: '/', there: 'project' } as const;
+
 /** Whether a line only looks there, and at no file that holds keys. `through`: it goes through folders, and prints of the files in them what it finds. */
 export function looksFar(line: string, ground: FarGround): { readonly through: boolean } | undefined {
-  const seen = looksOnly(line, { cwd: '/', dialect: 'posix', user: '/', there: 'project' });
+  const seen = looksOnly(byName(line, ground), LOOKING);
   if (seen === undefined || line.split(/[\s'"=:]+/).some((word) => holdsKeys(`/${word.replace(/[*?[\]]/g, '')}`) || THEIR_KEYS.test(word)) || THEIR_KEYS.test(ground.cwd)) return undefined;
   return { through: seen.unnamed.length > 0 };
 }
@@ -116,7 +130,7 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
   };
 
   /** One that would only look, were it not for the keys in what it prints, is marked as that. */
-  const forWhat = (text: string, cwd: string, mark: Mark): Mark => (looksOnly(text, { cwd: '/', dialect: 'posix', user: '/', there: 'project' }) !== undefined && keysFar(text, { ...ground, cwd }).length > 0 ? { ...mark, keys: true } : mark);
+  const forWhat = (text: string, cwd: string, mark: Mark): Mark => (looksOnly(byName(text, { ...ground, cwd }), LOOKING) !== undefined && keysFar(text, { ...ground, cwd }).length > 0 ? { ...mark, keys: true } : mark);
 
   const run = (text: string, from: string, range: Mark | undefined, depth: number): boolean => {
     // As long, and known.
@@ -225,7 +239,9 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
         const keeper = startedIn(its, AS_KEEPER);
         if (AS_KEEPER.test(programOf(keeper[0]?.text ?? ''))) {
           // Asked with the keeper's rights, and only to look.
-          if (looksFar(written(keeper, source), { ...ground, cwd }) === undefined) found.push(forWhat(written(keeper, source), cwd, mark));
+          const [client, ...asked] = startedIn(keeper).map(({ text: one }) => one);
+          const asks = DATABASE.has(programOf(client ?? '')) && onlyAsks(programOf(client!), asked, textFor(line, command)?.text) && !asked.some((one) => /^(?:-[oL]|--(?:output|log-file|tee))/.test(one));
+          if (!asks && looksFar(written(keeper, source), { ...ground, cwd }) === undefined) found.push(forWhat(written(keeper, source), cwd, mark));
           continue;
         }
         const words = asService(startedIn(its));
@@ -344,7 +360,9 @@ const onlyAsks = (program: string, texts: readonly string[], input: string | und
   const from = texts.findIndex((text, at) => !text.startsWith('-') && !/^-(?:h|p|s|a|u|n|r|i|d|x)$|^--(?:user|pass)$/.test(texts[at - 1] ?? ''));
   if (program === 'redis-cli') {
     const all = from >= 0 ? [texts.slice(from).join(' ')] : (input ?? '').split('\n').filter((row) => row.trim() !== '');
-    return all.length > 0 && all.every((one) => ASKS.test(one));
+    // Its own searches print names and sizes.
+    if (texts.some((text) => /^--(?:scan|bigkeys|memkeys|hotkeys)$/.test(text))) return !texts.includes('--eval');
+    return all.length > 0 && all.every((one) => REDIS_ASKS.test(one));
   }
   const said = [...texts.filter((text, at) => !text.startsWith('-') && /^-(?:e|c|Q|q)$|^--(?:execute|command|query|eval)$/.test(texts[at - 1] ?? '')), ...texts.flatMap((text) => /^--(?:execute|command|query)=(.*)$/s.exec(text)?.[1] ?? []), ...(input === undefined ? [] : [input])];
   return said.length > 0 && said.every((one) => ASKS.test(one) && !CHANGES.test(one));
