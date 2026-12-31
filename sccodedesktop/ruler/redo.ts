@@ -3,10 +3,11 @@
  *
  * How a run ended comes first. A task whose tests passed without the skill and fail with it, or that no longer comes to
  * its end, went worse, however quick it was; one that never went right without it and did each time with it went better,
- * whatever it took. Leaving the tests out is no gain. Between runs that went right, the failed steps, the steps and the
- * tokens count: each only when the two sides are further apart than the runs of either side are among themselves, and by
- * a third at least (failed steps: by two), since one run says nothing of its own spread. Counts that point both ways
- * decide nothing.
+ * whatever it took. Leaving the tests out is no gain, and having them run is no harm: where no run without it ran any,
+ * those that failed with it may have failed there unseen, and nothing is said; where more of its runs passed them, what
+ * they took more does not count. Between runs that went right, the failed steps, the steps and the tokens count: each
+ * only when the two sides are further apart than the runs of either side are among themselves, and by a third at least
+ * (failed steps: by two), since one run says nothing of its own spread. Counts that point both ways decide nothing.
  *
  * A task the skill is not about is there to show harm: it went the same or worse, never better. What it took less there
  * is chance, or something the skill does that no one asked of it. Sides of different numbers of runs (the purse ran out,
@@ -18,8 +19,8 @@
  *   runs a side   changes nothing        takes a third less     takes half        takes half as much again
  *                 called better / worse  called better          called better     called worse
  *   1             20% / 28%              63%                    87%               74%
- *   2              5% / 15%              55%                    87%               75%
- *   3              1% / 12%              45%                    82%               68%
+ *   2              5% / 14%              55%                    87%               70%
+ *   3              1% / 12%              45%                    83%               61%
  *
  * So one run a side is close to a guess, and two tell a skill that halves the work from one that does nothing. A useless
  * one is thrown out as harmful more often than it is kept as good: that costs another try, the other way about would
@@ -93,8 +94,11 @@ function compared(without: readonly RunCount[], withIt: readonly RunCount[], ope
   const both = [...without, ...withIt];
   const tested = both.some((run) => run.tests !== 'none');
   const why = [...(tested || both.some(badly) ? [`tests passed in ${ended(without, 'without', tested)}, in ${ended(withIt, 'with', tested)}`] : ['no test result']), ...(opened ? [] : ['the skill was opened in none of the runs with it'])];
-  if (share(withIt, badly) > share(without, badly)) return { came: 'worse', why };
+  const unseen = without.every((run) => run.tests === 'none');
+  const harmed = (run: RunCount): boolean => (unseen ? run.unfinished === true : badly(run));
+  if (share(withIt, harmed) > share(without, harmed)) return { came: 'worse', why };
   if (!opened) return { came: 'same', why };
+  if (unseen && withIt.some((run) => badly(run) && !harmed(run))) return { came: 'same', why: [...why, 'whether they would have failed without it as well is not known'] };
   if (without.every(badly) && withIt.every((run) => !badly(run) && (!tested || well(run)))) return { came: 'better', why };
   const [was, is] = [without.filter((run) => !badly(run)), withIt.filter((run) => !badly(run))];
   if (was.length === 0 || is.length === 0) return { came: 'same', why };
@@ -107,8 +111,9 @@ function compared(without: readonly RunCount[], withIt: readonly RunCount[], ope
     if (clear && apart > 0) more = true;
     why.push(`${words} ${a.map(said).join(', ')} → ${b.map(said).join(', ')}: ${clear ? (apart < 0 ? 'fewer' : 'more') : 'no clear difference'}`);
   }
-  if (more && !less) return { came: 'worse', why };
-  return { came: less && !more && share(withIt, well) >= share(without, well) ? 'better' : 'same', why };
+  const [passed, passes] = [share(without, well), share(withIt, well)];
+  if (more && !less) return passes > passed ? { came: 'same', why: [...why, 'more of its runs passed the tests, so more is no harm'] } : { came: 'worse', why };
+  return { came: less && !more && passes >= passed ? 'better' : 'same', why };
 }
 
 /** Of several tasks: better when one went better and none worse. */

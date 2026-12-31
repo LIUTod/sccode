@@ -54,6 +54,35 @@ describe('a task done again, without a skill and with it', () => {
     expect(why[0]).toBe('tests passed in 2 of 2 without it, in 0 of 2 with it (2 ran none)');
   });
 
+  it('is not worse for what it took to run the tests, where more of its runs passed them', () => {
+    const none = { tests: 'none' } as const;
+    const { came, why } = judgeRedo([run(6, 40_000, none), run(6, 41_000, none)], [run(9, 60_000), run(9, 61_000)]);
+    expect(came).toBe('same');
+    expect(why).toEqual(['tests passed in 0 of 2 without it (2 ran none), in 2 of 2 with it', 'failed steps 0, 0 → 0, 0: no clear difference', 'steps 6, 6 → 9, 9: more', 'tokens 40k, 41k → 60k, 61k: more', 'more of its runs passed the tests, so more is no harm']);
+    expect(judgeRedo([run(6, 40_000), run(6, 41_000, { tests: 'failed' })], [run(9, 60_000), run(9, 61_000)]).came).toBe('same');
+    // As many passed without it: then it only took more.
+    expect(judgeRedo([run(6, 40_000), run(6, 41_000, none)], [run(9, 60_000), run(9, 61_000, none)]).came).toBe('worse');
+  });
+
+  it('is not worse for tests that failed with it where none were run without it: no one looked there', () => {
+    const none = { tests: 'none' } as const;
+    const failed = { tests: 'failed' } as const;
+    const without = [run(6, 40_000, none), run(6, 41_000, none)];
+    const { came, why } = judgeRedo(without, [run(9, 60_000, failed), run(9, 61_000)]);
+    expect(came).toBe('same');
+    expect(why).toEqual(['tests passed in 0 of 2 without it (2 ran none), in 1 of 2 with it (1 failed)', 'whether they would have failed without it as well is not known']);
+    expect(judgeRedo(without, [run(20, 150_000, failed), run(20, 150_000, failed)]).came).toBe('same');
+    // Nor better, however little it took.
+    expect(judgeRedo(without, [run(2, 10_000, failed), run(2, 10_000, failed)]).came).toBe('same');
+    expect(judgeRedo(without, [run(2, 10_000, failed), run(2, 10_000)]).came).toBe('same');
+    // Looked at once without it, they count.
+    expect(judgeRedo([run(6, 40_000, none), run(6, 41_000)], [run(9, 60_000, failed), run(9, 61_000)]).came).toBe('worse');
+    // Not coming to its end is worse with tests and without.
+    expect(judgeRedo(without, [run(9, 60_000, { ...failed, unfinished: true }), run(9, 61_000)]).came).toBe('worse');
+    expect(judgeRedo(without, [run(9, 60_000, { ...none, unfinished: true }), run(9, 61_000)], { opened: false }).came).toBe('worse');
+    expect(judgeRedo(without, [run(9, 60_000, failed), run(9, 61_000)], { opened: false }).came).toBe('same');
+  });
+
   it('is judged by its counts where neither side has tests', () => {
     const none = { tests: 'none' } as const;
     const { came, why } = judgeRedo([run(20, 90_000, none), run(21, 95_000, none)], [run(8, 38_000, none), run(9, 40_000, none)]);
@@ -152,8 +181,8 @@ function called(runs: number, share: number, tasks = 20_000): { readonly better:
 describe('what the judgement can tell', () => {
   it.each([
     [1, 0.2, 0.28, 0.63, 0.87, 0.74],
-    [2, 0.05, 0.15, 0.55, 0.87, 0.75],
-    [3, 0.01, 0.12, 0.45, 0.82, 0.68],
+    [2, 0.05, 0.14, 0.55, 0.87, 0.7],
+    [3, 0.01, 0.12, 0.45, 0.83, 0.61],
   ])('with %i runs a side, these are the numbers said', (runs, better, worse, third, half, more) => {
     const near = (is: number, said: number): void => expect(Math.abs(is - said), `${String(is)}, said ${String(said)}`).toBeLessThan(0.012);
     near(called(runs, 1).better, better);
