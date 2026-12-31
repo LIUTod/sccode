@@ -11,7 +11,7 @@ import { changeSettings, growthFile, keepGrowth, localZone } from '@sccode/home/
 import type { RedoneTask, RunCount } from '@sccode/ruler/redo';
 
 import { putBackVersion } from '../aside.ts';
-import { openLearner } from '../learner.ts';
+import { LEAST_TOKENS, openLearner } from '../learner.ts';
 import { skillFolders } from '../skills.ts';
 import { branchesOf, limbsIn, openFound, treeView, type Branch, type TreeSetup } from '../tree.ts';
 import type { HostArea, HostParts } from './kit.ts';
@@ -266,7 +266,7 @@ export function learning(parts: LearningParts): HostArea<Requests, Answers> {
           return { learning: await learner.view() };
         case 'learning-set': {
           const { on, web, cap } = request;
-          if (cap !== undefined && (!Number.isInteger(cap) || cap <= 0)) throw new Error('the tokens a day are a whole number');
+          if (cap !== undefined && (!Number.isInteger(cap) || cap < LEAST_TOKENS)) throw new Error(`the tokens a day are a whole number of at least ${LEAST_TOKENS.toLocaleString('en-US')}: with fewer left none is begun`);
           changeSettings(home, { learning: { ...(on === undefined ? {} : { on }), ...(web === undefined ? {} : { web }), ...(cap === undefined ? {} : { cap }) } });
           learner.set();
           parts.tell({ notice: 'learning' });

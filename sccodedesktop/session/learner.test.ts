@@ -153,8 +153,9 @@ describe('when it begins by itself', () => {
     power.on = false;
     later(10 * 60_000);
     expect((await view()).waits).toBe('battery');
-    expect((await ask<{ learning: LearningView }>({ kind: 'learning-set', cap: LEAST_TOKENS - 1 })).learning).toMatchObject({ cap: LEAST_TOKENS - 1, waits: 'spent' });
-    expect(await ask({ kind: 'learning-set', cap: 0 })).toMatchObject({ ok: false });
+    // With fewer than one needs none would ever begin: refused whole, and why.
+    for (const cap of [LEAST_TOKENS - 1, 0, LEAST_TOKENS + 0.5]) expect(await ask({ kind: 'learning-set', on: false, cap })).toMatchObject({ ok: false, error: 'the tokens a day are a whole number of at least 60,000: with fewer left none is begun' });
+    expect((await ask<{ learning: LearningView }>({ kind: 'learning-set', cap: LEAST_TOKENS })).learning).toMatchObject({ on: true, cap: LEAST_TOKENS, least: LEAST_TOKENS, waits: 'battery' });
     expect((await ask<{ learning: LearningView }>({ kind: 'learning-set', on: false, cap: 200_000 })).learning).toMatchObject({ on: false, cap: 200_000 });
     expect(await view()).not.toHaveProperty('waits');
     power.on = true;
@@ -270,6 +271,17 @@ describe('when it begins by itself', () => {
     // Another day has its own.
     later(24 * 3600_000);
     await until(() => learnt().length === 2);
+  });
+
+  it('fewer tokens a day than one needs, written in the settings by hand, are what they are, and stay as written', async () => {
+    const { ready, later, beats, view, ask, home, sessionsBegun } = world({ settings: { cap: 50_000 } });
+    await ready();
+    later(IDLE_MS);
+    await beats();
+    expect(await view()).toMatchObject({ on: true, cap: 50_000, spent: 0, waits: 'spent' });
+    expect((await ask<{ learning: LearningView }>({ kind: 'learning-set', web: true })).learning).toMatchObject({ web: true, cap: 50_000 });
+    expect(JSON.parse(readFileSync(join(home.root, 'settings.json'), 'utf8'))).toMatchObject({ learning: { cap: 50_000 } });
+    expect(sessionsBegun()).toEqual([]);
   });
 });
 
