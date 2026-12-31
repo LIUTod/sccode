@@ -329,6 +329,41 @@ describe('a task done again', () => {
     expect([readFileSync(join(now, 'notes.txt'), 'utf8'), existsSync(project)]).toEqual([stood, false]);
   });
 
+  it('tried from a folder called as that of another skill of the home: each has its own files, and all runs have the other alike', async () => {
+    /** A skill that goes by another name than its folder. */
+    const under = (at: string, folder: string, name: string): string => {
+      const its = skill(at, folder, `How ${name} is done.`);
+      writeFileSync(join(its, 'SKILL.md'), `---\nname: ${name}\ndescription: How ${name} is done.\n---\n`);
+      writeFileSync(join(its, `${name}.sh`), `echo ${name}\n`);
+      return its;
+    };
+    let looks = false;
+    /** What lies in the folders of skills, by run: the first line it was told of each is its own name. */
+    const there: string[][] = [];
+    const lists: Way = (step, request) => {
+      if (step === 0) return shell(`cd '${skillsAt(request)}' && ls -d */*.sh */*/*.sh`);
+      there.push([tells(request, 'open-gate') ? 'open-gate' : tells(request, 'poems') ? 'poems' : 'none', ...(textOf(request).match(/^[\w./-]+\.sh$/gm) ?? []).sort()]);
+      return said('Done.');
+    };
+    const { root, redo, requests } = await setup(
+      { 'open-gate': lists, poems: lists },
+      {
+        before: (home) => {
+          under(home.skills, 'release', 'ship');
+          // Several in one folder, called as the other that is tried but for its case.
+          under(join(home.skills, 'Kit'), 'inner', 'inner');
+        },
+        without: (step, request) => (looks ? lists(step, request) : theHardWay(step, request)),
+      },
+    );
+    looks = true;
+    const from = requests.length;
+    await redo({ with: [under(join(root, 'one'), 'release', 'open-gate'), under(join(root, 'two'), 'kit', 'poems')], times: 1 });
+    for (const request of requests.slice(from).filter(doesIt)) expect(['ship', 'inner'].filter((name) => tells(request, name))).toEqual(['ship', 'inner']);
+    const others = ['other-Kit/inner/inner.sh', 'other-release/ship.sh'].map((one) => (['linux'].includes(process.platform) ? one.replace('other-Kit', 'Kit') : one));
+    expect(there).toEqual([['none', ...others], ['open-gate', ...[...others, 'release/open-gate.sh'].sort()], ['poems', ...[...others, 'kit/poems.sh'].sort()]]);
+  });
+
   it('what reaches beyond this computer is refused there, asks no one, and is said', async () => {
     const asked = vi.fn(async () => true);
     let at = '';

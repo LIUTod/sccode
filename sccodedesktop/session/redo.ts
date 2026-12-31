@@ -33,6 +33,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fromHome, holdsKeys, inside, real, toGate, type Lock } from '@sccode/hands';
 import { tokensOf, type Line, type SessionFact } from '@sccode/home/format';
 import { endsWhole, farAt, listSessions, openHome, readRecord, rulesNow, sessionFolder, type Home, type Rule } from '@sccode/home/store';
+import { asCompared } from '@sccode/home/within';
 import type { Hand, HandContext, HandResult, Model } from '@sccode/kernel';
 import { outcomes } from '@sccode/ruler/outcomes';
 import { judgeRedo, together, type Came, type RedoneTask, type RunCount } from '@sccode/ruler/redo';
@@ -448,9 +449,18 @@ export function openRedo(setup: RedoSetup): Redo {
       // Where the system lets no link be made (Windows), the rest without them.
       await cp(from, to, kept).catch(() => cp(from, to, { ...kept, filter: async (one) => !(await lstat(one)).isSymbolicLink() })).catch(() => undefined);
     };
+    // One that is tried lies under the name of its folder: what the home has there goes by another, in all runs alike.
+    const tryNames = new Set(tried.map((other) => asCompared(basename(other.folder))));
+    const taken = new Set([...tryNames, ...readdirSync(home.skills).map(asCompared)]);
+    const placeOf = (folder: string): string => {
+      const [first = '', ...rest] = relative(home.skills, folder).split(sep);
+      let name = first;
+      while (tryNames.has(asCompared(first)) && taken.has(asCompared(name))) name = `other-${name}`;
+      return join(its.skills, name, ...rest);
+    };
     for (const skill of usable(findSkills({ home, folders: [], project: paths, user: undefined }))) {
       if (skill.place !== 'home' || tried.some((other) => other.name === skill.name || other.folder === real(skill.folder))) continue;
-      await laid(real(skill.folder), join(its.skills, relative(home.skills, skill.folder)));
+      await laid(real(skill.folder), placeOf(skill.folder));
     }
     for (const file of one?.files ?? []) {
       const to = join(its.skills, basename(one!.folder), file.path);
