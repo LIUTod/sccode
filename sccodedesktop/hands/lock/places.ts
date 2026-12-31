@@ -61,6 +61,8 @@ export interface Where {
   readonly user?: string;
   /** More places the person said may be written. */
   readonly alsoWritable?: readonly string[];
+  /** The home this one lies in, where a task is done again with a home of its own (`session/redo.ts`): shut as this one is. */
+  readonly outer?: string;
   /** The project lies on a server: what stands here for that one's root (`home/store/far.ts`), the project in it. */
   readonly far?: string;
 }
@@ -174,6 +176,7 @@ function serviceSockets(home: string): string[] {
 export function placesFor(where: Where): Places {
   const user = where.user ?? homedir();
   const home = real(where.home);
+  const homes = [home, ...(where.outer === undefined ? [] : [real(where.outer)])];
   const project = real(where.project);
   // What is above the folder that stands for one on a server is sccode's own.
   const repository = where.far === undefined ? repositoryOver(project, user, real) : undefined;
@@ -184,10 +187,10 @@ export function placesFor(where: Where): Places {
     // The rest of the server is no wall for lying in the home here: it is asked about, like all outside a project.
     ...(far === undefined ? {} : { kept: [far] }),
     scratch: [...temporary().flatMap(ownFolder), ...(far === undefined ? [] : [['tmp'], ['var', 'tmp'], ['private', 'tmp'], ['private', 'var', 'tmp']].map((name) => join(far, ...name)))],
-    walls: [home],
+    walls: homes,
     fixed: above(home),
-    unreadable: UNREADABLE.map((name) => join(home, name)),
-    closed: serviceSockets(where.home),
+    unreadable: homes.flatMap((one) => UNREADABLE.map((name) => join(one, name))),
+    closed: [where.home, ...(where.outer === undefined ? [] : [where.outer])].flatMap(serviceSockets),
   };
 }
 

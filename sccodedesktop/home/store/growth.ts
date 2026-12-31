@@ -240,7 +240,7 @@ export const readGrowth = (home: Home): readonly GrowthLine[] => looked(home).li
 export const growthNow = (home: Home): Growth => looked(home).now;
 
 /** The file's last byte, to see whether a crash cut its last line off. */
-function endsWhole(file: string): boolean {
+export function endsWhole(file: string): boolean {
   if (!existsSync(file)) return true;
   const { size } = statSync(file);
   if (size === 0) return true;

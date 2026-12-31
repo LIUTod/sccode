@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, thereIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
+import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, thereIn, type ToolDeclaration, type Read, type SessionFact, type ShownPage, type SnapshotFact } from '@sccode/home/format';
 import { farAt, mend, openHistory, openWriter, readRecord, rulesNow, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
 import { badArguments, browserHands, Browsing, carryingHands, defaultShell, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, type SearchSetup, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
@@ -61,6 +61,7 @@ import { restoring, type Otherwise, type Restoring, type StillRunning, type Undo
 import { openServices, type ServiceNow } from './services.ts';
 import { openSnapshots, shared, takenIn, type Snapshots, type Taken } from './snapshot.ts';
 import { repositories, type Run } from './repository.ts';
+import { openRedo } from './redo.ts';
 import { notCommitted, writtenHere } from './standby.ts';
 import { patience, turnsTo, type StandIn } from './standin.ts';
 import { forSpeaker, modelOf } from './speaker.ts';
@@ -179,6 +180,8 @@ export interface SessionSetup {
   readonly serviceWaitMs?: number;
   /** Done before a turn can run anything in this project, or in a folder beside it: what has to be known of it as the person left it. */
   readonly before?: (project: string) => Promise<void>;
+  /** A task of another session done again, in a copy of its project and with a home of its own that lies in this one, `outer` (`redo.ts`). */
+  readonly again?: { readonly of: NonNullable<SessionFact['again']>; readonly outer: string };
   /** A new session's: the folders beside its project it begins with (`folders.ts`), as far as they can still be. */
   readonly folders?: readonly string[];
   /** The person's servers (`servers.ts`), of which it works on those it is joined to. */
@@ -542,7 +545,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const app = setup.app ?? 'sccode';
   // A copy of the project (`copies.ts`): it works there, and what it learns is about the project itself.
   const copy = copyAt(setup.home, project);
-  const writer: Writer = openWriter(setup.home, id, { kind: 'session', at: clock().toISOString(), format: 1, id, project, ...(copy === undefined ? {} : { copy: copyFact(copy) }), app, parent: setup.member === undefined ? null : { session: setup.member.session, call: setup.member.call, name: setup.member.name }, from: setup.from ?? null }, setup.io, had);
+  const writer: Writer = openWriter(setup.home, id, { kind: 'session', at: clock().toISOString(), format: 1, id, project, ...(copy === undefined ? {} : { copy: copyFact(copy) }), ...(setup.again === undefined ? {} : { again: setup.again.of }), app, parent: setup.member === undefined ? null : { session: setup.member.session, call: setup.member.call, name: setup.member.name }, from: setup.from ?? null }, setup.io, had);
   const folder = writer.folder;
   // The project may lie on a server: its files and commands are there then (`farground.ts`), all else of the session here.
   const place = farAt(setup.home, project);
@@ -875,7 +878,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const way = (): Way | undefined => (serversNow().length === 0 ? undefined : route?.way());
   /** Those worked in now: one that is not there, or that something has taken the place of, waits until it is back. */
   const folders = (): readonly string[] => (memberOf === undefined ? added.filter(isThere) : usable(setup.leadFolders?.() ?? [], ground));
-  const table = placesFor({ project, home: setup.home.root, ...(far === undefined ? {} : { far: far.place.root }), ...(copy === undefined ? {} : { alsoWritable: gitsPlaces(copy) }) });
+  const table = placesFor({ project, home: setup.home.root, ...(setup.again === undefined ? {} : { outer: setup.again.outer }), ...(far === undefined ? {} : { far: far.place.root }), ...(copy === undefined ? {} : { alsoWritable: gitsPlaces(copy) }) });
   /** What is kept of how things were before the turn at work: its snapshot, and what the person changed in the home. Begun with the turn; it never fails. */
   let ready: Promise<unknown> = Promise.resolve();
   const untilReady = async (signal: AbortSignal): Promise<void> => {
@@ -1345,6 +1348,29 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const stoppable = hands.map((hand) => steps.under(checked(hand)));
 
   if (crew !== undefined) libraryHands.push(...crew.library);
+  /** Earlier tasks done again to try a skill; not by a member, nor in a run of one. */
+  const redo =
+    memberOf !== undefined || setup.again !== undefined
+      ? undefined
+      : openRedo({
+          home: setup.home,
+          session: id,
+          project,
+          lock,
+          now,
+          run: repositories({ env: environment }).run,
+          ...(setup.user === undefined ? {} : { person: setup.user }),
+          model: () => next().speaking,
+          canSpend: () => canSpend(),
+          open({ home, project, outer, again }) {
+            const its = next();
+            const { app, limits, places, modelChoices, face, shell, env, timeZone, user, defaultTimeout, letGoMs, frontMs } = setup;
+            const same = Object.fromEntries(Object.entries({ app, limits, places, modelChoices, face, shell, env, timeZone, user, defaultTimeout, letGoMs, frontMs }).filter(([, value]) => value !== undefined));
+            // No one to ask, no snapshots: in the copy nothing deleted is a loss.
+            return openSession({ ...same, home, project, again: { of: again, outer }, model: its.model, window: its.window, ...(its.speaking === undefined ? {} : { modelName: its.speaking }), confinement, now: clock, mode: 'ask', snapshots: false, lost: async () => [], purse: () => canSpend() });
+          },
+        });
+  if (redo !== undefined) libraryHands.push(redo.hand);
 
   // The folders a service's settings open to it are opened as any folder is: the home's walls stand.
   const confineService = (argv: readonly string[], writes: readonly string[]): string[] => lock.confinement.wrap(argv, mode === 'read-only' ? readOnly(lock.places) : openedTo(lock.places, writes));
@@ -1941,8 +1967,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const its = spending(writer.lines());
     return (its.at(-1)?.sum ?? 0) - (its[upTo(its, from) - 1]?.sum ?? 0);
   };
-  /** What its members and the side questions asked of it spent from that moment on. */
-  const besideSince = (from: number): number => (crew?.spentSince(momentOf(from)) ?? 0) + sidesSpentSince(setup.home, id, momentOf(from));
+  /** What its members, the side questions asked of it and the tasks it had done again spent from that moment on. */
+  const besideSince = (from: number): number => (crew?.spentSince(momentOf(from)) ?? 0) + sidesSpentSince(setup.home, id, momentOf(from)) + (redo?.spentSince(momentOf(from)) ?? 0);
   /** Tokens spent since the budget was set, side questions counted in: the person's purse, not a goal's. */
   const spent = (): number => (budget === undefined ? 0 : ownSince(budget.from) + besideSince(budget.from));
   /** What a goal has used by now, the turn at work with it. */
@@ -3048,6 +3074,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         // The record cannot be written now: a later opening says of them that they were lost.
       }
       await crew?.close();
+      await redo?.close();
       await snapshots?.close();
       python.close();
       shell.close();

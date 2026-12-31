@@ -10,6 +10,7 @@ import type { Line, TurnReason } from '@sccode/home/format';
 import { real } from '@sccode/hands';
 
 import { capped, PAUSED_THEN, type Together } from '../allowance.ts';
+import { takeAwayLeft } from '../asitwas.ts';
 import { changesIn } from '../changes.ts';
 import { dayStart } from '../clock.ts';
 import { membersIn, type MemberView } from '../crew.ts';
@@ -634,6 +635,7 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
       try {
         settleShelf(home);
         purge(home, now);
+        void takeAwayLeft(home);
       } catch {
         // The file cannot be read now: nothing is removed. Asking for the lists says what is wrong.
         purged = '';

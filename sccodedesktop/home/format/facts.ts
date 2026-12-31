@@ -51,6 +51,8 @@ export interface SessionFact extends At {
     | null;
   /** `project` is a copy of the project `of`, made for a session to work in: its branch, the commit it began from, and what the project had that it has not (`left`: ignored by git, `more` of them besides; `waiting`: files not committed). */
   readonly copy?: { readonly of: string; readonly branch: string; readonly base: string; readonly left?: readonly string[]; readonly more?: number; readonly waiting?: number };
+  /** An earlier turn's task done once more in a copy of its project (`project`), to see how it goes: which turn, of which session, and with which skill, by its contents (none: without). */
+  readonly again?: { readonly session: string; readonly turn: number; readonly with?: string };
 }
 /** The project a session belongs to, also when it works in a copy of it. */
 export const belongsTo = (head: SessionFact): string => head.copy?.of ?? head.project;

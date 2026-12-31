@@ -58,6 +58,8 @@ const LIBRARY = [
   'goal.blocked',
   'goal.done',
   'goal.set',
+  // Whether a skill is any good had been told from how turns went after it, which takes weeks; an earlier task done again with it and without tells the same day (12-31).
+  'growth.redo',
   'jobs.list',
   'jobs.stop',
   'member',

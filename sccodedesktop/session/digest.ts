@@ -87,6 +87,8 @@ const SLICE_MS = 10;
 const PIECE = 4 << 20;
 /** Where a session keeps its side questions (`side.ts`). */
 const SIDES = 'sides';
+/** And where the runs of tasks it had done again are (`redo.ts`). */
+const REDONE = 'redone';
 /** The kinds a digest takes nothing from: passed over unread when a line plainly begins with one. */
 const PASSED = /^\{"kind":"(?:result|call|gate|shown|snapshot|forgot|command-end)"/;
 
@@ -326,10 +328,11 @@ export function openDigests(home: Home, zone: string): Digests {
         const aside = moved || shelf.is(id);
         if (catchUp(map, id, moved, aside) !== undefined) there.add(id);
         // Its side questions keep their records inside its folder: each a digest of its own, the session's like a member's.
-        const sides = join(folder, id, SIDES);
-        if (existsSync(sides)) {
+        for (const kind of [SIDES, REDONE]) {
+          const sides = join(folder, id, kind);
+          if (!existsSync(sides)) continue;
           for (const side of names(sides)) {
-            const inside = join(id, SIDES, side);
+            const inside = join(id, kind, side);
             const entry = catchUp(map, inside, moved, aside);
             if (entry === undefined) continue;
             entry.digest.lead = { session: id, name: side };

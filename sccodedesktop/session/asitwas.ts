@@ -17,13 +17,13 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { constants, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { constants, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { chmod, copyFile, lstat, mkdir, readdir, readFile, readlink, rm, stat, statfs, symlink, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { inside, real } from '@sccode/hands';
 import { holdsKeys } from '@sccode/hands/secrets';
-import { holderGone, thisProcess, type Home } from '@sccode/home/store';
+import { holderGone, homeAt, sessionFolder, thisProcess, type Home } from '@sccode/home/store';
 
 import { opened } from './copies.ts';
 import { EMPTY_TO_GIT, LOOK, LOOK_ENV } from './gitlook.ts';
@@ -43,6 +43,8 @@ export interface AsItWasSetup {
   readonly store: string;
   readonly tree: string;
   readonly hidden?: string;
+  /** The session that has it laid out: what is recorded beside it is that one's (`keepRecords`). */
+  readonly asks?: string;
   /** Whether the file system shares what is copied; tried without it. */
   readonly shares?: boolean;
   /** The most of what git ignores that is brought along. */
@@ -56,6 +58,8 @@ interface Most {
 export interface AsItWas {
   /** Where to work: the project's folder in the copy. */
   readonly project: string;
+  /** The folder it lies in: what else is there goes with it. */
+  readonly place: string;
   /** Lays it out, and again as it was at first whatever was done in it; gives what in it is not as it was then, in words. */
   lay(signal?: AbortSignal): Promise<readonly string[]>;
   remove(): Promise<void>;
@@ -87,7 +91,8 @@ async function each<T>(all: readonly T[], work: (one: T) => Promise<void>): Prom
   if (failed.length > 0) throw failed[0] as Error;
 }
 
-async function away(folder: string): Promise<void> {
+/** Takes a folder away with all that is in it. */
+export async function away(folder: string): Promise<void> {
   // What deletes a folder there may go through a link in it.
   if (process.platform === 'win32' && existsSync(folder)) await unlinked(folder);
   const clear = (): Promise<void> => rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -101,19 +106,35 @@ async function away(folder: string): Promise<void> {
   }
 }
 
-/** Takes away those whose program died before it did. */
+/** The runs a session had done (`redo.ts`), as a home of their own: the same store reads them. */
+export const runsOf = (home: Home, session: string): Home => ({ ...home, sessions: join(home.sessions, session, 'redone') });
+
+/** The records of runs, out of the home they had beside the copy and into the folder of the session that asked for them. */
+export function keepRecords(from: Home, home: Home, session: string): void {
+  if (!existsSync(from.sessions) || !existsSync(sessionFolder(home, session).dir)) return;
+  const to = runsOf(home, session).sessions;
+  mkdirSync(to, { recursive: true });
+  for (const one of readdirSync(from.sessions, { withFileTypes: true })) if (one.isDirectory() && !existsSync(join(to, one.name))) renameSync(join(from.sessions, one.name), join(to, one.name));
+}
+
+/** Takes away those whose program died before it did; what was recorded in them, and spent, is kept. */
 export async function takeAwayLeft(home: Home): Promise<void> {
   for (const name of await readdir(placeOf(home)).catch(() => [])) {
     if (!NAME.test(name)) continue;
     const place = join(placeOf(home), name);
-    let holder: Parameters<typeof holderGone>[0] = {};
+    let holder: Parameters<typeof holderGone>[0] & { readonly asks?: string } = {};
     try {
       holder = JSON.parse(readFileSync(join(place, HELD), 'utf8')) as typeof holder;
     } catch {
       // Cut short: named by nobody.
     }
-    // One in use on Windows stays until the next time.
-    if (holderGone(holder)) await away(place).catch(() => undefined);
+    if (!holderGone(holder)) continue;
+    try {
+      if (typeof holder.asks === 'string' && /^[\w-]+$/.test(holder.asks)) keepRecords(homeAt(join(place, 'home')), home, holder.asks);
+      await away(place);
+    } catch {
+      // In use (Windows): it stays until the next time.
+    }
   }
 }
 
@@ -122,7 +143,7 @@ export async function asItWas(setup: AsItWasSetup): Promise<AsItWas> {
   const project = real(setup.project);
   const place = join(placeOf(home), `redo-${randomBytes(4).toString('hex')}`);
   await mkdir(place, { recursive: true });
-  writeFileSync(join(place, HELD), JSON.stringify(thisProcess()));
+  writeFileSync(join(place, HELD), JSON.stringify({ ...thisProcess(), ...(setup.asks === undefined ? {} : { asks: setup.asks }) }));
 
   /** Asked, not told, and no program the repository names is run (`gitlook.ts`). */
   const ask = (cwd: string, args: readonly string[]): Promise<Ran> => run(cwd, 'git', [...LOOK, ...args], { env: LOOK_ENV, timeout: GIT_MS });
@@ -299,6 +320,7 @@ export async function asItWas(setup: AsItWasSetup): Promise<AsItWas> {
 
   return {
     project: its,
+    place,
     async lay(signal) {
       const goesOn = (): void => {
         if (signal?.aborted === true) throw new Error('stopped');
