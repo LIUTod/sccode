@@ -114,6 +114,21 @@ describe('running a command', () => {
   });
 });
 
+describe('git, which would ask an editor', () => {
+  it('a commit without a message says so at once, and leaves nothing locked; an editor a command names is used', async () => {
+    const { hand, project } = setup();
+    const env = 'export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null; ';
+    const id = '-c user.name=ann -c user.email=ann@example.com';
+    // Where the person's own is one that waits for keys.
+    await hand.run({ command: `${env}git init -q . && git config core.editor "sleep 60; false" && echo one > a.txt && git add a.txt` }, context().ctx);
+    const none = await hand.run({ command: `${env}git ${id} commit -a` }, context().ctx);
+    expect(none.text).toMatch(/empty commit message/i);
+    expect(existsSync(join(project, '.git', 'index.lock'))).toBe(false);
+    const named = await hand.run({ command: `${env}GIT_EDITOR='echo named >' git ${id} commit -a && git log --format=%s` }, context().ctx);
+    expect(named.text).toContain('named');
+  }, 30_000);
+});
+
 describe('long output', () => {
   it('keeps all of it in the session\'s files; the start and the end come back, and where the rest is', async () => {
     const { hand, files } = setup();

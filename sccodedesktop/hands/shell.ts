@@ -283,7 +283,7 @@ export function shellHand(setup: ShellSetup): ShellHand {
       if (far !== undefined) {
         let its: FarProcess;
         try {
-          its = await far.machine.start(command, cwd);
+          its = await far.machine.start(command, cwd, NO_EDITOR);
         } catch (error) {
           return { ok: false, text: `Not run: ${far.machine.name} cannot be reached: ${farWhy(error)}.` };
         }
@@ -306,7 +306,7 @@ export function shellHand(setup: ShellSetup): ShellHand {
       if (ctx.signal.aborted) return { ok: false, text: 'Not run: stopped.' };
       // Closed since it began (turned read-only while the person was asked, say): the decision was for before.
       if (closes !== seen) return { ok: false, text: `Not run: ${closedFor}.` };
-      const env = library === undefined ? base : library.environment(base, ctx.call);
+      const env = { ...(library === undefined ? base : library.environment(base, ctx.call)), ...NO_EDITOR };
       const child = started(argv, { cwd, env, verbatim: line.verbatim });
       const more = refused === undefined ? {} : { refused };
       // On Windows a program is started to look: only for a command that says it leaves something (`&`).
@@ -394,6 +394,13 @@ const MOST_JOBS = 16;
 /** What is said of a command whose connection ended before it did, as a line after what it printed. */
 const brokenOff = (when: ReturnType<FarProcess['broke']>, name: string): string | undefined =>
   when === undefined ? undefined : when === 'before' ? `(not run: ${name} could not be reached)` : `(the connection to ${name} broke while it ran: it is ended there once the server notices, and what it had done by then stands)`;
+
+/**
+ * For the model's commands: git asks no editor for a message or a list. Nobody can type in one that opens here, and it
+ * would hold the command, and the repository's lock, until it is stopped. A message that is wanted and missing is then
+ * said at once; a command can still name an editor of its own.
+ */
+const NO_EDITOR = { GIT_EDITOR: 'true' } as const;
 
 /** Starts a program of this computer for a command: the leader of a process group of its own, so a stop ends everything it started. */
 function started(argv: readonly string[], how: { readonly cwd: string; readonly env: Environment; readonly verbatim: boolean }): ChildProcess {
