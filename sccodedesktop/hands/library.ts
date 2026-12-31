@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import type { ToolDeclaration } from '@sccode/home/format';
 import type { HandResult } from '@sccode/kernel';
 
-import { ahead, type Way } from './servers/way.ts';
+import { ahead, commandFile, type Way } from './servers/way.ts';
 import type { Environment } from './shell.ts';
 import { listed, matching } from './usage.ts';
 
@@ -241,7 +241,7 @@ export async function openLibrary(handler: LibraryHandler, options: LibraryOptio
     const asGiven = process.platform === 'win32' ? "export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'\n" : '';
     writeFileSync(join(bin, 'sccode'), `#!/bin/sh\n${asGiven}ELECTRON_RUN_AS_NODE=1 exec ${shellQuoted(node)} ${shellQuoted(CLI)} "$@"\n`);
     chmodSync(join(bin, 'sccode'), 0o700);
-    writeFileSync(join(bin, 'sccode.cmd'), `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${node}" "${CLI}" %*\r\n`);
+    writeFileSync(join(bin, 'sccode.cmd'), commandFile([node, CLI], bin, { ELECTRON_RUN_AS_NODE: '1' }));
     await new Promise<void>((done, fail) => {
       server.once('error', fail);
       server.listen(address, () => {

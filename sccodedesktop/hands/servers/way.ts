@@ -5,7 +5,7 @@
  */
 
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { delimiter, join, win32 } from 'node:path';
 
 import { asBash } from '../gitbash.ts';
 import type { Environment } from '../shell.ts';
@@ -26,6 +26,22 @@ export interface Program {
 const single = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
 const psSingle = (text: string): string => `'${text.replaceAll("'", "''")}'`;
 
+/**
+ * A command file of Windows. cmd reads it in the system's code page and not in UTF-8: a path with other letters in it
+ * (the person's name in `C:\Users`) is named from the file's own folder, which cmd knows without reading it. Started by
+ * a quoted name it has that folder wrong, except inside a `call`. `set`: what the program is to have in its environment.
+ */
+export function commandFile(words: readonly string[], bin: string, set: Readonly<Record<string, string>> = {}): string {
+  const readAlike = (text: string): boolean => /^[\x20-\x7e]*$/.test(text);
+  const named = words.map((word) => {
+    const way = win32.relative(bin, word);
+    return readAlike(word) || win32.isAbsolute(way) || !readAlike(way) ? word.replaceAll('%', '%%') : `%here%${way.replaceAll('%', '%%')}`;
+  });
+  const lines = [...Object.entries(set).map(([name, value]) => `@set ${name}=${value}`), `@${named.map((word) => `"${word}"`).join(' ')} %*`];
+  const all = named.some((word) => word.startsWith('%here%')) ? ['@setlocal', '@call :here', ...lines, '@exit /b %errorlevel%', ':here', '@set "here=%~dp0"', '@exit /b'] : lines;
+  return all.map((line) => `${line}\r\n`).join('');
+}
+
 export function wayTo(folder: string, config: string, programs: Readonly<Record<string, Program>>): Way {
   const bin = join(folder, 'bin');
   mkdirSync(bin, { recursive: true, mode: 0o700 });
@@ -37,7 +53,7 @@ export function wayTo(folder: string, config: string, programs: Readonly<Record<
     writeFileSync(join(bin, name), `#!/bin/sh\n${asGiven}exec ${words.map(single).join(' ')} "$@"\n`);
     chmodSync(join(bin, name), 0o700);
     if (process.platform !== 'win32') continue;
-    writeFileSync(join(bin, `${name}.cmd`), `@${words.map((word) => `"${word}"`).join(' ')} %*\r\n`);
+    writeFileSync(join(bin, `${name}.cmd`), commandFile(words, bin));
     const call = `& ${words.map(psSingle).join(' ')} @args`;
     functions.push(`function ${name} { if ($MyInvocation.ExpectingInput) { $input | ${call} } else { ${call} } }`);
   }
