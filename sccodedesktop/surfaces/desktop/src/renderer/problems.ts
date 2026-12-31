@@ -62,6 +62,17 @@ const KNOWN: readonly Known[] = [
   [/^no model is set up$/, () => t('尚未设置模型'), 'whole'],
   [/^the model gave no message$/, () => t('模型的回复为空'), 'whole'],
   [/ is not a skill listed here$/, () => t('该技能已不存在')],
+  // Of what sccode learns by itself (`session/requests/learning.ts`).
+  [/^what learning may use today is spent$/, () => t('今天剩余的用量不足一次学习所需'), 'whole'],
+  [/^there is no project to learn from$/, () => t('没有可供学习的项目'), 'whole'],
+  [/^that is not there any more$/, () => t('该条目已不存在'), 'whole'],
+  [/^it cannot be put back here$/, () => t('该条目不能在此处恢复'), 'whole'],
+  [/^it cannot be taken out here$/, () => t('该条目不能在此处裁剪'), 'whole'],
+  [/^it is not in use already$/, () => t('该条目已不在使用'), 'whole'],
+  [/^the tokens a day are a whole number$/, () => t('每日上限须为大于 0 的整数'), 'whole'],
+  [/^sccode is closing$/, () => t('sccode 正在退出'), 'whole'],
+  // The service still at work is of a version before this window's.
+  [/^there is no request \S+$/, () => t('sccode 后台更新后可用'), 'whole'],
   // Of a conversation in another app.
   [/^this conversation is no longer there$/, () => t('原会话已不存在'), 'whole'],
   [/^nothing can be read in this conversation$/, () => t('会话中没有可读取的内容'), 'whole'],

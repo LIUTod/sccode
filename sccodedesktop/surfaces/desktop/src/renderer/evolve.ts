@@ -13,7 +13,6 @@ import { failure, type Asking } from './client.ts';
 import type { Held, Sift } from './evolvetree.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';
-import { causeOf } from './problems.ts';
 import { actions, onNotice } from './store.ts';
 
 export interface TreeView {
@@ -99,26 +98,26 @@ export function useEvolving(part: Part, connected: boolean): void {
   }, [part, connected]);
 }
 
-/** Asks the host to do something, its button waiting; what it could not do is said at the top. */
-async function doing(what: string, request: Asking): Promise<boolean> {
+/** Asks the host to do something, its button waiting; `undone`: what is said at the top when it could not. */
+async function doing(what: string, request: Asking, undone: string): Promise<boolean> {
   if (evolve.get().busy !== undefined) return false;
   evolve.set({ busy: what });
   const answer = await actions.ask(request);
   const problem = failure(answer);
-  actions.fail(t('更改未生效'), problem === undefined ? undefined : causeOf(problem));
+  actions.fail(undone, problem);
   take(answer);
   await fetchAll();
   evolve.set({ busy: undefined });
   return problem === undefined;
 }
 
-export const cutLimb = (limb: string): Promise<boolean> => doing(limb, { kind: 'limb-cut', limb });
-export const backLimb = (limb: string): Promise<boolean> => doing(limb, { kind: 'limb-back', limb });
-export const setLearning = (change: { readonly on?: boolean; readonly web?: boolean }): Promise<boolean> => doing('set', { kind: 'learning-set', ...change });
-export const learnNow = (): Promise<boolean> => doing('learn', { kind: 'learn-now' });
-export const stopLearning = (): Promise<boolean> => doing('learn', { kind: 'learn-stop' });
-export const dropWatch = (watch: string): Promise<boolean> => doing(watch, { kind: 'watch-drop', watch });
-export const answerFound = (found: string, yes: boolean): Promise<boolean> => doing(found, { kind: 'found-answer', found, yes });
+export const cutLimb = (limb: string): Promise<boolean> => doing(limb, { kind: 'limb-cut', limb }, t('未能裁剪'));
+export const backLimb = (limb: string): Promise<boolean> => doing(limb, { kind: 'limb-back', limb }, t('未能恢复'));
+export const setLearning = (change: { readonly on?: boolean; readonly web?: boolean }): Promise<boolean> => doing('set', { kind: 'learning-set', ...change }, t('更改未生效'));
+export const learnNow = (): Promise<boolean> => doing('learn', { kind: 'learn-now' }, t('未能开始学习'));
+export const stopLearning = (): Promise<boolean> => doing('learn', { kind: 'learn-stop' }, t('未能停止学习'));
+export const dropWatch = (watch: string): Promise<boolean> => doing(watch, { kind: 'watch-drop', watch }, t('未能移除'));
+export const answerFound = (found: string, yes: boolean): Promise<boolean> => doing(found, { kind: 'found-answer', found, yes }, yes ? t('未能采用') : t('未能忽略'));
 
 /** The tokens it may use in a day; answers why it could not be changed. */
 export async function setDayCap(cap: number): Promise<string | undefined> {

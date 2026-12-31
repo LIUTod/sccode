@@ -31,6 +31,21 @@ describe('why something could not be done', () => {
     setPrefs({ language: 'en' });
     expect(whyOf(raw)).toEqual({ why: english, raw });
   });
+  it.each([
+    ['what learning may use today is spent', '今天剩余的用量不足一次学习所需', 'what is left of today’s limit is less than one run needs'],
+    ['there is no project to learn from', '没有可供学习的项目', 'there is no project to learn from'],
+    ['that is not there any more', '该条目已不存在', 'the entry is no longer there'],
+    ['it cannot be put back here', '该条目不能在此处恢复', 'the entry cannot be restored here'],
+    ['it cannot be taken out here', '该条目不能在此处裁剪', 'the entry cannot be pruned here'],
+    ['it is not in use already', '该条目已不在使用', 'the entry is no longer in use'],
+    ['sccode is closing', 'sccode 正在退出', 'sccode is closing'],
+    ['the tokens a day are a whole number', '每日上限须为大于 0 的整数', 'the daily limit is a whole number above 0'],
+    ['there is no request learn-now', 'sccode 后台更新后可用', 'available once sccode’s background process is updated'],
+  ])('of learning, in both languages: %s', (raw, chinese, english) => {
+    expect(whyOf(raw)).toEqual({ why: chinese });
+    setPrefs({ language: 'en' });
+    expect(whyOf(raw)).toEqual({ why: english });
+  });
   it('another number of the system is not taken for a quota', () => {
     expect(whyOf('Unknown system error -6: Unknown system error -6, write').why).toBeUndefined();
     expect(whyOf('Unknown system error -1220, write').why).toBeUndefined();

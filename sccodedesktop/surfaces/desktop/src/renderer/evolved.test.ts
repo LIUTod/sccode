@@ -20,8 +20,10 @@ const limb = (id: string, more: Partial<LimbView> = {}): LimbView => ({ id, kind
 let grown: { limbs: LimbView[]; found: FoundView[]; began?: string } | undefined;
 let learning: LearningView | undefined;
 let details: Record<string, LimbDetail>;
+/** What it refuses, with why. */
+let refuses: Readonly<Record<string, string>> = {};
 const says = (request: Asked): object | undefined => {
-  const answer = said(request);
+  const answer = refuses[request.kind] === undefined ? said(request) : {};
   // As it comes over from the service: nothing of it is the host's own any more.
   return answer === undefined ? undefined : structuredClone(answer);
 };
@@ -52,7 +54,7 @@ const said = (request: Asked): object | undefined => {
   if (kind.startsWith('learn') || kind === 'watch-drop') return learning === undefined ? undefined : { learning };
   return {};
 };
-const settle = (): Promise<void> => act(() => answers(port, { says }));
+const settle = (): Promise<void> => act(() => answers(port, { says, wrong: ({ kind }) => refuses[kind] }));
 const all = (selector: string): PageElement[] => place.querySelectorAll(selector);
 const press = async (one: PageElement | null | undefined): Promise<void> => (await act(async () => one!.click()), settle());
 const button = (name: string): PageElement | undefined => all('button').find((one) => one.textContent === name);
@@ -89,6 +91,7 @@ beforeAll(async () => {
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
   asked = [];
+  refuses = {};
   grown = { limbs: [limb('tests', { at: at(1) }), limb('rule', { kind: 'rule', name: '先说结论', by: 'person', at: at(2), uses: undefined as never }), limb('old', { state: 'cut', at: at(9) })], found: [], began: '2020-11-02T04:00:00Z' };
   learning = { on: true, web: false, cap: 1_000_000, spent: 120_000, least: 60_000, watch: [{ id: 'w1', words: '发布后手动截图', why: 'repeated', times: 4, sessions: ['a', 'b'] }], runs: [{ at: at(1), session: 'S-night', tokens: 140_000, made: [{ id: 'tests', name: '运行测试' }], dropped: 0, ended: 'finished' }] };
   details = { tests: { id: 'tests', from: [{ words: '测试又没启动数据库', session: 'S1', title: '修复购物车', turn: 2, at: at(3) }], path: '/h/skills/tests/SKILL.md' } };
@@ -271,6 +274,39 @@ describe('the page of learning', () => {
     await press(place.querySelector('.ev-now button'));
     const { nav } = await import('./settings/nav.ts');
     expect(nav.get()).toMatchObject({ section: 'models', row: 'defaultModel' });
+  });
+
+  it('what could not be done is told by what it was, with why in the window’s words', async () => {
+    const [{ getState }, { answerFound, backLimb, cutLimb, dropWatch, learnNow, setLearning, stopLearning }] = await Promise.all([import('./store.ts'), import('./evolve.ts')]);
+    await open('keep');
+    const told = async (kind: string, why: string, does: () => Promise<boolean>): Promise<unknown> => {
+      refuses = { [kind]: why };
+      const done = does();
+      await settle();
+      expect(await done).toBe(false);
+      const { problem } = getState();
+      return [problem?.what, problem?.why, problem?.raw];
+    };
+    const gone = 'that is not there any more';
+    expect([
+      await told('learn-now', 'what learning may use today is spent', learnNow),
+      await told('learn-stop', 'sccode is closing', stopLearning),
+      await told('limb-cut', 'it cannot be taken out here', () => cutLimb('tests')),
+      await told('limb-back', 'it cannot be put back here', () => backLimb('old')),
+      await told('watch-drop', gone, () => dropWatch('w1')),
+      await told('found-answer', gone, () => answerFound('f1', true)),
+      await told('found-answer', gone, () => answerFound('f1', false)),
+      await told('learning-set', 'ENOSPC: no space left on device, write', () => setLearning({ on: false })),
+    ]).toEqual([
+      ['未能开始学习', '今天剩余的用量不足一次学习所需', []],
+      ['未能停止学习', 'sccode 正在退出', []],
+      ['未能裁剪', '该条目不能在此处裁剪', []],
+      ['未能恢复', '该条目不能在此处恢复', []],
+      ['未能移除', '该条目已不存在', []],
+      ['未能采用', '该条目已不存在', []],
+      ['未能忽略', '该条目已不存在', []],
+      ['更改未生效', '磁盘空间不足', ['ENOSPC: no space left on device, write']],
+    ]);
   });
 
   it('a service that does not learn: the notes are looked after as before', async () => {
