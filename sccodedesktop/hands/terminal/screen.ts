@@ -85,7 +85,7 @@ export class Screen {
   command: Command | undefined;
   /** Commands that ended so far, so a wait can tell the next one's end. */
   ended = 0;
-  /** Prompts the shell marked so far. */
+  /** Prompts the shell marked so far; of one that marks none, how often it told its folder, which it does with each. */
   prompts = 0;
   /** Called when the title, the folder, the prompt or the kind of screen changed. */
   onChange: () => void = () => undefined;
@@ -122,6 +122,7 @@ export class Screen {
       }
       // On Windows a drive comes as `/C:/a`, or as `/c/a` from Git's bash.
       this.cwd = setup.there === true ? folder : /^\/[A-Za-z]:\//.test(folder) ? folder.slice(1) : asWindows(folder);
+      if (this.at === 'unknown') this.prompts += 1;
       this.onChange();
       return true;
     });

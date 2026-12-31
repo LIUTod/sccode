@@ -96,6 +96,16 @@ const goesTo = (line: string, dialect: Dialect | undefined): readonly { readonly
   return [...rows].map(([row, way]) => ({ row, way }));
 };
 
+/** Where a shell on a server stands once it has gone these ways (`goesTo`) from a folder, by their words; `/` where only the shell knows. A variable that is set moves nothing. */
+const wentTo = (from: string, ways: string): string =>
+  ways
+    .split('\n')
+    .filter((way) => way !== '' && !/^(?:(?:export|local|readonly) +)?\w+=/.test(way))
+    .reduce<string | undefined>((at, way) => {
+      const to = /^cd +(?:-- +)?([^\s'"\\$`*?[\]{}~()<>|;&#!-][^\s'"\\$`*?[\]{}~()<>|;&#!]*)$/.exec(way)?.[1];
+      return to === undefined || (at === undefined && !to.startsWith('/')) ? undefined : posix.resolve(at ?? '/', to);
+    }, from) ?? '/';
+
 /** Characters that are keys, not text. */
 const CONTROL = /[\0-\x08\x0b\x0c\x0e-\x1f\x7f]/;
 
@@ -148,8 +158,11 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
    * `first`: how many of them came with the line that runs, which may have them in it.
    */
   const gone = new WeakMap<Terminal, { readonly prompts: number; readonly first: number; readonly ways: readonly string[] }>();
+  /** Of a shell that tells its folder with each prompt and no more: the prompt by which all that was entered will have run, where each line brings one. */
+  const due = new WeakMap<Terminal, number>();
   /** Notes where a line goes that is entered now. */
   const leaves = (one: Terminal, line: string): void => {
+    if (one.screen.at === 'unknown') due.set(one, Math.max(due.get(one) ?? 0, one.screen.prompts) + line.split('\n').length);
     // At a prompt that is marked, the line that runs next says so itself: all of it where it goes in as one paste, else its first row.
     const told = one.screen.at !== 'prompt' ? -1 : one.screen.bracketedPaste ? Infinity : 0;
     const ways = goesTo(line, dialectOf(one.shell)).flatMap(({ row, way }) => (row > told ? [way] : []));
@@ -157,6 +170,8 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     const had = gone.get(one) ?? { prompts: one.screen.prompts, first: 0, ways: [] };
     gone.set(one, { ...had, first: had.first + (told < 0 ? 0 : ways.length), ways: [...had.ways, ...ways] });
   };
+  /** Whether it is back at its prompt from all that was entered, as far as its prompts tell. */
+  const isBack = (one: Terminal): boolean => one.screen.at === 'prompt' || (one.screen.at === 'unknown' && one.screen.prompts >= (due.get(one) ?? Infinity));
   /**
    * What the shell may still go through before a line entered now, each from the folder it last told of: the line that
    * runs, then those behind it, of which one may have run for each prompt since. Empty when it stands where it says.
@@ -164,10 +179,23 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
   const goesFirst = (one: Terminal, dialect: Dialect | undefined): readonly string[] => {
     const { at, command, prompts } = one.screen;
     // A prompt drawn just now may be about to take one that waits.
-    if (at === 'prompt' && one.quiet > QUIET_MS) gone.delete(one);
+    if (isBack(one) && one.quiet > QUIET_MS) gone.delete(one);
     const { ways: waiting, prompts: since, first } = gone.get(one) ?? { ways: [], prompts, first: 0 };
     const now = at === 'running' ? goesTo(command?.line ?? '', dialect).map(({ way }) => way).join('') : '';
     return Array.from({ length: Math.min(waiting.length, prompts - since + first) + 1 }, (_, from) => `${now}${waiting.slice(from).join('')}`).filter((way) => way !== '');
+  };
+
+  /**
+   * Where a line entered at its prompt now will run. On a server nothing shuts it in, and it is asked about by that: of
+   * the folders the shell may stand in by then one outside the project, where there is one, else the highest. Where it
+   * never told of its folder that is `/`.
+   */
+  const standsIn = (one: Terminal, before: readonly string[]): string => {
+    const { cwd } = one.view();
+    if (far === undefined) return cwd;
+    if (one.screen.cwd === undefined) return '/';
+    const all = [cwd, ...before.map((ways) => wentTo(cwd, ways))];
+    return all.find((at) => at !== far.folder && !at.startsWith(`${far.folder}/`)) ?? all.reduce((highest, at) => (at.length < highest.length ? at : highest));
   };
 
   const whose = (one: Terminal): string => (one.by === 'person' ? "the person's" : one.session === setup.session ? 'yours' : "another session's");
@@ -286,13 +314,16 @@ export function terminalHands(setup: TerminalHandsSetup): Hand[] {
     const { unconfined } = one;
     const { opens = [] } = shutIn.get(one) ?? {};
     // A shell run inside this one may read lines in another way: nothing is vouched for by how this one would.
-    const its = readBy(one.shell, one.view().cwd);
+    // A prompt drawn just now may be about to take what waits, and does so at once: in a moment it is known where the shell stands.
+    if (far !== undefined && prompt && gone.has(one) && isBack(one)) await one.settled({ quietMs: QUIET_MS + 20, maxMs: SETTLE_MS, signal: ctx.signal });
+    const before = goesFirst(one, dialectOf(one.shell));
+    const its = readBy(one.shell, prompt ? standsIn(one, before) : one.view().cwd);
     const there = one.busy ? wayThere(one.front ?? '') : undefined;
     const shell = there !== undefined ? { cwd: its.cwd, dialect: 'posix' as const } : one.busy && its.dialect === 'posix' ? { cwd: its.cwd } : its;
     // On another machine a line is that machine's; what it says here holds as well: a rule may forbid it, and `ssh` may end before it is read.
     const read = entered === undefined || there === undefined ? entered : { ...entered, command: saidFromHere(there, entered.command), also: [...entered.also.map((each) => saidFromHere(there, each)), entered.command, ...entered.also] };
     // The same words delete something else where the shell will stand by then.
-    const line = read && { ...read, also: [...read.also, ...goesFirst(one, its.dialect).flatMap((way) => [entered!.command, ...entered!.also].map((each) => `${way}${each}`))] };
+    const line = read && { ...read, also: [...read.also, ...before.flatMap((way) => [entered!.command, ...entered!.also].map((each) => `${way}${each}`))] };
     const decision =
       prompt && line !== undefined
         ? await lock.check({ kind: 'run', ...line, unconfined, shell, typed: true, ...on, ...(one.agreed ? { agreed: true } : {}), ...(opens.length === 0 ? {} : { opens }) }, ctx.signal)

@@ -112,7 +112,21 @@ describe.skipIf(!canBeFar)('a terminal of the agent’s on a server', () => {
     await call('open', { command: 'sh' });
     await call('type', { terminal: 1, text: 'systemctl stop nginx', enter: true });
     expect(asked.at(-1)!.why).toBe('changes more of the server than the project: systemctl stop nginx');
+    // Where it went, the prompt it was started at does not tell.
+    for (const text of ['touch src/new', 'cd src', 'touch -c nothing', 'cd "$OLDPWD"']) await call('type', { terminal: 1, text, enter: true });
+    expect(asked).toHaveLength(1);
+    expect(await call('type', { terminal: 1, text: 'touch -c nothing', enter: true })).toMatchObject({ ok: false });
+    for (const text of [`cd ${its.folder}`, 'cd /usr']) await call('type', { terminal: 1, text, enter: true });
+    expect(await call('type', { terminal: 1, text: 'touch -c nothing', enter: true })).toMatchObject({ ok: false });
+    expect(asked.slice(1).map(({ why }) => why)).toEqual(Array(2).fill('changes more of the server than the project: touch -c nothing'));
     await call('type', { terminal: 1, text: 'exit', enter: true });
+    // What a script asks for, started in a folder of the project.
+    asked.length = 0;
+    writeFileSync(join(its.folder, 'src', 'asks.sh'), 'read a; echo "got $a"\n');
+    await call('type', { terminal: 1, text: 'cd src && sh asks.sh', enter: true });
+    expect((await call('type', { terminal: 1, text: 'y', enter: true })).text).toContain('got y');
+    await call('type', { terminal: 1, text: 'cd ..', enter: true });
+    expect(asked).toEqual([]);
     await call('type', { terminal: 1, text: `${node} box.mjs`, enter: true });
     asked.length = 0;
     const took = await call('type', { terminal: 1, text: "don't stop; look at the price page", enter: true });
@@ -136,6 +150,65 @@ describe.skipIf(!canBeFar)('a terminal of the agent’s on a server', () => {
     // The one that was open ended with its connection.
     await terminals.list()[0]!.settled({ until: () => false, maxMs: patience(25_000, 5000) });
     expect(terminals.list()[0]!.exited).toBeDefined();
+  }, atLeast(30_000));
+});
+
+/** Its `sh`, where there is no bash: as the system has it, and `dash`, which does not know bash's prompts. */
+const PLAIN = ['/bin/sh', '/bin/dash'].filter((path) => existsSync(path));
+describe.skipIf(!canBeFar)('a terminal of the agent’s where there is no bash', () => {
+  /** `mute`: a shell that shows its prompt as it is written. */
+  function plain(sh: string, mute = false) {
+    const all = setup();
+    const { machine } = all.its;
+    const [account, terminal] = [machine.account.bind(machine), machine.terminal.bind(machine)];
+    machine.account = async () => ({ ...(await account()), bash: false });
+    machine.terminal = async (folder) => {
+      const its = await terminal(folder);
+      return { ...its, argv: its.argv.map((one) => one.replaceAll('/bin/sh', sh).replaceAll('\\0044PWD', mute ? '\\0134\\0044PWD' : '\\0044PWD')) };
+    };
+    const type = (text: string): Promise<HandResult> => all.call('type', { terminal: 1, text, enter: true });
+    return { ...all, type };
+  }
+
+  it.each(PLAIN)('%s: a line is asked about where it stands, however it came there', async (sh) => {
+    const { its, asked, call, type, terminals } = plain(sh);
+    expect((await call('open', {})).text).toContain('on web-1, whose shell does not say whether a program runs');
+    await type('cd /usr');
+    expect(asked).toEqual([]);
+    expect(await type('touch -c nothing')).toMatchObject({ ok: false, text: expect.stringContaining('changes more of the server than the project: touch -c nothing') as string });
+    // Not by a word of the line that says so.
+    await type(`cd ${its.folder}`);
+    writeFileSync(join(its.folder, 'go.sh'), 'cd /usr\n');
+    asked.length = 0;
+    expect((await type('. ./go.sh')).text).toContain('· in /usr');
+    expect(terminals.list()[0]!.view().cwd).toBe('/usr');
+    expect(asked).toEqual([]);
+    expect(await type('touch -c nothing')).toMatchObject({ ok: false });
+    expect(asked.map(({ why }) => why)).toEqual(['changes more of the server than the project: touch -c nothing']);
+    // Back in the project, and to and fro in it, nothing is asked.
+    asked.length = 0;
+    writeFileSync(join(its.folder, 'src', 'asks.sh'), 'read a; echo "got $a"\n');
+    for (const line of [`cd ${its.folder}`, 'cd src && sh asks.sh']) await type(line);
+    expect((await type('y')).text).toContain('got y');
+    for (const line of ['cd ..', 'touch new']) await type(line);
+    expect(asked).toEqual([]);
+    expect(existsSync(join(its.folder, 'new'))).toBe(true);
+    // Entered while another runs: the prompt does not tell of it yet.
+    await type('sleep 4');
+    await type('cd /usr');
+    expect(await type('touch -c nothing')).toMatchObject({ ok: false });
+  }, atLeast(30_000));
+
+  it.each(PLAIN)('%s: where its prompt does not tell the folder, what does more than look is asked about', async (sh) => {
+    const { its, asked, call, type } = plain(sh, true);
+    await call('open', {});
+    expect((await type('ls')).text).toContain('src');
+    expect(asked).toEqual([]);
+    expect(await type('touch new')).toMatchObject({ ok: false });
+    expect(asked.map(({ why }) => why)).toEqual(['changes more of the server than the project: touch new']);
+    await type(`cd ${its.folder} && touch new`);
+    expect(asked).toHaveLength(1);
+    expect(existsSync(join(its.folder, 'new'))).toBe(true);
   }, atLeast(30_000));
 });
 

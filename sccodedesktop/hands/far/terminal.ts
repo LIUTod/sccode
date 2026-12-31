@@ -4,8 +4,8 @@
  *
  * - The person's is their own login shell, as any terminal of theirs on that server starts it.
  * - The agent's is bash without start-up files, with the marks of `terminal/shells.ts` in its prompt, so that what
- * stands at the prompt is known exactly, for the lock; where there is no bash, sh, which can mark nothing. What the
- * account's start-up files set is given to it, as to a command.
+ * stands at the prompt is known exactly, for the lock; where there is no bash, sh, whose prompt tells its folder and no
+ * more. What the account's start-up files set is given to it, as to a command.
  */
 
 import { BASH } from '../terminal/shells.ts';
@@ -20,6 +20,11 @@ export const inAnyShell = (script: string): string =>
 /** The person's: where the folder is not there any more the shell says so, and stands in the account's own. */
 export const personsThere = (folder: string): string => inAnyShell(`cd -- ${quoted(folder)}; exec "\${SHELL:-/bin/sh}" -l`);
 
+/** The folder, as bash's prompt tells it: `sh` works out what stands in its prompt each time it shows it. */
+const TELLS = '\x1b]7;file://$PWD\x07';
+/** Those that edit the line themselves are told that this takes no room in it; any other would show the signs for that. */
+const SH = [`export ENV= PS1='${TELLS}$ '`, `case "$BASH_VERSION$BB_ASH_VERSION" in ?*) PS1='\\[${TELLS}\\]$ ' ;; esac`, 'exec /bin/sh -i'];
+
 export const agentsThere = ({ folder, bash, env }: Pick<FarAccount, 'bash' | 'env'> & { readonly folder: string }): string =>
   inAnyShell(
     [
@@ -28,6 +33,6 @@ export const agentsThere = ({ folder, bash, env }: Pick<FarAccount, 'bash' | 'en
       ...(bash
         ? // Its own words come before the first prompt, not from a file: there is none of sccode's on the server.
           [`export HISTFILE=/dev/null SCCODE_PROMPT=${quoted(`unset PROMPT_COMMAND SCCODE_PROMPT\n${BASH}`)}`, `export PROMPT_COMMAND='eval "$SCCODE_PROMPT"'`, 'exec bash --noprofile --norc -i']
-        : ["export ENV= PS1='$ '", 'exec /bin/sh -i']),
+        : SH),
     ].join('\n'),
   );
