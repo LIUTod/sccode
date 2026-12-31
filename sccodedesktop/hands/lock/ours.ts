@@ -8,10 +8,10 @@
 import { homedir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 
-import { GOES, programOf, startedIn } from './danger.ts';
+import { GOES } from './danger.ts';
 import { looksOnly } from './looks.ts';
 import { inside, readable, real, writeVerdict, type Places } from './places.ts';
-import { commandsIn, type Dialect, type Word } from './reading.ts';
+import { commandsIn, programOf, startedIn, type Dialect, type Word } from './reading.ts';
 import { pathOf } from './secrets.ts';
 
 interface Named {

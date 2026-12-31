@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { commandsIn } from './reading.ts';
+import { commandsIn, type Handed } from './reading.ts';
 import { random, written } from './testing.ts';
 
 const texts = (line: string): string[][] | undefined => commandsIn(line)?.map((one) => one.words.map((word) => word.text));
@@ -35,6 +35,32 @@ describe('a command line, read', () => {
     const [sql, after] = commandsIn("psql shop <<'SQL'\nDROP TABLE orders;\nSQL\necho done")!;
     expect(sql!.input).toBe('DROP TABLE orders;');
     expect(after!.words.map((word) => word.text)).toEqual(['echo', 'done']);
+  });
+
+  it('what a command is handed by the others: through a pipe, by a process it reads from or is given as a file, by a word', () => {
+    /** Each command, with those on its input, those of each process it is given, and the word on its input. */
+    const handing = (line: string): string[] => {
+      const handed = new Map<number, Handed>();
+      const all = commandsIn(line, 'posix', handed)!;
+      expect(all).toEqual(commandsIn(line));
+      const names = (of: readonly number[]): string => of.map((start) => all.find((one) => one.start === start)!.words[0]!.text).join(' ');
+      return all.map((one) => {
+        const { by, files, said } = handed.get(one.start)!;
+        return `${one.words[0]!.text}: ${names(by)}${files.map((its) => ` (${names(its)})`).join('')}${said === undefined ? '' : ` <${said.text}>`}`;
+      });
+    };
+    expect(handing('a | b | c; d && e | f || g')).toEqual(['a: ', 'b: a', 'c: b', 'd: ', 'e: ', 'f: e', 'g: ']);
+    expect(handing('a |\n  b # c | d\ne')).toEqual(['a: ', 'b: a', 'e: ']);
+    expect(handing('(a; b | c) | d; { e; f; } | g')).toEqual(['a: ', 'b: ', 'c: b', 'd: a b c', 'e: ', 'f: ', 'g: e f']);
+    expect(handing('a | while read f; do b | c; if d; then e; fi; done | g; h')).toEqual(['a: ', 'read: a', 'b: a', 'c: b', 'd: a', 'e: a', 'g: read b c d e', 'h: ']);
+    expect(handing('for x in 1; do case $x in 1) a | b;; esac; done | c; d')).toEqual(['for: ', 'case: ', 'a: ', 'b: a', 'c: for case a b', 'd: ']);
+    expect(handing('while read f; do if read g; then a; fi; done < <(b | c); d')).toEqual(['read: b c', 'read: b c', 'a: b c', 'b: ', 'c: b', 'd: ']);
+    expect(handing('a < <(b); c <(d | e) <(f) | g')).toEqual(['a: b', 'b: ', 'c:  (d e) (f)', 'd: ', 'e: d', 'f: ', 'g: c']);
+    expect(handing('a | tee >(b) | c')).toEqual(['a: ', 'tee: a', 'b: tee', 'c: tee']);
+    expect(handing('a <<< "x y" -b; c <<< $X')).toEqual(['a:  <x y>', 'c:  <${X}>']);
+    // In a command that is worked out, as in the line itself.
+    expect(handing('a "$(b | c <<< d)" | e $(f <(g))')).toEqual(['a: ', 'b: ', 'c: b <d>', 'e: a', 'f:  (g)', 'g: ']);
+    expect(handing('f() { a | b; }; [[ $x =~ (y|z) ]] && c')).toContain('b: a');
   });
 
   it('the commands in a here-document whose mark is written plain are run; with a quoted mark it is text', () => {

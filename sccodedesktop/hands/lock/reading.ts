@@ -6,6 +6,8 @@
  * What cannot be read with certainty (a quote that never closes) is `undefined`.
  */
 
+import { basename } from 'node:path';
+
 export interface Word {
   /** The word as the program would receive it, when the shell adds nothing of its own. */
   readonly text: string;
@@ -40,6 +42,43 @@ export interface Command {
 
 export type Dialect = 'posix' | 'powershell';
 
+/** What a command is handed by the others on its line, each of those by where it begins. */
+export interface Handed {
+  /** On its input: by the stage right before it in the pipe, or by a process its input comes from (`< <( … )`). What is in a loop or a group has what that is handed. */
+  readonly by: readonly number[];
+  /** As files: the commands of each process that stands among its words (`<( … )`), in order. */
+  readonly files: readonly (readonly number[])[];
+  /** The word on its input (`<<< word`). */
+  readonly said?: Word;
+}
+/** What comes on the input of a part of a line: what that is handed itself, or else the part it is in. */
+interface Source {
+  own?: readonly number[];
+  readonly outer?: Source;
+}
+/** What can be given a process: a command, or a loop or group that has just ended. */
+interface Taker {
+  readonly input: Source;
+  readonly files: (readonly number[])[];
+  readonly said?: Word;
+}
+/** The line itself, or a loop, a condition, a group or a shell in it, with the pipe that is being read there. */
+interface Part {
+  readonly input: Source;
+  /** What comes out of the stage before; undefined in the first one. */
+  piped?: Source | undefined;
+  stage: number[];
+  readonly all: number[];
+  last?: Taker;
+  /** It began with a parenthesis; `process`: one given to a command as a file, or read from by it (`input`). */
+  readonly shell: boolean;
+  readonly process?: { readonly taker: Taker | undefined; readonly input: boolean };
+}
+const comes = (source: Source): readonly number[] => {
+  for (let one: Source | undefined = source; one !== undefined; one = one.outer) if (one.own !== undefined) return one.own;
+  return [];
+};
+
 /**
  * How a shell reads a line, by its name or path. Undefined for one that reads in a way of its own (fish, cmd): its lines
  * are read as a POSIX shell's, which is near enough to notice something in them, and never enough to vouch for them.
@@ -54,10 +93,14 @@ export function dialectOf(shell: string): Dialect | undefined {
 const BEFORE: ReadonlySet<string> = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', 'time']);
 /** Words that stand alone where a command would be. */
 const ALONE: ReadonlySet<string> = new Set(['fi', 'done', 'esac', '}']);
+/** Of them, those a loop, a condition or a group begins with. */
+const BEGINS = /^(?:if|while|until|\{)$/;
+const BEGINS_NAMED = /^(?:for|select|case)$/;
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*/;
 
-export function commandsIn(line: string, dialect: Dialect = 'posix'): readonly Command[] | undefined {
+/** `handed`: filled with what each command is handed, by where it begins. */
+export function commandsIn(line: string, dialect: Dialect = 'posix', handed?: Map<number, Handed>): readonly Command[] | undefined {
   const escape = dialect === 'powershell' ? '`' : '\\';
   const found: Command[] = [];
   /** Here-documents whose bodies come after the next line break. */
@@ -68,14 +111,52 @@ export function commandsIn(line: string, dialect: Dialect = 'posix'): readonly C
   let broken = false;
 
   let words: Word[] = [];
+  let said: Word | undefined;
 
-  const finish = (then: Command['then']): void => {
-    while (words.length > 0 && words[0]!.bare && BEFORE.has(words[0]!.text)) words.shift();
-    if (words.length === 1 && words[0]!.bare && ALONE.has(words[0]!.text)) words = [];
+  const takers = new Map<number, Taker>();
+  const parts: Part[] = [{ input: {}, stage: [], all: [], shell: false }];
+  const begin = (shell = false, process?: Part['process'], input?: Source): void => {
+    const top = parts.at(-1)!;
+    parts.push({ input: input ?? { outer: top.piped ?? top.input }, stage: [], all: [], shell, ...(process === undefined ? {} : { process }) });
+  };
+  const end = (): void => {
+    const { input, all, process } = parts.pop()!;
+    if (process === undefined) {
+      const top = parts.at(-1)!;
+      for (const one of all) {
+        top.stage.push(one);
+        top.all.push(one);
+      }
+      top.last = { input, files: [] };
+    } else if (process.input && process.taker !== undefined) process.taker.input.own = all;
+    else process.taker?.files.push(all);
+  };
+
+  /** `opens`: a parenthesis follows, which is in the same stage of the pipe. */
+  const finish = (then: Command['then'], opens = false): void => {
+    for (; words.length > 0 && words[0]!.bare && BEFORE.has(words[0]!.text); words.shift()) if (BEGINS.test(words[0]!.text)) begin();
+    if (words.length === 1 && words[0]!.bare && ALONE.has(words[0]!.text)) {
+      words = [];
+      if (parts.length > 1 && !parts.at(-1)!.shell) end();
+    }
     if (words.length > 0) {
-      found.push({ words, start: words[0]!.start, end: words.at(-1)!.end, then, within: [...within] });
+      if (words[0]!.bare && BEGINS_NAMED.test(words[0]!.text)) begin();
+      const { start } = words[0]!;
+      found.push({ words, start, end: words.at(-1)!.end, then, within: [...within] });
+      const top = parts.at(-1)!;
+      top.last = { input: { outer: top.piped ?? top.input }, files: [], ...(said === undefined ? {} : { said }) };
+      takers.set(start, top.last);
+      top.stage.push(start);
+      top.all.push(start);
     }
     words = [];
+    said = undefined;
+    if (opens) return;
+    const top = parts.at(-1)!;
+    // A line break right after a pipe does not end it.
+    if (then !== '|' && top.stage.length === 0) return;
+    top.piped = then === '|' ? { own: top.stage } : undefined;
+    top.stage = [];
   };
 
   /** Reads what is inside `$( … )` or backquotes as commands of their own; gives where it ends. It is to end before `until`. */
@@ -135,8 +216,18 @@ export function commandsIn(line: string, dialect: Dialect = 'posix'): readonly C
           depth -= 1;
           continue;
         }
-        const inside = commandsIn(line.slice(from, i), dialect);
+        const its = handed === undefined ? undefined : new Map<number, Handed>();
+        const inside = commandsIn(line.slice(from, i), dialect, its);
         if (inside === undefined) broken = true;
+        if (its !== undefined) {
+          // What a whole loop is handed is said of each command in it: moved once.
+          const moved = new Map<readonly number[], readonly number[]>();
+          const move = (all: readonly number[]): readonly number[] => {
+            if (!moved.has(all)) moved.set(all, all.map((n) => n + from));
+            return moved.get(all)!;
+          };
+          for (const [start, one] of its) handed!.set(start + from, { by: move(one.by), files: one.files.map(move), ...(one.said === undefined ? {} : { said: { ...one.said, start: one.said.start + from, end: one.said.end + from } }) });
+        }
         shells += 1;
         const own = shells;
         for (const one of inside ?? []) {
@@ -346,12 +437,22 @@ export function commandsIn(line: string, dialect: Dialect = 'posix'): readonly C
         at += line[at + 1] === '&' ? 2 : 1;
       }
     } else if (c === '(') {
-      finish(';');
+      finish(';', true);
+      const sign = line[at - 1];
+      if (sign === '<' || sign === '>') {
+        let before = at - 2;
+        while (before >= 0 && /[ \t]/.test(line[before]!)) before -= 1;
+        const { last, stage } = parts.at(-1)!;
+        // `>( … )` is handed what the command puts out.
+        if (sign === '<') begin(true, { taker: last, input: line[before] === '<' }, {});
+        else begin(true, { taker: undefined, input: false }, { own: stage.slice(-1) });
+      } else begin(true);
       shells += 1;
       within.push(shells);
       at += 1;
     } else if (c === ')') {
       finish(';');
+      if (parts.length > 1 && parts.at(-1)!.shell) end();
       within.pop();
       at += 1;
     } else if (c === '<' || c === '>') {
@@ -377,15 +478,20 @@ export function commandsIn(line: string, dialect: Dialect = 'posix'): readonly C
         // The number right before it (`2>&1`) is part of it.
         const last = words.at(-1);
         if (last !== undefined && last.end === at && last.bare && /^\d$/.test(last.text)) words.pop();
-        at += /^(?:<<<|>>|>\||>&|<&|<>|[<>])/.exec(line.slice(at))![0].length;
+        const sign = /^(?:<<<|>>|>\||>&|<&|<>|[<>])/.exec(line.slice(at))![0];
+        at += sign.length;
         if (line[at] === '(') continue;
         skipBlank();
-        if (at < line.length && !/[\s;&|()<>]/.test(line[at]!)) word();
+        if (at < line.length && !/[\s;&|()<>]/.test(line[at]!)) {
+          const its = word();
+          if (sign === '<<<') said = its;
+        }
       }
     } else words.push(word());
   }
   finish('');
   if (broken || awaited.length > 0) return undefined;
+  if (handed !== undefined) for (const [start, { input, files, said: its }] of takers) handed.set(start, { by: comes(input), files, ...(its === undefined ? {} : { said: its }) });
   return found.sort((a, b) => a.start - b.start);
 
   function skipBlank(): void {
@@ -430,4 +536,45 @@ export function plainly(line: string, dialect: Dialect | undefined, streams = fa
     }
   }
   return between.test(line.slice(at)) ? commands : undefined;
+}
+
+export const programOf = (text: string): string => basename(text.replace(/\\/g, '/')).replace(/\.(?:exe|cmd|bat|ps1)$/i, '').toLowerCase();
+
+/** Programs that only start another: their own options, and the ones that take a value. */
+export const STARTERS: Readonly<Record<string, ReadonlySet<string>>> = {
+  sudo: new Set(['-u', '--user', '-g', '--group', '-h', '--host', '-p', '--prompt', '-C', '-T', '-U', '-r', '-t', '-D']),
+  doas: new Set(['-u', '-C']),
+  env: new Set(['-u', '--unset', '-C', '--chdir', '-S']),
+  command: new Set(),
+  exec: new Set(['-a']),
+  nohup: new Set(),
+  builtin: new Set(),
+  nice: new Set(['-n', '--adjustment']),
+  ionice: new Set(['-c', '-n', '-p']),
+  stdbuf: new Set(['-i', '-o', '-e']),
+  timeout: new Set(['-k', '--kill-after', '-s', '--signal']),
+  gtimeout: new Set(['-k', '--kill-after', '-s', '--signal']),
+  caffeinate: new Set(['-t', '-w']),
+  time: new Set(),
+  npx: new Set(['-p', '--package']),
+  bunx: new Set(),
+  pnpx: new Set(),
+  uvx: new Set(['--from', '--with']),
+  dotenv: new Set(['-e', '-c']),
+};
+const SETS = /^[A-Za-z_][A-Za-z0-9_]*=/;
+
+/** A command as it is written, without the assignments before it and the programs that only start it; from one that is `until`, where one of them is. */
+export function startedIn(all: readonly Word[], until?: RegExp): readonly Word[] {
+  let words = all;
+  while (words.length > 0 && SETS.test(words[0]!.text)) words = words.slice(1);
+  for (;;) {
+    const program = programOf(words[0]?.text ?? '');
+    const valued = STARTERS[program];
+    if (valued === undefined || until?.test(program) === true) return words;
+    let next = 1;
+    while (next < words.length && (words[next]!.text.startsWith('-') || SETS.test(words[next]!.text))) next += valued.has(words[next]!.text) ? 2 : 1;
+    if (/^g?timeout$/.test(program)) next += 1;
+    words = words.slice(next);
+  }
 }

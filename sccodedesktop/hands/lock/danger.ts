@@ -12,12 +12,12 @@
 import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import * as own from 'node:path';
-import { basename, posix } from 'node:path';
+import type { posix } from 'node:path';
 
 import { asWindows } from '../gitbash.ts';
 import { hostAt, reachesOut, runThere } from './outward.ts';
 import { inside, real, writeVerdict, type Places } from './places.ts';
-import { commandsIn, type Command, type Dialect, type Word } from './reading.ts';
+import { commandsIn, programOf, startedIn, STARTERS, type Command, type Dialect, type Word } from './reading.ts';
 import { takenAwayInWindows } from './windows.ts';
 
 export type DangerKind =
@@ -242,50 +242,9 @@ async function globbed({ path: { join, sep }, names }: Lookup, path: string): Pr
   return found;
 }
 
-export const programOf = (text: string): string => basename(text.replace(/\\/g, '/')).replace(/\.(?:exe|cmd|bat|ps1)$/i, '').toLowerCase();
-
-/** Programs that only start another: their own options, and the ones that take a value. */
-const STARTERS: Readonly<Record<string, ReadonlySet<string>>> = {
-  sudo: new Set(['-u', '--user', '-g', '--group', '-h', '--host', '-p', '--prompt', '-C', '-T', '-U', '-r', '-t', '-D']),
-  doas: new Set(['-u', '-C']),
-  env: new Set(['-u', '--unset', '-C', '--chdir', '-S']),
-  command: new Set(),
-  exec: new Set(['-a']),
-  nohup: new Set(),
-  builtin: new Set(),
-  nice: new Set(['-n', '--adjustment']),
-  ionice: new Set(['-c', '-n', '-p']),
-  stdbuf: new Set(['-i', '-o', '-e']),
-  timeout: new Set(['-k', '--kill-after', '-s', '--signal']),
-  gtimeout: new Set(['-k', '--kill-after', '-s', '--signal']),
-  caffeinate: new Set(['-t', '-w']),
-  time: new Set(),
-  npx: new Set(['-p', '--package']),
-  bunx: new Set(),
-  pnpx: new Set(),
-  uvx: new Set(['--from', '--with']),
-  dotenv: new Set(['-e', '-c']),
-};
 const SHELLS: ReadonlySet<string> = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash']);
 /** What a shell goes to another folder by. */
 export const GOES = /^(?:cd|chdir|sl|set-location|pushd|push-location|popd|pop-location)$/;
-const SETS = /^[A-Za-z_][A-Za-z0-9_]*=/;
-
-/** A command as it is written, without the assignments before it and the programs that only start it; from one that is `until`, where one of them is. */
-export function startedIn(all: readonly Word[], until?: RegExp): readonly Word[] {
-  let words = all;
-  while (words.length > 0 && SETS.test(words[0]!.text)) words = words.slice(1);
-  for (;;) {
-    const program = programOf(words[0]?.text ?? '');
-    const valued = STARTERS[program];
-    if (valued === undefined || until?.test(program) === true) return words;
-    let next = 1;
-    while (next < words.length && (words[next]!.text.startsWith('-') || SETS.test(words[next]!.text))) next += valued.has(words[next]!.text) ? 2 : 1;
-    if (/^g?timeout$/.test(program)) next += 1;
-    words = words.slice(next);
-  }
-}
-
 /**
  * What of a line says where the shell stands once it has run: the folders it goes to, and the variables that may name
  * them. Of each, the row of the line it begins in. What a shell of its own does (`( … )`) stays in that one.

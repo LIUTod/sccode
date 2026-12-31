@@ -5,9 +5,9 @@
  * rules of this kind: a script that does such a thing inside is not seen.
  */
 
-import { assigned, MADE_THERE, programOf, startedIn, valueOf } from './danger.ts';
+import { assigned, MADE_THERE, valueOf } from './danger.ts';
 import { asService, KEEPS_LOG, looksOnly, UNTOLD } from './looks.ts';
-import { commandsIn, type Command, type Word } from './reading.ts';
+import { commandsIn, programOf, startedIn, type Command, type Word } from './reading.ts';
 import { holdsKeys, keysNamed, pathOf, THEIR_KEYS, type KeysNamed } from './secrets.ts';
 
 export interface FarGround {

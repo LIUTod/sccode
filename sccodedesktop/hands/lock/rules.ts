@@ -10,12 +10,11 @@ import { dirname, relative, isAbsolute } from 'node:path';
 
 import type { Rule } from '@sccode/home/store';
 
-import { programOf } from './danger.ts';
 import { MACHINE } from './farrun.ts';
 import type { Action } from './lock.ts';
 import { isOwn } from './opened.ts';
 import { inside, real } from './places.ts';
-import { commandsIn, plainly, type Command, type Dialect } from './reading.ts';
+import { commandsIn, plainly, programOf, type Command, type Dialect } from './reading.ts';
 import { holding, holdsKeys } from './secrets.ts';
 
 type Run = Extract<Action, { kind: 'run' }>;

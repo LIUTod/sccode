@@ -4,10 +4,9 @@
  * every mode: `df`, `systemctl status`, a log.
  */
 
-import { programOf, startedIn } from './danger.ts';
 import { looksOnly } from './looks.ts';
 import { looksThere } from './outward.ts';
-import { commandsIn, type Command, type Dialect, type Word } from './reading.ts';
+import { commandsIn, programOf, startedIn, type Command, type Dialect, type Word } from './reading.ts';
 import { looksAtWindows } from './windows.ts';
 
 export interface LockServer {
