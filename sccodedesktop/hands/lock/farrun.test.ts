@@ -108,6 +108,17 @@ describe('自动 on a server', () => {
     expect(await of('ask', 'cat ~/.ssh/id_rsa && systemctl restart nginx', asked[0]!.offers)).toBe('changes more of the server than the project');
   });
 
+  test('named by a variable or in a line for a shell, no leave to read another file is one to read it', async () => {
+    const rules: Rule[] = [{ allow: 'read', path: standsFor(place, `${PROJECT}/.env`) }];
+    expect(await of('ask', 'cat .env', rules)).toBe('free');
+    for (const command of ['F=.env.local; cat "$F"', 'cat .env; F=.env.local; cat "$F"', 'cat .env; bash -c "cat .env.local"', 'for f in .env*; do cat "$f"; done']) {
+      const { asked, run } = lock('ask', rules);
+      await run(command);
+      expect(asked[0]?.why, command).toMatch(/^print a file that holds keys/);
+      expect(asked[0]!.offers, command).toBeUndefined();
+    }
+  });
+
   test('entered in a terminal there, it is asked about as before, and for what it is', async () => {
     const said = async (line: string): Promise<string | undefined> => {
       const { asked, check } = lock('ask');
@@ -734,6 +745,29 @@ EOF`],
   ['free', 'sudo /usr/sbin/nginx -t'],
   ['free', '/usr/bin/cat /etc/nginx/nginx.conf'],
   ['free', '/usr/bin/tail -n 50 /var/log/app.log | /usr/bin/grep x'],
+  // A file that holds keys is one by whatever the line calls it, and is none where only its name is told.
+  ['ask', 'for f in .env .env.local; do cat "$f"; done'],
+  ['ask', 'for f in .env*; do echo "== $f"; cat "$f"; done'],
+  ['ask', 'F=.env; cat "$F"'],
+  ['ask', 'F=.env; grep KEY "$F" | head'],
+  ['ask', 'bash -c "cat .env"'],
+  ['ask', 'sudo cat .env'],
+  ['ask', 'cat ~/.my.cnf'],
+  ['ask', 'cat /etc/mysql/debian.cnf'],
+  ['ask', 'sudo cat /etc/ssl/private/site.key'],
+  ['ask', 'cd /etc/ssl/private && cat site.key'],
+  ['ask', 'cat /etc/ssl/private/*'],
+  ['ask', 'cat /etc/shadow*'],
+  ['free', 'F=.env.example; cat "$F"'],
+  ['free', 'F=.env; ls -l "$F"'],
+  ['free', 'ls -l .env'],
+  ['free', 'ls -l /etc/ssl/private'],
+  ['free', 'ls -l /etc/ssl/private/site.key'],
+  ['free', 'stat ~/.my.cnf'],
+  ['free', 'sudo ls -l /etc/shadow'],
+  ['free', 'find /etc -name shadow'],
+  ['free', 'for f in src/*.ts; do cat "$f"; done'],
+  ['free', 'F=.env; cp "$F" .env.bak'],
   // Only looking at the machine, and beside it what the same program changes.
   ['free', 'tail -f /var/log/app.log'],
   ['free', 'tail -100f /var/log/app.log'],

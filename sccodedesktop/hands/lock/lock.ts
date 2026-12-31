@@ -438,8 +438,10 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
     const marks = outward(action);
     if (marks.length > 0) return key(action, `reaches beyond the server: ${action.command}`, signal, undefined, { marks });
     const printed = keysIn(action);
-    // Named by a variable, the file is known to no rule.
-    if (beyond.length > 0 && keysFar(action.command, ground).length === 0) return key(action, `print a file that holds keys: ${action.command}`, signal, undefined, { marks: beyond.map(({ start, end }) => ({ start, end })), offers: [] });
+    // Named by a variable, or in a line for a shell of its own, the file is known to no rule.
+    const byPath = keysFar(action.command, ground);
+    const untold = beyond.filter((mark) => mark.keys === true && !byPath.some(({ start, end }) => start >= mark.start && end <= mark.end));
+    if (untold.length > 0) return key(action, `print a file that holds keys: ${action.command}`, signal, undefined, { marks: untold.map(({ start, end }) => ({ start, end })), offers: [] });
     if (printed.length > 0) return key(action, `print a file that holds keys: ${action.command}`, signal, undefined, { marks: printed.map(({ start, end }) => ({ start, end })), offers: printed.some(({ path }) => /[*?[]/.test(named(path))) ? [] : [...new Set(printed.map(({ path }) => path))].map((path): Rule => ({ allow: 'read', path })) });
     // A rule of theirs is about a command that is known.
     if (action.unread === true) return key(action, `run in a terminal, whose line does not show all that was typed: ${action.command}`, signal, undefined, { offers: [] });

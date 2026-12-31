@@ -5,6 +5,8 @@
  * rules of this kind: a script that does such a thing inside is not seen.
  */
 
+import { posix } from 'node:path';
+
 import { assigned, MADE_THERE, valueOf } from './danger.ts';
 import { fedBy, lineOf, looksFor, NO_ONES, runsFetched, runsHanded, startsForEach, textFor, workedOut } from './handed.ts';
 import { asService, DATABASE, KEEPS_LOG, looksOnly, MACHINE, UNTOLD } from './looks.ts';
@@ -92,7 +94,10 @@ const LOOKING = { cwd: '/', dialect: 'posix', user: '/', there: 'project' } as c
 /** Whether a line only looks there, and at no file that holds keys. `through`: it goes through folders, and prints of the files in them what it finds. */
 export function looksFar(line: string, ground: FarGround): { readonly through: boolean } | undefined {
   const seen = looksOnly(byName(line, ground), LOOKING);
-  if (seen === undefined || line.split(/[\s'"=:]+/).some((word) => holdsKeys(`/${word.replace(/[*?[\]]/g, '')}`) || THEIR_KEYS.test(word)) || THEIR_KEYS.test(ground.cwd)) return undefined;
+  if (seen === undefined) return undefined;
+  // A folder of nothing but keys counts as well: a line may go there first.
+  const kept = (word: string): boolean => holdsKeys(`/${word}`) || [word, `${word}/x`].some((one) => THEIR_KEYS.test(posix.resolve(ground.cwd, one)));
+  if (line.split(/[\s'"=:]+/).some((word) => kept(word) || kept(word.replace(/[*?[\]]/g, '')))) return undefined;
   return { through: seen.unnamed.length > 0 };
 }
 
@@ -129,8 +134,12 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
     return all;
   };
 
-  /** One that would only look, were it not for the keys in what it prints, is marked as that. */
-  const forWhat = (text: string, cwd: string, mark: Mark): Mark => (looksOnly(byName(text, { ...ground, cwd }), LOOKING) !== undefined && keysFar(text, { ...ground, cwd }).length > 0 ? { ...mark, keys: true } : mark);
+  /** What there is to say of a command that only looks: nothing, or that it prints keys; undefined when it does more. */
+  const looked = (text: string, cwd: string, mark: Mark): readonly Mark[] | undefined => {
+    const its = { ...ground, cwd };
+    if (looksOnly(byName(text, its), LOOKING) === undefined) return undefined;
+    return keysFar(text, its).length > 0 ? [{ ...mark, keys: true }] : [];
+  };
 
   const run = (text: string, from: string, range: Mark | undefined, depth: number): boolean => {
     // As long, and known.
@@ -241,7 +250,7 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
           // Asked with the keeper's rights, and only to look.
           const [client, ...asked] = startedIn(keeper).map(({ text: one }) => one);
           const asks = DATABASE.has(programOf(client ?? '')) && onlyAsks(programOf(client!), asked, textFor(line, command)?.text) && !asked.some((one) => /^(?:-[oL]|--(?:output|log-file|tee))/.test(one));
-          if (!asks && looksFar(written(keeper, source), { ...ground, cwd }) === undefined) found.push(forWhat(written(keeper, source), cwd, mark));
+          if (!asks) found.push(...(looked(written(keeper, source), cwd, mark) ?? [mark]));
           continue;
         }
         const words = asService(startedIn(its));
@@ -273,7 +282,11 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
             continue;
           }
         }
-        if (looksFar(written(its, source), { ...ground, cwd }) !== undefined) continue;
+        const seen = looked(written(its, source), cwd, mark);
+        if (seen !== undefined) {
+          found.push(...seen);
+          continue;
+        }
         if (program === 'for' || program === 'select') sets.set(rest[0]?.text ?? '', [...(sets.get(rest[0]?.text ?? '') ?? []), ...(rest[1]?.text === 'in' ? rest.slice(2).map((word) => valueOf(word, state, user, cwd) ?? (word.open ? begins(word.start, word.end, known, cwd) : undefined)) : [undefined])]);
         if (program === 'read') for (const { text: name } of rest) sets.set(name, [...(sets.get(name) ?? []), handedIn(command, known, cwd)]);
         if (/^(?:export|local|readonly|declare|typeset)$/.test(program)) command.words.forEach(remember);
@@ -295,7 +308,7 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
         const into = intoOf(program, rest, source);
         const named = TO_LAST.has(program) ? (into.length > 0 ? into : operands.slice(-1)) : [...operands, ...into];
         // Where nothing is named, it works where it stands.
-        if (outside(cwd) || named.some((word) => !word.open && (/^(?:\/|\.\.(?:\/|$))|\/\.\.(?:\/|$)/.test(word.text) || word.tilde) && leaves(word, known, cwd)) || (into.length > 0 ? into : writesIn(program, rest, operands)).some((word) => word.open && leaves(word, known, cwd))) found.push(forWhat(written(its, source), cwd, mark));
+        if (outside(cwd) || named.some((word) => !word.open && (/^(?:\/|\.\.(?:\/|$))|\/\.\.(?:\/|$)/.test(word.text) || word.tilde) && leaves(word, known, cwd)) || (into.length > 0 ? into : writesIn(program, rest, operands)).some((word) => word.open && leaves(word, known, cwd))) found.push(mark);
       }
       for (const [name, may] of sets) values.set(name, may);
       if (goes.length > 0) {
