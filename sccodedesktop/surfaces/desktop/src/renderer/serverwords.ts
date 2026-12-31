@@ -179,7 +179,7 @@ export function noteWords(note: ServerNote): { readonly words: string; readonly 
 export const newsWords = (news: ServerNews): string => noteWords(news).words;
 
 /** Under what is asked for there. */
-export const thereWords = (joins: boolean): string => `${joins ? t('批准后，此会话可以继续使用该服务器。') : ''}${t('服务器上的更改不能用“回退”还原。')}`;
+export const thereWords = (joins: boolean): string => `${joins ? t('批准后，此会话可以继续使用该服务器。') : ''}${t('服务器上的更改不能用「回退」还原。')}`;
 
 // ---------- the way in
 

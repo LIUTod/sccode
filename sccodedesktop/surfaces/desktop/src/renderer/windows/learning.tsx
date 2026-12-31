@@ -161,9 +161,9 @@ function Learns({ learning }: { readonly learning: LearningView }) {
   const { watch, runs } = learning;
   return (
     <>
-      <Part name={t('正在留意')} count={watch.length}>
+      <Part name={t('待学习的内容')} count={watch.length}>
         {watch.length === 0 ? (
-          <p className="part-none">{t('暂无。反复出错的步骤和重复提出的要求会列在此处。')}</p>
+          <p className="part-none">{t('暂无待学习的内容。反复出错的步骤和重复提出的要求会列在此处。')}</p>
         ) : (
           <ul className="ev-list" data-list="watch">
             {watch.map((one) => (

@@ -258,6 +258,7 @@ describe('the page of learning', () => {
     await open('keep');
     expect(switches()).toEqual(['自动记录 Agent 笔记 true', '自行学习 true', '允许上网查找 false']);
     expect(all('.ev-list').map((one) => one.textContent)).toEqual(['发布后手动截图提出 4 次 · 2 个会话移除', expect.stringContaining('新增或修改「运行测试」 · 14 万 token打开会话')]);
+    expect(place.querySelector('.ev-learn')!.textContent).toContain('待学习的内容1');
     expect([place.querySelector('[data-section="keep"]')!.parentNode !== null, all('.sections-low').map((one) => one.textContent)]).toEqual([true, ['已开启']]);
     expect(['tidy', 'lookBack'].every((one) => place.querySelector(`[data-act="${one}"]`) !== null)).toBe(true);
     expect(place.querySelector('.day-cap')!.textContent).toContain('今天已用 12 万 token');
@@ -301,7 +302,7 @@ describe('the page of learning', () => {
     await open('keep');
     expect(place.querySelector('.ev-now')!.textContent).toBe('正在使用电池，接通电源后开始。');
     await press(button('移除'));
-    expect([kinds('watch-drop'), all('.part-none').map((one) => one.textContent)]).toEqual([['watch-drop'], ['暂无。反复出错的步骤和重复提出的要求会列在此处。']]);
+    expect([kinds('watch-drop'), all('.part-none').map((one) => one.textContent)]).toEqual([['watch-drop'], ['暂无待学习的内容。反复出错的步骤和重复提出的要求会列在此处。']]);
   });
 
   it('today’s did not come to its end: the way to its session, and no word of the models', async () => {

@@ -369,14 +369,14 @@ function Tree({ limbs, began }: { readonly limbs: readonly LimbView[]; readonly 
         </div>
         <div className="page-none ev-none">
           <p>{t('暂无条目')}</p>
-          <small>{t('会话中的纠正、决定和反复出错的步骤会在此长成条目。')}</small>
+          <small>{t('会话中的纠正、决定和反复出错的步骤会在此记为条目。')}</small>
         </div>
       </>
     );
   return (
     <>
       <header className="ev-head">
-        <p>{t('会话中的纠正、决定和反复出错的步骤在此长成条目，每条注明来源、验证结果和使用次数。')}</p>
+        <p>{t('会话中的纠正、决定和反复出错的步骤在此记为条目，每条注明来源、验证结果和使用次数。')}</p>
         <div className="ev-sift">
           <Segmented label={t('显示的条目')} value={sift} onChange={(to) => (settled(), grove.set({ sift: to, at: undefined }))} options={SIFTS.map((value) => ({ value, name: name(value), count: count(value) }))} />
           {limbs.length > MANY || query !== '' ? <FindField className="ev-find" label={t('搜索进化清单')} value={query} onChange={(to) => (settled(), grove.set({ query: to, at: undefined }))} field={{ placeholder: t('搜索|limbs') }} /> : null}

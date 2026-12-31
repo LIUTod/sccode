@@ -2,16 +2,16 @@
 
 export const words: Readonly<Record<string, string>> = {
   // What a branch is, and where it stands.
-  '准则|limb': 'Rule',
+  '准则|limb': 'Instruction',
   '技能|limb': 'Skill',
   '定时任务|limb': 'Task',
   'Agent 笔记|limb': 'Note',
   '技能|short': 'Skills',
-  '准则|short': 'Rules',
+  '准则|short': 'Instructions',
   '笔记|short': 'Notes',
   '定时|short': 'Tasks',
   '在用|limb': 'In use',
-  '验证中|limb': 'Being tested',
+  '验证中|limb': 'On trial',
   '已裁剪|limb': 'Pruned',
   '运行 {n} 次|limb': 'run {n} {n|time|times}',
   '尚未使用|limb': 'not used yet',
@@ -20,7 +20,7 @@ export const words: Readonly<Record<string, string>> = {
   '{often}，最近一次：{when}': '{often}, last {when}',
 
   // The tree.
-  '会话中的纠正、决定和反复出错的步骤在此长成条目，每条注明来源、验证结果和使用次数。': 'Corrections, decisions and steps that kept failing in sessions grow into entries here, each with its source, its test result and how often it was used.',
+  '会话中的纠正、决定和反复出错的步骤在此记为条目，每条注明来源、验证结果和使用次数。': 'Corrections, decisions and steps that kept failing in sessions are recorded as entries here, each with its source, its verification result and how often it was used.',
   显示的条目: 'Entries shown',
   '全部|limbs': 'All',
   '自行学习无法读取：{why}': 'Automatic learning cannot be read: {why}',
@@ -33,13 +33,13 @@ export const words: Readonly<Record<string, string>> = {
   所有项目: 'All projects',
   '{date} 开始使用': 'In use since {date}',
   暂无条目: 'No entries yet',
-  '会话中的纠正、决定和反复出错的步骤会在此长成条目。': 'Corrections, decisions and steps that kept failing in sessions will grow into entries here.',
+  '会话中的纠正、决定和反复出错的步骤会在此记为条目。': 'Corrections, decisions and steps that kept failing in sessions are recorded as entries here.',
   '自行学习已关闭：在用的条目继续使用；空闲时不再回看会话、编写技能。': 'Automatic learning is off: entries in use stay in use; sessions are no longer looked back at and no skills are written while idle.',
   变化记录: 'Change history',
   '每次修改的时间、内容和依据，可单独撤销': 'When, what and why each change was made; each can be undone',
 
   // What stands behind a branch.
-  验证: 'Test',
+  验证: 'Verification',
   '使用|limb': 'Use',
   裁剪: 'Prune',
   未记录来源: 'No source recorded',
@@ -49,7 +49,7 @@ export const words: Readonly<Record<string, string>> = {
   '之后|proof': 'After',
   '{task}（无关任务）': '{task} (unrelated task)',
   '{steps}，测试未通过': '{steps}, tests failed',
-  '尚无验证结果。': 'No test result yet.',
+  '尚无验证结果。': 'No verification result yet.',
   '在项目副本中重做了 {n} 个以前的任务，有改善。': '{n} earlier {n|task|tasks} done again in a copy of the project, with better results.',
   '在项目副本中重做了 {n} 个以前的任务，没有明显差别。': '{n} earlier {n|task|tasks} done again in a copy of the project, with no clear difference.',
   '在项目副本中重做了 {n} 个以前的任务，结果变差。': '{n} earlier {n|task|tasks} done again in a copy of the project, with worse results.',
@@ -57,7 +57,7 @@ export const words: Readonly<Record<string, string>> = {
   '无法重做，按实际使用的情况判断；尚未使用。': 'Cannot be done again, so it is judged by actual use; not used yet.',
   '无法重做，按实际使用的情况判断：{n} 轮中，撤销、停止或纠正 {bad} 次。': 'Cannot be done again, so it is judged by actual use: undone, stopped or corrected {bad} {bad|time|times} in {n} {n|turn|turns}.',
   手动裁剪: 'Pruned manually',
-  '验证未通过，自动裁剪': 'Pruned automatically: did not pass its test',
+  '验证未通过，自动裁剪': 'Pruned automatically: did not pass verification',
   '由 Agent 裁剪': 'Pruned by the agent',
   '重做以前的任务，结果变差，自动裁剪': 'Pruned automatically: earlier tasks went worse with it',
   '{n} 轮中，撤销、停止或纠正 {bad} 次，自动裁剪': 'Pruned automatically: undone, stopped or corrected {bad} {bad|time|times} in {n} {n|turn|turns}',
@@ -71,7 +71,7 @@ export const words: Readonly<Record<string, string>> = {
   // Under an answer.
   '使用了技能{names}': 'Used the skill {names}',
   '新增技能{names}': 'Added the skill {names}',
-  '新增准则{names}': 'Added the rule {names}',
+  '新增准则{names}': 'Added the standing instruction {names}',
   '新增定时任务{names}': 'Added the scheduled task {names}',
 
   // On the workbench: a way found on the web.
@@ -90,7 +90,7 @@ export const words: Readonly<Record<string, string>> = {
   立即学习: 'Learn now',
   '正在开始…': 'Starting…',
   '停止|learn': 'Stop',
-  '空闲时回看会话和笔记，把反复出错的步骤和重复的做法写成技能或笔记；重做以前的任务来验证，结果变差的自动裁剪': 'When idle, looks back at sessions and notes, and turns steps that kept failing and repeated ways of working into skills or notes. Earlier tasks are done again to test them, and what makes them worse is pruned automatically',
+  '空闲时回看会话和笔记，把反复出错的步骤和重复的做法写成技能或笔记；重做以前的任务来验证，结果变差的自动裁剪': 'When idle, looks back at sessions and notes, and turns steps that kept failing and repeated ways of working into skills or notes. Earlier tasks are done again to verify them, and what makes them worse is pruned automatically',
   允许上网查找: 'Allow looking on the web',
   '使用没有登录信息的浏览器；含文件路径、邮箱、密钥或登录链接的搜索不会发出。已要求模型优先查阅官方文档、GitHub、开发者社区、博客和论文，搜索时不带项目名和代码。找到的列在工作台的「建议」，采用后才使用': 'Uses a browser with no sign-ins; a search that holds a file path, an email address, a key or a sign-in link is not sent. The model is asked to look first at official documentation, GitHub, developer communities, blogs and papers, and to leave project names and code out of its searches. What is found is listed under Suggestions on the workbench and used only once accepted',
   '自行学习每天最多使用的 token': 'Tokens automatic learning may use in a day',
@@ -103,8 +103,8 @@ export const words: Readonly<Record<string, string>> = {
   '每日上限至少为 {n} token，即一次学习所需的用量': 'The daily limit is at least {n} tokens, which is what one run needs',
   '今天的学习未完成，明天自动重试。': 'Today’s learning did not complete; it is retried tomorrow.',
   '没有可用的模型。': 'No model is available.',
-  正在留意: 'Watching',
-  '暂无。反复出错的步骤和重复提出的要求会列在此处。': 'None. Steps that keep failing and requests made again and again are listed here.',
+  待学习的内容: 'To learn from',
+  '暂无待学习的内容。反复出错的步骤和重复提出的要求会列在此处。': 'Nothing to learn from yet. Steps that keep failing and requests made again and again are listed here.',
   '移除「{name}」': 'Remove “{name}”',
   '失败 {n} 次': 'failed {n} {n|time|times}',
   '纠正 {n} 次': 'corrected {n} {n|time|times}',

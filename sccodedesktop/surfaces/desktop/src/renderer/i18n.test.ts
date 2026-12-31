@@ -107,6 +107,15 @@ describe('the window in two languages', () => {
     }
   });
 
+  it('one thing has one name, in English as in Chinese', () => {
+    const called = (shape: RegExp): string[] => Object.entries(EN).filter(([, english]) => shape.test(english)).map(([key]) => key).sort();
+    expect(Object.keys(EN).filter((key) => /试行|“|”/.test(key))).toEqual([]);
+    // Signing in; the login of the computer goes by the system's own name for it.
+    expect(called(/\blog(?:ged|ging|s)?[ -]?in\b/i)).toEqual(['未能写入系统的登录项：{why}', '登录后自动启动', '登录系统后在后台启动，不打开窗口']);
+    expect([EN['验证中|limb'], EN['验证中'], EN['新会话继续|acts'], EN['新增准则{names}']]).toEqual(['On trial', 'On trial', EN['新会话继续'], 'Added the standing instruction {names}']);
+    expect([EN['准则|limb'], EN['准则|short'], EN['验证']]).toEqual(['Instruction', 'Instructions', 'Verification']);
+  });
+
   it('no Chinese outside t() and phrase()', () => {
     expect(loose.map((place) => `${place.where} ${place.text}`)).toEqual([]);
   });

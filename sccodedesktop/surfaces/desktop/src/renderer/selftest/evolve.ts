@@ -52,7 +52,7 @@ export const walk: AreaWalk = {
     'evolve-found': '搜索：兩邊排滿，只留符合的', 'found-only': '每一條都符合', 'evolve-found-none': '沒有符合的：說明並可清除條件', 'none-back': '清除後大枝都回來',
     'evolve-cuts': '只看已裁剪的', 'cuts-only': '每一條都是裁剪掉的',
     'evolve-hundreds': '六百條全部列出，滾到底', 'hundreds-part': '打開時只畫看得到的一段', 'hundreds-smooth': '打開和滾動時沒有超過 50 毫秒的幀',
-    'evolve-learning': '自行學習：三個開關、每日上限、正在留意、最近的學習、Agent 筆記的整理', 'learning-all': '三個開關依次是記錄、學習、上網，上網是關的', 'learning-lists': '留意三項、學習三次，各帶按鈕', 'learning-notes': '立即整理、上次整理、筆記文件都在這一頁',
+    'evolve-learning': '自行學習：三個開關、每日上限、待學習的內容、最近的學習、Agent 筆記的整理', 'learning-all': '三個開關依次是記錄、學習、上網，上網是關的', 'learning-lists': '留意三項、學習三次，各帶按鈕', 'learning-notes': '立即整理、上次整理、筆記文件都在這一頁',
     'evolve-learning-dropped': '移除一項留意', 'dropped-one': '只少了那一項',
     'evolve-learning-now': '立即學習：說明正在學習，可以打開會話，可以停止', 'now-said': '頁名旁是「停止」，左邊寫著正在學習',
     'evolve-learning-waits': '停止後，說明為什麼不開始', 'waits-said': '寫著電池',
