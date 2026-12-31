@@ -96,7 +96,7 @@ export const words: Readonly<Record<string, string>> = {
   '自行学习每天最多使用的 token': 'Tokens automatic learning may use in a day',
   '正在使用电池，接通电源后开始。': 'On battery; starts when plugged in.',
   '无法确定是否接通电源，不会自动开始。': 'Cannot tell whether the computer is plugged in; does not start by itself.',
-  '有会话正在运行或等待处理，结束 20 分钟后开始。': 'A session is running or waiting for an answer; starts 20 minutes after it ends.',
+  '有会话正在运行或等待处理，结束后再开始。': 'A session is running or waiting for an answer; starts after it ends.',
   '距上次使用不足 20 分钟，满 20 分钟后开始。': 'Used less than 20 minutes ago; starts once 20 minutes have passed.',
   '暂无新增内容，有新增时开始。': 'Nothing new to learn from; starts when there is something new.',
   '今天剩余的用量不足一次学习所需的 {n} token，明天继续。': 'What is left of today’s limit is less than the {n} tokens one run needs; continues tomorrow.',

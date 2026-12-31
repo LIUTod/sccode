@@ -108,7 +108,7 @@ describe('learning', () => {
     const said = (waits: LearningView['waits']): string | undefined => waitsWords(waits, 60_000);
     expect([said('battery'), said(undefined)]).toEqual(['正在使用电池，接通电源后开始。', undefined]);
     expect((['busy', 'recent', 'nothing', 'spent', 'failed', 'model'] as const).map(said)).toEqual([
-      '有会话正在运行或等待处理，结束 20 分钟后开始。',
+      '有会话正在运行或等待处理，结束后再开始。',
       '距上次使用不足 20 分钟，满 20 分钟后开始。',
       '暂无新增内容，有新增时开始。',
       '今天剩余的用量不足一次学习所需的 6 万 token，明天继续。',

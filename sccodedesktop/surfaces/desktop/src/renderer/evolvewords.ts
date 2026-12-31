@@ -122,7 +122,7 @@ export function learntWords({ made, dropped, tokens: spent, ended }: LearntView)
 const WAITS: Readonly<Record<NonNullable<LearningView['waits']>, string>> = {
   battery: phrase('正在使用电池，接通电源后开始。'),
   power: phrase('无法确定是否接通电源，不会自动开始。'),
-  busy: phrase('有会话正在运行或等待处理，结束 20 分钟后开始。'),
+  busy: phrase('有会话正在运行或等待处理，结束后再开始。'),
   recent: phrase('距上次使用不足 20 分钟，满 20 分钟后开始。'),
   nothing: phrase('暂无新增内容，有新增时开始。'),
   spent: phrase('今天剩余的用量不足一次学习所需的 {n} token，明天继续。'),
