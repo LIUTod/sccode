@@ -33,7 +33,7 @@ export const words: Readonly<Record<string, string>> = {
   '{date} 开始使用': 'In use since {date}',
   暂无条目: 'No entries yet',
   '会话中的纠正、决定和反复出错的步骤会在此长成条目。': 'Corrections, decisions and steps that kept failing in sessions will grow into entries here.',
-  '自行学习已关闭：在用的条目继续使用，不再增加新条目。': 'Automatic learning is off: entries in use stay in use, and no new ones are added.',
+  '自行学习已关闭：在用的条目继续使用；空闲时不再回看会话、编写技能。': 'Automatic learning is off: entries in use stay in use; sessions are no longer looked back at and no skills are written while idle.',
   变化记录: 'Change history',
   '每次修改的时间、内容和依据，可单独撤销': 'When, what and why each change was made; each can be undone',
 
@@ -122,9 +122,9 @@ export const words: Readonly<Record<string, string>> = {
   笔记照常记录: 'Notes are still added',
   '会话中提到的偏好、决定和事实': 'Preferences, decisions and facts from sessions',
   行为准则照常遵守: 'Standing instructions still apply',
-  在对话中提出的新要求仍会写入: 'New requests made in a conversation are still added',
+  在对话中提出的新准则仍会写入: 'New instructions given in a conversation are still added',
   学会的技能照常使用: 'Learnt skills stay in use',
   进化清单中在用的条目不受影响: 'Entries in use are not affected',
-  不再增加新的技能: 'No new skills are added',
+  空闲时不再编写技能: 'No skills are written while idle',
   '不回看会话，不上网查找，不使用额外的 token': 'Sessions are not looked back at, the web is not searched, and no extra tokens are used',
 };

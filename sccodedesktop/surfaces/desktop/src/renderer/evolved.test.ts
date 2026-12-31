@@ -220,6 +220,15 @@ describe('the page of learning', () => {
     expect([switches().slice(1), place.querySelector('[data-act="web"] .switch')!.getAttribute('disabled') !== null, all('.ev-off li').length, all('.sections-low').map((one) => one.textContent), button('立即学习')]).toEqual([['自行学习 false', '允许上网查找 false'], true, 4, ['已关闭'], undefined]);
   });
 
+  it('switched off: only what is so is said to stop; notes, instructions and skills still come from conversations', async () => {
+    learning = { ...learning!, on: false };
+    await open('keep');
+    expect(all('.ev-off b').map((one) => one.textContent)).toEqual(['笔记照常记录', '行为准则照常遵守', '学会的技能照常使用', '空闲时不再编写技能']);
+    expect(all('.ev-off small').map((one) => one.textContent)[1]).toBe('在对话中提出的新准则仍会写入');
+    await open();
+    expect(all('.part-foot').map((one) => one.textContent)).toEqual(['自行学习已关闭：在用的条目继续使用；空闲时不再回看会话、编写技能。']);
+  });
+
   it('is begun and stopped by the person, and says that it is at work', async () => {
     await open('keep');
     await press(button('立即学习'));

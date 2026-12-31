@@ -186,7 +186,7 @@ function Off({ keeps }: { readonly keeps: boolean }) {
           {goes}
           <span>
             <b>{t('行为准则照常遵守')}</b>
-            <small>{t('在对话中提出的新要求仍会写入')}</small>
+            <small>{t('在对话中提出的新准则仍会写入')}</small>
           </span>
         </li>
         <li>
@@ -199,7 +199,7 @@ function Off({ keeps }: { readonly keeps: boolean }) {
         <li>
           <Icon name="x" />
           <span>
-            <b>{t('不再增加新的技能')}</b>
+            <b>{t('空闲时不再编写技能')}</b>
             <small>{t('不回看会话，不上网查找，不使用额外的 token')}</small>
           </span>
         </li>

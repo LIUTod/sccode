@@ -405,7 +405,7 @@ export function Evolved() {
       ) : (
         <Tree limbs={tree.limbs} began={tree.began} />
       )}
-      {off ? <p className="part-foot">{t('自行学习已关闭：在用的条目继续使用，不再增加新条目。')}</p> : null}
+      {off ? <p className="part-foot">{t('自行学习已关闭：在用的条目继续使用；空闲时不再回看会话、编写技能。')}</p> : null}
       <div className="ev-record">
         <More name={t('变化记录')} now={t('每次修改的时间、内容和依据，可单独撤销')} open={tree === null}>
           <Grown />

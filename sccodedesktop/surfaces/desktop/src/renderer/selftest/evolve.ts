@@ -56,7 +56,7 @@ export const walk: AreaWalk = {
     'evolve-learning-dropped': '移除一項留意', 'dropped-one': '只少了那一項',
     'evolve-learning-now': '立即學習：說明正在學習，可以打開會話，可以停止', 'now-said': '頁名旁是「停止」，左邊寫著正在學習',
     'evolve-learning-waits': '停止後，說明為什麼不開始', 'waits-said': '寫著電池',
-    'evolve-learning-off': '關掉自行學習：什麼照常，什麼停下', 'off-said': '四行說明；上網的開關也不能用', 'evolve-off-tree': '關掉後進化清單照常，底下一行說明不再增加',
+    'evolve-learning-off': '關掉自行學習：什麼照常，什麼停下', 'off-said': '四行說明；上網的開關也不能用', 'evolve-off-tree': '關掉後進化清單照常，底下一行說明空閒時不再學習',
     'evolve-line': '回答下面：使用了哪個技能，第幾次；新增了什麼', 'line-two': '兩行，各帶「查看」', 'line-none': '沒有用到時什麼都不顯示', 'evolve-line-open': '點「查看」：樹打開在那一條', 'line-opens': '那一條展開著，在看得到的地方，焦點在它上',
     'evolve-offer': '工作台的「建议」：找到的做法，前後對照、來源、忽略和採用', 'offer-there': '在同一個「建议」下，寫著現在和採用後', 'evolve-offer-taken': '採用：原地確認，可以查看', 'offer-taken': '進化清單裡多了這一條，正在驗證',
     'evolve-empty': '第一天：只有樹根，說明會長出什麼', 'empty-said': '沒有篩選，沒有搜索', 'evolve-failed': '讀不到時說明，變化記錄照常打開', 'failed-record': '每次修改的記錄還在，可以撤銷',
