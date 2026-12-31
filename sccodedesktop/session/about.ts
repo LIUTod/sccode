@@ -17,6 +17,7 @@ import { BACK_DAYS } from './friction.ts';
 import { MOST_REST_MS, restBeside } from './goal.ts';
 import { FRESH_NOTES } from './grow.ts';
 import { NOTES_CHARACTERS } from './known.ts';
+import { learningSettings } from './learning.ts';
 import { MODE_NAMES } from './prompt.ts';
 import { MOST_DRAFTS } from './reflect.ts';
 import { QUIET_MS } from './reviews.ts';
@@ -45,6 +46,11 @@ function settingsOf(home: Home): { readonly keeps: string; readonly looks: strin
 function draftingOf(home: Home): string {
   const { drafting } = growthNow(home);
   return drafting === 'going' ? 'It is on now' : drafting === 'paused' ? 'The person has turned it off' : 'It has stopped by itself';
+}
+
+function learningOf(home: Home): string {
+  const { on, web, cap } = learningSettings(home);
+  return on ? `It is on now, ${web ? 'with' : 'without'} the web, with up to ${count(cap)} tokens a day.` : 'It is off now.';
 }
 
 interface Topic {
@@ -117,7 +123,8 @@ export const TOPICS: readonly Topic[] = [
   {
     name: 'learning',
     says: 'what fails, is corrected or asked for again and again, and learning from it',
-    lines: () => [
+    lines: ({ home }) => [
+      `sccode can learn from what keeps going wrong by itself; only the person turns that on or off, says whether it may look at pages of the web, and how much it may spend in a day. ${learningOf(home)}`,
       `growth.account has it from the records and the notes of the last ${String(BACK_DAYS)} days, each with its sessions and turns: a step that failed the same way in several turns, what the person corrected, undid or stopped, and what they asked for on several days. It counts, and judges nothing.`,
     ],
   },

@@ -29,9 +29,18 @@ describe('settings.json', () => {
     expect(readSettings(at).memory?.keep).toBe(false);
   });
 
+  it('learning has its own section, one field changed at a time', () => {
+    const at = home();
+    changeSettings(at, { learning: { web: true } });
+    changeSettings(at, { learning: { cap: 50_000 } });
+    expect(readSettings(at)).toEqual({ learning: { web: true, cap: 50_000 } });
+    changeSettings(at, { learning: { cap: undefined } });
+    expect(readSettings(at)).toEqual({ learning: { web: true } });
+  });
+
   it('a file that cannot be used says why, and is not written over', () => {
     const at = home();
-    for (const broken of ['{ "memory": ', '[]', '{ "memory": { "keep": "no" } }', '{ "memory": true }', '{ "background": { "awake": "often" } }', '{ "background": [] }']) {
+    for (const broken of ['{ "memory": ', '[]', '{ "memory": { "keep": "no" } }', '{ "memory": true }', '{ "background": { "awake": "often" } }', '{ "background": [] }', '{ "learning": { "on": 1 } }', '{ "learning": { "web": "yes" } }', '{ "learning": { "cap": 0 } }', '{ "learning": { "cap": "much" } }']) {
       writeFileSync(join(at.root, 'settings.json'), broken);
       expect(() => readSettings(at), broken).toThrow(/settings\.json/);
       expect(() => changeSettings(at, { memory: { keep: true } }), broken).toThrow(/settings\.json/);

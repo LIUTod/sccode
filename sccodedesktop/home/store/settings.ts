@@ -30,6 +30,15 @@ export interface HomeSettings {
     /** Tokens their runs may spend in a day of the person's; no limit without it. */
     readonly cap?: number | undefined;
   };
+  /** The learning sccode does by itself (`session/learning.ts`). */
+  readonly learning?: {
+    /** On without it. */
+    readonly on?: boolean;
+    /** Whether it may look at pages of the web; off without it. */
+    readonly web?: boolean;
+    /** Tokens it may spend in a day of the person's; the program's own measure without it. */
+    readonly cap?: number | undefined;
+  };
 }
 
 const AWAKE: readonly unknown[] = ['mains', 'always', 'never', undefined];
@@ -45,10 +54,11 @@ export function readSettings(home: Home): HomeSettings {
   if (!existsSync(file(home))) return {};
   const raw = readJson(file(home));
   if (!object(raw)) throw new BadSettings(`${file(home)} needs { … }`);
-  const { memory, background, schedules } = raw;
+  const { memory, background, schedules, learning } = raw;
   if (memory !== undefined && (!object(memory) || !['keep', 'look'].every((one) => ['boolean', 'undefined'].includes(typeof memory[one])))) throw new BadSettings(`${file(home)}: memory needs { "keep": true or false, "look": true or false }`);
   if (background !== undefined && (!object(background) || !AWAKE.includes(background['awake']))) throw new BadSettings(`${file(home)}: background needs { "awake": "mains", "always" or "never" }`);
   if (schedules !== undefined && (!object(schedules) || !moment(schedules['paused']) || !moment(schedules['resumed']) || !amount(schedules['cap']))) throw new BadSettings(`${file(home)}: schedules needs { "paused": a time, "resumed": a time, "cap": tokens }`);
+  if (learning !== undefined && (!object(learning) || !['on', 'web'].every((one) => ['boolean', 'undefined'].includes(typeof learning[one])) || !amount(learning['cap']))) throw new BadSettings(`${file(home)}: learning needs { "on": true or false, "web": true or false, "cap": a number of tokens }`);
   return raw as HomeSettings;
 }
 
