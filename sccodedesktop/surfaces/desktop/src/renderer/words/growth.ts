@@ -83,6 +83,7 @@ export const words: Readonly<Record<string, string>> = {
   '恢复使用': 'Use again',
   // The line of steps.
   '开始使用|step': 'Started using sccode',
+  行为准则开头的说明文字已更新: 'The explanation at the top of the standing instructions was updated',
   '项目 {name} 的文件夹已移动，笔记随之移动': 'The folder of {name} was moved; its notes went with it',
   '项目 {from} 重命名为 {to}，笔记随之移动': 'Project {from} was renamed to {to}; its notes moved with it',
   'sccode 启动前已有的修改': 'Changes made before sccode started',

@@ -269,9 +269,9 @@ export function growthOf(lines: readonly GrowthLine[]): Growth {
       case 'seed':
         seed = line.hash;
         // Only what is known to be the person's own settles what was said before it.
-        if (line.by === 'unknown') break;
+        if (line.by !== 'person') break;
         back = 0;
-        if (line.by === 'person') settled = line.changed;
+        settled = line.changed;
         break;
       case 'paused':
         drafting = 'paused';

@@ -12,9 +12,10 @@ import { growthNow, keepGrowth, openHistory, openHome, readGrowth, type Home } f
 import type { Answer, Model, Request } from '@sccode/kernel';
 
 import { atLeast } from '../limits.ts';
-import { draftSeed, FRESH_NOTES, MOST_CHANGED, noticeSeed, toDraft, type Evidence } from './grow.ts';
-import { pastSession } from './testing.ts';
-import { beginTrial, judgeTrial, TRIAL_TURNS, trialOf } from './trial.ts';
+import { draftSeed, explainSeed, FRESH_NOTES, MOST_CHANGED, noticeSeed, toDraft, type Evidence } from './grow.ts';
+import { APP_SEED } from './session.ts';
+import { FORMER, pastSession } from './testing.ts';
+import { apart, beginTrial, judgeTrial, seedHash, TRIAL_TURNS, trialOf } from './trial.ts';
 
 // Every change is several git processes: on a computer at work, more than the usual five seconds.
 vi.setConfig({ testTimeout: atLeast(30_000) });
@@ -262,6 +263,46 @@ describe('a home from a version whose seed was explained in other words', () => 
     const other = setup('<!--\nFormer words.\n-->\n- Mine.\n');
     await noticeSeed(other, '<!--\nWords of now.\n-->\n');
     expect(readGrowth(other.home)).toMatchObject([{ kind: 'seed', by: 'person' }]);
+  });
+});
+
+describe('what the seed says of itself, in the words of an earlier version', () => {
+  const explained = async (seed: string, before: (s: ReturnType<typeof setup>) => unknown = () => undefined) => {
+    const s = setup(seed);
+    await noticeSeed(s, APP_SEED);
+    await before(s);
+    const known = readGrowth(s.home).length;
+    const done = await explainSeed(s, APP_SEED);
+    return { s, done, seed: readFileSync(s.home.seed, 'utf8'), lines: readGrowth(s.home).slice(known) };
+  };
+
+  it('is put in the words of now, the lines below as they are: kept as a change of the app, which settles nothing', async () => {
+    const { s, done, seed, lines } = await explained(`${FORMER}- Mine.\n`);
+    expect([done, seed]).toEqual([true, `${apart(APP_SEED).head}- Mine.\n`]);
+    const [last] = await s.history.log();
+    expect(last).toMatchObject({ message: 'the seed explains itself in the words of this version', files: ['seed.md'] });
+    expect(lines).toEqual([expect.objectContaining({ kind: 'seed', by: 'app', hash: seedHash(seed), change: last!.id })]);
+    // The next look finds nothing changed by anyone, and there is nothing more to put.
+    const settled = growthNow(s.home).settled;
+    expect([await noticeSeed(s, APP_SEED), await explainSeed(s, APP_SEED), growthNow(s.home).settled]).toEqual([false, false, settled]);
+  });
+
+  it('also where the file has the line ends of Windows, which it keeps', async () => {
+    const { done, seed } = await explained(`${FORMER}- Mine.\n`.replaceAll('\n', '\r\n'));
+    expect([done, seed]).toEqual([true, `${apart(APP_SEED).head}- Mine.\n`.replaceAll('\n', '\r\n')]);
+  });
+
+  it('stays where it holds a word of the person, where a trial runs, and where they changed the file since it was looked at', async () => {
+    const own = `${FORMER.replace('-->', 'Ask Ann.\n-->')}- Mine.\n`;
+    expect(await explained(own)).toMatchObject({ done: false, seed: own, lines: [] });
+    const tried = await explained(`${FORMER}- Mine.\n`, (s) => beginTrial(s, `${FORMER}- Mine.\n- Shorter.\n`, { by: 'agent', began: 'asked', why: 'w' }));
+    expect([tried.done, tried.seed.startsWith(FORMER)]).toEqual([false, true]);
+    const since = await explained(`${FORMER}- Mine.\n`, (s) => writeFileSync(s.home.seed, `${FORMER}- Mine now.\n`));
+    expect(since).toMatchObject({ done: false, seed: `${FORMER}- Mine now.\n`, lines: [] });
+  });
+
+  it('what this version gives is known by its digest: with other words in it, the digest here joins EXPLAINED_BEFORE', () => {
+    expect(seedHash(apart(APP_SEED).head.trim())).toBe('945e9813fb4c8095e07dd030675ec9de27c962edf8ed40876d5109d104205f96');
   });
 });
 

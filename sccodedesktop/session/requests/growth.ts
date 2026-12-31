@@ -13,7 +13,7 @@ import { addSchedule, DEFAULT_RUN_BUDGET, growthNow, keepGrowth, localZone, read
 
 import { judgeSkills, putBack } from '../aside.ts';
 import { dayIn } from '../clock.ts';
-import { draftSeed, noticeSeed, SEED_CHANGED, toDraft, type Draft, type Evidence, type GrowSetup } from '../grow.ts';
+import { draftSeed, explainSeed, noticeSeed, SEED_CHANGED, toDraft, type Draft, type Evidence, type GrowSetup } from '../grow.ts';
 import { growthSteps, growthView, openOffers, type GrowthStep, type GrowthView } from '../grown.ts';
 import { habitsIn, sameTask } from '../habits.ts';
 import { holdsKey } from '../notes.ts';
@@ -181,6 +181,7 @@ export function growth(parts: GrowthParts): HostArea<Requests, Answers> {
         // While a turn runs whose commands nothing shuts in, whose doing it was is for that turn's end to say.
         if (changed !== seedAt && (parts.confinement.working || !busy())) {
           await noticeSeed(setup, APP_SEED);
+          await explainSeed(setup, APP_SEED);
           seedAt = existsSync(home.seed) ? statSync(home.seed).mtimeMs : 0;
           look = true;
         }

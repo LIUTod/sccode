@@ -44,6 +44,7 @@ export function grownLine(message: string): string {
   if (first === 'changes found before notes and skills were brought in') return t('导入前手动修改的内容');
   if (first === 'changes found at the first look') return t('sccode 启动前已有的修改');
   if ((found = match(/^notes went along with their project: (.*) to (.*)$/)) !== null) return found[1] === found[2] ? t('项目 {name} 的文件夹已移动，笔记随之移动', { name: found[2]! }) : t('项目 {from} 重命名为 {to}，笔记随之移动', { from: found[1]!, to: found[2]! });
+  if (first === 'the seed explains itself in the words of this version') return t('行为准则开头的说明文字已更新');
   if (first === 'the home as it began') return t('开始使用|step');
   if (first === 'the person changed the seed') return t('手动修改行为准则');
   if ((found = match(/^the person forgot \(\w+\): (.*)$/)) !== null) return t('删除笔记：{note}', { note: found[1]! });

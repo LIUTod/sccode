@@ -14,7 +14,7 @@
  * change by: without something to compare with, a change would stay whatever it did.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { growthNow, keepGrowth, readGrowth, type FoundAfter, type History, type Home, type SeedLine } from '@sccode/home/store';
@@ -232,6 +232,43 @@ export async function draftSeed(setup: GrowSetup, evidence: Evidence, model: Mod
   if (seedHash(seedNow(setup.home)) !== was) return { refused: SEED_CHANGED, tokens, cost, answered: false };
   const found = draft === undefined ? 'no draft could be read from the answer' : checked(setup.home, evidence, draft);
   return typeof found === 'string' ? { refused: found, tokens, cost } : { ...found, was, tokens, cost };
+}
+
+/**
+ * What earlier versions had a seed say of itself, between comment marks at its beginning, by digest: 1.0.0 to 1.0.5, and
+ * the trial builds of 1.0.6. The person alone reads it.
+ */
+const EXPLAINED_BEFORE: ReadonlySet<string> = new Set([
+  '9768b6a4df6c12d05e6ea736c0f791e7ebda14e649b59bb3f45d4b3ec4e21bcc',
+  '2b0c59ecdb700573d86c2ed885199fd0f581bae6c873a55ab9e85a71f09c7650',
+  'd2920d13815725778e37fa684b294264869f3f2eb2b53e6529afc4c765e452c5',
+]);
+export const SEED_EXPLAINED = 'the seed explains itself in the words of this version';
+
+/**
+ * A seed that an earlier version gave says how it works in the words of then, and names pages that go by other names
+ * now: those words, while they are as they were given, are put as `came` has them. The lines below stay as they are,
+ * so the agent is told nothing. Not while a trial runs, whose file is known by its digest, nor before what else changed
+ * in it was looked at (`noticeSeed`). Whether it was done.
+ */
+export async function explainSeed(setup: Pick<GrowSetup, 'home' | 'history' | 'now'>, came: string): Promise<boolean> {
+  const { home } = setup;
+  const seed = seedNow(home);
+  const { head, body } = apart(seed);
+  if (!EXPLAINED_BEFORE.has(seedHash(head.trim())) || trialOf(home) !== undefined || growthNow(home).seed !== seedHash(seed)) return false;
+  const text = `${apart(came).head}${body}`;
+  const next = seed.includes('\r\n') ? text.replaceAll('\n', '\r\n') : text;
+  const make = (): boolean => {
+    // Begun or edited in that moment: the next look is for that.
+    if (trialOf(home) !== undefined || seedNow(home) !== seed) return false;
+    writeFileSync(home.seed, next);
+    return true;
+  };
+  const kept = setup.history === undefined ? { made: make() } : await setup.history.own('changes found at the first look', make, (made) => (made ? SEED_EXPLAINED : undefined));
+  if (!kept.made) return false;
+  const at = setup.now().toISOString();
+  keepGrowth(home, { kind: 'seed', at, by: 'app', hash: seedHash(next), changed: at, ...('change' in kept && kept.change !== undefined ? { change: kept.change } : {}) });
+  return true;
 }
 
 /**

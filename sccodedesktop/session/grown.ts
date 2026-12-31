@@ -12,7 +12,7 @@ import type { Against, AsideLine, Change, ChangedFile, GrowthLine, History, Home
 import { BACK_IN_A_ROW, growthNow, readGrowth, readSchedules } from '@sccode/home/store';
 import { readNotes } from '@sccode/ruler/memory';
 
-import { FRESH_NOTES, freshNotes, toDraft, type GrowSetup, type Waits } from './grow.ts';
+import { FRESH_NOTES, freshNotes, SEED_EXPLAINED, toDraft, type GrowSetup, type Waits } from './grow.ts';
 import { skillsOnTrial, turnIn, type SkillTrial } from './aside.ts';
 import { RETIRED } from './notes.ts';
 import { describeEvery } from './schedule.ts';
@@ -324,7 +324,7 @@ function stepOf(home: Home, shutIn: boolean, change: Change, trial: (change: str
   if (message.startsWith('kept by review (')) return noteStep('app');
   if (message.startsWith('notes tidied: ')) return { id, at, kind: 'tidy', by: 'app', message, words: [], files };
   if (message.startsWith('brought in from ')) return { id, at, kind: 'import', by: 'person', message, words: [], files };
-  if (message.startsWith(WENT_ALONG)) return { id, at, kind: 'other', by: 'app', message, words: [], files: [] };
+  if (message.startsWith(WENT_ALONG) || message === SEED_EXPLAINED) return { id, at, kind: 'other', by: 'app', message, words: [], files: [] };
   const its = trial(id);
   if (its !== undefined) return { id, at, kind: 'seed', by: its.by === 'agent' ? 'agent' : 'app', message, words: its.words, files: within('seed.md'), trial: its };
   const ended = ends.get(id);
@@ -373,8 +373,8 @@ export async function growthSteps(home: Home, history: History, limit: number, s
     // A trial that ended with the old seed back was taken back there; nothing is left of it to take back.
     if (step.trial?.ended?.to === 'back') return [{ ...step, back: { at: step.trial.ended.at } }];
     if (by !== undefined) return [{ ...step, back: { at: by.at, change: by.id } }];
-    // Notes that went along with their project's folder: back by its old path no session would find them.
-    if (step.kind === 'began' || step.message.startsWith(WENT_ALONG)) return [step];
+    // Notes that went along with their project's folder: back by its old path no session would find them. What the seed says of itself is put anew at the next start.
+    if (step.kind === 'began' || step.message.startsWith(WENT_ALONG) || step.message === SEED_EXPLAINED) return [step];
     return [{ ...step, can: step.trial !== undefined && step.trial.id === running ? 'trial' : 'revert' }];
   });
   const kept = new Set(changes.map((change) => change.id));
@@ -385,7 +385,7 @@ export async function growthSteps(home: Home, history: History, limit: number, s
   let row = 0;
   for (const line of lines) {
     if (line.kind === 'verdict') row = line.to === 'back' ? row + 1 : 0;
-    if (line.kind === 'going' || line.kind === 'seed') row = 0;
+    if (line.kind === 'going' || (line.kind === 'seed' && line.by === 'person')) row = 0;
     // Moments are compared as moments: the history writes them with the offset of where it was written.
     if (Date.parse(line.at) < (oldest === '' ? 0 : Date.parse(oldest))) continue;
     if (line.kind === 'verdict' && row === BACK_IN_A_ROW) steps.push({ id: `stopped-${line.at}`, at: line.at, kind: 'stopped', by: 'app', message: '', words: [], files: [] });

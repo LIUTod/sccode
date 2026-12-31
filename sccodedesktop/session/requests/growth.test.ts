@@ -16,8 +16,9 @@ import { openHost } from '../host.ts';
 import { setAside } from '../notes.ts';
 import type { Notice } from '../protocol.ts';
 import type { Session } from '../session.ts';
-import { pastSession } from '../testing.ts';
-import { beginTrial, TRIAL_TURNS, trialOf } from '../trial.ts';
+import { APP_SEED } from '../session.ts';
+import { FORMER, pastSession } from '../testing.ts';
+import { apart, beginTrial, TRIAL_TURNS, trialOf } from '../trial.ts';
 import { readSpent } from '../usage.ts';
 import { growth, type Requests } from './growth.ts';
 import type { HostParts } from './kit.ts';
@@ -108,6 +109,21 @@ describe('what makes the next beat look', () => {
     s.area.heard!({} as Session, { kind: 'fact', line: { kind: 'undo', at: s.now().toISOString(), line: 9, to: 0, by: 'person' } as Line });
     await s.area.beat!(s.now());
     expect(trialOf(s.home)).toBeUndefined();
+  });
+});
+
+describe('a home of an earlier version', () => {
+  it('its seed says what it is in the words of now, once: told in the change record as done by the app, with nothing to take back', async () => {
+    const s = setup();
+    writeFileSync(s.home.seed, `${FORMER}- Mine.\n`);
+    await s.beat();
+    const seed = `${apart(APP_SEED).head}- Mine.\n`;
+    expect(readFileSync(s.home.seed, 'utf8')).toBe(seed);
+    const [first, ...before] = await s.steps();
+    expect(first).toMatchObject({ kind: 'other', by: 'app', message: 'the seed explains itself in the words of this version', files: [] });
+    expect([first!.can, first!.back]).toEqual([undefined, undefined]);
+    await s.beat();
+    expect([readFileSync(s.home.seed, 'utf8'), (await s.steps()).length]).toEqual([seed, before.length + 1]);
   });
 });
 
