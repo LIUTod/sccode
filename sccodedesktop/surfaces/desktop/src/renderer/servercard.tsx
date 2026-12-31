@@ -37,7 +37,7 @@ export function ServerCard({ card, cards, row }: { readonly card: Card; readonly
         <span className="spacer" />
         <Pager card={card} cards={cards} row={row} />
       </div>
-      <p className="q-text">{serverSays(asks)}</p>
+      <p className="q-text">{serverSays(asks, address)}</p>
       {print ? (
         <pre className="cmd" tabIndex={0} aria-label={t(label)}>
           {key === undefined ? text : `${key.kind}  ${key.print}`}

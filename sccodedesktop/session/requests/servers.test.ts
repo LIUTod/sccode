@@ -178,7 +178,9 @@ describe('the servers, asked for', () => {
     const plain = await begin();
     await ask({ kind: 'send', session: plain, text: 'hello' });
     await over(1);
-    expect(JSON.stringify(asked[0])).not.toContain('web-1');
+    // By name alone, one its project does not work with.
+    expect(JSON.stringify(asked[0])).toContain("- Other servers of the person's: web-1, db. ");
+    expect(JSON.stringify(asked[0])).not.toMatch(/web-1\.example|this project works with/);
     await ask({ kind: 'server-project', server: 'web-1', project });
     const session = await begin();
     await ask({ kind: 'send', session, text: 'hello' });

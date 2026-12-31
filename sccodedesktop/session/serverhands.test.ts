@@ -210,4 +210,27 @@ describe('what the agent knows of the servers', () => {
     expect(results()[0]).toContain("once\n\nroot@192.0.2.10: not one of the person's servers in sccode. server.add makes it one with their yes");
     expect(results()[1]).toBe('again');
   }, 30_000);
+
+  test('one that was not run signed in to nothing: no word of the machine, until one runs', async () => {
+    const line = 'false && ssh root@192.0.2.10 true; echo ran';
+    const says = [false, true];
+    const { session, results } = begin([calls(line), calls(line), done], { mode: 'careful', more: { ask: async () => ({ yes: says.shift() ?? true }) } });
+    await session.send('Look at root@192.0.2.10.');
+    expect(results()[0]).toMatch(/^Not run/);
+    expect(results()[0]).not.toContain('server.add');
+    expect(results()[1]).toContain("ran\n\nroot@192.0.2.10: not one of the person's servers in sccode.");
+  }, 30_000);
+
+  test('the last of the others joined: told as joined, not as gone', async () => {
+    const { session, servers, requests } = begin([done, done], { world: { 'web-1.example': {} } });
+    servers.add('deploy@web-1.example');
+    await until(() => servers.one('web-1')?.state === 'ok');
+    await session.send('hello');
+    expect(said(requests[0]!)).toContain("- Other servers of the person's: web-1. ");
+    session.joinServer('web-1');
+    await session.send('Go on.');
+    const since = JSON.stringify(requests[1]!.messages.slice(requests[0]!.messages.length));
+    expect(since).toContain("Servers of the person's this session works on: web-1");
+    expect(since).not.toContain('No longer so');
+  }, 30_000);
 });

@@ -1364,10 +1364,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const unlisted = new Set<string>();
   /**
    * A result, with word of a machine the command signs in to that is not among the person's servers: what sccode has for
-   * one is not known by a command that goes there by itself. Said once for each.
+   * one is not known by a command that goes there by itself. Said once for each, and not of a command that was not run.
    */
   const withUnlisted = (command: unknown, result: HandResult): HandResult => {
-    if (!addsServers || typeof command !== 'string' || result.parts !== undefined) return result;
+    if (!addsServers || typeof command !== 'string' || result.parts !== undefined || (!result.ok && /^Not (?:run|started|opened|typed)\b/.test(result.text ?? ''))) return result;
     const its = othersIn(command, serversForLock(), { dialect: dialectOf(shellPath) }).filter((one) => !unlisted.has(one));
     if (its.length === 0) return result;
     for (const one of its) unlisted.add(one);

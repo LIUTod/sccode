@@ -26,7 +26,7 @@ import { openPage } from '../saved.ts';
 import { HeadAdd } from '../sections.tsx';
 import { DOT, loadKnown, lookOf, needing, overIn, overLine, projectFor, serverActions, servers, TONE, useServersNear, type ReadingView, type ServerComing, type ServerView } from '../servers.ts';
 import { Level } from '../servermark.tsx';
-import { aboutOf, ASKED, askLine, askedToLook, lasted, lineOf, linksOf, NAMES, noteWords, projectNames, rate, reachedAt, serviceWords, share, shortWhy, span, togetherWords, triesAgain, unreadWords, troubleTitle, troubleWords, whyWords } from '../serverwords.ts';
+import { aboutOf, ASKED, askLine, askedToLook, lasted, lineOf, linksOf, NAMES, noteWords, otherAsking, projectNames, rate, reachedAt, serviceWords, share, shortWhy, span, togetherWords, triesAgain, unreadWords, troubleTitle, troubleWords, whyWords } from '../serverwords.ts';
 import { useSeconds } from '../still.ts';
 import { useStore } from '../store.ts';
 import { dayAndTime } from '../when.ts';
@@ -538,7 +538,7 @@ function Asked({ name, address, asks, known = false }: { readonly name: string; 
     <div className="ext-why ask whole" role="group" aria-label={t(title)}>
       <div>
         <b>{t(title)}</b>
-        <p>{kind === 'print' ? t('首次连接 {at}。指纹与服务器上的一致时再确认。', { at: address }) : again === true ? t('上次输入的内容未被接受。') : text}</p>
+        <p>{kind === 'print' ? t('首次连接 {at}。指纹与服务器上的一致时再确认。', { at: otherAsking(text, address) ?? address }) : again === true ? t('上次输入的内容未被接受。') : text}</p>
       </div>
       {kind === 'print' ? (
         <>

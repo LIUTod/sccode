@@ -217,4 +217,18 @@ describe('the servers in the window', () => {
     expect(servers.get().known).toEqual([old]);
     expect(asked.filter(({ kind }) => kind === 'server-known')).toMatchObject([{ out: 'old' }, { back: 'old' }]);
   });
+
+  it('what is asked on the way to one names the machine that asks, where it is another', async () => {
+    const { serverSays } = await opened();
+    const says = (kind: 'print' | 'password' | 'phrase', text: string, more: { readonly again?: true } = {}) => serverSays({ kind, text, ...more }, 'root@db.example:2222');
+    expect(says('password', "root@db.example's password:")).toBe('登录此服务器需要密码');
+    expect(says('password', '(root@db.example) Password:')).toBe('登录此服务器需要密码');
+    expect(says('password', 'Password:')).toBe('登录此服务器需要密码');
+    expect(says('password', "ops@gate.example's password:")).toBe('登录 gate.example 需要密码');
+    expect(says('password', '(ops@gate.example) Password:')).toBe('登录 gate.example 需要密码');
+    expect(says('password', "ops@gate.example's password:", { again: true })).toBe('gate.example：上次输入的内容未被接受');
+    expect(says('phrase', "Enter passphrase for key '/home/ann/.ssh/id':")).toBe('登录此服务器需要密钥口令');
+    expect(says('print', "The authenticity of host '[db.example]:2222 ([192.0.2.7]:2222)' can't be established.")).toBe('首次连接此服务器，需要确认指纹');
+    expect(says('print', "The authenticity of host 'gate.example (192.0.2.1)' can't be established.")).toBe('首次连接 gate.example，需要确认指纹');
+  });
 });

@@ -204,9 +204,20 @@ export const ASKED: Readonly<Record<NonNullable<ServerComing['asks']>['kind'], {
   phrase: { title: phrase('需要密钥口令'), label: phrase('密钥口令') },
   code: { title: phrase('需要验证'), label: phrase('验证码') },
 };
+const hostIn = (address: string): string => address.slice(address.lastIndexOf('@') + 1).replace(/^\[(.+)\](?::\d+)?$/, '$1').replace(/^([^:]+):\d+$/, '$1').toLowerCase();
+/** The machine that asks, as ssh names it, where it is not the one of this address: one on the way there has a key and a password of its own. */
+export function otherAsking(text: string, address: string): string | undefined {
+  const named = /authenticity of host '([^' ]+)/i.exec(text)?.[1] ?? /^\s*\(\S+@([^@\s()]+)\)/.exec(text)?.[1] ?? /^\s*(?:\S+@)?([^@\s()]+)'s password/i.exec(text)?.[1];
+  return named === undefined || hostIn(named) === hostIn(address) ? undefined : named;
+}
 /** The same in a line of its own, where the server is named beside it. */
-export const serverSays = ({ kind, text, again }: NonNullable<ServerComing['asks']>): string =>
-  kind === 'print' ? t('首次连接此服务器，需要确认指纹') : again === true ? t('上次输入的内容未被接受') : kind === 'code' ? text : kind === 'phrase' ? t('登录此服务器需要密钥口令') : t('登录此服务器需要密码');
+export function serverSays({ kind, text, again }: NonNullable<ServerComing['asks']>, address: string): string {
+  const at = otherAsking(text, address);
+  if (kind === 'print') return at === undefined ? t('首次连接此服务器，需要确认指纹') : t('首次连接 {at}，需要确认指纹', { at });
+  if (again === true) return at === undefined ? t('上次输入的内容未被接受') : t('{at}：上次输入的内容未被接受', { at });
+  if (kind === 'code') return text;
+  return kind === 'phrase' ? t('登录此服务器需要密钥口令') : at === undefined ? t('登录此服务器需要密码') : t('登录 {at} 需要密码', { at });
+}
 export const askLine = (kind: keyof typeof ASKED): string => (kind === 'print' ? t('待确认指纹') : t(ASKED[kind].title));
 
 const STEPS: readonly ServerStep[] = ['net', 'print', 'login', 'read'];

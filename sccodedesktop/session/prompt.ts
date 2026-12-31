@@ -389,7 +389,9 @@ function linesSince(before: string, now: string): string | undefined {
   // Of such a folder, the whole of its path: several begin alike.
   const about = (line: string): string => (line.startsWith(BESIDE) ? line.slice(0, Math.max(line.lastIndexOf(GIT), line.lastIndexOf(NO_GIT))) : line.trim().split(/\s+/, 3).join(' '));
   const came = is.filter((line) => !was.includes(line));
-  const went = was.filter((line) => !is.includes(line) && !came.some((one) => about(one) === about(line)));
+  // The last of the other servers is not gone when the session is joined to it: the line that came says where it is now.
+  const moved = (line: string): boolean => line.startsWith(SERVERS_ELSE) && came.some((one) => one.startsWith(SERVERS) || one.startsWith(SERVERS_NEAR));
+  const went = was.filter((line) => !is.includes(line) && !moved(line) && !came.some((one) => about(one) === about(line)));
   const parts = [...(came.length === 0 ? [] : [came.join('\n')]), ...(went.length === 0 ? [] : [`No longer so:\n${went.join('\n')}`])];
   return parts.length === 0 ? undefined : parts.join('\n\n');
 }
