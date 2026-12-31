@@ -111,5 +111,5 @@ describe('under an answer', () => {
 
 it('one is one in English', () => {
   setPrefs({ language: 'en' });
-  expect([lowOf(limb({ uses: { count: 1 } })), lineWords([limb()], [])[0]!.words, proofWords({ how: 'work', turns: 1, bad: 1 }, 'on')]).toEqual(['Skills · used 1 time', 'Used the skill “运行测试”', 'Cannot be done again, so it is judged by actual use: undone, stopped or corrected 1 time in 1 turn.']);
+  expect([lowOf(limb({ uses: { count: 1 } })), lowOf(limb({ state: 'trying', kind: 'schedule', uses: { count: 2 } })), usesWords(limb({ uses: { count: 0 } })), lineWords([limb()], [])[0]!.words, proofWords({ how: 'work', turns: 1, bad: 1 }, 'on')]).toEqual(['Skill · used 1 time', 'Task · being tested · run 2 times', 'Not used yet', 'Used the skill “运行测试”', 'Cannot be done again, so it is judged by actual use: undone, stopped or corrected 1 time in 1 turn.']);
 });

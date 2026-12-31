@@ -2,16 +2,20 @@
 
 export const words: Readonly<Record<string, string>> = {
   // What a branch is, and where it stands.
-  '准则|limb': 'Instruction',
+  '准则|limb': 'Rule',
+  '技能|limb': 'Skill',
+  '定时任务|limb': 'Task',
+  'Agent 笔记|limb': 'Note',
   '技能|short': 'Skills',
-  '准则|short': 'Instructions',
+  '准则|short': 'Rules',
   '笔记|short': 'Notes',
-  '定时|short': 'Scheduled',
+  '定时|short': 'Tasks',
   '在用|limb': 'In use',
   '验证中|limb': 'Being tested',
   '已裁剪|limb': 'Pruned',
   '运行 {n} 次|limb': 'run {n} {n|time|times}',
-  '尚未使用|limb': 'Not used yet',
+  '尚未使用|limb': 'not used yet',
+  '尚未运行|limb': 'not run yet',
   '用过 {n} 次': 'used {n} {n|time|times}',
   '{often}，最近一次：{when}': '{often}, last {when}',
 
@@ -38,6 +42,7 @@ export const words: Readonly<Record<string, string>> = {
   '使用|limb': 'Use',
   裁剪: 'Prune',
   未记录来源: 'No source recorded',
+  '查看技能|limb': 'View skill',
   重做的任务: 'Task done again',
   '之前|proof': 'Before',
   '之后|proof': 'After',
@@ -57,7 +62,7 @@ export const words: Readonly<Record<string, string>> = {
   // Under an answer.
   '使用了技能{names}': 'Used the skill {names}',
   '新增技能{names}': 'Added the skill {names}',
-  '新增准则{names}': 'Added the instruction {names}',
+  '新增准则{names}': 'Added the rule {names}',
   '新增定时任务{names}': 'Added the scheduled task {names}',
 
   // On the workbench: a way found on the web.
@@ -76,7 +81,7 @@ export const words: Readonly<Record<string, string>> = {
   立即学习: 'Learn now',
   '正在开始…': 'Starting…',
   '停止|learn': 'Stop',
-  '空闲时回看会话和笔记，把反复出错的步骤和重复的做法写成技能或准则；重做以前的任务，有改善才使用': 'When idle, looks back at sessions and notes, and turns steps that kept failing and repeated ways of working into skills or instructions. They are used only if earlier tasks, done again, go better',
+  '空闲时回看会话和笔记，把反复出错的步骤和重复的做法写成技能或准则；重做以前的任务，有改善才使用': 'When idle, looks back at sessions and notes, and turns steps that kept failing and repeated ways of working into skills or rules. They are used only if earlier tasks, done again, go better',
   允许上网查找: 'Allow looking on the web',
   '优先读取官方文档、GitHub、开发者社区、博客和论文。搜索词不含项目名、代码和个人信息；找到的列在工作台的「建议」，采用后才使用': 'Reads official documentation, GitHub, developer communities, blogs and papers first. Searches contain no project names, code or personal information. What is found is listed under Suggestions on the workbench and used only once accepted',
   '自行学习每天最多使用的 token': 'Tokens automatic learning may use in a day',

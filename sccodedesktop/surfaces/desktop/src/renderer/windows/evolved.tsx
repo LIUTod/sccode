@@ -82,7 +82,7 @@ function Sources({ from, by }: { readonly from: readonly LimbSource[]; readonly 
 function placeOf(limb: LimbView, path: string | undefined): { readonly name: string; readonly go: () => void } {
   switch (limb.kind) {
     case 'skill':
-      return { name: t('查看技能'), go: () => showSkill(path) };
+      return { name: t('查看技能|limb'), go: () => showSkill(path) };
     case 'schedule':
       return { name: t('查看任务'), go: () => openTasks({ page: 'list' }) };
     case 'rule':

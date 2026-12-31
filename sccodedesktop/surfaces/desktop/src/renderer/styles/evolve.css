@@ -6,6 +6,8 @@
 .ev-head > p { margin: 0; font-size: 13px; line-height: 20px; color: var(--fg-2); text-wrap: pretty; }
 .ev-sift { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .ev-sift button[role="radio"] { padding: 0 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ev-sift .segmented { grid-auto-columns: auto; }
+.ev-sift .num { margin-left: 4px; font-family: inherit; }
 .ev-find { flex: 0 1 220px; min-width: 140px; }
 .ev-tree { display: grid; min-width: 0; }
 .ev-sides, .ev-row { display: grid; grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1fr); align-items: center; }
@@ -59,17 +61,18 @@ button.ev-from:hover { text-decoration: underline; text-underline-offset: 3px; t
 .ev-keys { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- On the workbench, a way found: as it goes now, and with it ---------- */
-.ev-sum { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 8px 0 4px; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.ev-sum { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; gap: 2px 12px; margin: 8px 0 4px; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .ev-sum dt { color: var(--fg-3); }
 .ev-sum dd { min-width: 0; margin: 0; color: var(--fg); }
-.ev-pages { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.ev-pages { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
 
 /* ---------- Learning by itself ---------- */
+.ev-learn small { text-wrap: pretty; }
 .ev-under { margin-left: 20px; }
 .ev-idle > :first-child { opacity: 0.55; }
 .ev-stands { display: grid; gap: 12px; }
-.ev-now { display: flex; align-items: center; gap: 8px; min-height: var(--h-s); font-size: 13px; line-height: 20px; color: var(--fg-2); }
-.ev-now > .btn { flex: none; margin-left: auto; }
+.ev-now { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: var(--h-s); font-size: 13px; line-height: 20px; color: var(--fg-2); }
+.ev-now > .dot { justify-self: center; }
 .ev-list { list-style: none; margin: 0; padding: 0; }
 .ev-list > li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 0; }
 .ev-list > li > span { flex: 1; display: grid; min-width: 0; }

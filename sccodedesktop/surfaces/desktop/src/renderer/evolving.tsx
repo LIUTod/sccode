@@ -71,23 +71,19 @@ function Found({ found, onAnswer }: { readonly found: FoundView; readonly onAnsw
             <dd>{sides.after}</dd>
           </>
         )}
-        {from.length === 0 ? null : (
-          <>
-            <dt>{t('来源')}</dt>
-            <dd className="ev-pages">
-              {from.map(({ title, url }) => (
-                <button key={url} type="button" className="link" title={url} onClick={() => void openPage(url)}>
-                  {title === '' ? url : title}
-                </button>
-              ))}
-            </dd>
-          </>
-        )}
+        <dt>{t('来源')}</dt>
+        <dd className="ev-pages">
+          {from.map(({ title, url }) => (
+            <button key={url} type="button" className="link" title={url} onClick={() => void openPage(url)}>
+              {title === '' ? url : title}
+            </button>
+          ))}
+          <button type="button" className="link" onClick={() => void actions.open(session)}>
+            {t('打开会话')}
+          </button>
+        </dd>
       </dl>
       <div className="g-row">
-        <button type="button" className="btn plain small" onClick={() => void actions.open(session)}>
-          {t('打开会话')}
-        </button>
         <span className="g-answers">
           <button type="button" className="btn plain small" data-act="leave" disabled={busy !== undefined} onClick={() => answer(false)}>
             {t('忽略')}

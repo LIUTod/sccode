@@ -254,7 +254,7 @@ describe('a way found, on the workbench', () => {
   it('stands among the suggestions with its source; taken, it says so and leads to its branch', async () => {
     grown!.found = [found];
     await draw();
-    expect([all('h3').map((one) => one.textContent), place.querySelector('.ev-pages')!.textContent, all('.ev-sum dt').map((one) => one.textContent)]).toEqual([['建议'], '页面截图', ['来源']]);
+    expect([all('h3').map((one) => one.textContent), place.querySelector('.ev-pages button')!.textContent, all('.ev-sum dt').map((one) => one.textContent)]).toEqual([['建议'], '页面截图', ['来源']]);
     await press(button('采用'));
     expect([kinds('found-answer'), all('.g-offer').map((one) => one.textContent)]).toEqual([['found-answer'], ['已采用：发布后自动截图查看']]);
   });

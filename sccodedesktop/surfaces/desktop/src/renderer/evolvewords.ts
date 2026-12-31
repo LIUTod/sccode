@@ -7,7 +7,7 @@ import { phrase, sentences, t } from './i18n.ts';
 import { tokens } from './meters.ts';
 import { amid, dayName } from './when.ts';
 
-const KINDS: Readonly<Record<LimbKind, string>> = { note: phrase('Agent 笔记'), rule: phrase('准则|limb'), skill: phrase('技能'), schedule: phrase('定时任务') };
+const KINDS: Readonly<Record<LimbKind, string>> = { note: phrase('Agent 笔记|limb'), rule: phrase('准则|limb'), skill: phrase('技能|limb'), schedule: phrase('定时任务|limb') };
 /** Shorter, where several stand beside their numbers. */
 const SHORT: Readonly<Record<LimbKind, string>> = { skill: phrase('技能|short'), rule: phrase('准则|short'), note: phrase('笔记|short'), schedule: phrase('定时|short') };
 const STATES: Readonly<Record<LimbState, string>> = { on: phrase('在用|limb'), trying: phrase('验证中|limb'), cut: phrase('已裁剪|limb') };
@@ -15,12 +15,15 @@ const STATES: Readonly<Record<LimbState, string>> = { on: phrase('在用|limb'),
 export const kindName = (kind: LimbKind): string => t(KINDS[kind]);
 export const stateName = (state: LimbState): string => t(STATES[state]);
 
-const usedWords = (kind: LimbKind, count: number): string => (kind === 'schedule' ? (count === 0 ? t('尚未运行') : t('运行 {n} 次|limb', { n: count })) : count === 0 ? t('尚未使用|limb') : t('用过 {n} 次', { n: count }));
+/** As it reads at the start of a sentence in English, and after other words. */
+const atFirst = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
+const after = (words: string): string => words.charAt(0).toLowerCase() + words.slice(1);
+const usedWords = (kind: LimbKind, count: number): string => (kind === 'schedule' ? (count === 0 ? t('尚未运行|limb') : t('运行 {n} 次|limb', { n: count })) : count === 0 ? t('尚未使用|limb') : t('用过 {n} 次', { n: count }));
 
 /** Under its name: what it is, where it stands where that is not simply in use, and how often it was used, or since when it is there. */
 export function lowOf({ kind, state, at, changed, by, uses }: LimbView): string {
   const how = state === 'cut' ? dayName(changed).name : uses !== undefined && (uses.count > 0 || state === 'on') ? usedWords(kind, uses.count) : state === 'trying' ? undefined : by === 'person' ? t('手动添加') : dayName(at).name;
-  return [kindName(kind), state === 'on' ? undefined : stateName(state), how === undefined ? undefined : amid(how)].filter((part) => part !== undefined).join(' · ');
+  return [kindName(kind), state === 'on' ? undefined : after(stateName(state)), how === undefined ? undefined : amid(how)].filter((part) => part !== undefined).join(' · ');
 }
 
 /** How many there are of each kind. */
@@ -38,10 +41,10 @@ export const saidOf = (limb: LimbView): string => [limb.name, kindName(limb.kind
 export const placeWords = ({ title, turn, at }: LimbSource): string =>
   [title === undefined || title === '' ? undefined : title, turn === undefined ? undefined : t('第 {n} 轮', { n: turn }), at === undefined ? undefined : dayName(at).name].filter((part) => part !== undefined).join(' · ');
 
-/** How often and when last; undefined for what is not counted. */
+/** How often and when last, as a sentence of its own; undefined for what is not counted. */
 export function usesWords({ kind, uses }: LimbView): string | undefined {
   if (uses === undefined) return undefined;
-  const often = usedWords(kind, uses.count);
+  const often = atFirst(usedWords(kind, uses.count));
   return uses.last === undefined || uses.count === 0 ? often : t('{often}，最近一次：{when}', { often, when: amid(dayName(uses.last).name) });
 }
 
