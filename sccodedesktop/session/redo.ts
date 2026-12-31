@@ -623,7 +623,7 @@ export function openRedo(setup: RedoSetup): Redo {
       if (failed >= MOST_FAILED && !some) throw new Not(`the model service failed in ${String(failed)} runs: ${why}`);
       if (failed > 0) notes.add(`the model service failed in ${failed === 1 ? 'a run, which does not count' : `${String(failed)} runs, and no more were done`}: ${why}`);
       const { size } = copy.unread;
-      if (size > 0) notes.add(`${String(size)} that could not be copied ${size === 1 ? 'is' : 'are'} not there: ${firstOf([...copy.unread].sort(), ', ')}`);
+      if (size > 0) notes.add(`could not be copied, not there (${String(size)}): ${firstOf([...copy.unread].sort(), ', ')}`);
       return answerOf(task, tried, went, unrelated, by.speaking, [...notes]);
     } finally {
       await copy.remove().catch(() => undefined);

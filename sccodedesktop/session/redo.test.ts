@@ -465,7 +465,7 @@ describe('a task done again', () => {
     });
     const text = await redo({ with: skill(join(root, 'drafts'), 'poems', 'How to write a poem.'), times: 2 });
     expect(text).toContain('tests passed in 2 of 2 without it, in 2 of 2 with it');
-    expect(text.split('\n').filter((line) => line.includes('could not be copied'))).toEqual([`10 that could not be copied are not there: ${all.slice(0, 8).join(', ')}, and 2 more`]);
+    expect(text.split('\n').filter((line) => line.includes('could not be copied'))).toEqual([`could not be copied, not there (10): ${all.slice(0, 8).join(', ')}, and 2 more`]);
   });
 
   it('a program that died at it leaves nothing but the record, which the next one brings home', async () => {
