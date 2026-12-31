@@ -62,17 +62,30 @@ export interface RedoneLine {
 }
 
 const fileOf = (home: Home): string => join(home.root, 'redone.jsonl');
+/** Read once for each state of the file: it only grows, and is looked at for every skill after every turn. */
+const read = new Map<string, { readonly mark: string; readonly lines: readonly RedoneLine[] }>();
 /** What was kept of this version of a skill, oldest first; of all, without one. */
 export function redone(home: Home, fingerprint?: string): RedoneLine[] {
-  if (!existsSync(fileOf(home))) return [];
-  return readFileSync(fileOf(home), 'utf8').split('\n').flatMap((text) => {
-    try {
-      const line = JSON.parse(text) as RedoneLine;
-      return typeof line.skill.fingerprint === 'string' && Array.isArray(line.task.with) && (fingerprint === undefined || line.skill.fingerprint === fingerprint) ? [line] : [];
-    } catch {
-      return [];
-    }
-  });
+  const file = fileOf(home);
+  const its = statSync(file, { throwIfNoEntry: false });
+  if (its === undefined) return [];
+  const mark = `${String(its.size)} ${String(its.mtimeMs)}`;
+  let known = read.get(file);
+  if (known?.mark !== mark) {
+    known = {
+      mark,
+      lines: readFileSync(file, 'utf8').split('\n').flatMap((text) => {
+        try {
+          const line = JSON.parse(text) as RedoneLine;
+          return typeof line.skill.fingerprint === 'string' && Array.isArray(line.task.with) ? [line] : [];
+        } catch {
+          return [];
+        }
+      }),
+    };
+    read.set(file, known);
+  }
+  return known.lines.filter((line) => fingerprint === undefined || line.skill.fingerprint === fingerprint);
 }
 /** Which way it went over all the tasks this version was tried on; undefined: on none. */
 export function cameOf(home: Home, fingerprint: string): Came | undefined {
@@ -85,6 +98,7 @@ const keep = (home: Home, line: RedoneLine): void => appendFileSync(fileOf(home)
 const NOT_ITS: ReadonlySet<string> = new Set(['.DS_Store', 'Thumbs.db', '__pycache__', '.git']);
 const SKILL_FILES = 2_000;
 const SKILL_BYTES = 20_000_000;
+const tooMuch = (folder: string): Error => new Error(`${folder} holds more than a skill does`);
 
 const slashed = (path: string): string => path.split(sep).join('/');
 
@@ -112,7 +126,7 @@ function held(folder: string): Held {
   const left: string[] = [];
   let [count, size] = [0, 0];
   const counted = (bytes: Buffer): Buffer => {
-    if ((count += 1) > SKILL_FILES || (size += bytes.length) > SKILL_BYTES) throw new Error(`${folder} holds more than a skill does`);
+    if ((count += 1) > SKILL_FILES || (size += bytes.length) > SKILL_BYTES) throw tooMuch(folder);
     return bytes;
   };
   /** `led`: come to through a link, which the fingerprint has as it is written. */
@@ -154,8 +168,42 @@ function leadsTo(path: string): string | undefined {
     return undefined;
   }
 }
-/** Tells a skill's contents from any other's: its files by their names and bytes, whatever the folder is called. */
-export const fingerprintOf = (folder: string): string => held(folder).fingerprint;
+/** The clock a file system takes its times from may tick as slowly as this (2 s on some): what was written since may be written again unseen. */
+const TICK_NS = 5_000_000_000n;
+/**
+ * The files and links of a skill by their sizes and times, without reading them: the same as long as nothing was
+ * written there. When a file last changed cannot be set back by what changes it, unlike when it was last written.
+ * Undefined when something is too new to tell.
+ */
+function stateOf(folder: string): string | undefined {
+  const all: string[] = [];
+  let newest = 0n;
+  let size = 0;
+  const look = (at: string): void => {
+    for (const name of readdirSync(at).filter((one) => !NOT_ITS.has(one)).sort()) {
+      const path = join(at, name);
+      const its = lstatSync(path, { bigint: true });
+      if (its.isDirectory()) look(path);
+      else if (its.isFile() || its.isSymbolicLink()) {
+        all.push(JSON.stringify([relative(folder, path), its.isFile(), ...[its.ino, its.size, its.mtimeNs, its.ctimeNs].map(String)]));
+        if (all.length > SKILL_FILES || (size += Number(its.size)) > SKILL_BYTES) throw tooMuch(folder);
+        for (const time of [its.mtimeNs, its.ctimeNs]) if (time > newest) newest = time;
+      }
+    }
+  };
+  look(folder);
+  return newest + TICK_NS < BigInt(Date.now()) * 1_000_000n ? all.join('\n') : undefined;
+}
+const printed = new Map<string, { readonly state: string; readonly fingerprint: string }>();
+/** Tells a skill's contents from any other's: its files by their names and bytes, whatever the folder is called. Worked out anew when something in it was written, or may have been. */
+export function fingerprintOf(folder: string): string {
+  const state = stateOf(folder);
+  const had = printed.get(folder);
+  if (state !== undefined && had?.state === state) return had.fingerprint;
+  const { fingerprint } = held(folder);
+  if (state !== undefined) printed.set(folder, { state, fingerprint });
+  return fingerprint;
+}
 
 /** What each question of a finished run spent, and when: such a record does not change any more. */
 const spentIn = new Map<string, readonly { readonly at: string; readonly tokens: number }[]>();

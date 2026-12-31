@@ -1,7 +1,8 @@
 /** An earlier task done again in copies of its project, without a skill and with it: what the runs find there, what is kept of them, and what is not done again. A played model, real git. */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -601,5 +602,80 @@ describe('a skill by its contents', () => {
     expect(fingerprintOf(one)).toBe(fingerprintOf(two));
     writeFileSync(join(two, 'more.md'), '');
     expect(fingerprintOf(one)).not.toBe(fingerprintOf(two));
+  });
+});
+
+describe('what is looked at after every turn', () => {
+  /** The files read by it. */
+  const readBy = (look: () => void): string[] => {
+    const was = fs.readFileSync;
+    const read: string[] = [];
+    fs.readFileSync = ((path: string, ...rest: []) => (read.push(String(path)), was(path, ...rest))) as typeof was;
+    syncBuiltinESMExports();
+    try {
+      look();
+    } finally {
+      fs.readFileSync = was;
+      syncBuiltinESMExports();
+    }
+    return read;
+  };
+  /** As if it were a minute later: what was written by now is no longer new. */
+  const later = (look: () => void): void => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 });
+    try {
+      look();
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it('a skill is not read again while nothing in its folder was written, and is whatever hides that it was', async () => {
+    /** Past a tick of the clock file systems here take their times from. */
+    const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 40));
+    const at = mkdtempSync(join(tmpdir(), 'sccode-print-'));
+    made.push(at);
+    const poems = skill(at, 'poems', 'How to write.');
+    const file = join(poems, 'SKILL.md');
+    mkdirSync(join(poems, 'scripts'));
+    writeFileSync(join(poems, 'scripts', 'run.sh'), 'echo 1\n');
+    const first = fingerprintOf(poems);
+    // Written just now, it may be again within one tick of the clock its times are from.
+    expect(readBy(() => fingerprintOf(poems))).toHaveLength(2);
+    later(() => {
+      expect(fingerprintOf(poems)).toBe(first);
+      expect(readBy(() => expect(fingerprintOf(poems)).toBe(first))).toEqual([]);
+    });
+    const { atime, mtime } = statSync(file);
+    await tick();
+    writeFileSync(file, readFileSync(file, 'utf8').replaceAll('How', 'Now'));
+    utimesSync(file, atime, mtime);
+    later(() => expect(fingerprintOf(poems)).not.toBe(first));
+    await tick();
+    writeFileSync(file, readFileSync(file, 'utf8').replaceAll('Now', 'How'));
+    later(() => expect(fingerprintOf(poems)).toBe(first));
+    for (const change of [() => renameSync(join(poems, 'scripts', 'run.sh'), join(poems, 'scripts', 'ran.sh')), () => rmSync(join(poems, 'scripts'), { recursive: true }), () => writeFileSync(join(poems, 'more.md'), '')]) {
+      let before = '';
+      later(() => (before = fingerprintOf(poems)));
+      await tick();
+      change();
+      later(() => expect(fingerprintOf(poems)).not.toBe(before));
+    }
+  });
+
+  it('what was kept of the redoes is read once for each state of the file', () => {
+    const at = mkdtempSync(join(tmpdir(), 'sccode-kept-'));
+    made.push(at);
+    const home = openHome(join(at, '.sccode'), '');
+    const file = join(home.root, 'redone.jsonl');
+    const line = (fingerprint: string): string => `${JSON.stringify({ at: '2026-12-01T00:00:00Z', skill: { name: 'poems', fingerprint }, task: { words: '', session: 's', turn: 1, without: [], with: [], came: 'same' }, why: [], by: 's', runs: { without: [], with: [] } })}\n`;
+    expect(redone(home)).toEqual([]);
+    writeFileSync(file, line('a'));
+    expect(redone(home, 'a')).toHaveLength(1);
+    expect(readBy(() => expect([redone(home, 'a').length, redone(home, 'b').length, redone(home).length]).toEqual([1, 0, 1]))).toEqual([]);
+    appendFileSync(file, line('b'));
+    expect([redone(home, 'a').length, redone(home, 'b').length, redone(home).length]).toEqual([1, 1, 2]);
+    rmSync(file);
+    expect(redone(home)).toEqual([]);
   });
 });
