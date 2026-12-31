@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import type { Fact } from '@sccode/home/format';
-import { addSchedule, keepGrowth, openHome, type Home } from '@sccode/home/store';
+import { addSchedule, keepGrowth, openHome, type Home, type SeedLine } from '@sccode/home/store';
 
 import { accountHand, accountText, friction, newSince } from './friction.ts';
 import { pastSession } from './testing.ts';
@@ -151,19 +151,74 @@ describe('what the person did about a turn', () => {
     ]);
   });
 
-  it('a correction given again counts twice, and one of these made a rule already is said to be', () => {
+  it('a correction given again counts twice', () => {
     const home = room();
-    const a = session(home, '2026-12-10T09:00:00Z', [{ words: 'say the files first' }]);
-    const b = session(home, '2026-12-12T09:00:00Z', [{ words: 'again: say the files first' }]);
-    mkdirSync(home.notes, { recursive: true });
-    const lines = [`- 2026-12-10 · correction · Name the files first. · said "say the files first" · from ${a}#1`, `- 2026-12-12 · correction · Name the files first. · said "again: say the files first" · from ${b}#1`];
-    writeFileSync(join(home.notes, 'person.md'), `${lines.join('\n')}\n`);
+    const { a, b } = twice(home);
     expect(of(home)).toEqual([{ why: 'corrected', words: 'Name the files first.', times: 2, seen: [`${a}#1`, `${b}#1`] }]);
     expect(newSince(friction(home, NOW, ZONE), '2026-12-11T00:00:00Z')).toHaveLength(1);
-    keepGrowth(home, { kind: 'refused', at: '2026-12-12T10:00:00Z', why: 'w', given: lines, tokens: 5 });
-    // A draft of the standing instructions had it: nothing in it is new for whoever learns.
-    expect(friction(home, NOW, ZONE)[0]!.drafted).toBe(true);
-    expect(newSince(friction(home, NOW, ZONE), '2026-12-11T00:00:00Z')).toEqual([]);
+  });
+});
+
+/** Said on the tenth, and again on the twelfth; the lines the notes have of it, with more of them beside. */
+function twice(home: Home, more: readonly string[] = []): { readonly a: string; readonly b: string; readonly notes: readonly string[] } {
+  const a = session(home, '2026-12-10T09:00:00Z', [{ words: 'say the files first' }]);
+  const b = session(home, '2026-12-12T09:00:00Z', [{ words: 'again: say the files first' }]);
+  const notes = [`- 2026-12-10 · correction · Name the files first. · said "say the files first" · from ${a}#1`, `- 2026-12-12 · correction · Name the files first. · said "again: say the files first" · from ${b}#1`, ...more];
+  mkdirSync(home.notes, { recursive: true });
+  writeFileSync(join(home.notes, 'person.md'), `${notes.join('\n')}\n`);
+  return { a, b, notes };
+}
+
+describe('a correction the standing instructions are to change by', () => {
+  const DAY = { before: '2026-12-11T00:00:00Z', drafted: '2026-12-13T00:00:00.000Z', during: '2026-12-14T00:00:00Z', over: '2026-12-15T00:00:00.000Z', after: '2026-12-16T00:00:00Z' };
+  const tried = (home: Home, given: readonly string[], lines: readonly SeedLine[]): void => keepGrowth(home, { kind: 'trial', at: DAY.drafted, id: 't-1', by: 'program', began: 'again', why: 'w', hash: 'h1', given, lines });
+  const over = (home: Home, to: 'kept' | 'back' | 'person'): void => keepGrowth(home, { kind: 'verdict', at: DAY.over, trial: 't-1', to, by: 'ruler', hash: 'h2' });
+  const newOnes = (home: Home, since: string): string[] => newSince(friction(home, NOW, ZONE), since).map(({ words }) => words);
+  const SAID = 'a change of the standing instructions was drafted from it';
+
+  it.each([undefined, 'kept', 'person'] as const)('is being dealt with while a line that rests on it is tried, and where that stays (%s); what the draft was given beside it is not', (to) => {
+    const home = room();
+    const c = session(home, '2026-12-12T10:00:00Z', [{ words: 'the prices are in cents' }]);
+    const { a, b, notes } = twice(home, [`- 2026-12-12 · correction · Prices are kept in cents. · said "the prices are in cents" · from ${c}#1`]);
+    // The line names the first of the two that say the same.
+    tried(home, notes, [{ take: '- Say what is done.' }, { put: '- Name the files first.', notes: [0] }]);
+    if (to !== undefined) over(home, to);
+    expect(newOnes(home, DAY.before)).toEqual(['Prices are kept in cents.']);
+    expect(accountText(friction(home, NOW, ZONE)).split('\n')).toEqual([`- corrected by the person 2 times: Name the files first. · /work/shop · ${a}#1, ${b}#1 · ${SAID}`, `- corrected by the person: Prices are kept in cents. · /work/shop · ${c}#1`]);
+  });
+
+  it.each([
+    ['no answer came', { answered: false as const }],
+    ['the draft was refused', {}],
+  ])('%s: it is as new as it was, and nothing is said of a change', (_, more) => {
+    const home = room();
+    const { notes } = twice(home);
+    keepGrowth(home, { kind: 'refused', at: DAY.drafted, why: 'nothing in the notes belongs in it', given: notes, tokens: 5, ...more });
+    expect(newOnes(home, DAY.before)).toEqual(['Name the files first.']);
+    expect(accountText(friction(home, NOW, ZONE))).not.toContain('standing instructions');
+  });
+
+  it('is new again from when the change was taken back: what looked at the account meanwhile passed it by', () => {
+    const home = room();
+    const { notes } = twice(home);
+    tried(home, notes, [{ put: '- Name the files first.', notes: [0, 1] }]);
+    expect(newOnes(home, '')).toEqual([]);
+    over(home, 'back');
+    expect(newOnes(home, DAY.during)).toEqual(['Name the files first.']);
+    expect(newOnes(home, DAY.after)).toEqual([]);
+    expect(accountText(friction(home, NOW, ZONE), { since: DAY.during })).toMatch(new RegExp(`^- new · corrected .* · ${SAID}, and taken back$`));
+    // It did not happen anew: what the person wants looked at no more stays away.
+    keepGrowth(home, { kind: 'watch-dropped', at: DAY.during, watch: friction(home, NOW, ZONE)[0]!.id });
+    expect(friction(home, NOW, ZONE)).toEqual([]);
+  });
+
+  it('said once more since the draft was made, it is new', () => {
+    const home = room();
+    const { notes } = twice(home);
+    tried(home, notes, [{ put: '- Name the files first.', notes: [0, 1] }]);
+    const c = session(home, '2026-12-14T09:00:00Z', [{ words: 'the files first, as I said' }]);
+    writeFileSync(join(home.notes, 'person.md'), `${[...notes, `- 2026-12-14 · correction · Name the files first. · said "the files first, as I said" · from ${c}#1`].join('\n')}\n`);
+    expect(newSince(friction(home, NOW, ZONE), DAY.during)).toMatchObject([{ words: 'Name the files first.', times: 3 }]);
   });
 });
 

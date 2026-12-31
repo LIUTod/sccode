@@ -10,9 +10,10 @@
  * their work until they stop it. Turned off, either ends. Its session may be open in a window: from the first turn the
  * person begins there the run is over, and what is made in it is theirs (`theirs`).
  *
- * One mechanism, one product, so that nothing is done twice: a correction a draft of the standing instructions was made
- * from is not new here (`Friction.drafted`), a task a schedule does or is offered for is not in the account, and a
- * session that learns can change neither the instructions nor the schedules: the lock refuses both while read-only.
+ * One mechanism, one product, so that nothing is done twice: a correction that a line of the standing instructions now
+ * rests on, on trial or kept, is not new here (`Friction.drafted`), a task a schedule does or is offered for is not in
+ * the account, and a session that learns can change neither the instructions nor the schedules: the lock refuses both
+ * while read-only.
  *
  * With the web open to it, a skill written once a page was read is not in use while the session runs (`held`). At its end
  * that version stays in the history, the folder is as it was before, and the person is asked (`found`).
@@ -30,7 +31,7 @@ import { bringBack, turnIn } from './aside.ts';
 import { runsOf } from './asitwas.ts';
 import { dayIn } from './clock.ts';
 import { commandsIn, goesOn } from './doing.ts';
-import { friction, newSince, type Friction } from './friction.ts';
+import { friction, newFrom, newSince, type Friction } from './friction.ts';
 import { learningSettings } from './learning.ts';
 import { learnWords, writesChinese } from './learnwords.ts';
 import { markOf } from './proof.ts';
@@ -407,11 +408,11 @@ export function openLearner(setup: LearnerSetup): Learner {
   const projectsOf = ({ project, seen }: Friction): string[] => (project !== undefined ? [project] : [...new Set(seen.toReversed().flatMap((one) => turnOf(home, one.session, one.turn)?.project ?? []))].filter((one) => one !== ''));
   /** What of the account can be learnt from here. What came up only on a server, or in a folder that is gone, can be neither read nor tried again. */
   const learnable = (account: readonly Friction[]): Friction[] => account.filter((one) => ((its) => its.length === 0 || its.some(isHere))(projectsOf(one)));
-  /** Where it learns: the project the newest thing that can be learnt from is of, else the last one worked in; one that is there, on this computer. */
+  /** Where it learns: the project of the newest thing that can be learnt from and nothing deals with yet, else the last one worked in; one that is there, on this computer. */
   const projectFor = (account: readonly Friction[]): string | undefined => {
     const its = learnable(account);
     if (account.length > 0 && its.length === 0) return undefined;
-    return [...its.toSorted((a, b) => b.last.localeCompare(a.last)).flatMap(projectsOf), ...personTurns(home).toSorted((a, b) => b.at.localeCompare(a.at)).map((turn) => turn.project)].find(isHere);
+    return [...its.toSorted((a, b) => Number(a.drafted === true) - Number(b.drafted === true) || newFrom(b).localeCompare(newFrom(a))).flatMap(projectsOf), ...personTurns(home).toSorted((a, b) => b.at.localeCompare(a.at)).map((turn) => turn.project)].find(isHere);
   };
 
   const begin = async (by: LearningLine['by']): Promise<void> => {

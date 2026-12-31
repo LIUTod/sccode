@@ -39,8 +39,10 @@ export interface Friction {
   readonly last: string;
   /** The project, when it is only in one. */
   readonly project?: string;
-  /** A correction a draft of the standing instructions was made from (`grow.ts`): what they change by is under way. */
+  /** A correction a new line of the standing instructions rests on (`grow.ts`), which is on trial or has stayed: it is being dealt with. */
   readonly drafted?: true;
+  /** That line was taken back, and when: from then on nothing deals with it. */
+  readonly reopened?: string;
 }
 
 /** How far back it goes: what has not come back for a month is no trouble now. */
@@ -73,6 +75,23 @@ function failed(home: Home, since: string, except: ReadonlySet<string>): Found[]
   });
 }
 
+/**
+ * The drafts that went on trial: the notes each was given, those its new lines rest on, and when it was taken back, if
+ * it was. An edit of the person's ends a trial too, and leaves what they did not take out. A draft that was refused, or
+ * that no answer came to, changed nothing.
+ */
+function drafts(home: Home): { readonly given: readonly string[]; readonly on: readonly string[]; readonly back?: string }[] {
+  const lines = readGrowth(home);
+  const back = new Map(lines.flatMap((line) => (line.kind === 'verdict' && line.to === 'back' ? [[line.trial, line.at] as const] : [])));
+  return lines.flatMap((line) => {
+    if (line.kind !== 'trial') return [];
+    const given = (line.given ?? []).map(squash);
+    const on = (line.lines ?? []).flatMap((one) => (one.put === undefined ? [] : (one.notes ?? []).flatMap((n) => given[n] ?? [])));
+    const at = back.get(line.id);
+    return [{ given, on, ...(at === undefined ? {} : { back: at }) }];
+  });
+}
+
 /** The corrections, one given again with the one it says again. */
 function corrected(home: Home, since: string): Found[] {
   const notes = notesIn(home.notes).filter((note) => note.kind === 'correction' && note.session !== undefined && note.turn !== undefined);
@@ -81,7 +100,8 @@ function corrected(home: Home, since: string): Found[] {
   for (const { earlier, later } of repeatedCorrections(notes).repeated) first.set(later, earlier);
   const chains = new Map<Note, Note[]>();
   for (const note of [...notes].sort((a, b) => a.date.localeCompare(b.date))) chains.set(root(note), [...(chains.get(root(note)) ?? []), note]);
-  const drafted = new Set(readGrowth(home).flatMap((line) => (line.kind === 'trial' || line.kind === 'refused' ? (line.given ?? []) : [])).map(squash));
+  const drafted = drafts(home);
+  const isOf = (row: string, note: Note): boolean => row.includes(squash(note.text)) && row.includes(`${note.session!}#${String(note.turn!)}`);
   return [...chains.values()].flatMap((chain) => {
     const all = chain.map((note) => {
       const turn = turnOf(home, note.session!, note.turn!);
@@ -89,8 +109,11 @@ function corrected(home: Home, since: string): Found[] {
     });
     const last = chain.at(-1)!;
     if (all.at(-1)!.at < since) return [];
-    const has = [...drafted].some((line) => line.includes(squash(last.text)) && line.includes(`${last.session!}#${String(last.turn!)}`));
-    return [{ why: 'corrected' as const, key: `${chain[0]!.session!}#${String(chain[0]!.turn!)} ${chain[0]!.text}`, words: cut(last.text), times: chain.length, seen: once(all), projects: all.map((one) => one.project), ...(has ? { drafted: true as const } : {}) }];
+    // Said again since, it was not in that draft.
+    const its = drafted.filter(({ given, on }) => given.some((row) => isOf(row, last)) && on.some((row) => chain.some((note) => isOf(row, note))));
+    const reopened = its.flatMap(({ back = [] }) => back).sort().at(-1);
+    const stands = its.some(({ back }) => back === undefined);
+    return [{ why: 'corrected' as const, key: `${chain[0]!.session!}#${String(chain[0]!.turn!)} ${chain[0]!.text}`, words: cut(last.text), times: chain.length, seen: once(all), projects: all.map((one) => one.project), ...(stands ? { drafted: true as const } : reopened === undefined ? {} : { reopened }) }];
   });
 }
 
@@ -151,8 +174,10 @@ export function friction(home: Home, now: Date, zone: string): Friction[] {
     .slice(0, MOST);
 }
 
-/** What happened since a moment, and is not being dealt with by a draft of the standing instructions. */
-export const newSince = (all: readonly Friction[], since: string): Friction[] => all.filter((one) => one.last > since && one.drafted !== true);
+/** From when on it is new: since it last happened, or since nothing deals with it any more. While something did, whoever learnt passed it by. */
+export const newFrom = ({ last, reopened = '' }: Friction): string => (reopened > last ? reopened : last);
+/** What is new since a moment, and is not being dealt with by a change of the standing instructions. */
+export const newSince = (all: readonly Friction[], since: string): Friction[] => all.filter((one) => newFrom(one) > since && one.drafted !== true);
 
 const many = (n: number, one: string): string => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
 /** The most turns named of one thing: the latest. */
@@ -173,7 +198,8 @@ export function accountText(all: readonly Friction[], { project, since }: { read
     .toSorted((a, b) => Number(isNew.has(b)) - Number(isNew.has(a)) || mine(b) - mine(a))
     .map((one) => {
       const turns = one.seen.slice(-NAMED).map(({ session, turn }) => `${session}#${String(turn)}`).join(', ');
-      return `- ${isNew.has(one) ? 'new · ' : ''}${howOften(one)}: ${one.words}${one.project === undefined ? '' : ` · ${one.project}`} · ${turns}${one.drafted === true ? ' · a change of the standing instructions was drafted from it' : ''}`;
+      const draft = one.drafted !== true && one.reopened === undefined ? '' : ` · a change of the standing instructions was drafted from it${one.drafted === true ? '' : ', and taken back'}`;
+      return `- ${isNew.has(one) ? 'new · ' : ''}${howOften(one)}: ${one.words}${one.project === undefined ? '' : ` · ${one.project}`} · ${turns}${draft}`;
     })
     .join('\n');
 }

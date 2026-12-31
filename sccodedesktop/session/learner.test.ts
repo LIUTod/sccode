@@ -315,6 +315,31 @@ describe('when it begins by itself', () => {
     for (const one of ['重启服务', '部署到测试环境', 'npm run build', '生成发布说明并发给我']) expect(account).toContain(one);
   });
 
+  it('a correction the standing instructions were to change by, once that change is taken back: it begins with it, in the project it came up in', async () => {
+    const { root, home, ready, later, past, learnt, sessionsBegun, linesOf, asked } = world();
+    const api = join(root, 'api');
+    mkdirSync(api);
+    past('20261226T100000Z-cccc', 48 * 60, ['价格用分保存'], false, api);
+    past('20261228T093000Z-eeee', 30, ['先说结论'], false);
+    const rows = ['- 2026-12-26 · correction · 价格用分保存，不用小数 · said "价格用分保存" · from 20261226T100000Z-cccc#1', '- 2026-12-28 · correction · 回答先说结论 · said "先说结论" · from 20261228T093000Z-eeee#1'];
+    mkdirSync(home.notes, { recursive: true });
+    writeFileSync(join(home.notes, 'person.md'), `${rows.join('\n')}\n`);
+    const tried = (n: number, at: string, put: string): void => keepGrowth(home, { kind: 'trial', at, id: `t-${String(n)}`, by: 'program', began: 'gathered', why: 'w', hash: `h${String(n)}`, given: [rows[n]!], lines: [{ put, notes: [0] }] });
+    tried(0, '2026-12-26T11:00:00.000Z', '- 价格用分保存。');
+    // It learnt while that was on trial, and after the turn the person stopped in the other project.
+    keepGrowth(home, { kind: 'learnt', at: '2026-12-27T12:05:00.000Z', session: '20261227T120000Z-dddd', began: '2026-12-27T12:00:00.000Z', by: 'app', web: false, tokens: 100, ended: 'finished', made: [], dropped: 0 });
+    keepGrowth(home, { kind: 'verdict', at: '2026-12-28T09:00:00.000Z', trial: 't-0', to: 'back', by: 'ruler', hash: 'h' });
+    // The last thing said there is being dealt with: it is not what it begins with.
+    tried(1, '2026-12-28T09:31:00.000Z', '- 先说结论。');
+    await ready();
+    later(IDLE_MS);
+    await until(() => learnt().length === 2);
+    expect(linesOf(sessionsBegun()[0]!)[0]).toMatchObject({ project: api });
+    const words = textsOf(asked[0]!).find((text) => text.startsWith('This is idle time'));
+    expect(words).toContain(`\n- new · corrected by the person: 价格用分保存，不用小数 · ${api} · 20261226T100000Z-cccc#1 · a change of the standing instructions was drafted from it, and taken back\n`);
+    expect(words).toMatch(/\n- corrected by the person: 回答先说结论 · .*#1 · a change of the standing instructions was drafted from it\n/);
+  });
+
   it('fewer tokens a day than one needs, written in the settings by hand, are what they are, and stay as written', async () => {
     const { ready, later, beats, view, ask, home, sessionsBegun } = world({ settings: { cap: 50_000 } });
     await ready();
