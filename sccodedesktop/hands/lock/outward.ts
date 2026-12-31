@@ -6,7 +6,7 @@
 
 import { looksOnly } from './looks.ts';
 import type { Word } from './reading.ts';
-import { holdsKeys } from './secrets.ts';
+import { holdsKeys, THEIR_KEYS } from './secrets.ts';
 
 /** What `gh` changes there, by the thing and what is done with it. */
 const GH_THINGS: ReadonlySet<string> = new Set(['pr', 'issue', 'release', 'repo', 'gist', 'label', 'project', 'secret', 'variable', 'workflow', 'run', 'cache', 'ssh-key', 'gpg-key', 'codespace']);
@@ -48,8 +48,6 @@ function afterOptions(words: readonly Word[], alone: RegExp = ON_THE_WAY): reado
   return words.slice(at);
 }
 
-/** Files that whoever signs in there as its keeper can read, and no one can here: the passwords of its accounts, and what each program was started with. */
-export const THEIR_KEYS = /(?:^|\/)g?shadow-?$|^\/proc\/.*\/environ$/;
 /** A command given to another machine that only looks there, at files it names, none of which holds keys. `reads`: how that is told where the machine is no kind of Unix. */
 export function looksThere(words: readonly Word[], reads?: (line: string) => boolean): boolean {
   const [host] = afterOptions(words) ?? [];

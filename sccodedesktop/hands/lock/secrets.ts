@@ -78,6 +78,8 @@ export const PRINTS: Readonly<Record<string, number>> = {
   cat: 0, head: 0, tail: 0, less: 0, more: 0, bat: 0, nl: 0, tac: 0, rev: 0, cut: 0, sort: 0, uniq: 0, paste: 0, fold: 0, column: 0, strings: 0, xxd: 0, od: 0, hexdump: 0, base64: 0, diff: 0, cmp: 0, comm: 0,
   grep: 1, egrep: 1, fgrep: 1, rg: 1, ag: 1, sed: 1, awk: 1, gawk: 1, mawk: 1, jq: 1, yq: 1,
 };
+/** Files that whoever signs in on a server as its keeper can read, and no one can here: the passwords of its accounts, and what each program was started with. */
+export const THEIR_KEYS = /(?:^|\/)g?shadow-?$|^\/proc\/.*\/environ$/;
 /** What of git prints what is in a file, now or as it was. */
 const GIT_PRINTS: ReadonlySet<string> = new Set(['show', 'diff', 'log', 'blame', 'cat-file', 'grep']);
 
@@ -101,7 +103,7 @@ export function keysNamed(line: string, shell: { readonly cwd: string; readonly 
     if (path === undefined || (now && shell.there !== true && !existsSync(path))) return;
     const itself = shell.there === true ? path : real(path);
     // Which files a pattern takes is not looked up there: `.env*` is taken to be one.
-    if (holdsKeys(path) || holdsKeys(itself) || (shell.there === true && holdsKeys(path.replace(/[*?[\]]/g, '')))) found.push({ path: itself, start: word.start, end: word.end });
+    if (holdsKeys(path) || holdsKeys(itself) || (shell.there === true && (holdsKeys(path.replace(/[*?[\]]/g, '')) || THEIR_KEYS.test(path)))) found.push({ path: itself, start: word.start, end: word.end });
   };
   for (const command of commands) {
     const program = nameOf(command);

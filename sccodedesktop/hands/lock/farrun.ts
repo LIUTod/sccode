@@ -9,9 +9,8 @@ import { posix } from 'node:path';
 
 import { assigned, MADE_THERE, programOf, startedIn, valueOf } from './danger.ts';
 import { asService, KEEPS_LOG, looksOnly, UNTOLD } from './looks.ts';
-import { THEIR_KEYS } from './outward.ts';
 import { commandsIn, type Command, type Word } from './reading.ts';
-import { holdsKeys, keysNamed, pathOf, type KeysNamed } from './secrets.ts';
+import { holdsKeys, keysNamed, pathOf, THEIR_KEYS, type KeysNamed } from './secrets.ts';
 
 export interface FarGround {
   /** The project's folder there, and where the command runs. */
@@ -23,6 +22,8 @@ export interface FarGround {
 interface Mark {
   readonly start: number;
   readonly end: number;
+  /** All that is done elsewhere is to print a file that holds keys. */
+  readonly keys?: true;
 }
 
 /** Programs about the machine itself, whatever is asked of them that does not only look. */
@@ -96,8 +97,16 @@ export function looksFar(line: string, ground: FarGround): { readonly through: b
   return { through: seen.unnamed.length > 0 };
 }
 
-/** The files holding keys that a command there would print by naming them. */
-export const keysFar = (line: string, ground: FarGround): readonly KeysNamed[] => keysNamed(line, { cwd: ground.cwd, dialect: 'posix', user: ground.user ?? SOMEWHERE, there: true });
+/** The files holding keys that a command there would print by naming them, with the rights of its keeper or without. */
+export function keysFar(line: string, ground: FarGround): readonly KeysNamed[] {
+  let text = line;
+  for (const { words } of commandsIn(line) ?? []) {
+    const [head] = AS_KEEPER.test(programOf(words[0]!.text)) ? startedIn(words) : words;
+    // What stands before it is left out; the rest stays where it is.
+    if (head !== undefined) text = `${text.slice(0, words[0]!.start)}${' '.repeat(head.start - words[0]!.start)}${text.slice(head.start)}`;
+  }
+  return keysNamed(text, { cwd: ground.cwd, dialect: 'posix', user: ground.user ?? SOMEWHERE, there: true });
+}
 
 /**
  * Where a line changes something of the machine beyond the project; none when all it does is work in there. All of a line
@@ -120,6 +129,9 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
     }
     return all;
   };
+
+  /** One that would only look, were it not for the keys in what it prints, is marked as that. */
+  const forWhat = (text: string, cwd: string, mark: Mark): Mark => (looksOnly(text, { cwd: '/', dialect: 'posix', user: '/', there: 'project' }) !== undefined && keysFar(text, { ...ground, cwd }).length > 0 ? { ...mark, keys: true } : mark);
 
   const run = (text: string, from: string, range: Mark | undefined, depth: number): boolean => {
     // As long, and known.
@@ -172,7 +184,7 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
         const keeper = startedIn(its, AS_KEEPER);
         if (AS_KEEPER.test(programOf(keeper[0]?.text ?? ''))) {
           // Asked with the keeper's rights, and only to look.
-          if (looksFar(written(keeper, source), { ...ground, cwd }) === undefined) found.push(mark);
+          if (looksFar(written(keeper, source), { ...ground, cwd }) === undefined) found.push(forWhat(written(keeper, source), cwd, mark));
           continue;
         }
         const words = asService(startedIn(its));
@@ -217,7 +229,7 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
         const into = intoOf(program, rest, source);
         const named = TO_LAST.has(program) ? (into.length > 0 ? into : operands.slice(-1)) : [...operands, ...into];
         // Where nothing is named, it works where it stands.
-        if (outside(cwd) || named.some((word) => !word.open && (/^(?:\/|\.\.(?:\/|$))|\/\.\.(?:\/|$)/.test(word.text) || word.tilde) && leaves(word, known, cwd)) || (into.length > 0 ? into : writesIn(program, rest, operands)).some((word) => word.open && leaves(word, known, cwd))) found.push(mark);
+        if (outside(cwd) || named.some((word) => !word.open && (/^(?:\/|\.\.(?:\/|$))|\/\.\.(?:\/|$)/.test(word.text) || word.tilde) && leaves(word, known, cwd)) || (into.length > 0 ? into : writesIn(program, rest, operands)).some((word) => word.open && leaves(word, known, cwd))) found.push(forWhat(written(its, source), cwd, mark));
       }
       for (const [name, may] of sets) values.set(name, may);
       if (goes.length > 0) {
@@ -233,7 +245,7 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
     return true;
   };
   if (!run(line, ground.cwd, undefined, 0)) return [{ start: 0, end: line.length }];
-  return found.filter((one, n) => found.findIndex(({ start, end }) => start === one.start && end === one.end) === n);
+  return found.filter((one, n) => !found.some((other, m) => other.start === one.start && other.end === one.end && (one.keys === other.keys ? m < n : one.keys === true)));
 }
 
 /** What the options of a command say it writes to, or works in. */

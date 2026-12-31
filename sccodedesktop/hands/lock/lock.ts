@@ -432,10 +432,13 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
     if (mode === 'read-only') return key(action, `run while read-only, and nothing would stop it writing: ${action.command}`, signal, undefined, dangers.length === 0 ? {} : { dangers, marks: dangers });
     if (dangers.length > 0) return key(action, `cannot be taken back: ${action.command}`, signal, undefined, { dangers, marks: dangers });
     const beyond = beyondProject(action.command, ground);
-    if (beyond.length > 0) return key(action, `changes more of the server than the project: ${action.command}`, signal, undefined, { marks: beyond });
+    const changes = beyond.filter(({ keys }) => keys !== true);
+    if (changes.length > 0) return key(action, `changes more of the server than the project: ${action.command}`, signal, undefined, { marks: changes });
     const marks = outward(action);
     if (marks.length > 0) return key(action, `reaches beyond the server: ${action.command}`, signal, undefined, { marks });
     const printed = keysIn(action);
+    // Named by a variable, the file is known to no rule.
+    if (beyond.length > 0 && keysFar(action.command, ground).length === 0) return key(action, `print a file that holds keys: ${action.command}`, signal, undefined, { marks: beyond.map(({ start, end }) => ({ start, end })), offers: [] });
     if (printed.length > 0) return key(action, `print a file that holds keys: ${action.command}`, signal, undefined, { marks: printed.map(({ start, end }) => ({ start, end })), offers: printed.some(({ path }) => /[*?[]/.test(named(path))) ? [] : [...new Set(printed.map(({ path }) => path))].map((path): Rule => ({ allow: 'read', path })) });
     // A rule of theirs is about a command that is known.
     if (action.unread === true) return key(action, `run in a terminal, whose line does not show all that was typed: ${action.command}`, signal, undefined, { offers: [] });
@@ -506,7 +509,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
             if (home.length > 0) return key(entered, `${HOME_OPEN}: ${entered.command}`, signal, undefined, { marks: home, offers: [] });
             // The program that takes it is not shut in either; words that are no command line are for it alone.
             const beyond = ground === undefined || commandsIn(entered.command) === undefined ? [] : beyondProject(entered.command, ground);
-            if (beyond.length > 0) return key(entered, `changes more of the server than the project: ${entered.command}`, signal, undefined, { marks: beyond });
+            if (beyond.length > 0) return key(entered, `${beyond.every(({ keys }) => keys === true) ? 'print a file that holds keys' : 'changes more of the server than the project'}: ${entered.command}`, signal, undefined, { marks: beyond.map(({ start, end }) => ({ start, end })) });
             const marks = outward(entered);
             if (marks.length > 0) return key(entered, `reaches beyond ${ground === undefined ? 'this computer' : 'the server'}: ${entered.command}`, signal, undefined, { marks });
           }

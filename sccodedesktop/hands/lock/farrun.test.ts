@@ -86,6 +86,30 @@ describe('自动 on a server', () => {
     expect(await of('ask', 'sudo cat /etc/shadow')).not.toBe('free');
   });
 
+  test('a file with keys that lies elsewhere is asked about as one, but for a line that changes something as well', async () => {
+    for (const command of ['cat /etc/shadow', 'cat ~/.ssh/id_rsa', 'sudo cat /etc/shadow', 'sudo -n tail -n 5 /etc/shadow-', 'grep root /etc/shadow', 'F=/etc/shadow; cat $F', 'cd /etc && cat shadow']) expect(await of('ask', command), command).toBe('print a file that holds keys');
+    for (const command of ['cat /etc/shadow && systemctl restart nginx', 'cat /etc/shadow > /etc/motd', 'cp /etc/shadow /etc/shadow.bak', 'sudo cp ~/.ssh/id_rsa /root/', 'cat /etc/shadow; cat x > /etc/motd']) expect(await of('ask', command), command).toBe('changes more of the server than the project');
+    expect(await of('ask', 'cat /etc/shadow && git push')).toBe('reaches beyond the server');
+    // Leave to read it holds for the file, and for nothing else on the line.
+    const { asked, run } = lock('ask');
+    await run('cat ~/.ssh/id_rsa');
+    expect(asked[0]!.offers).toEqual([{ allow: 'read', path: standsFor(place, '/home/deploy/.ssh/id_rsa') }]);
+    expect(await of('ask', 'cat ~/.ssh/id_rsa', asked[0]!.offers)).toBe('free');
+    expect(await of('ask', 'cat ~/.ssh/id_rsa /etc/shadow', asked[0]!.offers)).toBe('print a file that holds keys');
+    expect(await of('ask', 'cat ~/.ssh/id_rsa && systemctl restart nginx', asked[0]!.offers)).toBe('changes more of the server than the project');
+  });
+
+  test('entered in a terminal there, it is asked about as before, and for what it is', async () => {
+    const said = async (line: string): Promise<string | undefined> => {
+      const { asked, check } = lock('ask');
+      const { allow } = await check({ kind: 'type', what: line, line, shell: { cwd: PROJECT, dialect: 'posix' }, on: 'web-1' });
+      return allow ? 'free' : asked[0]?.why.split(':')[0];
+    };
+    expect(await said('cat /etc/shadow')).toBe('print a file that holds keys');
+    expect(await said('systemctl restart nginx')).toBe('changes more of the server than the project');
+    expect(await said('tail -n 5 /var/log/app.log')).toBe('free');
+  });
+
   test.each(['rm -rf data', 'rm data/orders.db', 'rm -rf .', `rm -rf ${PROJECT}`, 'rm -rf /srv/other', 'rm /etc/nginx/nginx.conf', 'rm -rf .git', 'rm -rf "$DIR"', 'mysql shop -e "drop table orders"', 'psql shop -c "truncate orders"', 'redis-cli flushall', 'docker compose down -v', 'docker volume rm shop_data', 'git push --force', 'sudo mkfs.ext4 /dev/sdb1', 'dd if=/dev/zero of=/dev/sda', 'php artisan migrate:fresh', 'find data -type f -delete', 'bash -c "rm -rf data"', 'cd data && rm orders.db'])('asks each time about what cannot be taken back: %s', async (command) => {
     expect(await of('ask', command)).toBe('each time');
     // No rule of theirs answers for it.
