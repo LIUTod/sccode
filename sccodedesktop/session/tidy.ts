@@ -19,7 +19,7 @@ import { ownChange, type History, type Home } from '@sccode/home/store';
 import type { Cost, Model } from '@sccode/kernel';
 
 import { askForDraft } from './draft.ts';
-import { RETIRED, sameValues } from './notes.ts';
+import { asItStood, RETIRED, sameValues, squash } from './notes.ts';
 import { roughTokens } from './tokens.ts';
 
 /** At most this many operations in one tidying. */
@@ -228,6 +228,20 @@ export const lastTidy = (home: Home): TidyEntry | undefined => tidyings(home).at
 
 /** What tidying did to the notes from a moment on, each line as it was. */
 export const tidiedSince = (home: Home, at: string): TidyOp[] => tidyings(home).flatMap((one) => (one.applied && one.at >= at ? (one.ops ?? []) : []));
+
+/** What tidying let go, each line as it stood: the file it was in, by its path in the notes folder, when it last went, and why. */
+export const letGoByTidying = (home: Home): ReadonlyMap<string, { readonly file: string; readonly at: string; readonly why?: string }> =>
+  new Map(
+    tidyings(home).flatMap((one) =>
+      (one.applied ? (one.ops ?? []) : []).flatMap((op) =>
+        op.op === 'move'
+          ? []
+          : op.op === 'merge'
+            ? op.drop.map((line) => [asItStood(line), { file: op.file, at: one.at }] as const)
+            : [[asItStood(op.line), { file: op.file, at: one.at, ...(typeof op.why === 'string' && op.why.trim() !== '' ? { why: squash(op.why) } : {}) }] as const],
+      ),
+    ),
+  );
 
 function tidyings(home: Home): TidyEntry[] {
   const file = join(home.derived, 'tidy.jsonl');

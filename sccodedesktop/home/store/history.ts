@@ -38,8 +38,8 @@ export interface History {
   own<T>(found: string, make: () => T | Promise<T>, message: string | ((made: T) => string | undefined)): Promise<{ readonly made: T; readonly change?: string }>;
   /** The last commits, newest first. */
   log(limit?: number): Promise<{ readonly id: string; readonly at: string; readonly message: string; readonly files: readonly string[] }[]>;
-  /** The last commits with what each did, newest first. */
-  changes(limit: number): Promise<Change[]>;
+  /** The last commits with what each did, newest first; `under`: only what they did in this folder of the home. */
+  changes(limit: number, under?: string): Promise<Change[]>;
   /**
    * Takes one change back, as a change of its own (`by` says who); what changed since is kept. When a later change
    * touched the same lines it cannot be taken back alone, and nothing is touched.
@@ -428,10 +428,10 @@ export function openHistory(home: Home, environment: () => Promise<Readonly<Reco
           return { id, at, message: said(message).message, files: files.split('\n').filter((file) => file.trim() !== '') };
         });
     },
-    async changes(limit) {
+    async changes(limit, under) {
       if (!(await prepare())) return [];
       // A file over a quarter of a megabyte is not read as lines.
-      const ran = await git(['-c', 'core.quotePath=false', '-c', 'core.bigFileThreshold=256k', 'log', `-${String(limit)}`, '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '-p', '--unified=0', '--format=%x1e%H%x1f%cI%x1f%B%x1f']);
+      const ran = await git(['-c', 'core.quotePath=false', '-c', 'core.bigFileThreshold=256k', 'log', `-${String(limit)}`, '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '-p', '--unified=0', '--format=%x1e%H%x1f%cI%x1f%B%x1f', ...(under === undefined ? [] : ['--', under])]);
       if (ran.code !== 0) return [];
       return ran.out
         .split(/\x1e(?=[0-9a-f]{40}\x1f)/)

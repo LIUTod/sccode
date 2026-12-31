@@ -7,6 +7,7 @@ import { join, relative } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { addSchedule, growthFile, keepGrowth, readGrowth, readSchedules, removeSchedule } from '@sccode/home/store';
+import type { Model } from '@sccode/kernel';
 
 import { atLeast } from '../limits.ts';
 import { judgeSkills } from './aside.ts';
@@ -17,6 +18,7 @@ import type { Redone } from './proof.ts';
 import { projectNotesFile } from './prompt.ts';
 import type { LimbDetail, LimbView } from './requests/learning.ts';
 import { openSkillBook } from './skillbook.ts';
+import { tidyNotes } from './tidy.ts';
 import { branchesOf, limbsIn, treeView, type Branch, type TreeSetup } from './tree.ts';
 import { beginTrial, changeLine, rowsIn, seedNow, takeBackTrial } from './trial.ts';
 
@@ -186,12 +188,53 @@ describe('cut and put back, nothing lost', () => {
     life.session('s1', at(2), ['always from the main branch', 'no, from release']);
     const line = '- 2026-12-02 · decision · Deploys from main only · said "always from the main branch" · from s1#1';
     writeFileSync(join(home.notes, RETIRED), `${line} · replaced 2026-12-03 by "Deploys from release"\n- 2026-12-02 · fact · Uses npm · said "with npm" · from s1#1\n`);
+    mkdirSync(home.derived, { recursive: true });
+    writeFileSync(join(home.derived, 'tidy.jsonl'), `${JSON.stringify({ at: at(3).toISOString(), applied: true, moved: 0, merged: 0, retired: 1, tokens: 1, hash: '0', ops: [{ op: 'retire', file: 'person.md', line, later: 'the later one' }] })}\n`);
     keepGrowth(home, { kind: 'cut', at: at(4).toISOString(), of: 'note', by: 'agent', line: '- 2026-12-02 · fact · Uses npm · said "with npm" · from s1#1', about: 'person', why: 'the lock file is of pnpm' });
-    expect((await detail('Deploys from main only')).cut).toEqual({ by: 'agent', at: '2026-12-03', code: 'replaced', why: 'Deploys from release' });
+    expect((await detail('Deploys from main only')).cut).toEqual({ by: 'agent', at: at(3).toISOString(), code: 'replaced', why: 'Deploys from release' });
     expect((await detail('Uses npm')).cut).toEqual({ by: 'agent', at: at(4).toISOString(), code: 'said', why: 'the lock file is of pnpm' });
     await (await one('Deploys from main only')).back!();
     expect(readFileSync(join(home.notes, 'person.md'), 'utf8')).toBe(`${line}\n`);
     expect(readFileSync(join(home.notes, RETIRED), 'utf8')).not.toContain('Deploys from main only');
+  });
+
+  it('a note of one project that tidying let go, or that was let go before the way was kept: back in that project, and not for all of them', async () => {
+    const { life, home, history, shop, limbs, one, detail } = setup();
+    const file = relative(home.notes, projectNotesFile(home, shop)).split('\\').join('/');
+    life.session('s1', at(2), ['a few facts of the shop']);
+    for (const [n, fact] of ['Built with pnpm', 'Orders are in api/orders.ts', 'Orders live in api/orders.ts', 'Data is in SQLite', 'Pictures are in assets', 'Logs go to logs', 'Ships from release', 'Prices are in cents'].entries()) await life.note(at(2, 3 + n), file, 'fact', fact, fact, 's1#1');
+    const rows = (): string[] => readFileSync(join(home.notes, file), 'utf8').split('\n').filter((row) => row !== '');
+    const [, orders, same, data, , , ships, prices] = rows();
+    const draft = { ops: [{ op: 'retire', file, line: data, why: 'it uses another one now' }, { op: 'merge', file, keep: same, drop: [orders] }] };
+    const model: Model = { ask: async () => ({ said: [{ type: 'text', text: JSON.stringify(draft) }], calls: [], cost: { in: 1, out: 1 }, finish: 'end' }) };
+    life.to(at(3));
+    expect(await tidyNotes({ home, model, history, now: () => at(3) })).toMatchObject({ applied: true, merged: 1, retired: 1 });
+    // As versions before kept it: the change of the history alone says which notes it stood in.
+    for (const [day, line, words] of [[4, ships, 'the person forgot (project): Ships from release'], [5, prices, 'note.drop (fact): Prices are in cents (they are not)']] as const) {
+      life.to(at(day));
+      writeFileSync(join(home.notes, file), `${rows().filter((row) => row !== line).join('\n')}\n`);
+      writeFileSync(join(home.notes, RETIRED), `${readFileSync(join(home.notes, RETIRED), 'utf8')}${line!}${day === 4 ? ' · deleted 2026-12-04' : ''}\n`);
+      await history.keep(words);
+    }
+    const cut = (await limbs()).filter((limb) => limb.state === 'cut');
+    expect(cut.map(({ name, project, changed }) => [name, project, changed.slice(0, 10)])).toEqual([
+      ['Data is in SQLite', shop, '2026-12-03'],
+      ['Orders are in api/orders.ts', shop, '2026-12-03'],
+      ['Ships from release', shop, '2026-12-04'],
+      ['Prices are in cents', shop, '2026-12-05'],
+    ]);
+    expect((await detail('Data is in SQLite')).cut).toEqual({ by: 'agent', at: at(3).toISOString(), code: 'said', why: 'it uses another one now' });
+    for (const { name } of cut) await (await one(name)).back!();
+    expect(new Set(rows()).size).toBe(8);
+    expect(existsSync(join(home.notes, 'person.md'))).toBe(false);
+  });
+
+  it('one nothing says the place of is there as cut, and is not put among what holds in every project', async () => {
+    const { home, one } = setup();
+    writeFileSync(join(home.notes, RETIRED), '- 2026-12-02 · fact · Uses npm · said "with npm" · from s1#1\n');
+    const uses = await one('Uses npm');
+    expect(uses.view).toMatchObject({ state: 'cut' });
+    expect(uses.back).toBeUndefined();
   });
 
   it('a line of the instructions; one taken back as a trial is there with why', async () => {

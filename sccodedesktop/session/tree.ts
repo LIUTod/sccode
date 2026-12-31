@@ -26,6 +26,7 @@ import { projectNotesFile } from './prompt.ts';
 import type { FoundView, LimbCut, LimbDetail, LimbKind, LimbProof, LimbSource, LimbState, LimbView, RunCount } from './requests/learning.ts';
 import { nameOf } from './schedule.ts';
 import type { SkillBook } from './skillbook.ts';
+import { letGoByTidying } from './tidy.ts';
 import { changeLine, rowsIn, seedNow, takeBackTrial, trialNow } from './trial.ts';
 import { lastTurnIn, personTurns, readTurns, skillsWritten, turnOf } from './turns.ts';
 
@@ -103,7 +104,38 @@ function projectsByNotes(home: Home): Map<string, string> {
 
 const rowsOf = (file: string): string[] => (existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter((row) => row.trim() !== '' && !row.startsWith('#')) : []);
 
-function notes(setup: TreeSetup, lines: readonly GrowthLine[]): Branch[] {
+/** More changes of the notes than a home comes to have. */
+const EVERY = 100_000;
+/** Where a note let go stood, its file by its path in the notes folder; when it went, and why. */
+interface Stood {
+  readonly file: string;
+  readonly at: string;
+  readonly why?: string;
+}
+/**
+ * The same for those no line of `growth.jsonl` tells of, each as it stood: what tidying did is in its own log, and what
+ * was let go before such a line was kept is in the change of the history that took it out.
+ */
+async function stoodIn({ home, history }: TreeSetup, lines: readonly GrowthLine[]): Promise<ReadonlyMap<string, Stood>> {
+  const told = new Set([...cutLines(lines, 'note').keys()].map(asItStood));
+  const left = new Set(rowsOf(join(home.notes, RETIRED)).map(asItStood).filter((line) => !told.has(line)));
+  const found = new Map<string, Stood>();
+  if (left.size === 0) return found;
+  for (const [line, its] of letGoByTidying(home)) if (left.delete(line)) found.set(line, its);
+  if (left.size === 0) return found;
+  for (const { at, files } of await history.changes(EVERY, 'notes')) {
+    for (const { path, lines: changed } of files) {
+      if (path === `notes/${RETIRED}`) continue;
+      for (const { kind, text } of changed) {
+        const line = kind === 'del' ? asItStood(text) : '';
+        if (left.delete(line)) found.set(line, { file: path.slice('notes/'.length), at: new Date(at).toISOString() });
+      }
+    }
+  }
+  return found;
+}
+
+function notes(setup: TreeSetup, lines: readonly GrowthLine[], stood: ReadonlyMap<string, Stood>): Branch[] {
   const { home, history, now, zone } = setup;
   const folder = join(home.notes, 'projects');
   const files = [join(home.notes, 'person.md'), join(home.notes, 'self.md'), ...(existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.md')).sort().map((name) => join(folder, name)) : [])];
@@ -132,11 +164,12 @@ function notes(setup: TreeSetup, lines: readonly GrowthLine[]): Branch[] {
     };
   };
 
+  // A file whose project no session is of any more still says its name.
+  const nameIn = (file: string): string => basename(file, '.md').replace(/-[0-9a-f]{8}$/, '');
   const standing = files.flatMap((file) =>
     rowsOf(file).map((row): Branch => {
       const { about } = aboutOf(home, file, undefined);
-      // A file whose project no session is of any more still says its name.
-      const project = about === 'project' ? (projects.get(file) ?? basename(file, '.md').replace(/-[0-9a-f]{8}$/, '')) : undefined;
+      const project = about === 'project' ? (projects.get(file) ?? nameIn(file)) : undefined;
       const its = branch(row, 'on', project);
       const more = (): Omit<LimbDetail, 'id'> => ({ from: its.from(), path: file });
       return about === 'project' && !projects.has(file) ? { ...its, more } : { ...its, more, cut: () => notebook.takeOut(about, project, row.trimEnd(), today()) };
@@ -149,18 +182,23 @@ function notes(setup: TreeSetup, lines: readonly GrowthLine[]): Branch[] {
   for (const [line, one] of cut) gone.set(asItStood(line), { ...gone.get(asItStood(line)), cut: one });
   const out = [...gone].flatMap(([line, { cut: how, note }]): Branch[] => {
     if (there.has(`note:${first(line)}`)) return [];
-    const about: NoteAbout = how?.about ?? (readNote(line)?.kind === 'environment' ? 'project' : 'person');
+    const was = stood.get(line);
+    const file = was === undefined ? undefined : join(home.notes, ...was.file.split('/'));
+    // What rests on files is of the project it was said in. Of any other whose place is not known none is guessed: told
+    // in every project, a note of one of them would mislead all the others.
+    const about: NoteAbout | undefined = how?.about ?? (file !== undefined ? aboutOf(home, file, undefined).about : readNote(line)?.kind === 'environment' ? 'project' : undefined);
     const session = readNote(line)?.session;
-    const of = how?.project ?? (about !== 'project' || session === undefined ? undefined : projectOf.get(session));
+    const of = how?.project ?? (about !== 'project' ? undefined : file !== undefined ? projects.get(file) : session === undefined ? undefined : projectOf.get(session));
     const project = of === undefined ? undefined : nowAt(home, of);
-    const its = branch(line, 'cut', project);
-    const why = how?.why !== undefined ? { code: 'said' as const, why: how.why } : note?.replaced !== undefined ? { code: 'replaced' as const, why: note.replaced.by } : {};
-    const when = how?.at ?? note?.deleted ?? note?.replaced?.date ?? its.view.at;
+    const its = branch(line, 'cut', project ?? (about === 'project' && file !== undefined ? nameIn(file) : undefined));
+    const words = how?.why ?? (note?.replaced === undefined ? was?.why : undefined);
+    const why = words !== undefined ? { code: 'said' as const, why: words } : note?.replaced !== undefined ? { code: 'replaced' as const, why: note.replaced.by } : {};
+    const when = how?.at ?? was?.at ?? note?.deleted ?? note?.replaced?.date ?? its.view.at;
     return [{
       ...its,
       view: { ...its.view, changed: when },
       more: () => ({ from: its.from(), cut: { by: how?.by ?? (note?.deleted === undefined ? 'agent' : 'person'), at: when, ...why } }),
-      ...(about === 'project' && project === undefined ? {} : { back: () => notebook.putBack(about, project, line, how?.before) }),
+      ...(about === undefined || (about === 'project' && project === undefined) ? {} : { back: () => notebook.putBack(about, project, line, how?.before) }),
     }];
   });
   return [...standing, ...out];
@@ -362,7 +400,7 @@ function bringSchedule(home: Home, offer: OfferLine, schedule: Schedule | undefi
 export async function branchesOf(setup: TreeSetup): Promise<Branch[]> {
   await readTurns(setup.home);
   const lines = readGrowth(setup.home);
-  const all = [...rules(setup, lines), ...notes(setup, lines), ...(await skills(setup, lines)), ...schedules(setup, lines)];
+  const all = [...rules(setup, lines), ...notes(setup, lines, await stoodIn(setup, lines)), ...(await skills(setup, lines)), ...schedules(setup, lines)];
   return [...new Map([...all].reverse().map((one) => [one.view.id, one])).values()].reverse();
 }
 
