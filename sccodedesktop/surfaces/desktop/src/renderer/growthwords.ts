@@ -30,7 +30,7 @@ export function refusedWords(why: string): string {
 /** Whether a skill's file was made in this change: all of it is put in, from the marks it begins with. */
 export const madeNow = (file: GrowthStep['files'][number]): boolean => file.lines[0]?.text.startsWith('---') === true && file.lines.every((line) => line.kind === 'add');
 
-const DID: Readonly<Record<NonNullable<GrowthStep['did']>, string>> = { installed: phrase('安装技能 {name}'), on: phrase('启用技能 {name}|step'), off: phrase('手动裁剪技能 {name}'), removed: phrase('移除技能 {name}'), back: phrase('恢复技能 {name}') };
+const DID: Readonly<Record<NonNullable<GrowthStep['did']>, string>> = { installed: phrase('安装技能 {name}'), on: phrase('恢复技能 {name}'), off: phrase('手动裁剪技能 {name}'), removed: phrase('移除技能 {name}'), back: phrase('恢复技能 {name}') };
 
 /** What became of a skill of the agent's that did harm. */
 export const asideTitle = ({ skill, former }: Pick<AsideView, 'skill' | 'former'>): string => (former === undefined ? t('技能 {name} 已自动停用', { name: skill }) : t('技能 {name} 已恢复到之前的版本', { name: skill }));

@@ -112,9 +112,9 @@ export function pieces(text: string, words: readonly string[]): Piece[] {
 /** The same words where nothing can be drawn (a tooltip): without the backticks. */
 export const bare = (text: string): string => pieces(text, []).map((piece) => piece.text).join('');
 
-/** What a tidying did, in a line: only what was done, so one that moved nothing does not say so. `cut`: by the names of the tree. */
-export const tidyCounts = (done: { readonly merged: number; readonly moved: number; readonly retired: number }, cut = false): string =>
-  [done.merged > 0 ? t('合并 {n} 条', { n: done.merged }) : '', done.moved > 0 ? t('移动 {n} 条', { n: done.moved }) : '', done.retired > 0 ? (cut ? t('裁剪 {n} 条', { n: done.retired }) : t('停用 {n} 条', { n: done.retired })) : ''].filter((part) => part !== '').join(t('，|list'));
+/** What a tidying did, in a line: only what was done, so one that moved nothing does not say so. */
+export const tidyCounts = (done: { readonly merged: number; readonly moved: number; readonly retired: number }): string =>
+  [done.merged > 0 ? t('合并 {n} 条', { n: done.merged }) : '', done.moved > 0 ? t('移动 {n} 条', { n: done.moved }) : '', done.retired > 0 ? t('裁剪 {n} 条', { n: done.retired }) : ''].filter((part) => part !== '').join(t('，|list'));
 
 /** Why a tidying was not applied, as the host says it, in the window's words. */
 export function tidyWhy(refused: string): string {

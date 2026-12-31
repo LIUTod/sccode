@@ -14,7 +14,7 @@ export const words: Readonly<Record<string, string>> = {
   '其他': 'Other',
   '项目 · {name}': 'Project · {name}',
   '本项目': 'This project',
-  '已停用|notes': 'Retired',
+  '已裁剪|notes': 'Pruned',
   '不再提供给 Agent': 'No longer given to the agent',
   '自进化': 'Self-evolution',
   '验证中|nav': 'Trial',
@@ -45,8 +45,8 @@ export const words: Readonly<Record<string, string>> = {
   '该笔记已不在文件中': 'This note is no longer in the file',
   '未保存的新笔记：{note}': 'Unsaved new note: {note}',
   '未保存的修改：{note}': 'Unsaved changes: {note}',
-  '原笔记已修改或停用，保存后为新笔记': 'The original note was changed or retired; this is saved as a new note',
-  '原笔记已修改或停用，本次修改另存为新笔记': 'The original note was changed or retired; this edit was saved as a new note',
+  '原笔记已修改或裁剪，保存后为新笔记': 'The original note was changed or pruned; this is saved as a new note',
+  '原笔记已修改或裁剪，本次修改另存为新笔记': 'The original note was changed or pruned; this edit was saved as a new note',
 
   // Kept and tidied by itself.
   '立即整理': 'Clean up now',
@@ -75,11 +75,10 @@ export const words: Readonly<Record<string, string>> = {
   '{share}%（{n} / {total}）': '{share}% ({n} / {total})',
   笔记文件: 'Note files',
   可直接编辑: 'Can be edited directly',
-  '停用 {n} 条': '{n} retired',
   '裁剪 {n} 条': '{n} pruned',
-  '停用|tidy': 'Retired',
+  '裁剪|tidy': 'Pruned',
   '由「{note}」取代': 'replaced by “{note}”',
-  '整理只合并、移动或停用笔记，不改写内容。手动添加的笔记不合并、不停用；纠正不合并，有更新的说法时才停用。': 'Cleanup only merges, moves or retires notes; it does not rewrite them. Notes added manually are neither merged nor retired. Corrections are not merged, and are retired only when a later note replaces them.',
+  '整理只合并、移动或裁剪笔记，不改写内容。手动添加的笔记不合并、不裁剪；纠正不合并，有更新的说法时才裁剪。': 'Cleanup only merges, moves or prunes notes; it does not rewrite them. Notes added manually are neither merged nor pruned. Corrections are not merged, and are pruned only when a later note replaces them.',
 
   // What the last tidying did.
   '整理结果': 'Cleanup result',

@@ -22,7 +22,7 @@ describe('the change history, as the person reads it', () => {
     expect(grownLine('the person installed the skill review (from https://example.com/a/b.git)')).toBe('安装技能 review（来自 https://example.com/a/b.git）');
     expect(grownLine('the person removed the skill review')).toBe('移除技能 review');
     expect(grownLine('the person turned off the skill review')).toBe('裁剪技能 review');
-    expect(grownLine('the person turned on the skill review')).toBe('启用技能 review');
+    expect(grownLine('the person turned on the skill review')).toBe('恢复技能 review');
     expect(grownLine('changes found before the person changed a skill')).toBe('修改技能前手动修改的内容');
     expect(grownLine('changes found before the person changed a note')).toBe('修改笔记前手动修改的内容');
     expect(grownLine('changes found before the notes were tidied')).toBe('整理笔记前手动修改的内容');

@@ -312,7 +312,7 @@ export const walk: AreaWalk = {
     await step('memory-upkeep', [
       ['unsaved-back', () => itsWords && !present('.task-draft')],
       ['note-edited', () => edited.includes('手动修改') && edited.includes('改用旧语法的构建目标')],
-      ['upkeep-lines', () => /近 7 天记录 \d+ 条/.test(upkeep()) && /合并 1 条，移动 1 条，停用 1 条/.test(upkeep()) && /\d+%（\d+ \/ \d+）/.test(upkeep()) && seen('.ev-learn .switch').map((one) => `${one.closest('[data-act]')?.getAttribute('data-act') ?? ''} ${one.getAttribute('aria-checked') ?? ''}`).filter((one) => /^(keep|lookBack) /.test(one)).join() === 'keep true,lookBack true'],
+      ['upkeep-lines', () => /近 7 天记录 \d+ 条/.test(upkeep()) && /合并 1 条，移动 1 条，裁剪 1 条/.test(upkeep()) && /\d+%（\d+ \/ \d+）/.test(upkeep()) && seen('.ev-learn .switch').map((one) => `${one.closest('[data-act]')?.getAttribute('data-act') ?? ''} ${one.getAttribute('aria-checked') ?? ''}`).filter((one) => /^(keep|lookBack) /.test(one)).join() === 'keep true,lookBack true'],
       ['notes-aligned', () => aligned('.panel')],
       ['upkeep-failing', () => /从 .+ 起未能记录 · 模型没有回复：连接被拒绝.*更换模型/.test(text('.mem-failing')) === (notes.get().view?.failing !== undefined)],
     ]);
@@ -345,7 +345,7 @@ export const walk: AreaWalk = {
     await go('keep');
     click('[data-act="tidied"]');
     await until(() => present('.mem-tidied'), 3000);
-    await step('memory-tidied', [['tidied-groups', () => ['合并', '移动', '停用', '1 处整理不符合规则，未采用', '测试环境已换地址'].every((words) => text('.mem-tidied').includes(words))]]);
+    await step('memory-tidied', [['tidied-groups', () => ['合并', '移动', '裁剪', '1 处整理不符合规则，未采用', '测试环境已换地址'].every((words) => text('.mem-tidied').includes(words))]]);
     click('[data-act="tidy-back"]');
     await until(() => text('.mem-outcome').includes('已撤销'), 8000);
     const undone = text('.mem-outcome').includes('已撤销') && !present('[data-act="tidy-back"]');
@@ -527,7 +527,7 @@ export const walk: AreaWalk = {
     const first = held.includes('入口说明见') && !kept.includes('入口说明见') && kept.includes('冒烟测试');
     await step('memory-drop-ask', [
       ['drop-own', () => first],
-      ['drop-asks', () => text(card).includes('冒烟测试') && text(card).includes('停用手动添加的笔记或纠正')],
+      ['drop-asks', () => text(card).includes('冒烟测试') && text(card).includes('裁剪手动添加的笔记或纠正')],
       ['docked-fits', () => document.documentElement.scrollWidth <= innerWidth],
     ]);
     approveAll();
@@ -536,6 +536,6 @@ export const walk: AreaWalk = {
     const both = !(await inFiles()).includes('冒烟测试');
     seen('.chat .course-cell').at(-1)?.click();
     await pause(500);
-    await step('memory-dropped', [['drop-said', () => both && /停用 Agent 笔记/.test(text('.chat'))]]);
+    await step('memory-dropped', [['drop-said', () => both && /裁剪 Agent 笔记/.test(text('.chat'))]]);
   },
 };

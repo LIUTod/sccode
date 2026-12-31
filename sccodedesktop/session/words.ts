@@ -212,7 +212,7 @@ const WHOLE: Readonly<Record<string, Readonly<Record<Language, string>> & { read
   'picture.make': { zh: '生成图片', en: 'Making a picture', past: 'Made a picture' },
   'project.get': { zh: '从服务器复制文件', en: 'Copying a file from the server', past: 'Copied a file from the server' },
   'project.put': { zh: '复制文件到服务器', en: 'Copying a file to the server', past: 'Copied a file to the server' },
-  'note.drop': { zh: '停用 Agent 笔记', en: 'Retiring an Agent note', past: 'Retired an Agent note' },
+  'note.drop': { zh: '裁剪 Agent 笔记', en: 'Pruning an Agent note', past: 'Pruned an Agent note' },
   'schedule.list': { zh: '查看定时任务', en: 'Listing scheduled tasks', past: 'Listed scheduled tasks' },
   'schedule.change': { zh: '更改定时任务', en: 'Changing a scheduled task', past: 'Changed a scheduled task' },
   'schedule.remove': { zh: '删除定时任务', en: 'Deleting a scheduled task', past: 'Deleted a scheduled task' },

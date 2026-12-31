@@ -21,7 +21,7 @@ export const script: Script = (request, kit) => {
     const drop = (note: string, why: string) => kit.call([{ tool: 'shell', args: { command: `sccode call note.drop '${JSON.stringify({ note, why })}'` } }]);
     if (kit.step === 0) return kit.wait(200).then(() => drop('入口说明见 README.md 的第一节', 'README.md 已没有这一节'));
     if (kit.step === 1) return kit.wait(200).then(() => drop('发布前先在预发环境运行一遍冒烟测试', '发布流程已自动运行冒烟测试'));
-    return Promise.resolve(kit.say('有 2 条已过时，已停用：入口说明的位置（README.md 已没有这一节）、手动冒烟测试（发布流程已自动运行）。'));
+    return Promise.resolve(kit.say('有 2 条已过时，已裁剪：入口说明的位置（README.md 已没有这一节）、手动冒烟测试（发布流程已自动运行）。'));
   }
   // The program's word of what was found comes after the person's.
   const said = request.messages.some((message) => message.role === 'user' && message.parts.some((part) => part.type === 'text' && part.text.startsWith('登录页在 Safari 里又白屏')));

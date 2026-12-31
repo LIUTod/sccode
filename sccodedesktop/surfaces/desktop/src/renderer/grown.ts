@@ -35,7 +35,7 @@ export function grownLine(message: string): string {
   if ((found = match(/^the skill (.+?) is back as it was before: /)) !== null) return t('技能 {name} 已恢复到之前的版本', { name: found[1]! });
   if ((found = match(/^the person installed the skill (.*?) \(from (.*)\)$/)) !== null) return t('安装技能 {name}（来自 {where}）', { name: found[1]!, where: found[2]! });
   if ((found = match(/^the person removed the skill (.*)$/)) !== null) return t('移除技能 {name}', { name: found[1]! });
-  if ((found = match(/^the person turned (on|off) the skill (.*)$/)) !== null) return found[1] === 'on' ? t('启用技能 {name}', { name: found[2]! }) : t('裁剪技能 {name}', { name: found[2]! });
+  if ((found = match(/^the person turned (on|off) the skill (.*)$/)) !== null) return found[1] === 'on' ? t('恢复技能 {name}', { name: found[2]! }) : t('裁剪技能 {name}', { name: found[2]! });
   if (first === 'changes found before taking one back') return t('撤销前手动修改的内容');
   if (first === 'changes found before a seed trial') return t('验证前手动修改的内容');
   if (first === 'changes found before a seed trial ended') return t('验证结束前手动修改的内容');
@@ -50,7 +50,7 @@ export function grownLine(message: string): string {
   if ((found = match(/^note\.drop \(\w+\): (.*) \(.*\)$/)) !== null) return t('裁剪笔记：{note}', { note: found[1]! });
   if ((found = match(/^notes tidied: (\d+) moved, (\d+) merged, (\d+) retired$/)) !== null) {
     const [moved, merged, retired] = [Number(found[1]), Number(found[2]), Number(found[3])] as const;
-    return t('整理笔记：{done}', { done: tidyCounts({ merged, moved, retired }, true) });
+    return t('整理笔记：{done}', { done: tidyCounts({ merged, moved, retired }) });
   }
   if ((found = match(/^seed on trial: (.*)$/)) !== null) return t('开始验证：{change}', { change: found[1]! });
   if ((found = match(/^the seed was found changed after turn (\d+) of session \S+$/)) !== null) return t('第 {n} 轮后行为准则有修改', { n: found[1]! });

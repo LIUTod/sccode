@@ -30,7 +30,7 @@ const NOT: Readonly<Record<string, string>> = {
   'Not connected': phrase('未接入'),
   'Not tested': phrase('未测试'),
   'Not kept': phrase('未记录'),
-  'Not dropped': phrase('未停用'),
+  'Not dropped': phrase('未裁剪'),
   'Not answered': phrase('未回答'),
   'No goal set': phrase('未设定目标'),
 };
@@ -173,7 +173,7 @@ const WHOLE: readonly Known[] = [
   [/^Before your next question, your handoff will stand /, () => t('从下一步起，用摘要代替此前的内容')],
   [/^Already noted in [^\n:]+?(?:: ([\s\S]*)|\.)$/, (found) => (found[1] === undefined ? t('已有相同的笔记') : `${t('已有相同的笔记')}\n${found[1]}`)],
   [/^Noted in [^\n]+:\n([\s\S]*)$/, (found) => `${t('已记入 Agent 笔记')}\n${found[1]!}`],
-  [/^Let go: no later session is told it\.\n([\s\S]*)$/, (found) => `${t('Agent 笔记已停用')}\n${found[1]!}`],
+  [/^Let go: no later session is told it\.\n([\s\S]*)$/, (found) => `${t('Agent 笔记已裁剪')}\n${found[1]!}`],
   [/^Nothing found for "/, () => t('没有结果')],
   [/^Member (.+) is not working\.$/, (found) => t('成员 {name} 未在运行', { name: found[1]! })],
   [/^Stopping member (.+); /, (found) => t('正在停止成员 {name}', { name: found[1]! })],

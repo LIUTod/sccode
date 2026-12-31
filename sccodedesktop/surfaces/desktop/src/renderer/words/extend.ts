@@ -210,7 +210,6 @@ export const words: Readonly<Record<string, string>> = {
   '修改技能前手动修改的内容': 'Edited manually before a skill was changed',
   '安装技能 {name}（来自 {where}）': 'Installed the skill {name} (from {where})',
   '移除技能 {name}': 'Removed the skill {name}',
-  '启用技能 {name}': 'Turned on the skill {name}',
   '裁剪技能 {name}': 'Pruned the skill {name}',
   '；': '; ',
   名称: 'Name',

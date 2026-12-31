@@ -23,7 +23,7 @@ export const KEY_WHAT: Readonly<Record<KeyWhat, string>> = {
   'write-outside': phrase('写入项目外的文件'),
   'write-folder': phrase('写入项目外的文件夹'),
   seed: phrase('修改行为准则中手动编写的内容'),
-  note: phrase('停用手动添加的笔记或纠正'),
+  note: phrase('裁剪手动添加的笔记或纠正'),
   type: phrase('在终端的程序中输入'),
   outward: phrase('更改本机以外的内容'),
   'outward-there': phrase('更改服务器以外的内容'),

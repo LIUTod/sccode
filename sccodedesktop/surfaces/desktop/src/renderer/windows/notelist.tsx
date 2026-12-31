@@ -161,7 +161,7 @@ export function Editing({ about, entry, kept, lost = false, onSame, onDone, onOu
     if ('problem' in done) setProblem(done.problem);
     else leave(done.line);
   };
-  const rests = lost ? t('原笔记已修改或停用，保存后为新笔记') : bare(entry.quote ?? '') !== '' ? t('修改后仍保留原话和出处') : (entry.files?.length ?? 0) > 0 ? t('修改后仍保留依据的文件') : undefined;
+  const rests = lost ? t('原笔记已修改或裁剪，保存后为新笔记') : bare(entry.quote ?? '') !== '' ? t('修改后仍保留原话和出处') : (entry.files?.length ?? 0) > 0 ? t('修改后仍保留依据的文件') : undefined;
   return (
     <div className="mem-edit">
       <Words box={box} label={t('编辑笔记')} text={text} bad={problem !== undefined} onText={write} onKeep={() => void save()} onLeave={() => leave(entry.line)} />

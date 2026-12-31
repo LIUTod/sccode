@@ -90,7 +90,7 @@ function Tidied({ view }: { readonly view: NotesView }) {
         </Part>
       )}
       {retired.length === 0 ? null : (
-        <Part name={t('停用|tidy')} count={retired.length}>
+        <Part name={t('裁剪|tidy')} count={retired.length}>
           {retired.map((op, at) => (
             <div key={at} className="mem-op">
               <span>{words(op.line)}</span>
@@ -101,7 +101,7 @@ function Tidied({ view }: { readonly view: NotesView }) {
           ))}
         </Part>
       )}
-      <p className="part-foot">{t('整理只合并、移动或停用笔记，不改写内容。手动添加的笔记不合并、不停用；纠正不合并，有更新的说法时才停用。')}</p>
+      <p className="part-foot">{t('整理只合并、移动或裁剪笔记，不改写内容。手动添加的笔记不合并、不裁剪；纠正不合并，有更新的说法时才裁剪。')}</p>
     </div>
   );
 }
@@ -195,7 +195,7 @@ function Find({ query, kind, many }: { readonly query: string; readonly kind: Ki
   );
 }
 
-const nameOf = (section: Section): string => ({ project: t('本项目'), self: t('协作约定'), person: t('用户信息'), retired: t('已停用|notes') })[section];
+const nameOf = (section: Section): string => ({ project: t('本项目'), self: t('协作约定'), person: t('用户信息'), retired: t('已裁剪|notes') })[section];
 /** Where the notes of a place are used. */
 const useOf = (section: Section): string => ({ project: t('仅用于此项目'), self: t('关于沟通和做事方式的笔记，用于所有项目'), person: t('背景和偏好，用于所有项目'), retired: t('不再提供给 Agent') })[section];
 
