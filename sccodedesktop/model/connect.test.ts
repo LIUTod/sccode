@@ -501,12 +501,43 @@ describe('when nothing is reached', () => {
   });
 
   it('what the service answered in between counts as ever, and the time before it does not', async () => {
-    const busy = (): Error => new APIStatusError(529, 'overloaded');
-    const { outcome, sent, retries } = await watched([name(), name(), name(), busy(), name(), busy(), name(), busy(), ok]);
-    expect(outcome).toMatchObject({ failure: 'other', kind: 'overloaded' });
+    const fails = (): Error => new APIStatusError(500, 'internal error');
+    const { outcome, sent, retries } = await watched([name(), name(), name(), fails(), name(), fails(), name(), fails(), ok]);
+    expect(outcome).toMatchObject({ failure: 'other', kind: 'service' });
     expect(outcome).not.toHaveProperty('since');
     expect(sent).toHaveLength(8);
     expect(retries.map(({ attempt, of }) => [attempt, of])).toEqual([[1, undefined], [2, undefined], [3, undefined], [1, 2], [1, undefined], [2, 2], [1, undefined]]);
+  });
+
+  it('a busy service, or a limit by the minute, is waited for as the network is, past the retries; each session a little longer than another', async () => {
+    const busy = (): Error => new APIStatusError(529, 'overloaded');
+    const often = (): Error => new APIProviderRateLimitError('Rate limit reached for requests per minute');
+    for (const [one, why] of [[busy, 'overloaded'], [often, 'rate']] as const) {
+      const { outcome, retries } = await watched([...Array.from({ length: 8 }, one), ok]);
+      expect(outcome, why).toMatchObject({ finish: 'end' });
+      expect(waits, why).toEqual([1000, 2000, 4000, 8000, 16_000, 30_000, 30_000, 30_000]);
+      expect(retries.every((each) => each.since !== undefined && each.of === undefined && each.why === why), why).toBe(true);
+    }
+    // A minute's limit with the network gone in between is one wait.
+    expect((await watched([often(), name(), often(), name(), name(), often(), name(), ok])).outcome).toMatchObject({ finish: 'end' });
+    await watched([...Array.from({ length: 3 }, busy), name(), ok], undefined, { ...instant, spread: () => 1 });
+    expect(waits).toEqual([1250, 2500, 5000, 8000]);
+    // Not without end; and where no one waits beside it, the retries alone.
+    const never = await watched(Array.from({ length: 200 }, busy));
+    expect(never.outcome).toMatchObject({ failure: 'other', kind: 'overloaded', transient: true });
+    expect(waits.reduce((sum, ms) => sum + ms, 0)).toBeLessThan(631_000);
+    const small = service(Array.from({ length: 50 }, busy));
+    expect(await modelOf(small.provider, instant).ask(request(), new AbortController().signal, () => undefined)).toMatchObject({ kind: 'overloaded' });
+    expect(small.sent).toHaveLength(3);
+  });
+
+  it('several keys, all of them at their limit: each is tried, and then it waits', async () => {
+    waits.length = 0;
+    const { provider, sent } = service([...Array.from({ length: 12 }, () => new APIProviderRateLimitError('Too many requests')), ok]);
+    const keys: ChatProvider = { ...provider, withThinking: () => keys, rotateApiKey: () => true };
+    expect(await modelOf(keys, instant).ask(request(), new AbortController().signal, () => undefined, () => undefined)).toMatchObject({ finish: 'end' });
+    expect(sent).toHaveLength(13);
+    expect(waits.length).toBeGreaterThan(5);
   });
 
   it('an answer broken off counts among the retries, however long the network was away before and after', async () => {

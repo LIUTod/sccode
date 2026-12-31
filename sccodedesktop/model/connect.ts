@@ -63,6 +63,8 @@ export interface RetryPolicy {
   readonly retries: number;
   /** Waits `ms`, or less when `signal` stops it. */
   readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** From 0 to 1, another each time: by how much a wait for a busy service is longer, so that several sessions do not all ask again at one moment. None: by nothing. */
+  readonly spread?: () => number;
 }
 
 const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
@@ -75,7 +77,7 @@ const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
     }, { once: true });
   });
 
-export const DEFAULT_RETRY: RetryPolicy = { retries: 5, sleep };
+export const DEFAULT_RETRY: RetryPolicy = { retries: 5, sleep, spread: Math.random };
 
 export function connect(connection: Connection, retry: RetryPolicy = DEFAULT_RETRY): Connected {
   const options = {
@@ -214,9 +216,9 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
       let before: Omit<AskedBefore, 'ms'> | undefined;
       /** What the last attempt that got to write anything had written: on the screen until another one writes. */
       let shown: readonly Part[] = [];
-      /** Attempts that came to nothing, but for those that did not reach the service. */
+      /** Attempts that came to nothing, but for those that did not reach the service or found it busy. */
       let tries = 0;
-      /** Not reached, time after time: since when, how often, and how long it was tried and waited for. */
+      /** Not reached, or busy, time after time: since when, how often, and how long it was tried and waited for. */
       let away: { readonly since: string; readonly tries: number; ms: number } | undefined;
       for (;;) {
         // Each attempt starts empty: nothing of a retried attempt is kept, and what it used is told apart from the next one's (`before`).
@@ -331,15 +333,17 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
           }
           if (kind === 'too-large') return { failure: 'full', kind, message: reason, ...cost };
           const again = worthAsking(error, kind, opened !== undefined);
-          // Nothing of it got there: no attempt at an answer, but a network to wait for, where someone waits beside it.
+          // Nothing of it got there, or the service has no room for it now: no attempt at an answer, but something to wait
+          // for, where someone waits beside it. A limit by the minute, or a rush, is not over within the retries.
           const took = Math.max(0, Date.now() - started);
-          const notThere = waiting !== undefined && again && (kind === 'unreachable' || kind === 'proxy') && opened === undefined && took < STOOD_MS;
-          if (notThere) away = { since: away?.since ?? new Date(started).toISOString(), tries: (away?.tries ?? 0) + 1, ms: (away?.ms ?? 0) + took };
+          const busy = kind === 'overloaded' || kind === 'rate';
+          const notYet = waiting !== undefined && again && opened === undefined && (busy || ((kind === 'unreachable' || kind === 'proxy') && took < STOOD_MS));
+          if (notYet) away = { since: away?.since ?? new Date(started).toISOString(), tries: (away?.tries ?? 0) + 1, ms: (away?.ms ?? 0) + took };
           else [away, tries] = [undefined, tries + 1];
           const left = away === undefined ? again && tries <= retry.retries : away.ms < AWAY_MS;
           const told = { kind: 'retry', ...(away === undefined ? { attempt: tries, of: retry.retries } : { attempt: away.tries, since: away.since }), why: kind } as const;
           // A key with a limit reached, or nothing left, gives way to the next one at once; otherwise wait, longer each time.
-          if (tries <= retry.retries && error instanceof APIProviderRateLimitError && provider.rotateApiKey?.() === true) {
+          if ((away?.tries ?? tries) <= retry.retries && error instanceof APIProviderRateLimitError && provider.rotateApiKey?.() === true) {
             live({ ...told, inMs: 0, reason: 'rate limited: next key' });
             continue;
           }
@@ -352,7 +356,7 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
           }
           // Some gateways pass a refusal on as a failure of their own: asked again, it is without that as well.
           if (refused && beside.unsure(true)) history = wired();
-          const inMs = waitFor(error, told.attempt - 1);
+          const inMs = Math.round(waitFor(error, told.attempt - 1) * (1 + (busy ? (retry.spread?.() ?? 0) / 4 : 0)));
           live({ ...told, inMs, reason });
           const now = new AbortController();
           waiting?.(() => now.abort());
@@ -373,9 +377,9 @@ const SIGN_IN_OVER = 'The sign-in to this service has ended.';
 const LONGEST_WAIT_MS = 60_000;
 
 /**
- * A service that cannot be reached is waited for this long in all, asked every half a minute: a router that starts
- * again, a train out of reach, another network. What is not back by then is no short loss, and the person has the turn
- * to go on with.
+ * A service that cannot be reached, or is busy, is waited for this long in all, asked every half a minute: a router that
+ * starts again, a train out of reach, another network; a rush, a limit by the minute. What is not back by then is no
+ * short loss, and the person has the turn to go on with.
  */
 const AWAY_MS = 10 * 60_000;
 /** A request cut off after this long had reached something, which may have worked at it and is paid for each time. */

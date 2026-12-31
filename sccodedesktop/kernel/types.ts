@@ -90,14 +90,14 @@ export type ModelLive =
   | { readonly kind: 'writing'; readonly tool: string; readonly lines: number; readonly path?: string }
   /**
    * Asked again after `inMs`: the `attempt`-th time of at most `of`; `why`, and the service's own words (`reason`).
-   * `since`: it has not been reached since then, and is waited for, however many times that is.
+   * `since`: it has not been reached, or has been busy, since then, and is waited for, however many times that is.
    */
   | { readonly kind: 'retry'; readonly attempt: number; readonly of?: number; readonly since?: string; readonly inMs: number; readonly why?: FailureKind; readonly reason: string };
 
 export interface Model {
   /**
    * `waiting`: given, each time it waits before asking again, how to end that wait now. Who gives it waits beside the
-   * question and can end it: a service that cannot be reached is then waited for much longer than one that fails.
+   * question and can end it: a service that cannot be reached, or is busy, is then waited for much longer than one that fails.
    */
   ask(request: Request, signal: AbortSignal, live: (event: ModelLive) => void, waiting?: (askNow: () => void) => void): Promise<Answer | Failure>;
 }
