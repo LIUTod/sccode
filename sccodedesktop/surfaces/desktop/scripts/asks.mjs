@@ -6,8 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { openAskpass } from '../../../hands/servers/askpass.ts';
-import { asWindowsReads } from '../../../hands/servers/testing.ts';
+import { asWindowsReads, openAskpass } from '@sccode/session/madeupservers';
 
 const QUESTION = "me@web-1.example's password: ";
 

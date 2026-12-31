@@ -226,7 +226,7 @@ describe.skipIf(process.platform === 'win32')('what runs there', () => {
     const folder = join(base, "the client's shop");
     mkdirSync(folder);
     const shell = join(base, 'shell');
-    writeFileSync(shell, '#!/bin/sh\necho "args $*"; pwd > "$HOME/stood"; exec cat\n', { mode: 0o755 });
+    writeFileSync(shell, '#!/bin/sh\npwd > "$HOME/stood"; echo "args $*"; exec cat\n', { mode: 0o755 });
     const terminals = new Terminals();
     tables.push(terminals);
     const start = (at: string) => terminals.open({ project: base, cwd: at, on: { server: 'web-1' }, by: 'person', name: 'web-1', shell: 'sh', confined: false, start: { argv: ['/bin/sh', '-c', personsThere(at)], env: terminalEnvironment({ PATH: process.env['PATH'], HOME: base, SHELL: shell }) } });
