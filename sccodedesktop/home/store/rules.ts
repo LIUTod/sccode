@@ -38,6 +38,13 @@ export type Rule = ({ readonly allow: RuleKind; readonly deny?: never } | { read
 
 const file = (home: Home): string => join(home.root, 'rules.json');
 
+/**
+ * How an allow for a server is written in the file: under a name that a version without servers does not know, and so
+ * does not use. As a `run` it would read it as leave for the same command on this computer.
+ */
+const ON_SERVER = 'run-on';
+const asWritten = (rule: Rule): unknown => (rule.allow === 'run' && rule.on !== undefined ? { ...rule, allow: ON_SERVER } : rule);
+
 /** An entry of the file that cannot be used: its place there, from 1, and why. */
 export interface BadRule {
   readonly place: number;
@@ -90,6 +97,7 @@ export function readRules(home: Home): readonly Rule[] {
 function ruleIn(entry: unknown): Rule | string {
   const rule = (entry ?? {}) as Record<string, unknown>;
   if ((rule['allow'] === undefined) === (rule['deny'] === undefined)) return 'it is either allow or deny, not both or neither';
+  if (rule['allow'] === ON_SERVER) return typeof rule['on'] !== 'string' || rule['on'] === '' ? 'it needs the server it is about' : ruleIn({ ...rule, allow: 'run' });
   const kind = (rule['allow'] ?? rule['deny']) as RuleKind;
   if (!KINDS.includes(kind)) return `${String(kind)} is not one of ${KINDS.join(', ')}`;
   if (kind === 'run' && (typeof rule['command'] !== 'string' || rule['command'].trim() === '')) return 'it needs the command it is about';
@@ -119,7 +127,7 @@ export function addRule(home: Home, rule: Rule, at?: number): boolean {
   if (entries.some((one) => typeof one.rule !== 'string' && same(one.rule, rule))) return false;
   const usable = entries.flatMap((one, place) => (typeof one.rule === 'string' ? [] : [place]));
   const place = usable[Math.max(0, at ?? entries.length)] ?? entries.length;
-  writeRules(home, whole, entries.map(({ raw }) => raw).toSpliced(place, 0, rule));
+  writeRules(home, whole, entries.map(({ raw }) => raw).toSpliced(place, 0, asWritten(rule)));
   return true;
 }
 

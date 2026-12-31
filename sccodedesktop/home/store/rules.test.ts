@@ -40,6 +40,36 @@ describe('the person\'s rules', () => {
     expect(readRules(at)).toHaveLength(1);
   });
 
+  it('leave for a server is kept under a name of its own: where no servers are known, it is leave for nothing', () => {
+    const at = home();
+    const file = join(at.root, 'rules.json');
+    const rule = { allow: 'run', command: 'docker compose up', on: 'web-1' } as const;
+    expect(addRule(at, rule)).toBe(true);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ rules: [{ allow: 'run-on', command: 'docker compose up', on: 'web-1' }] });
+    expect(readRules(at)).toEqual([rule]);
+    expect(addRule(at, rule)).toBe(false);
+    // One for this computer is another, and what is never done there says it as before.
+    expect(addRule(at, { allow: 'run', command: 'docker compose up' })).toBe(true);
+    expect(addRule(at, { deny: 'run', command: 'git push', on: 'web-1' })).toBe(true);
+    expect((JSON.parse(readFileSync(file, 'utf8')) as { rules: object[] }).rules.slice(1)).toEqual([{ allow: 'run', command: 'docker compose up' }, { deny: 'run', command: 'git push', on: 'web-1' }]);
+    // Taken away, and put back where it was.
+    expect(removeRule(at, 0)).toEqual(rule);
+    expect(addRule(at, rule, 0)).toBe(true);
+    expect(readRules(at)[0]).toEqual(rule);
+  });
+
+  it('one for a server that was kept as any other holds, and stays as it was written', () => {
+    const at = home();
+    const file = join(at.root, 'rules.json');
+    const before = [{ allow: 'run', command: 'docker compose up', on: 'web-1' }, { allow: 'run-on', command: 'pm2 restart' }, { allow: 'run-on', command: ' ', on: 'web-1' }, { deny: 'run-on', command: 'x', on: 'web-1' }];
+    writeFileSync(file, JSON.stringify({ rules: before }));
+    expect(readRules(at)).toEqual([before[0]]);
+    expect(rulesNow(at).bad.map(({ place }) => place)).toEqual([2, 3, 4]);
+    expect(addRule(at, { allow: 'run', command: 'docker compose up', on: 'web-1' })).toBe(false);
+    expect(addRule(at, { allow: 'browse' })).toBe(true);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ rules: [...before, { allow: 'browse' }] });
+  });
+
   it('one taken away can be put back in its place', () => {
     const at = home();
     expect(addRule(at, { allow: 'fetch', host: 'docs.example.com' })).toBe(true);
