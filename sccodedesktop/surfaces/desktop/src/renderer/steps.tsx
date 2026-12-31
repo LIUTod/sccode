@@ -337,7 +337,7 @@ function Detail({ session, call, state }: { readonly session: string; readonly c
     );
   } else {
     // Anything else: what it was given, where that is more than its row says, and what came back.
-    const given = Object.entries(args).filter(([key, value]) => !(kind === 'read' && key === 'path') && value !== '' && value !== undefined);
+    const given = Object.entries(args).filter(([key, value]) => !(kind === 'read' && key === 'path') && !(call.tool === 'server.add' && key === 'at') && value !== '' && value !== undefined);
     body = (
       <>
         {given.length === 0 || kind === 'remember' || kind === 'seed' ? null : (

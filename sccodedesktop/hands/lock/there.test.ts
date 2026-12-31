@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 
 import { lockOf, type Asking, type Mode } from './lock.ts';
 import { saidFromHere } from './danger.ts';
-import { farIn, type LockServer } from './there.ts';
+import { farIn, othersIn, type LockServer } from './there.ts';
 import { placesFor, real } from './places.ts';
 
 const WEB: LockServer = { name: 'web-1', hosts: ['web-1.example', '192.0.2.9'], joined: true };
@@ -64,6 +64,21 @@ describe('which servers a command goes to', () => {
     for (const there of ['ip r a default via 10.0.0.1', 'ip a a 10.0.0.2/24 dev eth0', 'ip link set eth0 down', 'systemctl restart worker', 'sudo systemctl stop worker', 'journalctl --vacuum-time=1d', 'journalctl --rotate', 'docker rm api', 'docker inspect api', 'docker compose up -d', 'docker exec api ls', 'docker system prune', 'ps auxe', 'systemctl show worker', 'systemctl show -p Environment worker', 'systemctl cat worker', 'sudo cat /etc/shadow', 'cat /srv/.env', 'cat /etc/shadow', 'cd /etc && cat shadow', 'cat /proc/1/environ', "tr '\\0' '\\n' < /proc/812/environ", 'crontab -r', 'crontab new', 'dmesg -C', 'ss -K dst 1.2.3.4', 'ip link set eth0 down', 'ip addr add 10.0.0.1/8 dev eth0', 'top', 'reboot', 'kill 12', 'df -h; rm -rf /srv', 'df -h > /etc/motd', 'echo $(reboot)', 'sudo -u root df', 'sudo rm x', 'npm test'])
       expect(far(saidFromHere('ssh web-1', there))?.looks, there).toBe(false);
     for (const line of ['ssh web-1', 'ssh -o ProxyCommand=reboot web-1 df', 'ssh web-1 df > out.txt', 'ssh web-1 df | sh', 'ssh web-1 df && npm test', 'scp web-1:/a .', 'ssh web-1 uptime && ssh other reboot']) expect(far(line)?.looks, line).toBe(false);
+  });
+});
+
+describe('which machines a command signs in to that are none of theirs', () => {
+  const others = (line: string) => othersIn(line, [WEB, DB], shell);
+  test('each as it was given to ssh, with its port, once', () => {
+    expect(others("ssh root@198.51.100.7 'df -h'")).toEqual(['root@198.51.100.7']);
+    expect(others("sshpass -e ssh -o StrictHostKeyChecking=no -p 2222 root@198.51.100.7 uptime && scp -P 2222 a.txt root@198.51.100.7:/srv/")).toEqual(['root@198.51.100.7:2222']);
+    expect(others('rsync -az dist/ deploy@shop.example:/srv/ && ssh staging uptime')).toEqual(['deploy@shop.example', 'staging']);
+    expect(others('ssh ssh://ops@[2001:db8::7]:2200')).toEqual(['ops@[2001:db8::7]:2200']);
+    expect(others('ssh web-1 uptime; ssh root@198.51.100.7')).toEqual(['root@198.51.100.7']);
+  });
+
+  test('not one of theirs, not this computer, not a place of repositories, nor what only the shell knows', () => {
+    for (const line of ['ssh web-1 uptime', 'ssh deploy@192.0.2.9', 'ssh localhost true', 'ssh -p 2222 me@127.0.0.1', 'ssh me@[::1]', 'ssh -T git@github.example', 'git push git@github.example:a/b.git', 'ssh "$HOST" uptime', 'ssh', 'ssh -V', 'scp a.txt b.txt', 'echo ssh root@198.51.100.7', 'sftp-server']) expect(others(line), line).toEqual([]);
   });
 });
 
@@ -184,5 +199,16 @@ describe('the lock and the servers', () => {
     const { run, asked } = lock('trust');
     expect(await run('ssh other reboot')).toMatchObject({ allow: true, rule: 'trust' });
     expect(asked).toEqual([]);
+  });
+
+  test('adding one, and joining one that is there, is put to the person in every mode that lets anything be done', async () => {
+    for (const mode of ['careful', 'ask', 'trust', 'read-only'] as const) {
+      const asked: string[] = [];
+      const lock = lockOf({ places: placesFor({ project: real(mkdtempSync(join(tmpdir(), 'sccode-adds-'))), home: '/nowhere' }), confinement: { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] }, mode: () => mode, rules: () => [], ask: async ({ why, offers }) => (asked.push(`${why} ${String(offers?.length ?? 0)}`), { yes: true }) });
+      const adds = await lock.check({ kind: 'server', how: 'adds', what: 'root@198.51.100.7' }, new AbortController().signal);
+      const joins = await lock.check({ kind: 'server', how: 'joins', what: 'db (db.example)' }, new AbortController().signal);
+      expect([adds.allow, joins.allow], mode).toEqual(mode === 'read-only' ? [false, false] : [true, true]);
+      expect(asked, mode).toEqual(mode === 'read-only' ? [] : ['add a server and join this session to it: root@198.51.100.7 0', 'join this session to a server: db (db.example) 0']);
+    }
   });
 });

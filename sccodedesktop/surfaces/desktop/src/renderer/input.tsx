@@ -256,10 +256,11 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
   const besideWords = pending.length > 0 || quotes.length > 0 || pastes.length > 0 || noted > 0 || (chip !== undefined && chip.kind !== 'aside');
   const something = typed || besideWords;
 
-  /** A question is answered on its card: the input makes room for it, unless there is something in it for the agent. */
-  const onCard = card?.kind === 'answer' && !something && chip === undefined && !writing;
+  /** A question is answered on its card, and a password goes in a field of its own: the input makes room for it, unless there is something in it for the agent. */
+  const ownField = card?.kind === 'answer' || (card?.kind === 'server' && card.questions[0].server?.asks.kind !== 'print');
+  const onCard = ownField && !something && chip === undefined && !writing;
   /** The keys to where words are typed now. */
-  const toWords = (): void => (onCard ? input.current?.closest('.capsule')?.querySelector<HTMLElement>('.q-own textarea') : input.current)?.focus();
+  const toWords = (): void => (onCard ? input.current?.closest('.capsule')?.querySelector<HTMLElement>('.q-own :is(textarea, input)') : input.current)?.focus();
   // They go along when the card takes the place of the input, and when it gives it back; from elsewhere they are not taken.
   const inCard = useRef(false);
   const cardFor = onCard ? card.id : undefined;

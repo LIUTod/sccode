@@ -278,7 +278,7 @@ export function webSearchHand(setup: SearchSetup): SearchHand {
 
   const hand: Hand = {
     name: 'web.search',
-    description: 'Search the web: title, address, a few lines of each result. web.fetch or browser.open reads one whole.',
+    description: 'Search the web: titles, addresses, a few lines of each. web.fetch or browser.open reads one whole.',
     parameters: {
       type: 'object',
       properties: { query: { type: 'string', description: 'What is looked for, as typed into a search engine.' } },

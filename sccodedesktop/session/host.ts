@@ -63,7 +63,7 @@ import { wrongIn } from './requests/settings.ts';
 import { sidesOf } from './side.ts';
 import { Places } from './atonce.ts';
 import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
-import { CHECK_TOKENS, checkOf, namedIn, openServers, pointedAt, type ServersSetup } from './servers.ts';
+import { CHECK_TOKENS, checkOf, namedIn, openServers, pointedAt, type ServerAsked, type ServersSetup } from './servers.ts';
 import { standInFrom } from './standin.ts';
 import { connectionOf } from './start.ts';
 import { trialProgress } from './trial.ts';
@@ -368,7 +368,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   let away = false;
 
   /** Puts a question to the faces; settles when one answers, or the turn stops. */
-  const question = (session: string, kind: Asked['kind'], text: string, signal: AbortSignal, { about, rule, member, ...more }: { readonly page?: ShownPage; readonly rule?: string | undefined; readonly options?: readonly string[]; readonly multiple?: true; readonly member?: string | undefined; readonly about?: AskedAbout }): Promise<{ value: GivenAnswer | undefined; remember?: 'session' | 'always'; words?: string }> => {
+  const question = (session: string, kind: Asked['kind'], text: string, signal: AbortSignal, { about, rule, member, ...more }: { readonly page?: ShownPage; readonly server?: ServerAsked; readonly rule?: string | undefined; readonly options?: readonly string[]; readonly multiple?: true; readonly member?: string | undefined; readonly about?: AskedAbout }): Promise<{ value: GivenAnswer | undefined; remember?: 'session' | 'always'; words?: string }> => {
     if (away) return Promise.resolve({ value: undefined });
     const id = (asked += 1);
     return new Promise((done) => {
@@ -823,6 +823,11 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
         if (!entry.watched) return undefined;
         const { value } = await question(session!.id, 'page', URL.parse(page.url)?.host || page.title || page.url, signal, { page, member });
         return value === null ? null : undefined;
+      },
+      signsIn: async (server, signal) => {
+        if (!entry.watched) return undefined;
+        const { value } = await question(session!.id, 'server', server.address, signal, { server });
+        return typeof value === 'string' || value === null ? value : undefined;
       },
     }, read);
     const opened = session;

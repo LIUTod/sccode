@@ -52,7 +52,7 @@ function setup(answers: (Answer | (() => Answer))[], more: Partial<SessionSetup>
   };
   const home = openHome(join(root, '.sccode'), APP_SEED);
   const start = (its: Partial<SessionSetup> = {}): Session => {
-    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', servers: { itself: ({ server }) => [server], keys: () => [], all: () => all, wayFor: (joined) => (routes.push('begun'), { way: () => way, changed: () => routes.push(`joined ${all.filter(joined).map(({ name }) => name).join(', ')}`), close: () => routes.push('closed') }), machine: () => { throw new Error('none here'); } }, ask: async (question) => (asked.push(question), yes), ...more, ...its });
+    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', servers: { itself: ({ server }) => [server], keys: () => [], all: () => all, wayFor: (joined) => (routes.push('begun'), { way: () => way, changed: () => routes.push(`joined ${all.filter(joined).map(({ name }) => name).join(', ')}`), close: () => routes.push('closed') }), machine: () => { throw new Error('none here'); }, stand: () => [], meant: () => ({ not: 'address' }), enter: async () => ({ why: 'none here' }) }, ask: async (question) => (asked.push(question), yes), ...more, ...its });
     open.push(session);
     return session;
   };
@@ -63,10 +63,11 @@ const results = (session: Session): string[] => session.lines().flatMap((line) =
 const gates = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'gate' ? [`${String(line.allow)} ${line.rule ?? line.by}`] : []));
 
 describe('a session and the servers', () => {
-  it('knows of none until the person joins it to one; then the model is told, and reaches it by its name', async () => {
+  it('knows only the names of the others until the person joins it to one; then the model is told of it, and reaches it by its name', async () => {
     const { session, requests, asked } = setup([done, calls("ssh web-1 'df -h /'"), done]);
     await session.send('hello');
-    expect(told(requests[0]!)).not.toContain('web-1');
+    expect(told(requests[0]!)).toContain("- Other servers of the person's: web-1, db. ");
+    expect(told(requests[0]!)).not.toContain('.example');
     expect(session.joinServer('elsewhere')).toBe(false);
     expect(session.joinServer('web-1')).toBe(true);
     expect(session.joinServer('web-1')).toBe(true);

@@ -14,6 +14,7 @@ import type { BadRule, Rule } from '@sccode/home/store';
 
 import type { AskedAbout } from './asking.ts';
 import type { MemberView } from './crew.ts';
+import type { ServerAsked } from './servers.ts';
 
 export type { MemberView } from './crew.ts';
 export type { PlanModel, PlanView } from './plan.ts';
@@ -179,11 +180,17 @@ export interface Asked extends AskedAbout {
   /** Since when it waits; an older service does not say. */
   readonly at?: string;
   readonly session: string;
-  /** A yes for something held back, an answer in words, or proof to a page that a person is there: given on the page itself, null passes over it. */
-  readonly kind: 'key' | 'answer' | 'page';
+  /**
+   * A yes for something held back, an answer in words, proof to a page that a person is there (given on the page itself,
+   * null passes over it), or what ssh asks of a server the session adds (`server`): what is given goes to ssh, a yes to
+   * its key being any word; null gives the way in up.
+   */
+  readonly kind: 'key' | 'answer' | 'page' | 'server';
   readonly text: string;
   /** For `page`: which it is. */
   readonly page?: ShownPage;
+  /** For `server`: which it is, and what is asked. */
+  readonly server?: ServerAsked;
   /** The rules a yes would keep, one a line, when it can be kept. */
   readonly rule?: string;
   readonly options?: readonly string[];

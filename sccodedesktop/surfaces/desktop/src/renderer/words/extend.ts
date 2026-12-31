@@ -314,6 +314,7 @@ export const words: Readonly<Record<string, string>> = {
   'sccode 等待批准': 'sccode is waiting for approval',
   'sccode 等待回答': 'sccode is waiting for an answer',
   'sccode 等待人工验证': 'sccode is waiting for a verification',
+  'sccode 等待登录服务器': 'sccode is waiting for a server sign-in',
   '正在重新测试': 'Testing again',
   'sccode 已处理': 'Handled by sccode',
   '重新测试通过': 'The new test passed',

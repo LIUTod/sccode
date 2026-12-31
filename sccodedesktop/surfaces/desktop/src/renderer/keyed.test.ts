@@ -54,6 +54,7 @@ describe('what a key asks for, in the card’s words (prototype 3.3)', () => {
       { kind: 'note', text: 'a', theirs: true }, { kind: 'seed', path: join(home, 'seed.md'), theirs: true },
       { kind: 'unattended', what: 'a' }, { kind: 'service', what: 'a.b' }, { kind: 'service', what: 'a.b', reads: true }, { kind: 'services', what: 'a', changed: false }, { kind: 'services', what: 'a', changed: true },
       { kind: 'connect', how: 'adds', what: 'a: b' }, { kind: 'connect', how: 'changes', what: 'a: b' }, { kind: 'connect', how: 'removes', what: 'a: b' },
+      { kind: 'server', how: 'adds', what: 'root@192.0.2.12' }, { kind: 'server', how: 'joins', what: 'web-1 (deploy@192.0.2.10)' },
       { kind: 'browse', what: 'a' }, { kind: 'type', what: 'a', program: 'a' }, { kind: 'type', what: 'a' }, { kind: 'fetch', url: 'https://a.example/' },
     ];
     const place = placeFar(homeAt(home), { server: 'web-1', added: '2026-12-30T10:00:00.000Z', to: 'deploy@192.0.2.9' }, '/srv/shop');

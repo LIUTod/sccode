@@ -68,7 +68,7 @@ function setup(answers: (Answer | (() => Answer | Promise<Answer>))[], more: Par
       env: process.env,
       timeZone: 'UTC',
       user: join(root, 'user'),
-      servers: { keys: () => [], all: () => all, itself: ({ server }) => [server], wayFor: () => ({ way: () => way, changed: () => undefined, close: () => undefined }), machine: () => its.machine },
+      servers: { keys: () => [], all: () => all, itself: ({ server }) => [server], wayFor: () => ({ way: () => way, changed: () => undefined, close: () => undefined }), machine: () => its.machine, stand: () => [], meant: () => ({ not: 'address' }), enter: async () => ({ why: 'none here' }) },
       ask: async (asking) => (asked.push(asking), typeof yes === 'function' ? yes(asking) : yes),
       ...more,
       ...its_,

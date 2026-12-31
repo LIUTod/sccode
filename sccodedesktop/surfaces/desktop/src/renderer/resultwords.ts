@@ -28,6 +28,8 @@ const NOT: Readonly<Record<string, string>> = {
   'Not scheduled': phrase('未添加定时任务'),
   'Not removed': phrase('未移除'),
   'Not connected': phrase('未接入'),
+  'Not added': phrase('未添加'),
+  'Not joined': phrase('未接入'),
   'Not tested': phrase('未测试'),
   'Not kept': phrase('未记录'),
   'Not dropped': phrase('未裁剪'),
@@ -119,10 +121,23 @@ const WHY: readonly Known[] = [
   [/^there is no member (.+?)\. (?:This session|Members of)/, (found) => t('没有成员 {name}', { name: found[1]! })],
   [/^(.+) is not inside this project \(/, (found) => t('{path} 不在本项目内', { path: found[1]! })],
   [/^(?:give|say|about is|no goal|a name is up to|to goes on with) ?/i, () => t('参数不完整')],
+  // Of a server that is added (`session/serverhands.ts`).
+  [/^the person did not accept its key$/, () => t('指纹未确认')],
+  [/^the person did not give what it asks for to sign in$/, () => t('未提供登录信息')],
+  [/^it asks for what only the person can give, /, () => t('需要登录，当时无人处理')],
+  [/^it was given up before it had come in$/, () => t('已取消')],
+  [/^another one, (\S+), is being added now$/, (found) => t('正在添加另一台服务器 {name}', { name: found[1]! })],
+  [/^ssh does not use the file of its key, /, () => t('密钥文件权限过宽')],
+  [/^there is no such file of a key/, () => t('找不到此密钥文件')],
+  [/ is no address ssh takes\. /, () => t('地址格式不正确')],
+  [/^(\S+): ((?:it|the|there|no|this|another|ssh|stopped)\b[^\n]*?)\.?(?:\n[\s\S]*)?$/, (found) => t('{what}：{why}', { what: found[1]!, why: first(WHY, found[2]!) ?? found[2]! })],
 ];
 
 /** Whole answers. */
 const WHOLE: readonly Known[] = [
+  [/^The person has no server in sccode\.$/, () => t('暂无服务器。')],
+  [/^Added: (\S+)(?: \(|\. It is one of the person's now)/, (found) => t('已添加 {name}，并接入本会话', { name: found[1]! })],
+  [/^This session is joined to (\S+) \([\s\S]*?\)(?: already\.|, one of the person's already\.)/, (found) => t('本会话已接入 {name}', { name: found[1]! })],
   [/^(?:Give |Say |Options are up to |Only http and https addresses)/, () => t('参数不完整')],
   [/^old_string and new_string are the same: /, () => t('替换前后的文字相同，没有修改')],
   [/^There is no file (.+)\.$/, (found) => t('未找到文件 {path}', { path: found[1]! })],

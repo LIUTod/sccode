@@ -119,10 +119,10 @@ export function waitingRows(from: { readonly questions: readonly Question[]; rea
   return [...asked, ...refused, ...goals];
 }
 
-export const WAITING_TAGS: Readonly<Record<WaitingRow['kind'], string>> = { key: phrase('待批准'), page: phrase('待人工验证'), answer: phrase('待回答'), refused: phrase('未执行'), goal: phrase('目标需要处理') };
-export const WAITING_DOTS: Readonly<Record<WaitingRow['kind'], string>> = { key: 'waiting', page: 'waiting', answer: 'waiting answer', refused: 'hold', goal: 'hold' };
-/** What is held on the person comes first: a step on its key, a page on its check, then the model's questions. */
-const FIRST: Readonly<Record<Question['kind'], number>> = { key: 0, page: 1, answer: 2 };
+export const WAITING_TAGS: Readonly<Record<WaitingRow['kind'], string>> = { key: phrase('待批准'), page: phrase('待人工验证'), server: phrase('待登录'), answer: phrase('待回答'), refused: phrase('未执行'), goal: phrase('目标需要处理') };
+export const WAITING_DOTS: Readonly<Record<WaitingRow['kind'], string>> = { key: 'waiting', page: 'waiting', server: 'waiting', answer: 'waiting answer', refused: 'hold', goal: 'hold' };
+/** What is held on the person comes first: a step on its key, a page on its check, a server on its password, then the model's questions. */
+const FIRST: Readonly<Record<Question['kind'], number>> = { key: 0, page: 1, server: 2, answer: 3 };
 export const byPressing = (a: Pick<Question, 'kind'>, b: Pick<Question, 'kind'>): number => FIRST[a.kind] - FIRST[b.kind];
 
 /** A session with something under way. */

@@ -150,3 +150,36 @@ export function farIn(line: string, servers: readonly LockServer[], shell?: { re
   };
   return { servers: [...found], looks: looksOnly(line, { cwd: '/', dialect: shell?.dialect, far })?.unnamed.length === 0, marks };
 }
+
+/** The programs by which a person signs in to a machine or copies to one. */
+const SIGNS_IN = /^(?:ssh|autossh|mosh|scp|sftp|rsync)$/;
+const HERE = /^(?:localhost|127\.[\d.]+|::1|0\.0\.0\.0)$/i;
+/**
+ * The machines a line signs in to that are none of these servers, each as ssh is given it. Not a place of
+ * repositories (`git@…`), nor this computer, nor one that only the shell knows.
+ */
+export function othersIn(line: string, servers: readonly LockServer[], shell?: { readonly dialect?: Dialect | undefined }): readonly string[] {
+  if (!MAY_GO.test(line)) return [];
+  return [
+    ...new Set(
+      (commandsIn(line, shell?.dialect ?? 'posix') ?? []).flatMap((command) => {
+        const words = startedIn(command.words);
+        const at = STARTS.test(programOf(words[0]?.text ?? '')) ? words.findIndex(({ text }) => SIGNS_IN.test(programOf(text))) : 0;
+        const program = programOf(words[at]?.text ?? '');
+        if (!SIGNS_IN.test(program)) return [];
+        const { said, after } = program === 'rsync' ? { said: [], after: words.slice(at + 1) } : optionsOf(WAYS[program]!, words.slice(at + 1));
+        const copies = program === 'rsync' || program === 'scp' || program === 'sftp';
+        const given = Number(said.find(([letter]) => letter === (copies ? 'P' : 'p'))?.[1] ?? 22);
+        const to = program === 'sftp' ? after.slice(0, 1) : copies ? after.filter(({ text }) => !text.startsWith('-') && /^(?:\[|[^/]*:)/.test(text)) : after.slice(0, 1);
+        return to.flatMap((word) => {
+          if (word.open) return [];
+          const { host, port = given } = toIn(word.text, copies);
+          const user = /^(?:\w+:\/\/)?([^@/]+)@/.exec(word.text)?.[1] ?? said.find(([letter]) => letter === 'l' && program === 'ssh')?.[1];
+          if (!/^[\w.:-]+$/.test(host) || HERE.test(host) || user === 'git' || serverAt({ host, port }, servers).length > 0) return [];
+          const its = host.includes(':') && port !== 22 ? `[${host}]` : host;
+          return [`${user === undefined ? '' : `${user}@`}${its}${port === 22 ? '' : `:${String(port)}`}`];
+        });
+      }),
+    ),
+  ];
+}

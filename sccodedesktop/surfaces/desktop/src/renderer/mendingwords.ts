@@ -49,7 +49,7 @@ export function inVain({ work, found }: Over): string {
   return said === '' ? t('sccode 处理后状态未变') : t('sccode 处理后状态未变：{said}', { said });
 }
 
-const ASKS: Readonly<Record<Question['kind'], string>> = { key: phrase('sccode 等待批准'), answer: phrase('sccode 等待回答'), page: phrase('sccode 等待人工验证') };
+const ASKS: Readonly<Record<Question['kind'], string>> = { key: phrase('sccode 等待批准'), answer: phrase('sccode 等待回答'), page: phrase('sccode 等待人工验证'), server: phrase('sccode 等待登录服务器') };
 const goesOnWords = (behind: Shown['behind']): string => (behind === undefined ? t('sccode 正在处理') : behindWords(behind));
 /** How it goes on in a few words, and the dot before them. `asks`: what the person is asked for, while they are. */
 export function headOf({ about, is, behind, work, found }: Shown, asks: Question['kind'] | undefined): { readonly dot: string; readonly title: string } {

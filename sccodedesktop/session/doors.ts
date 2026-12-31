@@ -23,29 +23,30 @@ interface Door {
 const DOORS: Readonly<Record<string, Door>> = {
   browser: {
     entries: ['browser.open', 'browser.screenshot'],
-    says: 'browser: a real browser, with sign-ins of its own that stay. For a page whose scripts must run, for clicking and filling, for a look at a page you made (browser.screenshot). `sccode call browser.open \'{"url":"https://…"}\'` (or file://…) opens a page, and answers with what is on it and all that can be done there.',
+    says: 'browser: a real browser, with sign-ins of its own that stay. For a page whose scripts must run, for clicking and filling, for a look at a page you made (browser.screenshot). `sccode call browser.open \'{"url":"https://…"}\'` (or file://…) opens a page and answers with what is on it and what can be done there.',
     tells: true,
   },
   terminal: {
     entries: ['terminal.open', 'terminal.list'],
-    says: 'terminal: an interactive terminal. For programs that prompt for input, full-screen programs and servers to watch. `sccode call terminal.open \'{"command":"…"}\'` opens one, and answers with its screen and all that can be done there; terminal.list has the person\'s and yours.',
+    says: 'terminal: for programs that prompt for input, full-screen ones and servers to watch. `sccode call terminal.open \'{"command":"…"}\'` opens one and answers with its screen and what can be done there; terminal.list has the person\'s and yours.',
     tells: true,
   },
   schedule: {
     entries: ['schedule.add', 'schedule.change', 'schedule.list', 'schedule.remove'],
-    says: 'schedule.add, schedule.change, schedule.list, schedule.remove: tasks run unwatched in this project at set times, hourly to monthly or once.',
+    says: 'schedule.add, .change, .list, .remove: tasks run unwatched in this project at set times, hourly to monthly or once.',
   },
   service: {
     entries: ['service.list', 'service.add', 'service.change', 'service.test', 'service.remove'],
-    says: `service.list, service.add, service.change, service.test, service.remove: the outside services (MCP): how each stands and why, connecting and changing them. Presets: ${PRESETS.map((one) => one.title).join(', ')}.`,
+    says: `service.list, .add, .change, .test, .remove: outside services (MCP): how each stands and why, connecting and changing them. Presets: ${PRESETS.map((one) => one.title).join(', ')}.`,
   },
-  skill: { entries: ['skill.list', 'skill.restore'], says: 'skill.list, skill.restore: every skill and why one is not in use, its earlier versions, and restoring one.' },
+  server: { entries: ['server.list', 'server.add'], says: "server.list, .add: the person's servers over SSH: how each stands, and adding one (`root@address`) to work on. Its password is asked of them in the window." },
+  skill: { entries: ['skill.list', 'skill.restore'], says: 'skill.list, .restore: every skill, why one is not in use, its earlier versions, restoring one.' },
   goal: {
     entries: ['goal.set', 'goal.done', 'goal.blocked'],
-    says: 'goal.set, goal.done, goal.blocked: a task worked on turn after turn with no one there, until it is done, blocked or at a limit.',
+    says: 'goal.set, .done, .blocked: a task worked on turn after turn with no one there, until done, blocked or at a limit.',
   },
-  jobs: { entries: ['jobs.list', 'jobs.stop'], says: 'jobs.list, jobs.stop {id}: your commands and Python in the background.' },
-  member: { entries: ['member.list', 'member.stop'], says: 'member.list: how far each is, in the background too, and where recall reads its work; member.stop {member}.' },
+  jobs: { entries: ['jobs.list', 'jobs.stop'], says: 'jobs.list, .stop {id}: your commands and Python in the background.' },
+  member: { entries: ['member.list', 'member.stop'], says: 'member.list: how far each is, in the background too, and where recall reads its work; .stop {member}.' },
 };
 
 /** `browser` of `browser.open`; a name without a dot is of no kind. */

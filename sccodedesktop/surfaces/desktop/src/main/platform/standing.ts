@@ -6,8 +6,8 @@
 
 export interface Waiting {
   readonly session: string;
-  /** A yes is asked for (`key`), an answer, or a page asks for proof that a person is there. */
-  readonly kind: 'key' | 'answer' | 'page';
+  /** A yes is asked for (`key`), an answer, a page asks for proof that a person is there, or a server for what lets one in. */
+  readonly kind: 'key' | 'answer' | 'page' | 'server';
   readonly title: string;
 }
 
@@ -47,7 +47,7 @@ export function standingFrom(value: unknown): Standing {
   const { title, at } = (typeof said.next === 'object' && said.next !== null ? said.next : {}) as { title?: unknown; at?: unknown };
   const next = { title: short(title, TITLE), at: short(at, TITLE) };
   return {
-    waiting: waiting.flatMap((one): Waiting[] => (typeof one?.session === 'string' ? [{ session: one.session, kind: one.kind === 'key' || one.kind === 'page' ? one.kind : 'answer', title: short(one.title, TITLE) }] : [])),
+    waiting: waiting.flatMap((one): Waiting[] => (typeof one?.session === 'string' ? [{ session: one.session, kind: one.kind === 'key' || one.kind === 'page' || one.kind === 'server' ? one.kind : 'answer', title: short(one.title, TITLE) }] : [])),
     counted: said.counted === true,
     going: going.flatMap((one) => (typeof one?.session === 'string' ? [{ session: one.session, title: short(one.title, TITLE) }] : [])),
     ...(next.title === '' || next.at === '' ? {} : { next }),
@@ -82,7 +82,7 @@ export function trayEntries(standing: Standing, language: Language, list = false
   const zh = language === 'zh';
   // In a menu's label one ampersand marks a key; two are one.
   const plain = (text: string): string => text.replaceAll('&', '&&');
-  const state = (one: Waiting): string => ({ key: zh ? '待批准' : 'Approval needed', page: zh ? '待人工验证' : 'Verification needed', answer: zh ? '待回答' : 'Awaiting answer' })[one.kind];
+  const state = (one: Waiting): string => ({ key: zh ? '待批准' : 'Approval needed', page: zh ? '待人工验证' : 'Verification needed', server: zh ? '待登录' : 'Sign-in needed', answer: zh ? '待回答' : 'Awaiting answer' })[one.kind];
   const rows = [
     ...standing.waiting.map((one): Entry => ({ does: 'session', session: one.session, dot: 'waiting', label: plain(`${one.title} · ${state(one)}`) })),
     ...standing.going.map((one): Entry => ({ does: 'session', session: one.session, dot: 'running', label: plain(one.title) })),

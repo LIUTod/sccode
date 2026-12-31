@@ -95,6 +95,11 @@ export type Action =
    * run with no wall between it and those sccode keeps.
    */
   | { readonly kind: 'connect'; readonly how: 'adds' | 'changes' | 'removes' | 'ends'; readonly what: string; readonly always?: true }
+  /**
+   * Adding a server to the person's, which joins the session to it, or joining it to one that is there (`joins`):
+   * theirs to say in every mode, for it is watched from then on, and commands of the session go there.
+   */
+  | { readonly kind: 'server'; readonly how: 'adds' | 'joins'; readonly what: string }
   /** Acting on a web page in the browser (a click, a key, typing, a script): read-only does not; otherwise the model's judgment and the floor decide. */
   | { readonly kind: 'browse'; readonly what: string }
   /**
@@ -504,6 +509,9 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
         if (action.how === 'ends') return { allow: true, by: 'rule', rule: 'removes' };
         if (mode === 'trust' && action.always !== true) return { allow: true, by: 'rule', rule: 'trust' };
         return key(action, `${action.how === 'adds' ? 'connect an outside service' : action.how === 'changes' ? 'change an outside service' : 'remove an outside service with its keys'}: ${action.what}`, signal);
+      case 'server':
+        if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: no server is added or joined now.' };
+        return key(action, `${action.how === 'adds' ? 'add a server and join this session to it' : 'join this session to a server'}: ${action.what}`, signal);
       case 'browse':
         if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is done on pages now.' };
         if (mode === 'careful') return key(action, `act on a page: ${action.what}`, signal);

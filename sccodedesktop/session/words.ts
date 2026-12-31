@@ -226,6 +226,8 @@ const WHOLE: Readonly<Record<string, Readonly<Record<Language, string>> & { read
   'terminal.list': { zh: '查看终端', en: 'Listing terminals', past: 'Listed terminals' },
   'skill.list': { zh: '查看技能', en: 'Listing skills', past: 'Listed skills' },
   'skill.restore': { zh: '恢复技能的一个版本', en: 'Restoring a version of a skill', past: 'Restored a version of a skill' },
+  'server.list': { zh: '查看服务器', en: 'Listing servers', past: 'Listed servers' },
+  'server.add': { zh: '添加服务器', en: 'Adding a server', past: 'Added a server' },
   'service.list': { zh: '查看 MCP 服务', en: 'Listing MCP servers', past: 'Listed MCP servers' },
   'service.add': { zh: '接入 MCP 服务', en: 'Connecting an MCP server', past: 'Connected an MCP server' },
   'service.change': { zh: '更改 MCP 服务', en: 'Changing an MCP server', past: 'Changed an MCP server' },
@@ -326,8 +328,8 @@ export function step(called: CallView, project: string, language: Language, over
   const whole = WHOLE[call.tool];
   if (whole !== undefined) {
     // A goal and the words on how it stands, and a note, are what the call is about; the others say all in their name.
-    const { note, goal, summary, need } = (call.args ?? {}) as Readonly<Record<string, unknown>>;
-    const said = call.tool === 'note.drop' ? note : call.tool.startsWith('goal.') ? (goal ?? summary ?? need) : undefined;
+    const { note, goal, summary, need, at } = (call.args ?? {}) as Readonly<Record<string, unknown>>;
+    const said = call.tool === 'note.drop' ? note : call.tool === 'server.add' ? at : call.tool.startsWith('goal.') ? (goal ?? summary ?? need) : undefined;
     return { verb: past ? whole.past : whole[language], object: typeof said === 'string' ? said.split('\n')[0]!.trim() : '' };
   }
   const inOne = IN_TERMINAL[call.tool];

@@ -11,6 +11,7 @@ import { sessionFolder, type Home } from '@sccode/home/store';
 
 import { patience } from '../limits.ts';
 
+import type { ServersForSessions } from './servers.ts';
 import { openSnapshots, type Snapshots } from './snapshot.ts';
 
 /** `sh`, whatever the person's own shell is; on Windows the one sccode itself finds there (the bash that comes with git). */
@@ -200,3 +201,17 @@ Edit it any time; the agent's own changes go on trial first, and every change ca
 (Text inside these comment marks is for you; the agent does not see it.)
 -->
 `;
+
+/** The servers of a person who has none: every session is given them. */
+export const noServers: ServersForSessions = {
+  all: () => [],
+  keys: () => [],
+  wayFor: () => ({ way: () => undefined, changed: () => undefined, close: () => undefined }),
+  machine: ({ server }) => {
+    throw new Error(`there is no server ${server}`);
+  },
+  itself: ({ server }) => [server],
+  stand: () => [],
+  meant: () => ({ not: 'address' }),
+  enter: async () => ({ why: 'there is none' }),
+};

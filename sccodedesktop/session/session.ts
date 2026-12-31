@@ -13,7 +13,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, thereIn, type ToolDeclaration, type Read, type SessionFact, type ShownPage, type SnapshotFact } from '@sccode/home/format';
 import { farAt, homeModels, mend, openHistory, openWriter, readRecord, ruleKept, rulesNow, rulesOfRecord, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
-import { badArguments, browserHands, Browsing, carryingHands, commandLineOf, defaultShell, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, type SearchSetup, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
+import { badArguments, browserHands, Browsing, carryingHands, commandLineOf, defaultShell, dialectOf, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, othersIn, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, type SearchSetup, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
 import { withoutWritten } from '@sccode/model/written';
 
@@ -29,7 +29,8 @@ import { canWaitUntil, cutOff, goesOnAt, goOnNews, notWritten } from './cutoff.t
 import { doorsOf, kindOf, within } from './doors.ts';
 import { pictureHand, type Draws } from './drawing.ts';
 import { earlier, MOST_EARLIER } from './earlier.ts';
-import type { ServersForSessions, SessionServer, SessionWay } from './servers.ts';
+import { serverHands, unlistedNews } from './serverhands.ts';
+import type { ServerAsked, ServersForSessions, SessionServer, SessionWay } from './servers.ts';
 import { cannotAdd, stands as isThere, together, usable, type FolderNow, type FolderWhy } from './folders.ts';
 import { foundNews, type Earlier } from './found.ts';
 import { accountHand } from './friction.ts';
@@ -135,15 +136,17 @@ export interface SessionSetup {
   readonly answer?: (question: string, signal: AbortSignal, more: { readonly options?: readonly string[]; readonly multiple?: true; /** The member that asks, by its name. */ readonly member?: string }) => Promise<string | Answers | null | undefined>;
   /** Puts it to the person that a page asks for proof that they are there (`hands/browser/proof.ts`), until the signal ends it. Null and undefined as for `answer`. */
   readonly person?: (page: ShownPage, signal: AbortSignal, member?: string) => Promise<null | undefined>;
+  /** Puts to the person what ssh asks of a server the session adds (`serverhands.ts`), until the signal ends it. What they give goes to ssh, and is written nowhere. Null and undefined as for `answer`. */
+  readonly signsIn?: (what: ServerAsked, signal: AbortSignal) => Promise<string | null | undefined>;
   readonly shell?: string;
   readonly env?: Environment;
   readonly now?: () => Date;
   readonly timeZone?: string;
+  /** How long at most a question waits for what is looked for beside it (`LOOK_BACK_MS`); a test gives more, however busy its computer is. */
+  readonly lookBackMs?: number;
   /** Snapshots of the project for undo; the session's own store by default, `false` for none. */
   readonly snapshots?: Snapshots | false;
   /** A member's: what of the project an undo would not bring back, as its lead's snapshots have it (`hands/lock/danger.ts`). */
-  /** How long at most a question waits for what is looked for beside it (`LOOK_BACK_MS`); a test gives more, however busy its computer is. */
-  readonly lookBackMs?: number;
   readonly lost?: LostIn;
   /** The home's history of what grows: one for every session of a home (the host shares it). */
   readonly history?: History;
@@ -557,10 +560,10 @@ const WRITES: ReadonlySet<string> = new Set(['shell', 'python', 'write', 'edit']
 /** `had`: its record, when it was read just before. Not in the setup, which stays as long as the session does. */
 export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const clock = setup.now ?? (() => new Date());
+  const { lookBackMs = LOOK_BACK_MS } = setup;
   // A new session gets an id no session has yet (two begun in the same second must not share a record).
   let id = setup.id ?? sessionId(clock());
   while (setup.id === undefined && existsSync(sessionFolder(setup.home, id).records)) id = sessionId(clock());
-  const { lookBackMs = LOOK_BACK_MS } = setup;
   const project = real(setup.project);
   const app = setup.app ?? 'sccode';
   // A copy of the project (`copies.ts`): it works there, and what it learns is about the project itself.
@@ -896,6 +899,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
   /** Those its project works with and it does not: told where someone is there to be asked. */
   const serversNear = (): readonly SessionServer[] => (memberOf !== undefined || setup.isWatched?.() === false ? [] : (setup.servers?.all() ?? []).filter(({ name, projects }) => projects?.includes(belongs) === true && !joinedNow().includes(name)));
+  /** The others of the person's: only which there are. */
+  const serversElse = (): readonly string[] => (memberOf !== undefined || learning !== undefined || far !== undefined || setup.isWatched?.() === false ? [] : (setup.servers?.all() ?? []).filter(({ name, projects }) => projects?.includes(belongs) !== true && !joinedNow().includes(name)).map(({ name }) => name));
   const route = setup.leadServers === undefined ? setup.servers?.wayFor(isJoined) : setup.leadServers.route;
   const way = (): Way | undefined => (serversNow().length === 0 ? undefined : route?.way());
   /** Those worked in now: one that is not there, or that something has taken the place of, waits until it is back. */
@@ -917,6 +922,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     await Promise.race([Promise.all([ready, setup.leadReady?.(signal)]), stopped]);
     signal.removeEventListener('abort', stop);
   };
+  const serversForLock = () => {
+    const its = new Set(setup.leadServers?.joined() ?? joinedNow());
+    return (setup.servers?.all() ?? []).map(({ name, hosts, port, key, windows }) => ({ name, hosts, ...(port === undefined ? {} : { port }), ...(key === undefined ? {} : { key }), joined: its.has(name), ...(windows === undefined ? {} : { windows }) }));
+  };
   const lock = lockOf({
     ready: untilReady,
     get places() {
@@ -933,10 +942,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       ? {}
       : {
           servers: {
-            all: () => {
-              const its = new Set(setup.leadServers?.joined() ?? joinedNow());
-              return setup.servers!.all().map(({ name, hosts, port, key, windows }) => ({ name, hosts, ...(port === undefined ? {} : { port }), ...(key === undefined ? {} : { key }), joined: its.has(name), ...(windows === undefined ? {} : { windows }) }));
-            },
+            all: serversForLock,
             keys: () => setup.servers!.keys(),
             join: (names) => (setup.leadServers === undefined ? setServers([...joinedNow(), ...names]) : setup.leadServers.join(names)),
           },
@@ -1354,10 +1360,23 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
    * beyond the first few of many each is seen by reading the file it names.
    */
   const pictures = new Map<string, Extract<Part, { type: 'image' }>[]>();
+  /** The machines it was told of that are none of the person's servers. */
+  const unlisted = new Set<string>();
+  /**
+   * A result, with word of a machine the command signs in to that is not among the person's servers: what sccode has for
+   * one is not known by a command that goes there by itself. Said once for each.
+   */
+  const withUnlisted = (command: unknown, result: HandResult): HandResult => {
+    if (!addsServers || typeof command !== 'string' || result.parts !== undefined) return result;
+    const its = othersIn(command, serversForLock(), { dialect: dialectOf(shellPath) }).filter((one) => !unlisted.has(one));
+    if (its.length === 0) return result;
+    for (const one of its) unlisted.add(one);
+    return { ...result, text: `${(result.text ?? '').trimEnd()}\n\n${unlistedNews(its)}`.trimStart() };
+  };
   const line: Hand = {
     ...shell,
     async run(args, ctx) {
-      const result = await shell.run(args, ctx);
+      const result = withUnlisted((args as { readonly command?: unknown }).command, await shell.run(args, ctx));
       const taken = pictures.get(ctx.call) ?? [];
       pictures.delete(ctx.call);
       const { text = '', ...rest } = result;
@@ -1452,6 +1471,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const served = learning === undefined && setup.again?.offline !== true;
   const UNSERVED = 'this session reaches no outside service';
   if (setup.book !== undefined) libraryHands.push(...skillHands({ home: setup.home, book: setup.book, project, session: id, lock, history, now, writes: inWriting }));
+  /** Adding a server is between the person and the session they work with; one whose project lies on a server reaches others from there. */
+  const addsServers = memberOf === undefined && learning === undefined && setup.again === undefined && far === undefined && setup.servers !== undefined;
+  if (addsServers) libraryHands.push(...serverHands({ servers: setup.servers!, lock, joined: joinedNow, join: (name) => setServers([...joinedNow(), name]), ask: (what, signal) => awaited(setup.signsIn?.(what, signal)) }));
   if (setup.connections !== undefined) libraryHands.push(...serviceHands({ connections: setup.connections, project, lock, confine: confineService, again: (name) => services.again(name) }));
   /**
    * The model's own hands, called from code too: the same lock, the same record, without filling its context (a script
@@ -1649,7 +1671,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       if (shown.length > 0 && !goesOn(parent) && writer.lines().some((one) => one.kind === 'call' && one.id === parent && one.tool === 'shell')) pictures.set(parent, [...(pictures.get(parent) ?? []), ...shown]);
       // The script goes on from it; unsure or not, it is what the call came to.
       await sure(call).catch(() => undefined);
-      return forScript(withRest(parent, name, result));
+      const { command, text } = (args ?? {}) as { readonly command?: unknown; readonly text?: unknown };
+      return forScript(withUnlisted(name === 'terminal.open' ? command : name === 'terminal.type' ? text : undefined, withRest(parent, name, result)));
     },
   };
   // The command and its channel live in the home, which no command may write (`hands/library.ts`).
@@ -1790,6 +1813,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         ...(far === undefined ? {} : { on: onNow() }),
         ...((all) => (all.length === 0 ? {} : { servers: all }))(serversNow().filter((one) => !holdsIt(one))),
         ...((its) => (its.length === 0 ? {} : { serversNear: its }))(serversNear()),
+        ...((its) => (its.length === 0 ? {} : { serversElse: its }))(serversElse()),
         lock: { confined: confinement.working, ...(confinement.why === undefined ? {} : { why: confinement.why }), mode, ...(learning?.web === false ? { pages: false as const } : {}) },
         home: setup.home.root,
         library: [

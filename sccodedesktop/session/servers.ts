@@ -112,6 +112,15 @@ export interface ServerComing {
   readonly said?: string;
 }
 
+/** What ssh asks about one that a session adds (`ServersForSessions.enter`), as its person is told. */
+export interface ServerAsked {
+  readonly name: string;
+  readonly address: string;
+  readonly asks: ServerAsks;
+}
+/** One a session is to have, as it was given to it: there already; or how it would be kept, by which name and with which key; or why it cannot be. */
+export type ServerMeant = { readonly there: string } | { readonly name: string; readonly address: string; readonly key?: string } | { readonly not: 'address' | 'key' };
+
 /** What the person is told of, once for each time. */
 export type ServerNews = Extract<ServerNote, { readonly kind: 'over' | 'failed' | 'away' }>;
 
@@ -166,6 +175,16 @@ export interface ServersForSessions {
   machine(which: FarServer): FarMachine;
   /** What else than `localhost` a page there may call that server: its name, and its address within its own network. */
   itself(which: FarServer): readonly string[];
+  /** How each stands. */
+  stand(): readonly ServerView[];
+  /** What `enter` would make of these words; nothing is begun. */
+  meant(typed: string, key?: string): ServerMeant;
+  /**
+   * Adds one, as the person does in the window, and settles once it is one of theirs, or with why it is not: then
+   * nothing is left of it. What ssh asks is put to `ask`, whose signal ends when that is asked no more (it was answered
+   * on the page of the servers, or the connection ended); no value ends the way in.
+   */
+  enter(typed: string, more: { readonly key?: string; readonly signal: AbortSignal; readonly ask: (what: ServerAsked, signal: AbortSignal) => Promise<string | null | undefined> }): Promise<{ readonly name: string } | { readonly why: string; readonly said?: string }>;
 }
 export interface SessionWay {
   /** Undefined while there is no server. What is started with it goes by it for as long as it runs. */
@@ -1049,11 +1068,11 @@ export function openServers(setup: ServersSetup): Servers {
     if (one === undefined) throw new Error(`there is no server ${name}`);
     return one;
   };
-  /** Whether one of them, but for the one of this name, is at this address, also where one of the two is a name in the person's settings for ssh. */
-  const isThere = (address: Address, but?: string): boolean => {
+  /** The one of them, but for the one of this name, that is at this address, also where one of the two is a name in the person's settings for ssh. */
+  const oneAt = (address: Address, but?: string): Held | undefined => {
     const known = knownHosts(person);
     const whole = (its: Address): string => shownAs((its.port === undefined ? known.find(({ name }) => name === its.to) : undefined) ?? its);
-    return [...held.values()].some(({ its }) => its.name !== but && whole(its) === whole(address));
+    return [...held.values()].find(({ its }) => its.name !== but && whole(its) === whole(address));
   };
   /** The file of the key: the one typed with the address when it is there, else the one that was chosen. */
   const keyOf = ({ key }: Typed, chosen: string | undefined): string | 'none' | undefined => {
@@ -1064,7 +1083,7 @@ export function openServers(setup: ServersSetup): Servers {
     // An address as the person types it, with its port; of the lines, those that are told are other than they were.
     const address = to === undefined || to === null ? undefined : addressIn(to);
     if (to !== undefined && address === undefined) return 'address';
-    if (address !== undefined && isThere(address, name)) return 'there';
+    if (address !== undefined && oneAt(address, name) !== undefined) return 'there';
     const its = keyOf(address ?? { to: '' }, key ?? undefined);
     if (its === 'none') return 'key';
     const patch: ServerPatch = { ...more, ...(its !== undefined ? { key: its } : key === null ? { key } : {}), ...(address === undefined ? {} : { to: address.to, port: address.port ?? null, jump: address.jump ?? null }), ...(lines === undefined ? {} : { lines: lines === null ? null : { ...held.get(name)?.its.lines, ...lines } }) };
@@ -1077,6 +1096,49 @@ export function openServers(setup: ServersSetup): Servers {
     return undefined;
   };
   follow();
+
+  /** What was typed or chosen, as it would be kept, or why not. */
+  const asKept = (typed: string, its?: true, chosen?: string): { readonly not: NotTaken; readonly there?: string } | { readonly server: Omit<KeptServer, 'added'>; readonly alias: boolean } => {
+    const known = its === undefined ? undefined : knownHosts(person).find(({ name }) => name === typed);
+    const address: Typed | undefined = known !== undefined ? { to: known.name } : its === undefined ? addressIn(typed) : undefined;
+    if (address === undefined) return { not: 'address' };
+    const there = oneAt(address);
+    if (there !== undefined) return { not: 'there', there: there.its.name };
+    const key = keyOf(address, chosen);
+    if (key === 'none') return { not: 'key' };
+    // A name of the person's own settings typed by hand means what it means to them.
+    const alias = known !== undefined || (address.port === undefined && knownHosts(person).some(({ name }) => name === address.to));
+    const name = alias ? address.to : nameFor(address.to, [...held.keys()]);
+    if (!isServerName(name)) return { not: 'address' };
+    if (held.has(name)) return { not: 'there', there: name };
+    const { key: _typed, ...way } = address;
+    return { server: { name, ...way, ...(key === undefined ? {} : { key }) }, alias };
+  };
+  /** Its way in begins, in place of one that was on it. */
+  const comes = ({ server, alias }: { readonly server: Omit<KeptServer, 'added'>; readonly alias: boolean }): Held => {
+    if (coming !== undefined) stop(coming);
+    const one = (coming = newOne({ ...server, added: now().toISOString() }, alias, NO_LOG));
+    void connect(one);
+    changed();
+    return one;
+  };
+  const leave = (): void => {
+    if (coming !== undefined) {
+      stop(coming);
+      forget(coming);
+    }
+    coming = undefined;
+    changed();
+  };
+  /** The one that words of the agent's mean: by its name, or by its address, with or without who signs in. */
+  const namedBy = (typed: string): string | undefined => {
+    if (held.has(typed)) return typed;
+    const address = addressIn(typed);
+    if (address === undefined || address.to.includes('@')) return undefined;
+    const its = [...held.values()].filter(({ its: { to, port } }) => to.slice(to.lastIndexOf('@') + 1) === address.to && (port ?? 22) === (address.port ?? 22));
+    return its.length === 1 ? its[0]!.its.name : undefined;
+  };
+  const asksOf = ({ kind, text, key, again }: ServerAsks): ServerAsks => ({ kind, text, ...(key === undefined ? {} : { key }), ...(again === undefined ? {} : { again }) });
 
   return {
     list: () => [...held.values()].map(viewOf),
@@ -1091,7 +1153,7 @@ export function openServers(setup: ServersSetup): Servers {
         step,
         ...(by === undefined ? {} : { by }),
         ...(system === undefined ? {} : { system }),
-        ...(asks === undefined ? {} : { asks: { kind: asks.kind, text: asks.text, ...(asks.key === undefined ? {} : { key: asks.key }), ...(asks.again === undefined ? {} : { again: asks.again }) } }),
+        ...(asks === undefined ? {} : { asks: asksOf(asks) }),
         ...(away === undefined ? {} : { why: away.why, ...(away.said === '' ? {} : { said: away.said }) }),
       };
     },
@@ -1115,35 +1177,15 @@ export function openServers(setup: ServersSetup): Servers {
       if (host !== undefined) setUnlisted(home, host, out);
     },
     add(typed, its, chosen) {
-      const known = its === undefined ? undefined : knownHosts(person).find(({ name }) => name === typed);
-      const address: Typed | undefined = known !== undefined ? { to: known.name } : its === undefined ? addressIn(typed) : undefined;
-      if (address === undefined) return 'address';
-      if (isThere(address)) return 'there';
-      const key = keyOf(address, chosen);
-      if (key === 'none') return 'key';
-      // A name of the person's own settings typed by hand means what it means to them.
-      const theirs = known !== undefined || (address.port === undefined && knownHosts(person).some(({ name }) => name === address.to));
-      const name = theirs ? address.to : nameFor(address.to, [...held.keys()]);
-      if (!isServerName(name)) return 'address';
-      if (held.has(name)) return 'there';
-      if (coming !== undefined) stop(coming);
-      const { key: _typed, ...way } = address;
-      coming = newOne({ name, ...way, ...(key === undefined ? {} : { key }), added: now().toISOString() }, theirs, NO_LOG);
-      void connect(coming);
-      changed();
+      const what = asKept(typed, its, chosen);
+      if ('not' in what) return what.not;
+      comes(what);
       return undefined;
     },
     answer(server, value) {
       (server === undefined ? coming : held.get(server))?.asks?.settle(value);
     },
-    leave() {
-      if (coming !== undefined) {
-        stop(coming);
-        forget(coming);
-      }
-      coming = undefined;
-      changed();
-    },
+    leave,
     change: set,
     works(name, project, does = true) {
       const one = held.get(name);
@@ -1243,6 +1285,54 @@ export function openServers(setup: ServersSetup): Servers {
       itself(which) {
         const one = heldAs(which);
         return one === undefined ? [which.server] : itselfOf(one);
+      },
+      stand: () => [...held.values()].map(viewOf),
+      meant(typed, key) {
+        const named = namedBy(typed);
+        if (named !== undefined) return { there: named };
+        const what = asKept(typed, undefined, key);
+        if (!('not' in what)) return { name: what.server.name, address: shownAs(what.server), ...(what.server.key === undefined ? {} : { key: what.server.key }) };
+        return what.not === 'there' ? { there: what.there! } : { not: what.not };
+      },
+      enter(typed, { key, signal, ask }) {
+        const what = asKept(typed, undefined, key);
+        if ('not' in what) return Promise.resolve({ why: what.not === 'there' ? 'it is there already' : what.not === 'key' ? 'there is no such file of a key' : 'it is no address ssh takes' });
+        // One the person is adding in the window is theirs to finish.
+        if (coming !== undefined && coming.away === undefined) return Promise.resolve({ why: `another one, ${coming.its.name}, is being added now` });
+        const one = comes(what);
+        return new Promise((done) => {
+          let put: { readonly asks: ServerAsks; readonly over: AbortController } | undefined;
+          const over = (came: { readonly name: string } | { readonly why: string; readonly said?: string }): void => {
+            waits.delete(look);
+            signal.removeEventListener('abort', stopped);
+            put?.over.abort();
+            // Nothing is left on the page of one that did not come: why is said in the session.
+            if ('why' in came && coming === one) leave();
+            done(came);
+          };
+          const stopped = (): void => over({ why: 'stopped' });
+          const look = (): void => {
+            if (put !== undefined && one.asks !== put.asks) {
+              put.over.abort();
+              put = undefined;
+            }
+            if (held.get(one.its.name) === one) return over({ name: one.its.name });
+            if (closed || (coming !== one && one.away === undefined)) return over({ why: 'it was given up before it had come in' });
+            if (one.away !== undefined && one.dial === undefined) return over({ why: AWAY[one.away.why] ?? 'the connection did not come about', ...(one.away.said === '' ? {} : { said: one.away.said }) });
+            const { asks } = one;
+            if (asks === undefined || put !== undefined) return;
+            const its = (put = { asks, over: new AbortController() });
+            void ask({ name: one.its.name, address: shownAs(one.its), asks: asksOf(asks) }, its.over.signal).then((value) => {
+              if (one.asks !== asks) return;
+              if (typeof value === 'string') return asks.settle(value);
+              over({ why: value === null ? `the person did not ${asks.kind === 'print' ? 'accept its key' : 'give what it asks for to sign in'}` : 'it asks for what only the person can give, and no one is there to be asked' });
+            });
+          };
+          waits.add(look);
+          signal.addEventListener('abort', stopped, { once: true });
+          if (signal.aborted) stopped();
+          else look();
+        });
       },
       wayFor(joined) {
         const one: Parameters<typeof ways.add>[0] = { joined };

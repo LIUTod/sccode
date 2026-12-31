@@ -71,7 +71,7 @@ const above = (path: string): string => path.replace(/[\\/]+$/, '').replace(/[\\
 /** How a session stands, when that is something to see at a glance. `word`: the same, for a place that holds one word. */
 export function stateOf(summary: SessionSummary, waiting: Asking, unread: ReadonlySet<string>): { readonly dot: string; readonly label: string; readonly word?: string } | undefined {
   const asks = waiting.get(summary.id);
-  if (asks === 'key' || asks === 'page' || asks === 'answer') return { dot: WAITING_DOTS[asks], label: t(WAITING_TAGS[asks]) };
+  if (asks === 'key' || asks === 'page' || asks === 'server' || asks === 'answer') return { dot: WAITING_DOTS[asks], label: t(WAITING_TAGS[asks]) };
   if (summary.running) return { dot: 'running', label: t('运行中') };
   if (summary.last?.state === 'failed') return { dot: 'bad', ...(summary.last.error === undefined ? { label: t('失败') } : { label: t('失败：{error}', { error: causeOf(summary.last.error) }), word: t('失败') }) };
   if (summary.last?.state === 'lost') return { dot: 'bad', label: t('已中断|session') };
@@ -128,7 +128,7 @@ export function waitsOf(waiting: readonly WaitingRow[]): ReadonlyMap<string, Wai
 export function lineOf(summary: SessionSummary, waits: Waits | undefined, its: Doings[string] | undefined): string {
   if (waits !== undefined) {
     const why = waits.why.trim().split('\n')[0]!;
-    const said = waits.kind === 'answer' || waits.kind === 'goal' ? [t(WAITING_TAGS[waits.kind]), why].filter((part) => part !== '').join(t('：')) : why;
+    const said = waits.kind === 'answer' || waits.kind === 'server' || waits.kind === 'goal' ? [t(WAITING_TAGS[waits.kind]), why].filter((part) => part !== '').join(t('：')) : why;
     return waits.more === 0 ? said : `${said} · ${t('其余 {n} 项', { n: waits.more })}`;
   }
   const now = its === undefined ? [] : nowOf(its, summary.project);

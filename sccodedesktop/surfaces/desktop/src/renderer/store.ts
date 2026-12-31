@@ -694,7 +694,7 @@ function heard(notice: Notice): void {
       set({ questions: [...state.questions.filter((question) => question.question !== asked.question), asked] });
       if (told) return;
       const key = keyOf(notice.text);
-      tell(notice.kind === 'key' ? 'tellKey' : 'tellAnswer', notice.session, notice.kind === 'key' ? t('待批准：{text}', { text: `${t(KEY_WHAT[key.what])} ${key.subject}` }) : notice.kind === 'page' ? t('网页要求人工验证：{text}', { text: notice.text }) : t('待回答：{text}', { text: notice.text }));
+      tell(notice.kind === 'key' ? 'tellKey' : 'tellAnswer', notice.session, notice.kind === 'key' ? t('待批准：{text}', { text: `${t(KEY_WHAT[key.what])} ${key.subject}` }) : notice.kind === 'page' ? t('网页要求人工验证：{text}', { text: notice.text }) : notice.kind === 'server' ? t('服务器待登录：{text}', { text: notice.text }) : t('待回答：{text}', { text: notice.text }));
       return;
     }
     case 'settled':

@@ -6,7 +6,7 @@
 
 import { tellingLine } from '@sccode/session/words';
 
-export type KeyWhat = 'join' | 'server' | 'outward-there' | 'run' | 'unread' | 'read' | 'write' | 'write-outside' | 'write-folder' | 'seed' | 'note' | 'type' | 'outward' | 'unconfined' | 'unconfined-terminal' | 'page' | 'network' | 'unattended' | 'service-adds' | 'service-changes' | 'service-removes' | 'service' | 'services' | 'services-changed' | 'read-keys' | 'write-keys' | 'print-keys' | 'home' | 'other';
+export type KeyWhat = 'join' | 'server' | 'server-adds' | 'server-joins' | 'outward-there' | 'run' | 'unread' | 'read' | 'write' | 'write-outside' | 'write-folder' | 'seed' | 'note' | 'type' | 'outward' | 'unconfined' | 'unconfined-terminal' | 'page' | 'network' | 'unattended' | 'service-adds' | 'service-changes' | 'service-removes' | 'service' | 'services' | 'services-changed' | 'read-keys' | 'write-keys' | 'print-keys' | 'home' | 'other';
 
 const REASONS: readonly (readonly [string, KeyWhat])[] = [
   ['write outside the project: ', 'write-outside'],
@@ -34,6 +34,8 @@ const REASONS: readonly (readonly [string, KeyWhat])[] = [
   ['set up work that runs when no one is watching: ', 'unattended'],
   ["start the outside services this project's .mcp.json names, changed since the person said yes: ", 'services-changed'],
   ["start the outside services this project's .mcp.json names: ", 'services'],
+  ['add a server and join this session to it: ', 'server-adds'],
+  ['join this session to a server: ', 'server-joins'],
   ['connect an outside service: ', 'service-adds'],
   ['change an outside service: ', 'service-changes'],
   ['remove an outside service with its keys: ', 'service-removes'],
@@ -73,6 +75,12 @@ export interface PageAct {
   readonly address: string;
   /** What it brings there, whole: the text, the script, the files. */
   readonly shown?: string;
+}
+
+/** A server that is to be added: as ssh is given it, and the file of its key where one was named (`session/serverhands.ts` says it so). */
+export function serverIn(subject: string): { readonly address: string; readonly key?: string } {
+  const [address = '', key] = subject.split('\nthe file of its key: ');
+  return { address, ...(key === undefined ? {} : { key }) };
 }
 
 /** What one of these may use; a part left out has no limit. */

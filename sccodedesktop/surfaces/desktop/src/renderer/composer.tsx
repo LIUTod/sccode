@@ -40,6 +40,7 @@ import { OUT, reducedMotion } from './motion.ts';
 import { NewFoot, NewHead } from './newpage.tsx';
 import { PageCard } from './pagecard.tsx';
 import { Queue } from './queue.tsx';
+import { ServerCard } from './servercard.tsx';
 import { ServerPill } from './serversbox.tsx';
 import { lacksKey } from './settings/models.tsx';
 import { aboutModel, isLocal, modelTitle, titleIn, whereOf } from './settings/whose.ts';
@@ -244,7 +245,7 @@ export function Composer() {
         data-keys={now.byKeys ? '' : undefined}
       >
         <DropVeil off={!ready} bench={active === BENCH} onFiles={(files) => void takeFiles(files)} onFolder={(path) => void takeFolder(path)} />
-        {waiting === undefined ? null : waiting.kind === 'key' ? <KeyCard card={waiting} cards={cards} waiting={keys} row={row} writing={writing} enter={enter} refuse={refuse} /> : waiting.kind === 'page' ? <PageCard key={waiting.id} card={waiting} cards={cards} row={row} writing={writing} /> : <AnswerCard key={waiting.id} card={waiting} cards={cards} row={row} beside={!onCard} />}
+        {waiting === undefined ? null : waiting.kind === 'key' ? <KeyCard card={waiting} cards={cards} waiting={keys} row={row} writing={writing} enter={enter} refuse={refuse} /> : waiting.kind === 'page' ? <PageCard key={waiting.id} card={waiting} cards={cards} row={row} writing={writing} /> : waiting.kind === 'server' ? <ServerCard key={waiting.id} card={waiting} cards={cards} row={row} /> : <AnswerCard key={waiting.id} card={waiting} cards={cards} row={row} beside={!onCard} />}
         <InputWords now={now} says={says} blind={settings?.models[model]?.sees === false} />
         {key !== undefined || onCard ? null : (
         // Its model and permission are not known before its record is read: the keys wait for them, with nothing on them that may be wrong.

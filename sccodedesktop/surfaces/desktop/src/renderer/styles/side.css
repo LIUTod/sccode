@@ -186,8 +186,8 @@
 .key-said .page-act > span { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .key-said .page-act > code { flex: 1 1 0; min-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--fg-3); }
 /* 長的命令露出半行：看得出下面還有 */
-.key-said .cmd { margin: 0; padding: 8px; border-radius: var(--r-well); background: var(--sunk); font-family: var(--mono); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(8px + 7.5lh); overflow: auto; overscroll-behavior: contain; }
-.key-said .cmd:focus-visible { outline-offset: -2px; }
+:is(.key-said, .ask.of-server) .cmd { margin: 0; padding: 8px; border-radius: var(--r-well); background: var(--sunk); font-family: var(--mono); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(8px + 7.5lh); overflow: auto; overscroll-behavior: contain; }
+:is(.key-said, .ask.of-server) .cmd:focus-visible { outline-offset: -2px; }
 .key-said .file-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13px; line-height: 16px; }
 .key-said .file-head > span:first-child { display: flex; min-width: 0; }
 .counts { flex: none; display: inline-flex; gap: 6px; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }

@@ -19,6 +19,7 @@ import { openConnections } from './connect.ts';
 import { openSkillBook } from './skillbook.ts';
 import { computerName, foldersTo, projectNotesFile } from './prompt.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
+import { noServers } from './testing.ts';
 
 const undo: (() => unknown)[] = [];
 afterEach(async () => {
@@ -99,7 +100,7 @@ async function requestOn(shape: Shape): Promise<Json> {
   const connections = openConnections({ home, confinement: shape.confinement, now: () => new Date(), folders: foldersTo, running: () => [], changed: () => undefined, env: { PATH: '' } });
   undo.push(() => connections.close());
   session = openSession({
-    connections, book: openSkillBook({ home, history: openHistory(home, async () => ({ PATH: '' })), user: root, confined: shape.confinement.working }), home, project, model, window: window ?? 200_000, user: root, confinement: shape.confinement, shell: shape.shell, env: { PATH: '' }, snapshots: false,
+    servers: noServers, connections, book: openSkillBook({ home, history: openHistory(home, async () => ({ PATH: '' })), user: root, confined: shape.confinement.working }), home, project, model, window: window ?? 200_000, user: root, confinement: shape.confinement, shell: shape.shell, env: { PATH: '' }, snapshots: false,
     now: () => new Date(Date.UTC(2026, 0, 5, 9)), timeZone: 'UTC', app: 'sccode', face: 'window', modelName: 'main (made-up)', modelChoices: { list: () => models, make: () => ({ model, label: 'main (made-up)' }) }, ...shape.more,
   });
   undo.push(() => session!.close());

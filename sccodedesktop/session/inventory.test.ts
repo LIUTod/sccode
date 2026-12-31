@@ -19,7 +19,7 @@ import { foldersTo } from './prompt.ts';
 import { whoDraws } from './drawing.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
 import { openSkillBook } from './skillbook.ts';
-import { posixShell } from './testing.ts';
+import { noServers, posixShell } from './testing.ts';
 import { TOGETHER } from './track.ts';
 
 /** The hands a lead is shown. Adding one needs the person's yes. */
@@ -79,6 +79,9 @@ const LIBRARY = [
   'schedule.change',
   'schedule.list',
   'schedule.remove',
+  // The person's servers: signed in to one by ssh of its own it knew nothing of them, and what it worked on for the person was never among them (2027-01-01).
+  'server.add',
+  'server.list',
   // The outside services: what the person can do with one in the window, the agent can too, so that one that fails is seen and mended (12-27).
   'service.add',
   'service.change',
@@ -380,7 +383,7 @@ describe('the inventory', () => {
       },
     };
     const connections = openConnections({ home, confinement: notShutIn, now: () => new Date(), folders: foldersTo, running: () => [], changed: () => undefined, env: process.env });
-    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', connections, draws: whoDraws()!, book: openSkillBook({ home, history: openHistory(home, async () => process.env), confined: false }) });
+    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', servers: noServers, connections, draws: whoDraws()!, book: openSkillBook({ home, history: openHistory(home, async () => process.env), confined: false }) });
     open.push(session);
     await session.send('Count what there is.');
 

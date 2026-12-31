@@ -25,6 +25,10 @@ const SHOP: MadeUpServer = {
   },
 };
 const PLAIN: MadeUpServer = { system: 'Debian 12', services: ['nginx', 'cron'].map((name) => unit(name, 'running')).join('\n\n') };
+/** One that is added from a session (`selftest/attached.ts`). */
+const KNOWN: MadeUpServer = { ...PLAIN, at: '198.51.100.36', own: '10.0.4.36', cpu: 0.09, memory: 0.38, disk: 0.41, runs: { 'df -h': 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/vda1       200G   82G  118G  41% /\n' } };
+const PASSWORD = 'open sesame';
+const NEW: MadeUpServer = { ...KNOWN, password: PASSWORD, unknown: true };
 const TIMED_OUT = 'ssh: connect to host web-2.shop.test port 22: Operation timed out';
 const WORLD: Readonly<Record<string, MadeUpServer>> = {
   'web-1.shop.test': SHOP,
@@ -33,6 +37,8 @@ const WORLD: Readonly<Record<string, MadeUpServer>> = {
   'staging.shop.test': { ...PLAIN, at: '198.51.100.8', own: '198.51.100.8', cpu: 0.06, memory: 0.31, disk: 0.22, unknown: true },
   'win.shop.test': { system: 'Windows Server 2022', windows: true, at: '203.0.113.50', own: '10.0.4.50', cpu: 0.24, memory: 0.56, disk: 0.63, services: ['W3SVC', 'MSSQLSERVER'].map((name) => unit(name, 'running')).join('\n\n') },
   'bsd.shop.test': { system: 'FreeBSD 14.2', unread: '', at: '203.0.113.51', own: '10.0.4.51' },
+  '198.51.100.36': NEW,
+  '198.51.100.37': { ...PLAIN, down: 'ssh: connect to host 198.51.100.37 port 22: Connection refused' },
   'nas.shop.test': { ...PLAIN, at: '192.168.1.20', own: '192.168.1.20', cpu: 0.05, memory: 0.22, disk: 0.71 },
   ...Object.fromEntries(Array.from({ length: 6 }, (_, n) => [`job-${String(n + 1)}.shop.test`, { ...PLAIN, at: `203.0.113.${String(31 + n)}`, own: `10.0.4.${String(31 + n)}`, cpu: 0.1 + n * 0.12, memory: 0.3 + n * 0.07, disk: 0.2 + n * 0.05 }])),
 };
@@ -85,6 +91,7 @@ export function madeUpServers(): NonNullable<HostSetup['servers']> {
 }
 
 const there = (server: string, command: string): { readonly tool: string; readonly args: unknown } => ({ tool: 'shell', args: { command: `ssh ${server} '${command}'` } });
+const adds = (at: string): { readonly tool: string; readonly args: unknown } => ({ tool: 'shell', args: { command: `sccode call server.add '${JSON.stringify({ at })}'` } });
 const LOOKS = ['free -m', 'systemctl status shop-worker --no-pager', 'journalctl -u shop-worker -n 200 --no-pager'] as const;
 const MENDS = there('web-1', 'sudo systemctl restart shop-worker');
 
@@ -96,6 +103,9 @@ const ASKED: readonly { readonly starts: string; readonly steps: readonly { read
     ends: '已重启 shop-worker。内存从 93% 降到 41%，队列继续处理。',
   },
   { starts: '@web-1 ', steps: [{ calls: [there('web-1', LOOKS[1])], says: '先看 web-1 上的服务状态、日志和内存。' }, { calls: [there('web-1', LOOKS[2])] }, { calls: [there('web-1', LOOKS[0])] }], ends: 'shop-worker 在 14:02 重启后一次读入 48,210 行订单，占用 9.8 GB 内存，队列有 1,284 条在等待。' },
+  { starts: '帮我登录 root@198.51.100.36，看看磁盘', steps: [{ calls: [adds('root@198.51.100.36')], says: '先添加这台服务器，再查看磁盘。' }, { calls: [there('198.51.100.36', 'df -h')] }], ends: '磁盘共 200 GB，已用 82 GB（41%），剩余 118 GB。' },
+  { starts: '帮我登录 root@198.51.100.36', steps: [{ calls: [adds('root@198.51.100.36')] }], ends: '没有登录，这台服务器未添加。' },
+  { starts: '帮我登录 root@198.51.100.37', steps: [{ calls: [adds('root@198.51.100.37')] }], ends: '198.51.100.37 拒绝连接：SSH 服务可能没有运行，或端口不是 22。' },
   { starts: '看看数据库服务器的磁盘', steps: [{ calls: [there('db', 'df -h')] }], ends: 'db 的磁盘占用 41%。' },
 ];
 
@@ -113,6 +123,8 @@ export const script: Script = (request, kit) => {
   const next = asked.steps[kit.step];
   return kit.wait(1100).then(() => {
     if (kit.signal.aborted) return { said: [], calls: [], cost: kit.cost(0), finish: 'stopped' as const };
+    // Commands go through the connection that is signed in. Where the walk's own folder has too long a path for its socket, they would be asked again.
+    if (asked.starts.startsWith('帮我登录')) made?.set({ '198.51.100.36': kit.step > 0 ? KNOWN : asked.starts.endsWith('看看磁盘') ? NEW : { ...KNOWN, password: PASSWORD } });
     if (next !== undefined) return kit.call(next.calls, next.says);
     // Restarted, it uses less again.
     if (asked.starts === '服务器 web-1（') made?.set({ 'web-1.shop.test': { ...SHOP, memory: 0.41 } });

@@ -51,6 +51,11 @@ describe('what a tool answers in fixed sentences', () => {
     expect(resultWords('No goal set. The lock said no.')).toBe('未设定目标');
     expect(resultWords('Not run: web-1 cannot be reached: it does not answer; ssh: connect to host 192.0.2.9 port 22: Operation timed out.')).toBe('未运行：无法连接 web-1：连接超时');
     expect(resultWords('Not run: web-1 cannot be reached: ssh: something new.')).toBe('未运行：无法连接 web-1：ssh: something new');
+    expect(resultWords('Not added: root@192.0.2.10: it refused the connection.\nText from ssh …')).toBe('未添加：root@192.0.2.10：连接被拒绝');
+    expect(resultWords('Not added: root@192.0.2.10: the person did not give what it asks for to sign in.')).toBe('未添加：root@192.0.2.10：未提供登录信息');
+    expect(resultWords('Not added: web is no address ssh takes. One looks like root@192.0.2.10, or root@192.0.2.10:2222 with a port.')).toBe('未添加：地址格式不正确');
+    expect(resultWords("Added: shop (root@192.0.2.10, Debian 12). It is one of the person's now and watched, and this session is joined to it.")).toBe('已添加 shop，并接入本会话');
+    expect(resultWords("This session is joined to web-1 (deploy@web-1.example, Debian 12), one of the person's already. From the next command on, …")).toBe('本会话已接入 web-1');
     // What the check printed stands under its own step.
     expect(resultWords('Noted: the goal is done, as this turn ends.')).toBe('目标已完成，本轮结束时停止');
     expect(resultWords('Noted: the goal is done, as this turn ends. Its check passed.\nnpm test\n12 passed')).toBe('目标已完成，检查已通过；本轮结束时停止');

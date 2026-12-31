@@ -204,6 +204,9 @@ export const ASKED: Readonly<Record<NonNullable<ServerComing['asks']>['kind'], {
   phrase: { title: phrase('需要密钥口令'), label: phrase('密钥口令') },
   code: { title: phrase('需要验证'), label: phrase('验证码') },
 };
+/** The same in a line of its own, where the server is named beside it. */
+export const serverSays = ({ kind, text, again }: NonNullable<ServerComing['asks']>): string =>
+  kind === 'print' ? t('首次连接此服务器，需要确认指纹') : again === true ? t('上次输入的内容未被接受') : kind === 'code' ? text : kind === 'phrase' ? t('登录此服务器需要密钥口令') : t('登录此服务器需要密码');
 export const askLine = (kind: keyof typeof ASKED): string => (kind === 'print' ? t('待确认指纹') : t(ASKED[kind].title));
 
 const STEPS: readonly ServerStep[] = ['net', 'print', 'login', 'read'];

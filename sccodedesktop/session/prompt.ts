@@ -50,6 +50,8 @@ export interface Surroundings {
   readonly servers?: readonly Server[];
   /** Those its project works with, and it is not joined to. */
   readonly serversNear?: readonly Server[];
+  /** The others of theirs, by name. */
+  readonly serversElse?: readonly string[];
   readonly lock: {
     readonly confined: boolean;
     /** Why commands are not shut in, when they are not. */
@@ -132,6 +134,8 @@ const GIT = ', a git repository';
 const BESIDE = '- Beside the project: ';
 const SERVERS = '- Servers of the person\'s this session works on: ';
 const SERVERS_NEAR = '- Servers of the person\'s this project works with, this session not: ';
+const SERVERS_ELSE = '- Other servers of the person\'s: ';
+const NAMED_ELSE = 20;
 /** Windows finds a program started by its name alone only as an `.exe`; the way there (`hands/servers/way.ts`) is a `.cmd`, which a shell finds. */
 const FROM_CODE_ON_WINDOWS = "from code by way of a shell (`shell=True`): started directly, `ssh` is the system's own program, which does not know these names";
 const PROJECT = '# This project';
@@ -159,6 +163,10 @@ function project(s: Surroundings): string {
   const named = (servers: readonly Server[]): string => servers.map(({ name, address, system, windows, shell, apart }) => `${name} (${[address, ...(system === undefined || system === '' ? [] : [system]), ...(windows === undefined || shell === undefined ? [] : [`commands read by ${shell}`]), ...(apart === undefined ? [] : ['not reachable from here: it takes a password, which no command can give'])].join(', ')})`).join('; ');
   if (s.servers !== undefined) lines.push(`${SERVERS}${named(s.servers)}. \`ssh <name> '<command>'\` runs a command there, ${process.platform === 'win32' ? FROM_CODE_ON_WINDOWS : 'also from code'}; scp, sftp and rsync take the same names. What only looks there is not asked about; an undo does not bring back what was changed there.`);
   if (s.serversNear !== undefined) lines.push(`${SERVERS_NEAR}${named(s.serversNear)}. The first command there asks them, in every mode; a yes joins this session.`);
+  if (s.serversElse !== undefined) {
+    const more = s.serversElse.length - NAMED_ELSE;
+    lines.push(`${SERVERS_ELSE}${s.serversElse.slice(0, NAMED_ELSE).join(', ')}${more > 0 ? `, and ${String(more)} more (server.list)` : ''}. \`ssh <name> '<command>'\` reaches one too: the first command there asks them, in every mode; a yes joins this session.`);
+  }
   // Of one beginning in every mode, so that a change of mode is told as one line in place of another (`linesSince`).
   const lost = '(deleting what an undo does not bring back, a force push, a dropped database, publishing)';
   const keys = 'A file that holds keys (.env, a private key) is opened only with their yes; a search passes over it.';

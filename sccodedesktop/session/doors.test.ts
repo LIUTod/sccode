@@ -13,7 +13,7 @@ describe('the library in lines', () => {
     expect(lines).toHaveLength(3);
     expect(lines[0]).toBe('web.fetch: Does web.fetch.');
     expect(lines[1]).toContain('sccode call browser.open');
-    expect(lines[2]).toMatch(/^jobs\.list, jobs\.stop \{id\}: /);
+    expect(lines[2]).toMatch(/^jobs\.list, \.stop \{id\}: /);
   });
 
   it('where an entry its line speaks of is not there (a member reads terminals, and opens none), each has its own line', () => {

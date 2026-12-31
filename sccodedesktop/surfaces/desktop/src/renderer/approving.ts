@@ -8,7 +8,7 @@ import { budgetWords } from './amounts.ts';
 import { everyIn, everyWords } from './every.ts';
 import { shownPath } from './foldername.ts';
 import { phrase, t } from './i18n.ts';
-import { intoTerminal, keyOf, pageAct, ruleWords, unwatched, type KeyWhat, type PageAct, type Unwatched, type Uses } from './keyed.ts';
+import { intoTerminal, keyOf, pageAct, ruleWords, serverIn, unwatched, type KeyWhat, type PageAct, type Unwatched, type Uses } from './keyed.ts';
 import type { Question } from './store.ts';
 
 export type Danger = NonNullable<Question['dangers']>[number];
@@ -16,6 +16,8 @@ export type Danger = NonNullable<Question['dangers']>[number];
 /** What is asked for, in the window's words (`keyed.ts` tells which). */
 export const KEY_WHAT: Readonly<Record<KeyWhat, string>> = {
   join: phrase('接入服务器并运行命令'),
+  'server-adds': phrase('添加服务器并接入本会话'),
+  'server-joins': phrase('接入服务器到本会话'),
   run: phrase('运行命令'),
   unread: phrase('运行终端中未完整显示的命令'),
   read: phrase('读取文件'),
@@ -127,6 +129,10 @@ export function askedFor(why: string): ReturnType<typeof keyOf> & { readonly pag
   if (page !== undefined) return { what: 'page', subject: pageActSaid(page), page };
   const alone = asked.what === 'unattended' ? unwatched(asked.subject) : undefined;
   if (alone !== undefined) return { what: 'unattended', subject: unwatchedSaid(alone) };
+  if (asked.what === 'server-adds') {
+    const { address, key } = serverIn(asked.subject);
+    return { what: asked.what, subject: key === undefined ? address : `${address}\n${t('密钥文件：{path}', { path: shownPath(key) })}` };
+  }
   const typed = asked.what === 'type' ? intoTerminal(asked.subject) : undefined;
   return typed === undefined ? asked : { what: asked.what, subject: t('{n} 号终端 · {program}：{keys}', typed) };
 }

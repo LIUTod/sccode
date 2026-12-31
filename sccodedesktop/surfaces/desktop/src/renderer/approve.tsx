@@ -460,6 +460,7 @@ export function KeyCard({ card, cards, waiting, row, writing, enter, refuse }: {
             <li key={one.id} className="wait-one on" aria-current={cards.length > 1 ? true : undefined}>
               <KeySaid question={question} project={project} rules={danger ? undefined : question.rule} />
               {there === undefined || (far === undefined && question.change !== undefined) || READS.has(what) ? null : <p className="rule">{thereWords(there.joins)}</p>}
+              {what === 'server-adds' ? <p className="rule">{t('添加后持续监测，本项目会保存与它的关联。登录所需的密码在此窗口中填写，不发送给模型。')}</p> : what === 'server-joins' ? <p className="rule">{thereWords(true)}</p> : null}
               {danger ? <p className="rule">{t('无法撤销的命令每次单独批准，不保存规则。')}</p> : null}
               <Answers question={question} project={project} danger={danger} enter={enter} refuse={refuse} />
             </li>

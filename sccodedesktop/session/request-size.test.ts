@@ -21,7 +21,7 @@ import { openConnections } from './connect.ts';
 import { openSkillBook } from './skillbook.ts';
 import { foldersTo } from './prompt.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
-import { posixShell } from './testing.ts';
+import { noServers, posixShell } from './testing.ts';
 
 const made: string[] = [];
 const open: Session[] = [];
@@ -53,7 +53,7 @@ describe('what every request carries', () => {
         return lead.length === 1 ? said('', [{ tool: 'member', args: { task: 'Nothing to do.' } }]) : said('Done.');
       },
     };
-    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', connections: openConnections({ home, confinement: notShutIn, now: () => new Date(), folders: foldersTo, running: () => [], changed: () => undefined, env: process.env }), book: openSkillBook({ home, history: openHistory(home, async () => process.env), confined: false }) });
+    const session = openSession({ home, project, model, confinement: notShutIn, snapshots: false, shell: posixShell, env: process.env, timeZone: 'UTC', servers: noServers, connections: openConnections({ home, confinement: notShutIn, now: () => new Date(), folders: foldersTo, running: () => [], changed: () => undefined, env: process.env }), book: openSkillBook({ home, history: openHistory(home, async () => process.env), confined: false }) });
     open.push(session);
     await session.send('Go.');
     /** From the line on the `sccode` command to the next section: it grew to a third of the request while only the hands were weighed. */
