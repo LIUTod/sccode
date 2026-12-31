@@ -61,9 +61,10 @@ export const walk: AreaWalk = {
     'servers-unlisted': '本機 SSH 配置裡的一台按「移除」', 'unlist-goes': '那一行沒了，頂上說已移除',
     'servers-listed': '按頂上的「撤销」', 'unlist-back': '那一行回到原處',
     'servers-wrong': '地址寫錯：原因在輸入框下面', 'wrong-said': '寫著格式，輸入的還在',
+    'servers-key-none': '粘貼帶 -i 的命令，那個文件不在', 'key-none-said': '寫著未找到密鑰文件，輸入的還在', 'servers-key': '選好密鑰文件', 'key-shown': '那一行寫著文件的位置，可以移除',
     'servers-print': '首次連接：指紋要人確認', 'print-shown': '連接過程停在指紋，寫著指紋本身', 'print-not-kept': '還沒有加進清單',
     'servers-added': '加進來了：讀數、最近 24 小時、服務和容器、記錄、巡檢', 'added-reads': '三項讀數和網絡都有', 'added-off': '巡檢沒有打開，超過閾值時只通知', 'added-ip': '標題和列表裡寫著連得到的 IP，內網地址在下面',
-    'servers-address': '修改地址：用不了的寫明原因，輸入框還在', 'address-said': '寫著此服務器已添加，頂上沒有提示', 'address-kept': '改回原來的，IP 還在',
+    'servers-address': '修改地址：用不了的寫明原因，輸入框還在', 'address-said': '寫著此服務器已添加，頂上沒有提示', 'address-kept': '改回原來的，IP 還在', 'key-kept': '寫著添加時選的密鑰文件',
     'servers-paused': '暫停監測', 'paused-said': '列表寫著已暫停監測，繼續後有讀數',
     'servers-projects': '項目：手動添加一個', 'projects-listed': '列在這一頁，列表裡名字後面有項目名', 'projects-removed': '移除後不再列著',
     'servers-port': '端口：把服務器的 3000 轉發到本機', 'port-wrong': '不是端口的數字不接受', 'port-listed': '寫著本機的地址和服務器的端口', 'port-closed': '停止後不再列著',
@@ -129,6 +130,14 @@ export const walk: AreaWalk = {
     await add('no address');
     await until(() => present('.sv-add .bad'), 3000);
     await step('servers-wrong', [['add-focus', () => focused], ['wrong-said', () => text('.sv-add .bad').includes('用户@地址') && find<HTMLInputElement>('.sv-add input')!.value === 'no address']]);
+    await add('ssh -i gone.pem deploy@web-1.shop.test');
+    await until(() => text('.sv-add .bad').includes('未找到密钥文件'), 3000);
+    await step('servers-key-none', [['key-none-said', () => text('.sv-add .bad').includes('未找到密钥文件') && find<HTMLInputElement>('.sv-add input')!.value.startsWith('ssh -i gone.pem')], ['page-fits', fits]]);
+    click('.sv-add [data-act="key"]');
+    await until(() => text('.sv-key .path').endsWith('web.pem'), 3000);
+    await step('servers-key', [['key-shown', () => text('.sv-key .path').endsWith('web.pem') && !present('.sv-add .bad')], ['page-fits', fits]]);
+    click('.sv-key [data-act="key-off"]');
+    await until(() => !present('.sv-key .path'), 3000);
     // One of the person's own settings goes at one press, and comes back from the message at the top.
     const known = (): string => all('.sv-known li b').map((its) => its.textContent).join();
     const were = known();
@@ -147,6 +156,10 @@ export const walk: AreaWalk = {
     ]);
     click('[data-act="print-yes"]');
     await until(() => one('staging') !== undefined && page('staging'), 15_000);
+    if (!present('.sv-add')) click('.panel-head [data-act="add"]');
+    await until(() => present('.sv-add [data-act="key"]'), 3000);
+    click('.sv-add [data-act="key"]');
+    await until(() => present('.sv-key .path'), 3000);
     await add('deploy@web-1.shop.test');
     await until(() => page(web) && all('.sv-row').length === 4, 15_000);
     await pause(1800);
@@ -163,7 +176,7 @@ export const walk: AreaWalk = {
     await pause(60);
     click('.ext-page [data-act="go-to"]');
     await until(() => present('.ext-page section > .bad'), 5000);
-    await step('servers-address', [['address-said', () => text('.ext-page section > .bad') === '此服务器已添加' && find<HTMLInputElement>('.ext-page input[name="to"]')?.value === 'deploy@staging.shop.test' && getState().message === undefined], ['page-fits', fits]]);
+    await step('servers-address', [['key-kept', () => text('.ext-page .sv-key .path').endsWith('web.pem')], ['address-said', () => text('.ext-page section > .bad') === '此服务器已添加' && find<HTMLInputElement>('.ext-page input[name="to"]')?.value === 'deploy@staging.shop.test' && getState().message === undefined], ['page-fits', fits]]);
     setField('.ext-page input[name="to"]', 'deploy@web-1.shop.test');
     await pause(60);
     click('.ext-page [data-act="go-to"]');

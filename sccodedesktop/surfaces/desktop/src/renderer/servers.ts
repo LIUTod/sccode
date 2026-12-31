@@ -102,9 +102,10 @@ async function once(what: string, run: () => Promise<void>): Promise<void> {
 export const projectFor = ({ projects }: Pick<ServerView, 'projects'>, front: string | undefined): string | undefined => (front !== undefined && projects.includes(front) ? front : (projects[0] ?? front));
 
 export const serverActions = {
-  async add(to: string, known = false): Promise<void> {
+  /** `key`: the file of a key that was chosen for it. */
+  async add(to: string, known = false, key?: string): Promise<void> {
     servers.set({ notAdded: undefined });
-    const answer = await told({ kind: 'server-add', to, ...(known ? { known } : {}) });
+    const answer = await told({ kind: 'server-add', to, ...(known ? { known } : {}), ...(key === undefined ? {} : { key }) });
     if (answer !== undefined && 'serverNot' in answer && answer.serverNot !== undefined) servers.set({ notAdded: notAddedWords(answer.serverNot) });
   },
   /** A host of the person's own ssh settings is taken out of the list of those to add: at once, for it can be put back. */
@@ -122,9 +123,9 @@ export const serverActions = {
   leave: (): void => void told({ kind: 'server-do', what: 'leave' }),
   act: (server: string, what: 'retry' | 'hush' | 'listens' | 'remove'): void => void told({ kind: 'server-do', server, what }),
   change: async (server: string, patch: Extract<Asking, { kind: 'server-change' }>['patch']): Promise<boolean> => (await told({ kind: 'server-change', server, patch })) !== undefined,
-  /** To another address: why not, in words; empty: it was said at the top; undefined: it is. */
-  async move(server: string, to: string): Promise<string | undefined> {
-    const answer = await told({ kind: 'server-change', server, patch: { to } });
+  /** To another address, and by another key where one was chosen or taken away (null): why not, in words; empty: it was said at the top; undefined: it is. */
+  async move(server: string, to: string, key?: string | null): Promise<string | undefined> {
+    const answer = await told({ kind: 'server-change', server, patch: { to, ...(key === undefined ? {} : { key }) } });
     return answer === undefined ? '' : 'serverNot' in answer && answer.serverNot !== undefined ? notAddedWords(answer.serverNot) : undefined;
   },
   project: (server: string, project: string, off = false): void => void told({ kind: 'server-project', server, project, ...(off ? { off } : {}) }),

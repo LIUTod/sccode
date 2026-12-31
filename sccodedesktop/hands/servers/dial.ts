@@ -22,7 +22,7 @@ import { lookOnWindows, WINDOWS_READER, windowsScript } from './lookwindows.ts';
  * `declined`: the person did not take its key; `denied`: it did not let them in; `lost`: it was there and is not now;
  * `silent`: it let them in, and nothing came.
  */
-export type DialWhy = 'ssh' | 'offline' | 'name' | 'route' | 'timeout' | 'refused' | 'closed' | 'changed' | 'declined' | 'denied' | 'lost' | 'silent' | 'other';
+export type DialWhy = 'ssh' | 'key' | 'offline' | 'name' | 'route' | 'timeout' | 'refused' | 'closed' | 'changed' | 'declined' | 'denied' | 'lost' | 'silent' | 'other';
 
 /** The key a server shows: its kind and its print, `ED25519` and `SHA256:…`. */
 export interface HostKey {
@@ -89,6 +89,8 @@ export function whyEnded(stderr: string, { isIn, online = inNetwork }: { readonl
     // It went on without an answer nobody was asked for.
     if (!isIn && lines.includes(UNSAID)) return 'other';
     if (has(/Host key verification failed/)) return 'declined';
+    // Said before the refusal it leads to.
+    if (has(/UNPROTECTED PRIVATE KEY FILE|^Load key .*: bad permissions/i) && has(/Permission denied \(|No supported authentication methods/)) return 'key';
     if (has(/Permission denied \(|Too many authentication failures|No supported authentication methods/)) return 'denied';
     if (isIn) return 'lost';
     if (!online()) return 'offline';
@@ -99,7 +101,9 @@ export function whyEnded(stderr: string, { isIn, online = inNetwork }: { readonl
     if (has(/Connection (?:closed|reset)|kex_exchange_identification|Broken pipe/i)) return 'closed';
     return 'other';
   };
-  return { why: why(), said };
+  const is = why();
+  // Which file it is has to be known to put it right.
+  return { why: is, said: is === 'key' ? lines.filter((line) => /^Load key |Permission denied \(/.test(line)).slice(-3).join('\n') : said };
 }
 
 /** How the ssh services made for Windows call themselves. */

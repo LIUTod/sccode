@@ -5,19 +5,19 @@ import { existsSync } from 'node:fs';
 import { real, type TerminalView } from '@sccode/hands';
 import type { ServerPatch } from '@sccode/home/store';
 
-import type { KnownHost, ServerComing, ServerNews, ServerView } from '../servers.ts';
+import type { KnownHost, NotTaken, ServerComing, ServerNews, ServerView } from '../servers.ts';
 import type { HostArea, HostParts } from './kit.ts';
 import { openedOn } from './terminal.ts';
 
-export type { DialWhy, HostKey, KnownHost, ReadingView, ServerAsks, ServerComing, ServerNews, ServerNote, ServerReading, ServerStep, ServerTrouble, ServerView, ServiceNow } from '../servers.ts';
+export type { DialWhy, HostKey, KnownHost, NotTaken, ReadingView, ServerAsks, ServerComing, ServerNews, ServerNote, ServerReading, ServerStep, ServerTrouble, ServerView, ServiceNow } from '../servers.ts';
 
 export type Requests =
   /** All of them. `near`: someone looks at them, and they are read often for a while: asked again while that goes on. */
   | { readonly kind: 'servers'; readonly near?: true }
   /** The hosts of the person's own ssh settings that can be added: read only when asked for. `out`: this one is taken out of the list before; `back`: put back in it. */
   | { readonly kind: 'server-known'; readonly out?: string; readonly back?: string }
-  /** Begins to add one: as typed (`deploy@web-1.example -p 2222`), or by its name among those. */
-  | { readonly kind: 'server-add'; readonly to: string; readonly known?: true }
+  /** Begins to add one: as typed (`deploy@web-1.example -p 2222 -i web.pem`), or by its name among those. `key`: the file of its key, as it was chosen. */
+  | { readonly kind: 'server-add'; readonly to: string; readonly known?: true; readonly key?: string }
   /** What ssh asks of one (of the one on its way in, without a name); no value: they would rather not. */
   | { readonly kind: 'server-answer'; readonly server?: string; readonly value?: string }
   | { readonly kind: 'server-change'; readonly server: string; readonly patch: ServerPatch }
@@ -43,8 +43,8 @@ interface Now {
 export type Answers =
   | Now
   | { readonly known: readonly KnownHost[] }
-  /** Why it is not added, or its address not changed: `address`: it is none; `there`: one with it is there already. */
-  | { readonly serverNot?: 'address' | 'there' }
+  /** Why it is not added, or its address not changed. */
+  | { readonly serverNot?: NotTaken }
   | { readonly terminal: TerminalView }
   | { readonly address: string }
   | { readonly here: number }
@@ -73,7 +73,7 @@ export const servers = (parts: HostParts): HostArea<Requests, Answers> => ({
         if (request.back !== undefined) all.unlist(request.back, false);
         return { known: all.known() };
       case 'server-add': {
-        const serverNot = all.add(request.to, request.known);
+        const serverNot = all.add(request.to, request.known, request.key);
         return serverNot === undefined ? {} : { serverNot };
       }
       case 'server-answer':

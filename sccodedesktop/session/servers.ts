@@ -13,7 +13,7 @@ import { isIP } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { addressIn, busyBetween, dial, FarError, farMachine, FOR_OURS, knownHosts, mostOf, nameFor, onPath, openAskpass, openPort, ownChannel, shownAs, sshConfig, startsScripts, thereAs, wayTo, type Address, type Askpass, type Dial, type DialEvent, type DialWhy, type Environment, type FarMachine, type HostKey, type KnownHost, type Listening, type OpenedPort, type Place, type Program, type Prompt, type Reached, type ServerLook as Look, type ServiceNow, type Wanted, type Way } from '@sccode/hands';
+import { addressIn, busyBetween, dial, FarError, farMachine, FOR_OURS, holdsKeys, keyFile, knownHosts, mostOf, nameFor, onPath, openAskpass, openPort, ownChannel, shownAs, sshConfig, startsScripts, thereAs, wayTo, type Address, type Askpass, type Dial, type DialEvent, type DialWhy, type Environment, type FarMachine, type HostKey, type KnownHost, type Listening, type OpenedPort, type Place, type Program, type Prompt, type Reached, type ServerLook as Look, type ServiceNow, type Wanted, type Way, type Typed } from '@sccode/hands';
 import { addServer, changeServer, isServerName, isUnlisted, LINES, readServers, removeServer, renameOver, sameServer, setUnlisted, type FarServer, type Home, type KeptServer, type ServerPatch, type ServerReading } from '@sccode/home/store';
 
 import { checksOn, dayHere, dayOf, dropLog, NO_LOG, PART_MS, readLog, withNote, withReading, writeLog, type ServerLog, type ServerNote } from './serverlog.ts';
@@ -51,6 +51,9 @@ export interface ServerView {
   readonly name: string;
   /** As it is given to ssh: `deploy@web-1.example:2222`. */
   readonly address: string;
+  /** The file of the key the person gave for it; and what it is reached through (`home/store/servers.ts`). */
+  readonly key?: string;
+  readonly jump?: string;
   /** The address it is known by: where it is reached, as far as that can be told. */
   readonly ip?: string;
   /** What it calls itself within its own network, where that is another. */
@@ -100,6 +103,7 @@ export interface ServerView {
 export interface ServerComing {
   readonly name: string;
   readonly address: string;
+  readonly key?: string;
   readonly step: ServerStep;
   readonly by?: string;
   readonly system?: string;
@@ -137,6 +141,8 @@ export interface SessionServer {
   readonly hosts: readonly string[];
   /** Where it listens there, when that is not 22. */
   readonly port?: number;
+  /** The file of the key the person gave for it. */
+  readonly key?: string;
   /** The folders of the projects that work with it. */
   readonly projects?: readonly string[];
   readonly system?: string;
@@ -148,8 +154,12 @@ export interface SessionServer {
   /** It lets sccode in by what the person typed, and this system's ssh cannot share that way: no command gets there. */
   readonly apart?: true;
 }
+/** Why what the person typed is not taken: `address`: it is none; `there`: one with it is there already; `key`: there is no such file of a key. */
+export type NotTaken = 'address' | 'there' | 'key';
 export interface ServersForSessions {
   all(): readonly SessionServer[];
+  /** The files of keys the person gave for them, but for those by custom kept as keys, which other programs use too and which are asked about (`holdsKeys`). */
+  keys(): readonly string[];
   /** The way there of one session: to those it is joined to, and to no others. */
   wayFor(joined: (server: Pick<SessionServer, 'name' | 'added'>) => boolean): SessionWay;
   /** The one a project lies on (`home/store/far.ts`), for its files and commands: all sessions share it. */
@@ -185,14 +195,14 @@ export interface Servers {
   known(): readonly KnownHost[];
   /** One of them is taken out of that list, or put back in it: their settings stay as they are. */
   unlist(name: string, out: boolean): void;
-  /** Begins to add one, as the person typed it, or by its name in their settings (`known`); why not. */
-  add(typed: string, known?: true): 'address' | 'there' | undefined;
+  /** Begins to add one, as the person typed it, or by its name in their settings (`known`); `key`: the file of a key they chose for it, which holds unless one that is there was typed; why not. */
+  add(typed: string, known?: true, key?: string): NotTaken | undefined;
   /** What ssh asks of this one (of the one on its way in without a name) is answered; undefined: it is not. */
   answer(server: string | undefined, value: string | undefined): void;
   /** The one on its way in is given up. */
   leave(): void;
   /** What the person set for it; why its address is not taken. */
-  change(name: string, patch: ServerPatch): 'address' | 'there' | undefined;
+  change(name: string, patch: ServerPatch): NotTaken | undefined;
   /** This project works with it, or does no more; one that is not there is passed over. */
   works(name: string, project: string, does?: boolean): void;
   /** No more is said of what is wrong now, until it is over. */
@@ -236,6 +246,7 @@ const COMES_MS = 20_000;
 /** Why one is not reached, as the model is told, before what ssh said of it. */
 const AWAY: Readonly<Partial<Record<DialWhy, string>>> = {
   ssh: 'this computer has no ssh',
+  key: 'ssh does not use the file of its key, which others on this computer may read',
   offline: 'this computer is in no network',
   name: 'there is no such address',
   route: 'no way leads to it',
@@ -247,7 +258,7 @@ const AWAY: Readonly<Partial<Record<DialWhy, string>>> = {
   denied: 'it did not let the person in',
   lost: 'the connection was lost',
 };
-const STAYS: ReadonlySet<DialWhy> = new Set(['ssh', 'changed', 'declined', 'denied']);
+const STAYS: ReadonlySet<DialWhy> = new Set(['ssh', 'key', 'changed', 'declined', 'denied']);
 
 /** The system's ssh. On Windows its own before one that came with another program: only its own signs in by the system's keys. */
 function systemSsh(env: Environment): string {
@@ -435,7 +446,8 @@ export function openServers(setup: ServersSetup): Servers {
   const writeSettings = (at: string, folder: string, those: readonly Held[]): void => {
     const reached: Reached[] = those.map((one) => {
       const shared = sharedOf(folder, one);
-      return { name: one.its.name, to: one.its.to, ...(one.its.port === undefined ? {} : { port: one.its.port }), alias: one.alias, ...(shared === undefined ? {} : { shared }) };
+      const { name, to, port, key, jump } = one.its;
+      return { name, to, ...(port === undefined ? {} : { port }), ...(key === undefined ? {} : { key }), ...(jump === undefined ? {} : { jump }), alias: one.alias, ...(shared === undefined ? {} : { shared }) };
     });
     // A command may read them as they change: never half of them.
     const partial = `${configAt(at)}.partial`;
@@ -932,7 +944,9 @@ export function openServers(setup: ServersSetup): Servers {
         if (its.paused === undefined) void connect(one);
         else void openGround().catch(() => undefined);
       } else {
-        const moved = had.its.to !== its.to || had.its.port !== its.port;
+        const moved = had.its.to !== its.to || had.its.port !== its.port || had.its.jump !== its.jump;
+        // The same machine, signed in to otherwise.
+        const rekeyed = had.its.key !== its.key;
         const [was, is] = [had.its.paused !== undefined, its.paused !== undefined];
         const paused = Date.parse(had.its.paused ?? '');
         if (moved) {
@@ -952,10 +966,10 @@ export function openServers(setup: ServersSetup): Servers {
           if (ms > UNWATCHED_MS) note(had, { at: now().toISOString(), kind: 'unwatched', ms, paused: true });
         }
         if (is && !was) stop(had);
-        else if (!is && (was || moved)) {
+        else if (!is && (was || moved || rekeyed)) {
           stop(had);
           void connect(had);
-        }
+        } else if (moved || rekeyed) rewrite();
       }
     }
   };
@@ -978,6 +992,8 @@ export function openServers(setup: ServersSetup): Servers {
     return {
       name: its.name,
       address: shownAs(its),
+      ...(its.key === undefined ? {} : { key: its.key }),
+      ...(its.jump === undefined ? {} : { jump: its.jump }),
       ...ipsOf(one),
       ...(one.system === undefined ? {} : { system: one.system }),
       ...(unread === undefined ? {} : { unread: unread.why, ...(unread.said === '' || away !== undefined ? {} : { said: unread.said }) }),
@@ -1039,12 +1055,19 @@ export function openServers(setup: ServersSetup): Servers {
     const whole = (its: Address): string => shownAs((its.port === undefined ? known.find(({ name }) => name === its.to) : undefined) ?? its);
     return [...held.values()].some(({ its }) => its.name !== but && whole(its) === whole(address));
   };
-  const set = (name: string, { to, lines, ...more }: ServerPatch): 'address' | 'there' | undefined => {
+  /** The file of the key: the one typed with the address when it is there, else the one that was chosen. */
+  const keyOf = ({ key }: Typed, chosen: string | undefined): string | 'none' | undefined => {
+    const all = [key, chosen].filter((one) => one !== undefined);
+    return all.length === 0 ? undefined : (all.map((one) => keyFile(one, person)).find((path) => path !== undefined) ?? 'none');
+  };
+  const set = (name: string, { to, lines, key, ...more }: ServerPatch): NotTaken | undefined => {
     // An address as the person types it, with its port; of the lines, those that are told are other than they were.
     const address = to === undefined || to === null ? undefined : addressIn(to);
     if (to !== undefined && address === undefined) return 'address';
     if (address !== undefined && isThere(address, name)) return 'there';
-    const patch: ServerPatch = { ...more, ...(address === undefined ? {} : { to: address.to, port: address.port ?? null }), ...(lines === undefined ? {} : { lines: lines === null ? null : { ...held.get(name)?.its.lines, ...lines } }) };
+    const its = keyOf(address ?? { to: '' }, key ?? undefined);
+    if (its === 'none') return 'key';
+    const patch: ServerPatch = { ...more, ...(its !== undefined ? { key: its } : key === null ? { key } : {}), ...(address === undefined ? {} : { to: address.to, port: address.port ?? null, jump: address.jump ?? null }), ...(lines === undefined ? {} : { lines: lines === null ? null : { ...held.get(name)?.its.lines, ...lines } }) };
     if (!changeServer(home, name, patch)) throw new Error(`there is no server ${name}`);
     follow();
     const one = held.get(name);
@@ -1064,6 +1087,7 @@ export function openServers(setup: ServersSetup): Servers {
       return {
         name: its.name,
         address: shownAs(its),
+        ...(its.key === undefined ? {} : { key: its.key }),
         step,
         ...(by === undefined ? {} : { by }),
         ...(system === undefined ? {} : { system }),
@@ -1090,18 +1114,21 @@ export function openServers(setup: ServersSetup): Servers {
       const host = knownHosts(person).find((one) => one.name === name);
       if (host !== undefined) setUnlisted(home, host, out);
     },
-    add(typed, its) {
+    add(typed, its, chosen) {
       const known = its === undefined ? undefined : knownHosts(person).find(({ name }) => name === typed);
-      const address: Address | undefined = known !== undefined ? { to: known.name } : its === undefined ? addressIn(typed) : undefined;
+      const address: Typed | undefined = known !== undefined ? { to: known.name } : its === undefined ? addressIn(typed) : undefined;
       if (address === undefined) return 'address';
       if (isThere(address)) return 'there';
+      const key = keyOf(address, chosen);
+      if (key === 'none') return 'key';
       // A name of the person's own settings typed by hand means what it means to them.
       const theirs = known !== undefined || (address.port === undefined && knownHosts(person).some(({ name }) => name === address.to));
       const name = theirs ? address.to : nameFor(address.to, [...held.keys()]);
       if (!isServerName(name)) return 'address';
       if (held.has(name)) return 'there';
       if (coming !== undefined) stop(coming);
-      coming = newOne({ name, ...address, added: now().toISOString() }, theirs, NO_LOG);
+      const { key: _typed, ...way } = address;
+      coming = newOne({ name, ...way, ...(key === undefined ? {} : { key }), added: now().toISOString() }, theirs, NO_LOG);
       void connect(coming);
       changed();
       return undefined;
@@ -1198,6 +1225,7 @@ export function openServers(setup: ServersSetup): Servers {
       return one === undefined || standing === undefined ? undefined : [standing.program, ...(setup.ssh?.first ?? []), '-F', configAt(standing.folder), '-t', one.its.name, ...(command === undefined ? [] : [command])];
     },
     forSessions: {
+      keys: () => [...held.values(), ...(coming === undefined ? [] : [coming])].flatMap(({ its: { key } }) => (key === undefined || holdsKeys(key) ? [] : [key])),
       all() {
         if (held.size === 0) return [];
         const theirs = knownHosts(person);
@@ -1208,7 +1236,7 @@ export function openServers(setup: ServersSetup): Servers {
           const itself = bare(own?.to ?? its.to);
           const port = own?.port ?? its.port;
           const hosts = [...new Set([itself, ...theirs.filter(({ to, port }) => bare(to) === itself && (alias || (port ?? 22) === (its.port ?? 22))).map(({ name }) => name)])].filter((host) => host !== its.name);
-          return { name: its.name, address: shownAs(its), added: its.added, hosts, ...(port === undefined ? {} : { port }), ...(its.projects === undefined ? {} : { projects: its.projects }), ...(one.system === undefined ? {} : { system: one.system }), ...(one.windows === undefined ? {} : { windows: true, ...(one.shell === undefined ? {} : { shell: one.shell }) }), ...(apartNow(one) ? { apart: true } : {}) };
+          return { name: its.name, address: shownAs(its), added: its.added, hosts, ...(port === undefined ? {} : { port }), ...(its.key === undefined ? {} : { key: its.key }), ...(its.projects === undefined ? {} : { projects: its.projects }), ...(one.system === undefined ? {} : { system: one.system }), ...(one.windows === undefined ? {} : { windows: true, ...(one.shell === undefined ? {} : { shell: one.shell }) }), ...(apartNow(one) ? { apart: true } : {}) };
         });
       },
       machine: machineOf,

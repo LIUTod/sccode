@@ -4,33 +4,61 @@
  * same to a session, to what is typed in a terminal and to what watches it; of every other host theirs holds alone.
  */
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 
-import { isServerAddress } from '@sccode/home/store';
+import { isJump, isKeyPath, isServerAddress } from '@sccode/home/store';
 
 export interface Address {
   readonly to: string;
   readonly port?: number;
 }
+/** An address with what else ssh is given to get there. */
+export interface Typed extends Address {
+  /** The file of the key, as it was typed. */
+  readonly key?: string;
+  /** Through which others. */
+  readonly jump?: string;
+}
 
-/** What the person typed: `deploy@web-1:2222`, with or without `ssh` and `-p 2222`, an address of the sixth version in brackets. Undefined when it is none. */
-export function addressIn(typed: string): Address | undefined {
-  const words = typed.trim().split(/\s+/);
+/** The words of a line as a shell reads them: quotes hold one together, and so does a backslash where it is not what divides a path. */
+const wordsOf = (line: string, windows: boolean): string[] =>
+  [...line.matchAll(windows ? /(?:"[^"]*"|'[^']*'|[^\s"'])+/g : /(?:"[^"]*"|'[^']*'|\\.|[^\s"'\\])+/g)].map(([word]) => word.replace(windows ? /"([^"]*)"|'([^']*)'/g : /"([^"]*)"|'([^']*)'|\\(.)/g, (_all, double?: string, single?: string, bare?: string) => double ?? single ?? bare ?? ''));
+
+/**
+ * What the person typed or pasted: `deploy@web-1:2222`, with or without `ssh`, `-p 2222`, `-i web.pem` and `-J gate`, an
+ * address of the sixth version in brackets. Undefined when it is none.
+ */
+export function addressIn(typed: string, platform: NodeJS.Platform = process.platform): Typed | undefined {
+  const words = wordsOf(typed, platform === 'win32');
   if (words[0] === 'ssh') words.shift();
-  let port: string | undefined;
-  const at = words.findIndex((word) => /^-p\d*$/.test(word));
-  if (at !== -1) port = words[at] === '-p' ? (words.splice(at, 2)[1] ?? '') : words.splice(at, 1)[0]!.slice(2);
-  const user = words.indexOf('-l');
-  const name = user === -1 ? undefined : words.splice(user, 2)[1];
-  if (words.length !== 1) return undefined;
+  /** The value of an option, beside it or right after it; empty: it has none. */
+  const option = (letter: string): string | undefined => {
+    const at = words.findIndex((word) => word.startsWith(`-${letter}`));
+    return at === -1 ? undefined : words[at] === `-${letter}` ? (words.splice(at, 2)[1] ?? '') : words.splice(at, 1)[0]!.slice(2);
+  };
+  const [port, name, key, jump] = [option('p'), option('l'), option('i'), option('J')];
+  if (words.length !== 1 || key === '' || (jump !== undefined && !isJump(jump))) return undefined;
   const [, before = name === undefined ? '' : `${name}@`, host, after] = /^(?:ssh:\/\/)?([^@]*@)?(\[[^\]]+\]|[^:[\]]+|[^[\]]*:[^[\]]*:[^[\]]*)(?::(\d+))?\/?$/.exec(words[0]!) ?? [];
   if (host === undefined) return undefined;
   const to = `${before}${host.replace(/^\[|\]$/g, '')}`;
   const number = Number(after ?? port);
   if (!isServerAddress(to) || ((after ?? port) !== undefined && !(Number.isInteger(number) && number > 0 && number < 65_536))) return undefined;
-  return { to, ...((after ?? port) === undefined || number === 22 ? {} : { port: number }) };
+  return { to, ...((after ?? port) === undefined || number === 22 ? {} : { port: number }), ...(key === undefined ? {} : { key }), ...(jump === undefined ? {} : { jump }) };
+}
+
+/** Where the file of a key is that was typed or chosen: as a terminal finds it in the person's own folder, or beside their other keys. Undefined: there is no such file. */
+export function keyFile(typed: string, home: string = homedir()): string | undefined {
+  const own = typed.replace(/^~(?=[\\/])/, home);
+  const all = isAbsolute(own) ? [own] : [join(home, own), join(home, '.ssh', own)];
+  return all.find((path) => {
+    try {
+      return isKeyPath(path) && statSync(path).isFile();
+    } catch {
+      return false;
+    }
+  });
 }
 
 /** `deploy@web-1:2222`, as it is shown; an address of the sixth version in brackets when a port follows. */
@@ -132,7 +160,7 @@ export function knownHosts(home: string = homedir()): KnownHost[] {
 // ---------- sccode's
 
 /** One of sccode's servers for ssh: `alias`: its name is one of the person's own settings, which say the rest. */
-export interface Reached extends Address {
+export interface Reached extends Typed {
   readonly name: string;
   readonly alias: boolean;
   /** Where the connection that is open listens, for others to go through. */
@@ -143,11 +171,14 @@ const inQuotes = (path: string): string => `"${path.replaceAll('\\', '/')}"`;
 
 /** The file of settings: sccode's servers first, for ssh takes what is said first; then the person's own, and the system's. */
 export function sshConfig(servers: readonly Reached[], home: string = homedir(), platform: NodeJS.Platform = process.platform, programData = process.env['ProgramData'] ?? 'C:/ProgramData'): string {
-  const blocks = servers.map(({ name, to, port, alias, shared }) => {
+  const blocks = servers.map(({ name, to, port, key, jump, alias, shared }) => {
     const at = to.lastIndexOf('@');
     return [
       `Host ${name}`,
       ...(alias ? [] : [`  HostName ${to.slice(at + 1).replaceAll('%', '%%')}`, ...(at === -1 ? [] : [`  User ${to.slice(0, at)}`]), `  Port ${String(port ?? 22)}`]),
+      // That key and no others: ssh offers all those the agent has first, and a server ends it after some.
+      ...(key === undefined ? [] : [`  IdentityFile ${inQuotes(key.replaceAll('%', '%%'))}`, '  IdentitiesOnly yes']),
+      ...(jump === undefined ? [] : [`  ProxyJump ${jump}`]),
       ...(shared === undefined ? [] : ['  ControlMaster no', `  ControlPath ${inQuotes(shared.replaceAll('%', '%%'))}`]),
     ].join('\n');
   });

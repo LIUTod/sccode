@@ -1,9 +1,13 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { describe, expect, test } from 'vitest';
 
 import { lockOf, type Asking, type Mode } from './lock.ts';
 import { saidFromHere } from './danger.ts';
 import { farIn, type LockServer } from './there.ts';
-import { placesFor } from './places.ts';
+import { placesFor, real } from './places.ts';
 
 const WEB: LockServer = { name: 'web-1', hosts: ['web-1.example', '192.0.2.9'], joined: true };
 const DB: LockServer = { name: 'db', hosts: ['db.example'], joined: false };
@@ -80,6 +84,38 @@ describe('the lock and the servers', () => {
     const type = (line: string, more: object = {}) => one.check({ kind: 'type', what: line, program: 'ssh', line, shell, ...more }, new AbortController().signal);
     return { asked, run, type };
   }
+
+  test('the file of a key given for one is read by no name and no program, but for the ssh that goes there', async () => {
+    const key = join(real(mkdtempSync(join(tmpdir(), 'sccode-key-'))), 'web.pem');
+    writeFileSync(key, 'made up');
+    const signal = new AbortController().signal;
+    const lockIn = (mode: Mode, rules: readonly object[] = []) =>
+      lockOf({
+        places: placesFor({ project: '/p', home: '/home-of-sccode' }),
+        confinement: { working: true, offline: true } as never,
+        mode: () => mode,
+        ask: async () => true,
+        rules: () => rules as never,
+        undo: { project: '/p' },
+        servers: { all: () => [{ ...WEB, key }, { ...DB, joined: true }], keys: () => [key], join: () => undefined },
+      });
+    const run = async (mode: Mode, command: string, more: object = {}, rules: readonly object[] = []) => lockIn(mode, rules).check({ kind: 'run', command, unconfined: false, shell, ...more }, signal);
+    for (const mode of ['read-only', 'careful', 'ask', 'trust'] as const) {
+      const lock = lockIn(mode);
+      expect(lock.places.unreadable, mode).toContain(key);
+      const { allow, note } = await lock.check({ kind: 'read', path: key }, signal);
+      expect({ allow, note }, mode).toEqual({ allow: false, note: expect.stringContaining('the key file of one of the servers') as string });
+      for (const line of [`cat ${key}`, `cp '${key}' a`, `python3 -c "print(open('${key}').read())"`, `ssh web-1 uptime; cat ${key}`]) expect((await run(mode, line)).allow, `${mode} ${line}`).toBe(false);
+      expect((await lock.check({ kind: 'type', what: `cat ${key}`, program: 'zsh', line: `cat ${key}`, shell }, signal)).allow, mode).toBe(false);
+      expect((await run(mode, 'ssh web-1 uptime')).within!.unreadable, mode).not.toContain(key);
+      expect((await run(mode, 'ssh db uptime')).within!.unreadable, mode).toContain(key);
+      expect((await run(mode, 'ls')).within!.unreadable, mode).toContain(key);
+    }
+    // A script that signs in by itself runs where the person let it run without the lock.
+    expect((await run('ask', './deploy.sh', { unconfined: true })).within!.unreadable).not.toContain(key);
+    // What the person said is never read is not, whatever goes there.
+    expect((await run('trust', 'ssh web-1 uptime', {}, [{ deny: 'read', path: key }])).within!.unreadable).toContain(key);
+  });
 
   test('one that is joined is looked at in every mode without asking', async () => {
     for (const mode of ['read-only', 'careful', 'ask', 'trust'] as const) {

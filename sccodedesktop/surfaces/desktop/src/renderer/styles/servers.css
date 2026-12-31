@@ -45,6 +45,9 @@ button.sv-name:hover, .sv-row[data-on] > .sv-name { color: var(--fg); }
 .sv-set > span { flex: 1; min-width: 0; display: grid; }
 .sv-set small { font-size: 12px; line-height: 16px; color: var(--fg-3); }
 .sv-set .segmented button { height: 24px; padding: 0 12px; font-size: 12px; white-space: nowrap; }
+.sv-key { margin-top: 4px; }
+.sv-key .path { font: 12px/16px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-key > .icon { margin-left: -4px; }
 .sv-add { padding-top: 20px; }
 .sv-add > section > form + p { margin-top: 8px; }
 .sv-known li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 48px; }

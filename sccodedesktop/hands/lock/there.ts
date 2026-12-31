@@ -16,6 +16,8 @@ export interface LockServer {
   /** Where it listens there, when that is not 22. */
   readonly port?: number;
   readonly joined: boolean;
+  /** The file of the key it is signed in to with, when that is one the person gave for it (`LockSetup.servers.keys`). */
+  readonly key?: string;
   /** It runs Windows: what is run there is read as its shells do. */
   readonly windows?: true;
 }

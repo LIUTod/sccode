@@ -574,6 +574,43 @@ describe('the servers', () => {
     expect(servers.one('web-1')).toBeUndefined();
   });
 
+  test('a key in a file of its own: as it was typed or chosen, told to ssh by where it is, and changed without the server being another', async () => {
+    const { servers, made, home, state } = begin({ 'web-1.example': {}, 'db.example': {} });
+    const [web, other] = [join(made.home, 'web.pem'), join(made.home, '.ssh', 'other')];
+    for (const one of [web, other, join(made.home, '.ssh', 'id_rsa')]) writeFileSync(one, 'made up');
+    const told = (): string => readFileSync(servers.reach()!.config, 'utf8');
+    // A file that is not there is said, and nothing is dialled; chosen after that, it holds.
+    expect(servers.add('ssh -i gone.pem deploy@web-1.example')).toBe('key');
+    expect(servers.coming()).toBeUndefined();
+    expect(servers.add('ssh -i gone.pem -J ops@gate.example deploy@web-1.example', undefined, web)).toBeUndefined();
+    expect(servers.coming()).toMatchObject({ name: 'web-1', key: web });
+    await until(() => state('web-1') === 'ok');
+    expect(told()).toContain(`  Port 22\n  IdentityFile "${web.replaceAll('\\', '/')}"\n  IdentitiesOnly yes\n  ProxyJump ops@gate.example\n`);
+    expect(readServers(home)).toMatchObject([{ name: 'web-1', to: 'deploy@web-1.example', key: web, jump: 'ops@gate.example' }]);
+    expect(servers.one('web-1')).toMatchObject({ key: web, jump: 'ops@gate.example' });
+    expect(servers.forSessions.keys()).toEqual([web]);
+    expect(servers.forSessions.all()).toMatchObject([{ name: 'web-1', key: web }]);
+    // Typed where another was chosen before: the one that is typed.
+    expect(servers.change('web-1', { to: 'ssh -i ~/.ssh/other deploy@web-1.example' })).toBeUndefined();
+    expect(readServers(home)[0]).toMatchObject({ key: join(made.home, '.ssh', 'other') });
+    expect(readServers(home)[0]).not.toHaveProperty('jump');
+    await until(() => state('web-1') === 'ok');
+    // Another key is no other machine: what was read of it stays in sight.
+    expect(servers.change('web-1', { key: web })).toBeUndefined();
+    expect(servers.one('web-1')!.readings).toHaveLength(3);
+    expect(servers.change('web-1', { key: join(made.home, 'gone.pem') })).toBe('key');
+    // Not watched, the commands of a session go there by the new one all the same.
+    servers.change('web-1', { paused: new Date().toISOString() });
+    servers.change('web-1', { key: other });
+    expect(told()).toContain(`IdentityFile "${other.replaceAll('\\', '/')}"`);
+    servers.change('web-1', { key: null });
+    expect(told()).not.toContain('IdentityFile');
+    // One by custom kept as a key is asked about as before: git signs in with it too.
+    servers.change('web-1', { key: '~/.ssh/id_rsa' });
+    expect(readServers(home)[0]).toMatchObject({ key: join(made.home, '.ssh', 'id_rsa') });
+    expect(servers.forSessions.keys()).toEqual([]);
+  });
+
   test('what was given for one address is not given to another of that name', async () => {
     const { servers, state } = begin({ 'db.wrong': { password: 'of the other' }, 'db.example': { password: 'made-up' }, 'db.moved': { password: 'new there' } });
     servers.add('db.wrong');

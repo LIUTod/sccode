@@ -102,6 +102,8 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
   const over = overIn(one);
   const [picked, pick] = useState<ReadingView['id'] | undefined>();
   const [editing, edit] = useState<string | undefined>();
+  /** Another file of its key, chosen beside the address; null: none any more; undefined: as it is. */
+  const [file, choose] = useState<string | null | undefined>();
   /** Why the address that was given is not taken. */
   const [not, setNot] = useState<string | undefined>();
   // What went over its line stays in sight once it is back under it.
@@ -132,7 +134,7 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
           </>
         }
         items={[
-          { id: 'edit', icon: 'rename', name: t('修改地址'), run: () => (setNot(undefined), edit(address)) },
+          { id: 'edit', icon: 'rename', name: t('修改地址'), run: () => (setNot(undefined), choose(undefined), edit(one.jump === undefined ? address : `${address} -J ${one.jump}`)) },
           { id: 'pause', icon: state === 'off' ? 'play' : 'pause', name: state === 'off' ? t('继续监测') : t('暂停监测'), run: () => change({ paused: state === 'off' ? null : new Date().toISOString() }) },
         ]}
         remove={{ title: t('移除 {name}', { name }), text: t('连接信息、阈值和记录将从本机删除。服务器上没有安装任何内容。'), yes: t('移除'), run: () => serverActions.act(name, 'remove') }}
@@ -141,12 +143,13 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
         {editing === undefined ? null : (
           <section className="whole">
             <h4>{t('修改地址')}</h4>
-            <Ask name="to" label={t('用户@地址')} value={editing} go={t('保存')} primary invalid={not !== undefined && not !== ''} onChange={(value) => (setNot(undefined), edit(value))} onGo={() => void serverActions.move(name, editing).then((why) => (why === undefined ? edit(undefined) : setNot(why)))} />
+            <Ask name="to" label={t('用户@地址')} value={editing} go={t('保存')} primary invalid={not !== undefined && not !== ''} onChange={(value) => (setNot(undefined), edit(value))} onGo={() => void serverActions.move(name, editing, file).then((why) => (why === undefined ? edit(undefined) : setNot(why)))} />
             {not === undefined || not === '' ? null : (
               <p className="bad" role="alert">
                 {not}
               </p>
             )}
+            <KeyFile file={file === undefined ? one.key : (file ?? undefined)} onChange={(to) => (setNot(undefined), choose(to ?? null))} />
           </section>
         )}
         {reached || state === 'off' ? null : <Chain name={name} links={linksOf(one)} calls={false} />}
@@ -471,7 +474,7 @@ function Trouble({ one, project }: { readonly one: ServerView; readonly project:
       <div className={away ? 'ext-why whole' : 'ext-why ask whole'} role="alert">
         <div>
           <b>{away ? t('{why}，已持续 {time}', { why: shortWhy(why), time: lasted(one.since) }) : troubleTitle(one)}</b>
-          <p>{away ? `${whyWords(why, one.address)}${triesAgain(why) ? t('每 30 秒重试一次，恢复后继续监测。') : ''}` : troubleWords(one)}</p>
+          <p>{away ? `${whyWords(why, one.address, one.said)}${triesAgain(why) ? t('每 30 秒重试一次，恢复后继续监测。') : ''}` : troubleWords(one)}</p>
         </div>
         {away ? <Said by={one} /> : null}
         <div className="ext-btns">
@@ -558,12 +561,36 @@ function Asked({ name, address, asks, known = false }: { readonly name: string; 
   );
 }
 
+/** The file of its key, where it has one of its own: where that is, chosen in the system's dialog. */
+function KeyFile({ file, onChange }: { readonly file: string | undefined; readonly onChange: (file: string | undefined) => void }) {
+  const pick = async (): Promise<void> => {
+    const picked = (await bridge.call('servers.pick-key')) as string | undefined;
+    if (picked !== undefined) onChange(picked);
+  };
+  return (
+    <div className="sv-set sv-key">
+      <span>
+        {t('密钥文件（可选）')}
+        {file === undefined ? <small>{t('也可粘贴带 -i 的 ssh 命令。只保存文件的位置，不保存内容。')}</small> : <small className="path" title={file}>{shownPath(file)}</small>}
+      </span>
+      <button type="button" className="btn quiet small" data-act="key" onClick={() => void pick()}>
+        {t('选择密钥文件')}
+      </button>
+      {file === undefined ? null : (
+        <button type="button" className="icon" data-act="key-off" aria-label={t('移除密钥文件')} title={t('移除密钥文件')} onClick={() => onChange(undefined)}>
+          <Icon name="x" />
+        </button>
+      )}
+    </div>
+  );
+}
 /** A new one: chosen from those this computer knows, or written in a line; then its way in, a part at a time. */
 function Add() {
   const { known, coming, notAdded, adding } = servers.use((now) => now);
   const [typed, type] = useState('');
   /** What was given last: tried again as it was. */
-  const [last, keep] = useState<{ readonly to: string; readonly known: boolean } | undefined>();
+  const [last, keep] = useState<{ readonly to: string; readonly known: boolean; readonly key: string | undefined } | undefined>();
+  const [file, choose] = useState<string | undefined>();
   useEffect(() => void loadKnown(), []);
   const page = useRef<HTMLDivElement>(null);
   // Asked for by its key, it is written at once; the empty window leaves the keys where they were.
@@ -571,27 +598,28 @@ function Add() {
     if (adding) page.current?.querySelector('input')?.focus({ preventScroll: true });
   }, [adding]);
   useKeysAfter(coming === undefined);
-  const connect = (to: string, theirs = false): void => {
-    keep({ to, known: theirs });
-    void serverActions.add(to, theirs);
+  const connect = (to: string, theirs = false, key?: string): void => {
+    keep({ to, known: theirs, key });
+    void serverActions.add(to, theirs, key);
   };
   return (
     <div className="ext-one" ref={page}>
       <div className="ext-page sv-add">
         <section>
           <h4>{t('添加服务器')}</h4>
-          <Ask name="at" label={t('用户@地址，例如 deploy@192.0.2.10')} value={typed} go={t('连接')} primary invalid={notAdded !== undefined} onChange={(value) => (type(value), servers.set({ notAdded: undefined }))} onGo={() => connect(typed.trim())} />
+          <Ask name="at" label={t('用户@地址，例如 deploy@192.0.2.10')} value={typed} go={t('连接')} primary invalid={notAdded !== undefined} onChange={(value) => (type(value), servers.set({ notAdded: undefined }))} onGo={() => connect(typed.trim(), false, file)} />
           {notAdded === undefined ? null : (
             <p className="bad" role="alert">
               {notAdded}
             </p>
           )}
+          <KeyFile file={file} onChange={(to) => (choose(to), servers.set({ notAdded: undefined }))} />
           <p className="quiet">{t('使用系统的 SSH 连接。服务器上不安装任何内容，也不需要 root 权限。')}</p>
         </section>
         {coming === undefined ? null : (
           <>
             <Chain name={coming.name} links={linksOf(coming)} calls={false} />
-            {coming.asks !== undefined ? <Asked name={coming.name} address={coming.address} asks={coming.asks} /> : coming.why === undefined ? null : <NotIn one={coming} again={() => connect(last?.to ?? coming.address, last?.known)} />}
+            {coming.asks !== undefined ? <Asked name={coming.name} address={coming.address} asks={coming.asks} /> : coming.why === undefined ? null : <NotIn one={coming} again={() => connect(last?.to ?? coming.address, last?.known, last?.key ?? coming.key)} />}
           </>
         )}
         {coming !== undefined || known.length === 0 ? null : (
@@ -605,7 +633,7 @@ function Add() {
                     <b>{name}</b>
                     <small>{port === undefined ? to : `${to}:${String(port)}`}</small>
                   </span>
-                  <button type="button" className="btn quiet small" data-host={name} onClick={() => (type(''), connect(name, true))}>
+                  <button type="button" className="btn quiet small" data-host={name} onClick={() => (type(''), connect(name, true, file))}>
                     {t('连接')}
                   </button>
                   <button type="button" className="icon" data-act="unlist" aria-label={t('移除 {name}', { name })} title={t('移除')} onClick={() => void serverActions.unlist(name)}>
@@ -626,7 +654,7 @@ function NotIn({ one, again }: { readonly one: ServerComing; readonly again: () 
     <div className="ext-why whole" role="alert">
       <div>
         <b>{shortWhy(one.why)}</b>
-        <p>{whyWords(one.why, one.address)}</p>
+        <p>{whyWords(one.why, one.address, one.said)}</p>
       </div>
       <Said by={one} />
       <div className="ext-btns">

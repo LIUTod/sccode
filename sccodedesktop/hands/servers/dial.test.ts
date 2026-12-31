@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { until } from '../../limits.ts';
 import { openAskpass, UNSAID, type Askpass, type Prompt } from './askpass.ts';
-import { addressIn, knownHosts, nameFor, shownAs, sshConfig } from './config.ts';
+import { addressIn, keyFile, knownHosts, nameFor, shownAs, sshConfig } from './config.ts';
 import { dial, inNetwork, whyEnded, type Dial, type DialEvent, type HostKey } from './dial.ts';
 import { madeUpSsh, type MadeUpServer } from './testing.ts';
 
@@ -22,6 +22,28 @@ describe('the way to a server', () => {
     for (const bad of ['', 'ssh', 'a b', '-oProxyCommand=x', 'web:99999', 'web:0', 'ssh web reboot', 'web -p', '$(id)', 'x;y']) expect(addressIn(bad), bad).toBeUndefined();
     expect(shownAs({ to: 'ops@2001:db8::7', port: 2200 })).toBe('ops@[2001:db8::7]:2200');
     expect(shownAs({ to: 'web', port: 23 })).toBe('web:23');
+  });
+
+  test('a line as a cloud service gives it is read whole: its key, and what it is reached through', () => {
+    expect(addressIn('ssh -i "web 1.pem" ubuntu@ec2-192-0-2-7.example', 'linux')).toEqual({ to: 'ubuntu@ec2-192-0-2-7.example', key: 'web 1.pem' });
+    expect(addressIn('ssh -i ~/Downloads/web\\ 1.pem -p 2222 ubuntu@web', 'darwin')).toEqual({ to: 'ubuntu@web', port: 2222, key: '~/Downloads/web 1.pem' });
+    expect(addressIn("ssh ubuntu@web -i'/keys/web.pem'", 'linux')).toEqual({ to: 'ubuntu@web', key: '/keys/web.pem' });
+    expect(addressIn('ssh -i C:\\Users\\me\\web.pem ubuntu@web', 'win32')).toEqual({ to: 'ubuntu@web', key: 'C:\\Users\\me\\web.pem' });
+    expect(addressIn('ssh -i "C:\\my keys\\web.pem" ubuntu@web', 'win32')).toEqual({ to: 'ubuntu@web', key: 'C:\\my keys\\web.pem' });
+    expect(addressIn('ssh -J ops@gate.example:2200,[2001:db8::7]:22 deploy@10.0.0.4')).toEqual({ to: 'deploy@10.0.0.4', jump: 'ops@gate.example:2200,[2001:db8::7]:22' });
+    for (const bad of ['ssh -i', 'ssh web -i', 'ssh -i web', 'ssh -J "a;b" web', 'ssh -J "$(id)" web', 'ssh -J %h web', 'ssh -J -oProxyCommand=x web', 'ssh -J a, web', 'ssh -J']) expect(addressIn(bad), bad).toBeUndefined();
+  });
+
+  test('the file of a key is one that is there: by its whole path, in the own folder, or beside the other keys', () => {
+    const home = mkdtempSync(join(tmpdir(), 'sccode-keys-'));
+    mkdirSync(join(home, '.ssh'));
+    mkdirSync(join(home, 'keys'));
+    for (const one of ['web.pem', '.ssh/db.pem', 'keys/ci.pem']) writeFileSync(join(home, one), 'made up');
+    expect(keyFile('~/keys/ci.pem', home)).toBe(join(home, 'keys', 'ci.pem'));
+    expect(keyFile(join(home, 'web.pem'), home)).toBe(join(home, 'web.pem'));
+    expect(keyFile('web.pem', home)).toBe(join(home, 'web.pem'));
+    expect(keyFile('db.pem', home)).toBe(join(home, '.ssh', 'db.pem'));
+    for (const none of ['ci.pem', '~/keys', '/not/there.pem', '']) expect(keyFile(none, home), none).toBeUndefined();
   });
 
   test('a server has a name of its own', () => {
@@ -50,11 +72,12 @@ describe('the way to a server', () => {
         [
           { name: 'web-1', to: 'deploy@web-1.example', port: 2222, alias: false, shared: '/run/c 1' },
           { name: 'db', to: 'db', alias: true },
+          { name: 'api', to: 'ubuntu@10.0.0.4', key: '/home/me/my keys/100%.pem', jump: 'ops@gate.example:2200', alias: false },
         ],
         '/home/me',
         'linux',
       ),
-    ).toBe('Host web-1\n  HostName web-1.example\n  User deploy\n  Port 2222\n  ControlMaster no\n  ControlPath "/run/c 1"\n\nHost db\n\nHost *\n  Include "/home/me/.ssh/config"\n  Include "/etc/ssh/ssh_config"\n');
+    ).toBe('Host web-1\n  HostName web-1.example\n  User deploy\n  Port 2222\n  ControlMaster no\n  ControlPath "/run/c 1"\n\nHost db\n\nHost api\n  HostName 10.0.0.4\n  User ubuntu\n  Port 22\n  IdentityFile "/home/me/my keys/100%%.pem"\n  IdentitiesOnly yes\n  ProxyJump ops@gate.example:2200\n\nHost *\n  Include "/home/me/.ssh/config"\n  Include "/etc/ssh/ssh_config"\n');
     expect(sshConfig([], 'C:\\Users\\me', 'win32', 'C:\\ProgramData')).toBe('Host *\n  Include "C:/Users/me/.ssh/config"\n  Include "C:/ProgramData/ssh/ssh_config"\n');
   });
 });
@@ -213,6 +236,11 @@ describe('a connection', () => {
     expect(why('@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.')).toBe('changed');
     expect(why('Host key verification failed.')).toBe('declined');
     expect(why('me@web: Permission denied (publickey).')).toBe('denied');
+    // In ssh's own words, before it goes on without that key.
+    const open = '@ WARNING: UNPROTECTED PRIVATE KEY FILE! @\nPermissions 0644 for \'/keys/web.pem\' are too open.\nIt is required that your private key files are NOT accessible by others.\nThis private key will be ignored.\nLoad key "/keys/web.pem": bad permissions\n';
+    expect(whyEnded(`${open}one more line\nand another\nubuntu@web: Permission denied (publickey).`, { isIn: false, online: () => true })).toEqual({ why: 'key', said: 'Load key "/keys/web.pem": bad permissions\nubuntu@web: Permission denied (publickey).' });
+    // Let in by another one after all.
+    expect(why(`${open}Connection closed by 192.0.2.7`, { isIn: true })).toBe('lost');
     expect(whyEnded(`${UNSAID}\r\nHost key verification failed.\r\n`, { isIn: false, online: () => true })).toEqual({ why: 'other', said: `${UNSAID}\nHost key verification failed.` });
     expect(why('Timeout, server web not responding.', { isIn: true })).toBe('lost');
     expect(whyEnded('debug1: x\nOpenSSH_9.9\nBad owner or permissions on /home/me/.ssh/config', { isIn: false, online: () => true })).toEqual({ why: 'other', said: 'Bad owner or permissions on /home/me/.ssh/config' });

@@ -1,8 +1,9 @@
 /**
  * The person's servers (`servers.json`): how each is reached, from where on they are told of it, and what else they set
- * for it. No password and no key is in it: those are the system's ssh to keep, or are asked for and held in memory.
+ * for it. No password and no key is in it: those are the system's ssh to keep, or are asked for and held in memory. Of a
+ * key in a file of its own, where that file is.
  *
- * { "servers": [{ "name": "web-1", "to": "deploy@web-1.example", "port": 2222, "added": "…",
+ * { "servers": [{ "name": "web-1", "to": "deploy@web-1.example", "port": 2222, "key": "/…/web.pem", "jump": "ops@gate.example", "added": "…",
  * "lines": { "memory": 0.95 }, "looks": true, "patrol": "08:00", "paused": "…", "projects": ["/…/shop"] }],
  * "unlisted": [{ "name": "old", "to": "root@old.example" }] }
  *
@@ -11,7 +12,7 @@
  */
 
 import { existsSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 
 import type { Home } from './home.ts';
 import { BadSettings, readJson } from './json.ts';
@@ -25,6 +26,10 @@ export interface KeptServer {
   /** `user@address`, an address, or a name the person's own ssh settings know. */
   readonly to: string;
   readonly port?: number;
+  /** The file with the private key it is signed in to with: where it is, never what is in it. */
+  readonly key?: string;
+  /** Reached through these, in this order: `ops@gate.example:2222,inner`. */
+  readonly jump?: string;
   readonly added: string;
   /** From where on the person is told, 0 to 1; one that is not set goes by `LINES`. */
   readonly lines?: Readonly<Partial<Record<ServerReading, number>>>;
@@ -45,6 +50,11 @@ export const LINES: Readonly<Record<ServerReading, number>> = { cpu: 0.9, memory
 export const isServerName = (name: string): boolean => /^[\p{L}\p{N}_][\p{L}\p{N}_.:-]{0,62}$/u.test(name);
 /** What ssh is given to reach it: no space, no option, nothing a shell or ssh's settings would take for its own. */
 export const isServerAddress = (to: string): boolean => /^(?:[\p{L}\p{N}_][\p{L}\p{N}_.+-]*@)?(?:[\p{L}\p{N}_][\p{L}\p{N}_.:%-]*)$/u.test(to) && to.length <= 255;
+/** A file ssh can be told of in its settings, between quotes: nothing in it that they would take for their own. */
+export const isKeyPath = (path: unknown): path is string => typeof path === 'string' && path.length <= 1_024 && isAbsolute(path) && !/["\p{Cc}]|\$\{/u.test(path) && (process.platform === 'win32' || !path.includes('\\'));
+/** What is reached through others: each with who signs in and its port, the address of the sixth version in brackets. */
+export const isJump = (jump: unknown): jump is string =>
+  typeof jump === 'string' && jump.length <= 1_024 && jump.split(',').every((one) => /^(?:[\p{L}\p{N}_][\p{L}\p{N}_.+-]*@)?(?:[\p{L}\p{N}_][\p{L}\p{N}_.-]*|\[[\da-fA-F:.]+\])(?::\d{1,5})?$/u.test(one));
 const isTime = (value: unknown): value is string => typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 const isPort = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0 && (value as number) < 65_536;
 
@@ -54,7 +64,7 @@ const isMap = (value: unknown): value is Raw => typeof value === 'object' && val
 /** One as the file has it; undefined when it cannot be used. */
 function serverFrom(raw: unknown): KeptServer | undefined {
   if (!isMap(raw)) return undefined;
-  const { name, to, port, added, lines, looks, patrol, paused, projects } = raw;
+  const { name, to, port, key, jump, added, lines, looks, patrol, paused, projects } = raw;
   if (typeof name !== 'string' || !isServerName(name) || typeof to !== 'string' || !isServerAddress(to)) return undefined;
   const set = Object.fromEntries((Object.keys(LINES) as ServerReading[]).flatMap((id) => (isMap(lines) && typeof lines[id] === 'number' && lines[id] > 0 && lines[id] <= 1 ? [[id, lines[id]]] : [])));
   const folders = Array.isArray(projects) ? [...new Set(projects.filter((one) => typeof one === 'string' && one !== ''))] : [];
@@ -62,6 +72,8 @@ function serverFrom(raw: unknown): KeptServer | undefined {
     name,
     to,
     ...(isPort(port) ? { port } : {}),
+    ...(isKeyPath(key) ? { key } : {}),
+    ...(isJump(jump) ? { jump } : {}),
     added: typeof added === 'string' ? added : new Date(0).toISOString(),
     ...(Object.keys(set).length === 0 ? {} : { lines: set }),
     ...(looks === true ? { looks } : {}),
@@ -107,7 +119,7 @@ export function addServer(home: Home, server: KeptServer): string | undefined {
 }
 
 /** What the person sets for one: a field with its new value, or null to take it away. */
-export type ServerPatch = { readonly [K in 'to' | 'port' | 'lines' | 'looks' | 'patrol' | 'paused' | 'projects']?: KeptServer[K] | null };
+export type ServerPatch = { readonly [K in 'to' | 'port' | 'key' | 'jump' | 'lines' | 'looks' | 'patrol' | 'paused' | 'projects']?: KeptServer[K] | null };
 
 /** Changed as it is in the file, with whatever else is in its entry. False: there is none of that name. */
 export function changeServer(home: Home, name: string, patch: ServerPatch): boolean {

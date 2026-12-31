@@ -118,7 +118,7 @@ describe('the servers in the window', () => {
 
   it('every reason, note and piece of news has words, in both languages', async () => {
     const { setPrefs, noteWords, newsWords, serviceWords, shortWhy, whyWords } = await opened();
-    const whys = ['ssh', 'offline', 'name', 'route', 'timeout', 'refused', 'closed', 'changed', 'declined', 'denied', 'lost', 'silent', 'other', undefined] as const;
+    const whys = ['ssh', 'key', 'offline', 'name', 'route', 'timeout', 'refused', 'closed', 'changed', 'declined', 'denied', 'lost', 'silent', 'other', undefined] as const;
     const at = SINCE;
     const notes = [
       { at, kind: 'added' }, { at, kind: 'over', what: 'disk', line: 0.85 }, { at, kind: 'back', what: 'cpu', line: 0.9, ms: 60_000 }, { at, kind: 'failed', name: 'nginx', of: 'service' }, { at, kind: 'well', name: 'api', of: 'container' },
@@ -152,7 +152,23 @@ describe('the servers in the window', () => {
     await serve();
     expect(await why).toBe('此服务器已添加');
     expect(asked.at(-1)).toMatchObject({ kind: 'server-change', server: 'web-1', patch: { to: 'db.example' } });
+    expect(asked.at(-1)).not.toHaveProperty('patch.key');
     expect(getState().message).toBeUndefined();
+    // Its key is changed only where the person did.
+    for (const key of ['/keys/web.pem', null]) {
+      const moved = serverActions.move('web-1', 'web-1.example', key);
+      await serve();
+      await moved;
+      expect(asked.at(-1)).toMatchObject({ patch: { to: 'web-1.example', key } });
+    }
+  });
+
+  it('a key file others may read is named, with what puts it right; one that is not there is said', async () => {
+    const { whyWords, notAddedWords, triesAgain } = await opened();
+    const said = 'Load key "/keys/my web.pem": bad permissions\nubuntu@web: Permission denied (publickey).';
+    expect(whyWords('key', 'ubuntu@web', said)).toContain('chmod 600 "/keys/my web.pem"');
+    expect(triesAgain('key')).toBe(false);
+    expect(notAddedWords('key')).toContain('未找到密钥文件');
   });
 
   it('the way in: done up to where it stands, the one that waits or broke, the rest still to come', async () => {

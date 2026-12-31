@@ -24,6 +24,23 @@ test('a server is added, changed and taken away, and its name is given once', ()
   expect(readServers(home)).toEqual([]);
 });
 
+test('where the file of its key is and what it is reached through are kept; what ssh would take for something else is not', () => {
+  const home = newHome();
+  const key = join(home.root, 'web.pem');
+  addServer(home, { name: 'web-1', to: 'web-1', key, jump: 'ops@gate.example:2222,[2001:db8::7]', added: ADDED });
+  expect(readServers(home)).toEqual([{ name: 'web-1', to: 'web-1', key, jump: 'ops@gate.example:2222,[2001:db8::7]', added: ADDED }]);
+  changeServer(home, 'web-1', { key: null, jump: null });
+  expect(readServers(home)).toEqual([{ name: 'web-1', to: 'web-1', added: ADDED }]);
+  for (const bad of ['web.pem', `${key}"\n  ProxyCommand x`, `${key}\nProxyCommand x`, `${key}\${HOME}`, 7]) {
+    writeFileSync(join(home.root, 'servers.json'), JSON.stringify({ servers: [{ name: 'web-1', to: 'web-1', key: bad, added: ADDED }] }));
+    expect(readServers(home), String(bad)).toEqual([{ name: 'web-1', to: 'web-1', added: ADDED }]);
+  }
+  for (const bad of ['a b', 'a;b', '-oProxyCommand=x', '%h', 'a\n  ProxyCommand x', '', 'a,']) {
+    writeFileSync(join(home.root, 'servers.json'), JSON.stringify({ servers: [{ name: 'web-1', to: 'web-1', jump: bad, added: ADDED }] }));
+    expect(readServers(home), bad).toEqual([{ name: 'web-1', to: 'web-1', added: ADDED }]);
+  }
+});
+
 test('what the person wrote in the file stays: an entry that cannot be used, and fields of their own', () => {
   const home = newHome();
   const path = join(home.root, 'servers.json');

@@ -202,7 +202,12 @@ export interface LockSetup {
   /** The project and the folders beside it, and what of them an undo would not bring back: for telling which deletions cannot be taken back. */
   readonly undo?: { readonly project: string; readonly folders?: readonly string[]; readonly lost?: LostIn };
   /** The person's servers, and which the session is joined to; `join`: their yes joined these. */
-  readonly servers?: { readonly all: () => readonly LockServer[]; readonly join: (names: readonly string[]) => void };
+  readonly servers?: {
+    readonly all: () => readonly LockServer[];
+    readonly join: (names: readonly string[]) => void;
+    /** The files of keys the person gave for them that nothing else is known to use: not read here, by no name and no program but the ssh that goes to theirs. */
+    readonly keys?: () => readonly string[];
+  };
   /** The project lies on a server, and its commands run there. */
   readonly on?: OnServer;
   /** Done once what goes back to before the turn at work is kept, or it is known that there will be none; or once the signal ends the wait. */
@@ -223,6 +228,7 @@ const RULED: Readonly<Partial<Record<Action['kind'], (action: Action, named: (pa
 
 /** What only looks: a file read, an address read, an outside service's tool that only reads. */
 const OUT_OF_REACH: Decision = { allow: false, by: 'protected', note: 'sccode keeps its keys and what its browser holds out of reach.' };
+const KEY_OF_SERVER: Decision = { allow: false, by: 'protected', note: 'This is the key file of one of the servers, which is not read here. ssh with the name of the server signs in with it by itself.' };
 
 const onlyLooks = (action: Action): boolean => action.kind === 'read' || action.kind === 'fetch' || (action.kind === 'service' && action.reads === true);
 
@@ -300,9 +306,11 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
   /** A path as it is told: where the project lies on a server, as it is called there. */
   const named = (path: string): string => (on === undefined ? path : (thereOf(on.place, path) ?? path));
   const ruleSaid = (rule: Rule): string => describeRule(rule.path === undefined ? rule : { ...rule, path: named(rule.path) });
-  const placesNow = (rules = setup.rules?.() ?? []): Places => {
+  const serverKeys = (): readonly string[] => (setup.servers?.keys?.() ?? []).map(real);
+  /** `but`: the keys of servers this one step may use. */
+  const placesNow = (rules = setup.rules?.() ?? [], but: readonly string[] = []): Places => {
     const never = (what: 'read' | 'write'): string[] => rules.flatMap((rule) => (rule.deny === what && rule.path !== undefined ? [real(rule.path)] : []));
-    const [read, written] = [never('read'), never('write')];
+    const [read, written] = [[...serverKeys().filter((path) => !but.includes(path)), ...never('read')], never('write')];
     if (read.length + written.length === 0) return setup.places;
     return { ...setup.places, unreadable: [...setup.places.unreadable, ...read], ...(written.length === 0 ? {} : { forbidden: [...(setup.places.forbidden ?? []), ...written] }) };
   };
@@ -411,6 +419,14 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
     const looks = all.every(({ command, far }) => far?.looks ?? looksOnly(command, action.shell ?? { cwd: '/' })?.unnamed.length === 0);
     return { servers: [...new Set(some.flatMap(({ far }) => far!.servers))], looks, marks: farIn(action.command, servers, action.shell)?.marks ?? [] };
   };
+  /** Whether a command, by any of what it may be, names the file of a server's key. */
+  const namesKey = (action: Extract<Action, { kind: 'run' }>, whole: Extract<Action, { kind: 'run' }> = action): boolean => {
+    const keys = serverKeys();
+    return keys.length > 0 && [action.command, ...(whole.also ?? [])].some((command) => shutNamed(command, action.shell, keys));
+  };
+  /** The keys of servers a command may use: of those it goes to, where no connection that is open takes it; all of them without the lock, which the person let it run without. */
+  const keysFor = (action: Action): readonly string[] =>
+    action.kind !== 'run' || serverKeys().length === 0 ? [] : action.unconfined ? serverKeys() : (farOf(action)?.servers ?? []).flatMap(({ key }) => (key === undefined ? [] : [real(key)]));
   /** One that goes to a server the session is not joined to: put to the person, unless a rule of theirs is about it; undefined when it goes to none. */
   const joining = async (action: Extract<Action, { kind: 'run' }>, far: Far | undefined, mode: Mode, rules: readonly Rule[], signal: AbortSignal, within: Places | undefined, key: PutToPerson): Promise<Decision | undefined> => {
     const apart = (far?.servers ?? []).filter(({ joined }) => !joined).map(({ name }) => name);
@@ -452,6 +468,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
   const decided = async (action: Action, mode: Mode, rules: readonly Rule[], places: Places, signal: AbortSignal, again: boolean, key: PutToPerson, asked?: Extract<Action, { kind: 'run' }>): Promise<Decision> => {
     switch (action.kind) {
       case 'read':
+        if (serverKeys().includes(real(action.path))) return KEY_OF_SERVER;
         if (!readable(action.path, places)) return OUT_OF_REACH;
         if (mode !== 'trust' && holding(action.path)) return key(action, `read a file that holds keys: ${named(action.path)}`, signal);
         return { allow: true, by: 'rule', rule: 'reads' };
@@ -499,6 +516,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
           const never = forbidden(rules, entered);
           if (never !== undefined) return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${ruleSaid(never)}` };
           const ground = groundOf(entered);
+          if (ground === undefined && namesKey(entered)) return KEY_OF_SERVER;
           const far = ground !== undefined ? undefined : farOf({ ...entered, command: line, ...(action.also === undefined ? {} : { also: action.also }) });
           const joined = await joining(entered, far, mode, rules, signal, undefined, key);
           if (joined !== undefined) return joined;
@@ -539,6 +557,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
       case 'run': {
         const ground = groundOf(action);
         if (ground !== undefined) return there(ground, action, mode, signal, again, key);
+        if (namesKey(action, asked)) return KEY_OF_SERVER;
         const { shut = [] } = places;
         if (shut.length > 0 && [action.command, ...((asked ?? action).also ?? [])].some((command) => shutNamed(command, action.shell, shut))) return OUT_OF_REACH;
         const far = farOf(asked ?? action);
@@ -602,7 +621,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
       const whole = asked.kind === 'run' ? asked : undefined;
       const rules = setup.rules?.() ?? [];
       const unread = setup.unread?.();
-      const places = placesNow(rules);
+      const places = placesNow(rules, keysFor(asked));
       // What the person said is never done is not, whatever the mode.
       const never = forbidden(rules, action);
       if (never !== undefined) return { allow: false, by: 'rule', rule: 'yours', note: `the person's rule: never ${ruleSaid(never)}` };

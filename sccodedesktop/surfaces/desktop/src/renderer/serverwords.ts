@@ -1,7 +1,8 @@
 /** What is said of the person's servers (`servers.ts`): how each stands, what is wrong, what happened, and how a connection goes. Pure. */
 
-import type { DialWhy, ReadingView, ServerComing, ServerNews, ServerNote, ServerReading, ServerStep, ServerView, ServiceNow } from '@sccode/session/requests/servers';
+import type { DialWhy, NotTaken, ReadingView, ServerComing, ServerNews, ServerNote, ServerReading, ServerStep, ServerView, ServiceNow } from '@sccode/session/requests/servers';
 
+import { bridge } from './bridge.ts';
 import { folderNames } from './historyrows.ts';
 import { phrase, t } from './i18n.ts';
 import { percent } from './meters.ts';
@@ -44,6 +45,7 @@ export const lasted = (since: string | undefined): string => (since === undefine
 /** Why it cannot be reached, in a few words. */
 const SHORT: Readonly<Record<DialWhy, string>> = {
   ssh: phrase('未找到 ssh 命令'),
+  key: phrase('密钥文件权限过宽'),
   offline: phrase('本机未连接网络'),
   name: phrase('找不到此地址'),
   route: phrase('网络不可达'),
@@ -62,12 +64,18 @@ const hostOf = (address: string): string => address.slice(address.lastIndexOf('@
 /** What keeps a session whose project lies on it from working there now, in a word or two; undefined: nothing does. */
 export const keptBy = ({ asks, state, why }: Pick<ServerView, 'asks' | 'state' | 'why'>): { readonly words: string; readonly look: 'wait' | 'bad' } | undefined =>
   asks !== undefined ? { words: askLine(asks.kind), look: 'wait' } : state === 'away' ? { words: shortWhy(why), look: 'bad' } : undefined;
-/** What it means and what can be done, one or two sentences. */
-export function whyWords(why: DialWhy | undefined, address: string): string {
+/** What it means and what can be done, one or two sentences; `said`: what ssh said last, which has the file it does not use. */
+export function whyWords(why: DialWhy | undefined, address: string, said = ''): string {
   const at = hostOf(address);
   switch (why) {
     case 'ssh':
       return t('连接使用系统的 OpenSSH。安装后重试。');
+    case 'key': {
+      const file = /^Load key "([^"]+)"/m.exec(said)?.[1] ?? '';
+      return bridge.platform === 'win32'
+        ? t('本机的其他用户可以读取密钥文件 {file}，SSH 因此不使用它。在文件属性的「安全」中移除其他用户后重试。', { file })
+        : t('本机的其他用户可以读取密钥文件，SSH 因此不使用它。在终端运行 {command} 后重试。', { command: `chmod 600 "${file}"` });
+    }
     case 'offline':
       return t('网络恢复后自动重新连接。');
     case 'name':
@@ -95,11 +103,12 @@ export function whyWords(why: DialWhy | undefined, address: string): string {
   }
 }
 /** Those that are tried again by themselves; the others wait for the person. */
-export const triesAgain = (why: DialWhy | undefined): boolean => !['ssh', 'changed', 'declined', 'denied'].includes(why ?? '');
+export const triesAgain = (why: DialWhy | undefined): boolean => !['ssh', 'key', 'changed', 'declined', 'denied'].includes(why ?? '');
 /** One that is there, and whose state cannot be read. */
 export const unreadWords = ({ unread, system }: Pick<ServerView, 'unread' | 'system'>): string =>
   unread === 'rights' ? t('登录的账号没有读取系统状态的权限，因此没有读数、阈值和巡检。会话和终端可正常使用。') : t('{system} 的状态无法读取，因此没有阈值和巡检。会话和终端可正常使用。', { system: system ?? '' });
-export const notAddedWords = (why: 'address' | 'there'): string => (why === 'there' ? t('此服务器已添加') : t('地址无法识别，格式为 用户@地址，可加 -p 端口'));
+export const notAddedWords = (why: NotTaken): string =>
+  why === 'there' ? t('此服务器已添加') : why === 'key' ? t('未找到密钥文件。选择该文件，或输入完整路径。') : t('地址无法识别，格式为 用户@地址，可加 -p 端口、-i 密钥文件、-J 跳板机');
 
 const kindOf = (of: ServiceNow['kind']): string => (of === 'container' ? t('容器') : t('服务'));
 /** What is wrong with it, in a line: `内存 93%`, `nginx 异常`. */

@@ -3,7 +3,7 @@
 export { Allowed } from './allowed.ts';
 export { fileHands, LINE_CHARACTERS, PICTURE_BYTES, READ_BYTES, READ_LINES, READ_TEXT, ownDisk, type Disk, type FilesSetup } from './files.ts';
 export { hashOf, keep, Keeping, type Kept } from './keep.ts';
-export { addressIn, knownHosts, nameFor, shownAs, sshConfig, type Address, type KnownHost, type Reached } from './servers/config.ts';
+export { addressIn, keyFile, knownHosts, nameFor, shownAs, sshConfig, type Address, type KnownHost, type Reached, type Typed } from './servers/config.ts';
 export { openAskpass, startsScripts, type Askpass, type Prompt } from './servers/askpass.ts';
 export { wayTo, type Program, type Way } from './servers/way.ts';
 export { dial, FOR_OURS, type Dial, type DialEvent, type DialWhy, type HostKey } from './servers/dial.ts';

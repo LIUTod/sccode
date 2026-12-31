@@ -5,7 +5,7 @@
  */
 
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer as createSite, type Server } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir, userInfo } from 'node:os';
@@ -115,6 +115,32 @@ describe.runIf(process.env['CI'] !== undefined && process.platform !== 'win32')(
     writeFileSync(join(place, 'sent'), 'as it is\n');
     execFileSync(join(bin, 'scp'), ['-q', join(place, 'sent'), `farm:${join(place, 'came')}`]);
     expect(readFileSync(join(place, 'came'), 'utf8')).toBe('as it is\n');
+  });
+
+  test('a key in a file of its own, as a cloud service gives the line: not used while others may read it, and used alone once they may not', async () => {
+    const key = join(place, 'cloud key.pem');
+    execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'made up', '-f', key]);
+    appendFileSync(join(place, 'allowed'), readFileSync(`${key}.pub`));
+    const person = join(place, 'another');
+    mkdirSync(join(person, '.ssh'), { recursive: true });
+    writeFileSync(join(person, '.ssh', 'config'), `Host *\n  IdentityAgent none\n  UserKnownHostsFile "${join(place, 'known')}"\n`);
+    const port = /Port (\d+)/.exec(readFileSync(join(place, 'person', '.ssh', 'config'), 'utf8'))![1]!;
+    const its = openServers({ home: openHome(join(place, 'another-home'), 'Own words.'), now: () => new Date(), environment: async () => process.env, person, changed: () => undefined, news: () => undefined, paces: { near: 200, far: 200, again: [500] } });
+    try {
+      const line = `ssh -i "${key}" -p ${port} ${userInfo().username}@127.0.0.1`;
+      const settled = (): boolean => its.coming()?.why !== undefined || its.coming()?.asks !== undefined || its.list().some(({ state }) => state === 'ok' || state === 'over');
+      chmodSync(key, 0o644);
+      expect(its.add(line)).toBeUndefined();
+      await until(settled);
+      expect(its.coming(), said).toMatchObject({ why: 'key', said: expect.stringContaining(`Load key "${key}": bad permissions`) as string });
+      chmodSync(key, 0o600);
+      its.leave();
+      expect(its.add(line)).toBeUndefined();
+      await until(settled);
+      expect(its.one('127.0.0.1'), `${JSON.stringify(its.coming())}\n${said}`).toMatchObject({ by: 'publickey', key });
+    } finally {
+      its.close();
+    }
   });
 
   test('its ports: many at once; where nothing listens, and where nobody is let through', async () => {
