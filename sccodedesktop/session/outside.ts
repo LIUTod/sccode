@@ -17,6 +17,8 @@ import { lastTold } from './undo.ts';
 const MOST_TOLD = 20;
 
 const STOPPED = 'The person stopped your last turn before it was done.';
+/** Of a member's: its lead can stop it as well, and the record says of either that it was stopped. */
+const HALTED = 'Your last turn was stopped before it was done.';
 
 /** What the model is told once, with the first question of a turn: that the one it goes on from ended by the person's hand. The words before and after it say nothing of that. */
 export function stoppedNews(lines: readonly Line[]): string | undefined {
@@ -25,7 +27,8 @@ export function stoppedNews(lines: readonly Line[]): string | undefined {
   if (now?.kind !== 'turn-start' || now.continues !== undefined || now.again !== undefined) return undefined;
   const last = lines.findLast((line) => line.kind === 'turn-end' && line.n === now.after);
   if (last?.kind !== 'turn-end' || last.reason !== 'stopped' || last.by === 'app') return undefined;
-  return (lastTold(lines, STOPPED) ?? -1) > now.line ? undefined : STOPPED;
+  const said = now.by === 'lead' ? HALTED : STOPPED;
+  return (lastTold(lines, said) ?? -1) > now.line ? undefined : said;
 }
 
 export interface Between {

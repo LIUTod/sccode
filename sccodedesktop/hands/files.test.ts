@@ -185,6 +185,18 @@ describe('a file that is not there', () => {
     expect((await edit.run({ path: 'src/cart.ts', old_string: 'x', new_string: 'y' }, context().ctx)).text).toBe(none);
     expect((await read.run({ path: 'src/shop/cart.ts' }, context().ctx)).text).toBe(`There is no file ${join(project, 'src', 'shop', 'cart.ts')}, nor a folder ${join(project, 'src', 'shop')}.`);
   });
+
+  it.skipIf(process.platform === 'win32')('is said as that in a folder that may be gone through and not listed (Windows has no such bits)', async () => {
+    const { read, project } = setup();
+    const shut = join(project, 'shut');
+    mkdirSync(shut);
+    chmodSync(shut, 0o311);
+    try {
+      expect((await read.run({ path: 'shut/a.ts' }, context().ctx)).text).toBe(`There is no file ${join(shut, 'a.ts')}.`);
+    } finally {
+      chmodSync(shut, 0o755);
+    }
+  });
 });
 
 describe('write', () => {

@@ -9,6 +9,7 @@ import type { Answer, Model, Request } from '@sccode/kernel';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { APP_SEED, HANDOFF, HANDOFF_ASKED, openSession, type Session } from './session.ts';
+import { stoppedNews } from './outside.ts';
 import { LONG_MS, posixShell, waitedFor } from './testing.ts';
 
 const made: string[] = [];
@@ -107,6 +108,17 @@ describe('after a handoff', () => {
 });
 
 describe('between two turns', () => {
+  it('of a member, only that it was stopped: its lead can do that as well', () => {
+    const lines = (by: 'lead' | 'person') =>
+      [
+        { line: 1, kind: 'turn-start', n: 1, after: 0, by },
+        { line: 2, kind: 'turn-end', n: 1, reason: 'stopped', by: 'person' },
+        { line: 3, kind: 'turn-start', n: 2, after: 1, by },
+      ] as unknown as Parameters<typeof stoppedNews>[0];
+    expect(stoppedNews(lines('lead'))).toBe('Your last turn was stopped before it was done.');
+    expect(stoppedNews(lines('person'))).toBe('The person stopped your last turn before it was done.');
+  });
+
   it('that the person stopped the last one is told once, with the next question', async () => {
     let stop = (): void => undefined;
     const { session, asked } = begin([() => (stop(), call('shell', { command: 'sleep 20' })), say('on it'), say('and on')]);

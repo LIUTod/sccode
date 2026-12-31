@@ -237,7 +237,14 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
   const noFile = async (its: string): Promise<string> => {
     const none = `There is no file ${disk.named(its)}`;
     const folder = dirname(its);
-    const there = await disk.entries(folder);
+    let there: Awaited<ReturnType<Disk['entries']>>;
+    try {
+      there = await disk.entries(folder);
+    } catch (error) {
+      if (error instanceof FarError && error.why === 'gone') throw error;
+      // It may be gone through and not listed: what is known is that the file is not there.
+      return `${none}.`;
+    }
     if (there === undefined || there === 'file') return `${none}, nor a folder ${disk.named(folder)}.`;
     const wanted = stemOf(basename(its));
     const near = there.filter((name) => ((stem) => stem === wanted || (Math.min(stem.length, wanted.length) >= 3 && (stem.startsWith(wanted) || wanted.startsWith(stem))))(stemOf(name))).sort().slice(0, NEAR);

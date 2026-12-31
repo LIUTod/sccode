@@ -536,7 +536,7 @@ export function instructionsFor(project: string, user?: string, folders: readonl
  */
 function namedIn(text: string, path: string, root: string): string[] {
   const code = /^ {0,3}(```|~~~)[^]*?^ {0,3}\1/gm;
-  return [...text.replace(code, '').matchAll(/^\s*(?:[-*]\s+)?@([^\s@]+\.(?:md|mdc|txt))\s*$/gm)].flatMap(([, name]) => {
+  return [...text.replace(code, '').matchAll(/^[ \t]*(?:[-*][ \t]+)?@([^\s@]+\.(?:md|mdc|txt))[ \t\r]*$/gm)].flatMap(([, name]) => {
     const file = resolve(dirname(path), name!);
     const inside = relative(root, real(file));
     return inside === '' || inside.startsWith('..') || isAbsolute(inside) || !existsSync(file) || !statSync(file).isFile() ? [] : [file];

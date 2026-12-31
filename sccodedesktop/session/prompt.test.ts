@@ -446,6 +446,14 @@ describe('reading the home and the project', () => {
     expect(instructionsFor(loose)).toEqual({ files: [{ path: join(loose, 'AGENTS.md'), text: 'Loose.' }] });
   });
 
+  it('a long file of empty lines is looked through at once', () => {
+    const at = root();
+    writeFileSync(join(at, 'AGENTS.md'), `Ours.${'\n'.repeat(60_000)}The end.`);
+    const began = performance.now();
+    expect(instructionsFor(at)!.files).toHaveLength(1);
+    expect(performance.now() - began).toBeLessThan(500);
+  });
+
   it('a file it takes in is read with it, before it; not one outside the project, in an example, or named in a sentence', () => {
     const at = root();
     const write = (path: string, text: string): void => {
