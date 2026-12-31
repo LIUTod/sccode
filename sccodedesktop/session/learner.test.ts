@@ -623,7 +623,8 @@ describe('making way', () => {
     await until(() => sessionsBegun().length === 1);
     await beats();
     chmodSync(home.notes, 0o700);
-    await beats();
+    // It is tried for a moment more: how long that takes is the computer's.
+    await until(() => learnt().length === 1);
     later(10 * 60_000);
     await beats();
     expect(sessionsBegun()).toHaveLength(1);
