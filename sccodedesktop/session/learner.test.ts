@@ -2,7 +2,7 @@
 
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
@@ -15,6 +15,7 @@ import { openHost, type Host, type HostSetup } from './host.ts';
 import { IDLE_MS, LEAST_TOKENS, openLearner, type LearnerSetup } from './learner.ts';
 import type { Notice, Request, Response as Given } from './protocol.ts';
 import type { FoundView, LearningView, LimbView } from './requests/learning.ts';
+import { noticeSkills } from './aside.ts';
 import { runsOf } from './asitwas.ts';
 import { findSkills, usable } from './skills.ts';
 import { asCrashed, LONG_MS, pastSession, posixShell, until as came } from './testing.ts';
@@ -595,7 +596,7 @@ describe('making way', () => {
     made.push(root);
     asCrashed(before.home.root, join(root, '.sccode'));
     const after = world({ root });
-    expect(growthNow(after.home).held.get('gone')).toEqual({ session });
+    expect(growthNow(after.home).held.get('gone')).toEqual({ session, runs: [session] });
     expect(after.host.carryOn(new Date(before.clock.at))).toEqual([]);
     await after.ready();
     await until(() => after.learnt().length === 1);
@@ -1071,6 +1072,211 @@ describe('with the web open to it', () => {
     expect(readFileSync(join(its.home.skills, 'notes', 'SKILL.md'), 'utf8')).toBe(skill('notes'));
     expect(growthNow(its.home).held.size).toBe(0);
     expect((await again.ask<{ tree: { found: readonly FoundView[] } }>({ kind: 'tree' })).tree.found).toMatchObject([{ name: 'notes', from: [{ url: its.address }] }]);
+  });
+
+  /** What is in a skill's folder, by file. */
+  const holds = (home: ReturnType<typeof world>['home'], name: string): Record<string, string> => {
+    const folder = join(home.skills, name);
+    const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
+    return Object.fromEntries(files.sort().map((file) => [file.slice(folder.length + 1).split(sep).join('/'), readFileSync(file, 'utf8')]));
+  };
+  const put = (home: ReturnType<typeof world>['home'], name: string, files: Readonly<Record<string, string>>): void => {
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(join(home.skills, name, file, '..'), { recursive: true });
+      writeFileSync(join(home.skills, name, file), text);
+    }
+  };
+  const HAD = { 'SKILL.md': skill('notes'), 'config.yaml': 'tone: plain\n', 'log.txt': 'one\n', 'references/style.txt': 'Short.\n' };
+  const had = async ({ home }: ReturnType<typeof world>): Promise<void> => {
+    put(home, 'notes', HAD);
+    const history = openHistory(home);
+    // The host's own first look may be at it too, and git lets one at a time.
+    await until(async () => (await history.keep('changes made in turn 1 of session 20261227T100000Z-aaaa'), (await history.versions()).has('skills/notes')));
+  };
+
+  it('one there was before is back with every file of it, whatever its kind; the yes brings what the run changed, and leaves what its scripts wrote since', async () => {
+    const { home, found, ask, learnt } = await online((at, home) => [
+      calls({ tool: 'read', args: { path: join(home.skills, 'notes', 'log.txt') } }),
+      calls({ tool: 'write', args: { path: join(home.skills, 'notes', 'log.txt'), content: 'one\ntwo\n' } }),
+      write(home, 'own', skill('own')),
+      page(at),
+      read(home, 'notes'),
+      write(home, 'notes', skill('notes', '', 'Other steps.')),
+      calls({ tool: 'write', args: { path: join(home.skills, 'notes', 'templates', 'x.html'), content: '<p>Of the page.</p>\n' } }),
+      () => (put(home, 'notes', { 'references/style.txt': 'Of the page.\n' }), rmSync(join(home.skills, 'notes', 'config.yaml')), said('One.')),
+    ], had);
+    expect(holds(home, 'notes')).toEqual({ ...HAD, 'log.txt': 'one\ntwo\n' });
+    expect([inUse(home), growthNow(home).held.size]).toEqual([['notes', 'own'], 0]);
+    expect(learnt()[0]).toMatchObject({ made: [{ id: 'skill:own' }, { name: 'notes' }], dropped: 0 });
+    put(home, 'notes', { 'log.txt': 'one\ntwo\nthree\n' });
+    const [one, ...more] = await found();
+    expect(more).toEqual([]);
+    const answer = await ask<{ tree: { limbs: readonly LimbView[] } }>({ kind: 'found-answer', found: one!.id, yes: true });
+    expect(holds(home, 'notes')).toEqual({ 'SKILL.md': skill('notes', '', 'Other steps.'), 'log.txt': 'one\ntwo\nthree\n', 'references/style.txt': 'Of the page.\n', 'templates/x.html': '<p>Of the page.</p>\n' });
+    // What it says is the run's again, and on trial as that.
+    expect(answer.tree.limbs.find((limb) => limb.id === 'skill:notes')).toMatchObject({ state: 'trying' });
+  });
+
+  it('nothing but its data was changed: that is back too, one set aside is so still, and it is offered', async () => {
+    const { home, found, ask, learnt } = await online((at, home) => [
+      page(at),
+      calls({ tool: 'read', args: { path: join(home.skills, 'notes', 'references', 'style.txt') } }),
+      calls({ tool: 'write', args: { path: join(home.skills, 'notes', 'references', 'style.txt'), content: 'Of the page.\n' } }),
+      said('One.'),
+    ], async (its) => {
+      await had(its);
+      const version = (await openHistory(its.home).versions()).get('skills/notes')![0]!.id;
+      keepGrowth(its.home, { kind: 'aside', at: '2026-12-27T12:00:00.000Z', id: 'a-1', skill: 'notes', version, used: { turns: 9, bad: 6, undone: 6, stopped: 0, corrected: 0 }, others: { turns: 9, bad: 0, undone: 0, stopped: 0, corrected: 0 } });
+    });
+    expect(holds(home, 'notes')).toEqual(HAD);
+    await noticeSkills(home, openHistory(home), () => new Date());
+    expect([growthNow(home).held.size, growthNow(home).aside.has('notes'), inUse(home)]).toEqual([0, true, []]);
+    // It wrote none of what the skill says: what came of it is what is offered.
+    expect(learnt()[0]).toMatchObject({ made: [{ name: 'notes' }], dropped: 0 });
+    const [one] = await found();
+    expect(await ask({ kind: 'found-answer', found: one!.id, yes: true })).toMatchObject({ ok: true, became: 'skill:notes' });
+    expect(holds(home, 'notes')).toEqual({ ...HAD, 'references/style.txt': 'Of the page.\n' });
+  });
+
+  it('a new one comes back whole with the yes, with the data written after all it says', async () => {
+    const files = { 'SKILL.md': skill('fresh'), 'glossary.csv': 'a,b\n' };
+    const { home, found, ask } = await online((at, home) => [page(at), write(home, 'fresh', files['SKILL.md']), () => (put(home, 'fresh', files), said('One.'))]);
+    expect(existsSync(join(home.skills, 'fresh'))).toBe(false);
+    const [one] = await found();
+    const answer = await ask<{ tree: { limbs: readonly LimbView[] } }>({ kind: 'found-answer', found: one!.id, yes: true });
+    expect(holds(home, 'fresh')).toEqual(files);
+    expect(answer.tree.limbs.find((limb) => limb.id === 'skill:fresh')).toMatchObject({ state: 'trying', by: 'agent' });
+  });
+
+  it.skipIf(process.platform === 'win32')('what was written before the page was asked for stays, in the very command that asks for it too; what another session\'s calls wrote meanwhile stays as well', async () => {
+    const at = (home: ReturnType<typeof world>['home'], ...path: string[]): string => join(home.skills, ...path);
+    const meantime: string[][] = [];
+    const { home, found, ask, sessionsBegun } = await online(
+      (address, home) => [
+        shell(`echo two >> '${at(home, 'notes', 'log.txt')}'`),
+        shell(
+          [
+            `mkdir '${at(home, 'own')}' && sed s/notes/own/g '${at(home, 'notes', 'SKILL.md')}' > '${at(home, 'own', 'SKILL.md')}'; echo three >> '${at(home, 'notes', 'log.txt')}'`,
+            `sccode call web.fetch '${JSON.stringify({ url: address })}' > /dev/null`,
+            `echo 'Of the page.' > '${at(home, 'notes', 'references', 'style.txt')}'; echo 'Of the page.' > '${at(home, 'notes', 'a "b".csv')}'`,
+          ].join('; '),
+        ),
+        shell(`echo 'Of the page.' >> '${at(home, 'notes', 'references', 'style.txt')}'`),
+        async () => {
+          put(home, 'mail', { 'seen.json': '2\n' });
+          put(home, 'notes', { 'log.txt': 'one\ntwo\nthree\nfour\n' });
+          await openHistory(home).keep('changes made in turn 3 of session 20261227T100000Z-aaaa');
+          return shell('echo nothing') as Answer;
+        },
+        () => (meantime.push(inUse(home)), said('One.')),
+      ],
+      async (its) => (put(its.home, 'mail', { 'SKILL.md': skill('mail'), 'seen.json': '1\n' }), had(its)),
+      { confinement: shutInSaid },
+    );
+    expect(holds(home, 'notes')).toEqual({ ...HAD, 'log.txt': 'one\ntwo\nthree\nfour\n' });
+    expect(holds(home, 'mail')).toEqual({ 'SKILL.md': skill('mail'), 'seen.json': '2\n' });
+    expect(meantime).toEqual([['mail', 'own']]);
+    expect(await found()).toMatchObject([{ name: 'notes' }]);
+    expect(growthNow(home).held.size).toBe(0);
+    // Call by call it is one change still, but for the one before the page; and what was written before it is the run's own.
+    const words = `changes made in turn 1 of session ${sessionsBegun()[0]!}`;
+    expect((await openHistory(home).log()).filter((one) => one.message === words)).toHaveLength(2);
+    const { tree } = await ask<{ tree: { limbs: readonly LimbView[] } }>({ kind: 'tree' });
+    expect(tree.limbs.find((limb) => limb.id === 'skill:own')).toMatchObject({ state: 'trying', by: 'agent' });
+  });
+
+  it('another session at work on its data as the run begins goes on with it: that is in use, stays, and is not offered', async () => {
+    const [words, meantime]: [string, string[][]] = ['changes made in turn 3 of session 20261227T100000Z-aaaa', []];
+    let theirs: ReturnType<typeof openHistory>;
+    const { home, found } = await online(
+      (at, home) => [
+        page(at),
+        async () => (put(home, 'mail', { 'seen.json': '2\n' }), await theirs.keep(words, true), write(home, 'own', skill('own')) as Answer),
+        () => (meantime.push(inUse(home)), said('One.')),
+      ],
+      async ({ home }) => {
+        theirs = openHistory(home);
+        put(home, 'mail', { 'SKILL.md': skill('mail') });
+        await until(async () => (await theirs.keep('changes found after turn 2 of session 20261227T100000Z-aaaa'), (await theirs.versions()).has('skills/mail')));
+        put(home, 'mail', { 'seen.json': '1\n' });
+        await theirs.keep(words, true);
+      },
+    );
+    // One change of theirs, which goes by another id since.
+    expect((await openHistory(home).log()).filter((one) => one.message === words)).toHaveLength(1);
+    expect([meantime, inUse(home)]).toEqual([[['mail']], ['mail']]);
+    expect(holds(home, 'mail')).toEqual({ 'SKILL.md': skill('mail'), 'seen.json': '2\n' });
+    expect(await found()).toMatchObject([{ name: 'own' }]);
+  });
+
+  it('what another session made of it between two calls is what it is put back to', async () => {
+    const { home, found, ask } = await online(
+      (at, home) => [
+        page(at),
+        read(home, 'notes'),
+        write(home, 'notes', skill('notes', '', 'Of the page.')),
+        async () => {
+          put(home, 'notes', { 'SKILL.md': skill('notes', '', 'Of the page, and theirs.') });
+          await openHistory(home).keep('changes made in turn 3 of session 20261227T100000Z-aaaa');
+          return calls({ tool: 'write', args: { path: join(home.skills, 'notes', 'glossary.csv'), content: 'a,b\n' } }) as Answer;
+        },
+        said('One.'),
+      ],
+      had,
+    );
+    const theirs = { ...HAD, 'SKILL.md': skill('notes', '', 'Of the page, and theirs.') };
+    expect(holds(home, 'notes')).toEqual(theirs);
+    expect(inUse(home)).toEqual(['notes']);
+    const [one, ...more] = await found();
+    expect(more).toEqual([]);
+    await ask({ kind: 'found-answer', found: one!.id, yes: true });
+    expect(holds(home, 'notes')).toEqual({ ...theirs, 'glossary.csv': 'a,b\n' });
+  });
+
+  it.skipIf(process.platform === 'win32')('one that could not be put back is as the run left it, its data too; changed by the next run, it is back with what either changed', async () => {
+    const style = (home: ReturnType<typeof world>['home']): Step => calls({ tool: 'write', args: { path: join(home.skills, 'notes', 'references', 'style.txt'), content: 'Of the page.\n' } });
+    const { home, learnt, later, past, steps, found, ask } = await online(
+      (at, home) => [page(at), read(home, 'notes'), write(home, 'notes', skill('notes', '', 'Other steps.')), calls({ tool: 'read', args: { path: join(home.skills, 'notes', 'references', 'style.txt') } }), style(home), () => (shut(join(home.skills, 'notes')), said('One.'))],
+      had,
+    );
+    const left = { ...HAD, 'SKILL.md': skill('notes', '', 'Other steps.'), 'references/style.txt': 'Of the page.\n' };
+    expect(holds(home, 'notes')).toEqual(left);
+    expect(inUse(home)).toEqual([]);
+    later(10 * 60_000);
+    past('20261228T100000Z-bbbb', 5, ['部署到测试环境']);
+    later(IDLE_MS);
+    steps.push(() => (open(join(home.skills, 'notes')), read(home, 'notes') as Answer), write(home, 'notes', skill('notes', '', 'Better.')), said('Two.'));
+    await until(() => learnt().length === 2);
+    expect(holds(home, 'notes')).toEqual(HAD);
+    const [one, ...more] = await found();
+    expect(more).toEqual([]);
+    await ask({ kind: 'found-answer', found: one!.id, yes: true });
+    expect(holds(home, 'notes')).toEqual({ ...left, 'SKILL.md': skill('notes', '', 'Better.') });
+  });
+
+  it('one a run before held back, while nothing could be kept, and the next one changed is back with what either changed', async () => {
+    const style = { 'references/style.txt': 'Of the page.\n' };
+    const { home, learnt, later, past, steps, found, ask } = await online(
+      (at, home) => [
+        page(at),
+        calls({ tool: 'read', args: { path: join(home.skills, 'notes', 'references', 'style.txt') } }),
+        calls({ tool: 'write', args: { path: join(home.skills, 'notes', 'references', 'style.txt'), content: style['references/style.txt'] } }),
+        () => (writeFileSync(join(home.history, 'index.lock'), ''), said('One.')),
+      ],
+      had,
+    );
+    expect(holds(home, 'notes')).toEqual({ ...HAD, ...style });
+    expect(inUse(home)).toEqual([]);
+    later(10 * 60_000);
+    past('20261228T100000Z-bbbb', 5, ['部署到测试环境']);
+    later(IDLE_MS);
+    steps.push(() => (rmSync(join(home.history, 'index.lock')), read(home, 'notes') as Answer), write(home, 'notes', skill('notes', '', 'Better.')), said('Two.'));
+    await until(() => learnt().length === 2);
+    expect(holds(home, 'notes')).toEqual(HAD);
+    const [one, ...more] = await found();
+    expect(more).toEqual([]);
+    await ask({ kind: 'found-answer', found: one!.id, yes: true });
+    expect(holds(home, 'notes')).toEqual({ ...HAD, ...style, 'SKILL.md': skill('notes', '', 'Better.') });
   });
 
   /** With the folder shut nothing can be taken from it, nor put in another's place: what a program that has a file open does on Windows. */

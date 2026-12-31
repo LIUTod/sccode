@@ -47,14 +47,16 @@ export interface History {
   revert(id: string, by: string): Promise<{ readonly id: string } | { readonly error: string }>;
   /**
    * The versions of each skill there is or was, newest first, by its folder as the home writes it (`skills/<folder>`):
-   * the changes to what it says and what it runs. Who made one is in its words.
+   * the changes to what it says and what it runs. Who made one is in its words. `all`: those to nothing but what its
+   * scripts keep beside themselves are among them, and each says which of those files it changed.
    */
-  versions(): Promise<ReadonlyMap<string, readonly Version[]>>;
+  versions(all?: boolean): Promise<ReadonlyMap<string, readonly Version[]>>;
   /**
    * Puts a skill back as a version left it, as a change of its own. Files its scripts keep beside themselves stay as
-   * they are now; those of a folder that is gone come back too.
+   * they are now; those of a folder that is gone come back too. `data`: these of them are put back all the same, and
+   * `id` may be any change; the version it was then is the one said to be brought back.
    */
-  bring(folder: string, id: string, message: string): Promise<{ readonly id: string } | { readonly error: string }>;
+  bring(folder: string, id: string, message: string, data?: readonly string[]): Promise<{ readonly id: string } | { readonly error: string }>;
   why(): string | undefined;
 }
 
@@ -68,6 +70,10 @@ export interface Version {
   readonly brings?: string;
   /** The skill was removed by it. */
   readonly gone?: true;
+  /** Of what its scripts keep beside themselves, the files it changed, from the home; only where all changes are asked for. */
+  readonly data?: readonly string[];
+  /** It changed nothing else: no version, only one of all changes. */
+  readonly beside?: true;
 }
 
 /** Documents and what may run; a file with any other ending is taken for data a script keeps beside itself. */
@@ -379,7 +385,20 @@ export function openHistory(home: Home, environment: () => Promise<Readonly<Reco
     return { error: `it could not be taken back: ${error}` };
   };
 
-  const bringNow = async (folder: string, id: string, message: string): Promise<{ readonly id: string } | { readonly error: string }> => {
+  /** The changes under a folder up to one, the newest first, each with the files it touched: a letter and a name, NULs between them, so that a name stands as it is whatever is in it. */
+  const changesTo = async (folder: string, id = 'HEAD'): Promise<{ readonly change: Version; readonly files: readonly { readonly gone: boolean; readonly path: string }[] }[]> => {
+    const ran = await git(['--literal-pathspecs', 'log', '-z', '--no-renames', '--name-status', '--format=%x1e%H%x1f%cI%x1f%B%x1f', id, '--', folder]);
+    if (ran.code !== 0) return [];
+    return ran.out
+      .split(/(?:^|\0)\x1e/)
+      .slice(1)
+      .map((entry) => {
+        const [id = '', at = '', message = '', ...files] = entry.split('\x1f');
+        return { change: { id, at: new Date(at).toISOString(), ...said(message) }, files: [...files.join('\x1f').matchAll(/([A-Z])\0([^\0]+)/g)].map(([, how, path]) => ({ gone: how === 'D', path: path! })) };
+      });
+  };
+
+  const bringNow = async (folder: string, id: string, message: string, data?: readonly string[]): Promise<{ readonly id: string } | { readonly error: string }> => {
     if (!(await prepare())) return { error: why ?? 'there is no history' };
     await unlock();
     if (!/^skills\/[^/]/.test(folder) || folder.split('/').includes('..') || !/^[0-9a-f]{40}$/.test(id)) return { error: `there is no version ${id} of ${folder}` };
@@ -389,10 +408,11 @@ export function openHistory(home: Home, environment: () => Promise<Readonly<Reco
     const then = await names(['ls-tree', '-r', '-z', '--name-only', id]);
     if (!then.includes(`${folder}/SKILL.md`)) return { error: `there is no version ${id} of ${folder}` };
     const now = await names(['ls-files', '-z', '--']);
-    const paths = [...new Set([...then, ...now])].filter((path) => SAYS_OR_RUNS.test(path) || !now.includes(path));
+    const paths = [...new Set([...then, ...now])].filter((path) => saysOrRuns(path) || !now.includes(path) || data?.includes(path) === true);
     const ran = await git(['--literal-pathspecs', 'restore', `--source=${id}`, '--staged', '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'], paths.join('\0'));
     if (ran.code !== 0) return { error: `it could not be put back: ${firstLine(ran.err)}` };
-    const { id: made, error } = await commit(`${message}\n\n${BRINGS}${id}`);
+    const version = data === undefined ? undefined : (await changesTo(`${folder}/`, id)).find(({ files }) => files.some(({ path }) => saysOrRuns(path)));
+    const { id: made, error } = await commit(`${message}\n\n${BRINGS}${version?.change.id ?? id}`);
     if (made !== undefined) return { id: made };
     return { error: error === undefined ? AS_IT_IS : `it could not be put back: ${error}` };
   };
@@ -444,33 +464,27 @@ export function openHistory(home: Home, environment: () => Promise<Readonly<Reco
           return { id, at, ...said(message), files: filesOf(patch.join('\x1f')) };
         });
     },
-    async versions() {
+    async versions(all = false) {
       const found = new Map<string, Version[]>();
       if (!(await prepare())) return found;
-      const ran = await git(['-c', 'core.quotepath=false', 'log', '--no-renames', '--name-status', '--format=%x1e%H%x1f%cI%x1f%B%x1f', '--', 'skills/']);
-      if (ran.code !== 0) return found;
-      const changes = ran.out
-        .split('\x1e')
-        .filter((entry) => entry.trim() !== '')
-        .map((entry) => {
-          const [id = '', at = '', message = '', files = ''] = entry.split('\x1f');
-          return { id, at: new Date(at).toISOString(), ...said(message), files: files.split('\n').flatMap((row) => (row === '' ? [] : [{ gone: row.startsWith('D'), path: row.slice(row.indexOf('\t') + 1) }])) };
-        });
+      const changes = await changesTo('skills/');
       // A SKILL.md inside another skill's folder is a file of that one.
       const every = new Set(changes.flatMap(({ files }) => files.flatMap(({ path }) => (path.endsWith('/SKILL.md') ? [path.slice(0, -'/SKILL.md'.length)] : []))));
       const folders = [...every].filter((folder) => !folder.split('/').some((_, end, parts) => end > 0 && end < parts.length && every.has(parts.slice(0, end).join('/'))));
-      for (const { files, ...change } of changes) {
+      for (const { change, files } of changes) {
         for (const folder of folders) {
-          const its = files.filter(({ path }) => path.startsWith(`${folder}/`) && saysOrRuns(path));
-          if (its.length === 0) continue;
-          const gone = its.some((file) => file.gone && file.path === `${folder}/SKILL.md`);
-          found.set(folder, [...(found.get(folder) ?? []), { ...change, ...(gone ? { gone: true as const } : {}) }]);
+          const its = files.filter(({ path }) => path.startsWith(`${folder}/`));
+          const own = its.filter(({ path }) => saysOrRuns(path));
+          const data = all ? its.filter((file) => !own.includes(file)).map(({ path }) => path) : [];
+          if (own.length === 0 && data.length === 0) continue;
+          const gone = own.some((file) => file.gone && file.path === `${folder}/SKILL.md`);
+          found.set(folder, [...(found.get(folder) ?? []), { ...change, ...(gone ? { gone: true as const } : {}), ...(data.length === 0 ? {} : { data }), ...(own.length === 0 ? { beside: true as const } : {}) }]);
         }
       }
       return found;
     },
-    bring(folder, id, message) {
-      const done = queue.then(() => bringNow(folder, id, message));
+    bring(folder, id, message, data) {
+      const done = queue.then(() => bringNow(folder, id, message, data));
       queue = done.catch(() => undefined);
       return done;
     },

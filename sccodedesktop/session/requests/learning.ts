@@ -286,7 +286,8 @@ export function learning(parts: LearningParts): HostArea<Requests, Answers> {
         case 'found-answer': {
           const found = openFound(home).find((line) => line.id === request.found);
           if (found === undefined) throw new Error('that is not there any more');
-          if (request.yes) await putBackVersion(home, history, found.skill, found.version, now);
+          // With what else was put back with it; what its scripts wrote in other files since stays.
+          if (request.yes) await putBackVersion(home, { ...history, bring: (folder, id, words) => history.bring(folder, id, words, found.data ?? []) }, found.skill, found.version, now);
           keepGrowth(home, { kind: 'found-answer', at: now().toISOString(), found: found.id, yes: request.yes });
           const all = await branches();
           shown = markOf();

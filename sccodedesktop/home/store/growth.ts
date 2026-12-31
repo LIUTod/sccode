@@ -107,7 +107,7 @@ export interface AsideLine {
 
 /**
  * Written by a session that learns once it had asked for a page: not in use until it is over, when the folder is as it
- * was before (`before`: that version; none, it was not there) and the person is asked (`found`).
+ * was before (`before`: the change that left it so; none, it was not there) and the person is asked (`found`).
  */
 export interface HeldLine {
   readonly kind: 'held';
@@ -117,6 +117,8 @@ export interface HeldLine {
   readonly before?: string;
   readonly over?: true;
 }
+/** One held back now; `runs`: the sessions that held it since it was last in use, for one may not have been able to put it back. */
+export type Held = Pick<HeldLine, 'session' | 'before'> & { readonly runs: readonly string[] };
 
 export interface OfferLine {
   readonly kind: 'offer';
@@ -184,6 +186,8 @@ export interface FoundLine {
   readonly name: string;
   readonly why: string;
   readonly version: string;
+  /** Of what its scripts keep beside themselves, the files that were put back with the rest, from the home: they are of that version too. */
+  readonly data?: readonly string[];
   /** What it holds, as one mark (`session/proof.ts`): how it did in a redo is asked by that. */
   readonly mark?: string;
   readonly project?: string;
@@ -232,7 +236,7 @@ export interface Growth {
   /** By skill, what was set aside and still is, or is back as it was before (`former`). */
   readonly aside: ReadonlyMap<string, AsideLine>;
   /** Skills written after pages were asked for, and not dealt with yet: not in use. */
-  readonly held: ReadonlyMap<string, Pick<HeldLine, 'session' | 'before'>>;
+  readonly held: ReadonlyMap<string, Held>;
 }
 
 const KINDS: ReadonlySet<string> = new Set(['trial', 'verdict', 'aside', 'offer', 'seed', 'refused', 'paused', 'going', 'answer', 'put-back', 'learning', 'learnt', 'watch-dropped', 'cut', 'cut-back', 'reworded', 'held', 'found', 'found-answer']);
@@ -245,7 +249,7 @@ export function growthOf(lines: readonly GrowthLine[]): Growth {
   let seed: string | undefined;
   let settled = '';
   const aside = new Map<string, AsideLine>();
-  const held = new Map<string, Pick<HeldLine, 'session' | 'before'>>();
+  const held = new Map<string, Held>();
   const began = new Map<string, string>();
   for (const line of lines) {
     switch (line.kind) {
@@ -290,7 +294,7 @@ export function growthOf(lines: readonly GrowthLine[]): Growth {
         break;
       case 'held':
         if (line.over === true) held.delete(line.skill);
-        else held.set(line.skill, { session: line.session, ...(line.before === undefined ? {} : { before: line.before }) });
+        else held.set(line.skill, { session: line.session, runs: [...(held.get(line.skill)?.runs ?? []), line.session], ...(line.before === undefined ? {} : { before: line.before }) });
         break;
       default:
         break;

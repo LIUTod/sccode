@@ -1064,7 +1064,21 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
   const environment = async (): Promise<Environment> => setup.env ?? (await personsEnvironment());
   if (setup.draws !== undefined) libraryHands.push(pictureHand({ draws: setup.draws, lock, disk, files: folder.files, environment, still: spared }));
-  const history = setup.history ?? openHistory(setup.home, environment);
+  const keeper = setup.history ?? openHistory(setup.home, environment);
+  let apart = false;
+  const history: History =
+    learning === undefined
+      ? keeper
+      : {
+          ...keeper,
+          // What there was before a page was asked for is what is put back: the first change after that does not go on with it.
+          async keep(message, goesOn) {
+            const { opened } = learning.pages;
+            const change = await keeper.keep(message, goesOn === true && (!opened || apart));
+            apart ||= opened && change !== undefined;
+            return change;
+          },
+        };
   const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
   const shut = (): string | undefined => (learns()?.pages.opened === true ? "a page was asked for in this session. What is made after that waits for the person's yes, which a skill can and a note cannot." : undefined);
   const remember = rememberHand({ shut, home: setup.home, project, session: id, lines: () => writer.lines(), today, history, places: lock.places, ...(far === undefined ? {} : { disk }), ready: untilReady });
@@ -1359,6 +1373,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
    * learns, and what is found then is not said to be its own.
    */
   const writingSkills = new Set<string>();
+  const inWriting = (call: string): boolean => [...writingSkills].some((one) => call.startsWith(`${one}.`));
   const writing = async (hand: Hand, args: unknown, ctx: HandContext): Promise<HandResult> => {
     const turn = /^c(\d+)\./.exec(ctx.call)?.[1];
     if (!WRITES.has(hand.name) || turn === undefined) return hand.run(args, ctx);
@@ -1366,6 +1381,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     if (!named && learns() === undefined) return hand.run(args, ctx);
     const found = `changes found during turn ${turn} of session ${id}`;
     await quietly(history.keep(found));
+    // What others changed since its last call is told apart from what this one writes.
+    await quietly(Promise.resolve(learns()?.wrote?.()));
     if (named) writingSkills.add(ctx.call);
     try {
       return await hand.run(args, ctx);
@@ -1421,7 +1438,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   /** None for one that learns, its members and a run it has an earlier task done again in, whether pages are open to it or not: a service is reached with the person's sign-in, and what it says is on no page they could be shown. */
   const served = learning === undefined && setup.again?.offline !== true;
   const UNSERVED = 'this session reaches no outside service';
-  if (setup.book !== undefined) libraryHands.push(...skillHands({ home: setup.home, book: setup.book, project, session: id, lock, history, now, writes: (call) => [...writingSkills].some((one) => call.startsWith(`${one}.`)) }));
+  if (setup.book !== undefined) libraryHands.push(...skillHands({ home: setup.home, book: setup.book, project, session: id, lock, history, now, writes: inWriting }));
   if (setup.connections !== undefined) libraryHands.push(...serviceHands({ connections: setup.connections, project, lock, confine: confineService, again: (name) => services.again(name) }));
   /**
    * The model's own hands, called from code too: the same lock, the same record, without filling its context (a script
@@ -1449,7 +1466,14 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       const run: Hand['run'] = async (raw, ctx) => {
         const theirs = learns() === undefined ? [] : holdsTheirs(hand.name, raw);
         if (theirs.length > 0) return { ok: false, text: `Not sent: it holds ${theirs.join(' and ')}. From a session that learns no path of the project or of a person's folder, email address, key or sign-in link goes to the web.` };
-        pages.opened = true;
+        if (!pages.opened) {
+          // All there is until now is from before a page: what the call this one runs in wrote so far too.
+          const turn = /^c(\d+)\./.exec(ctx.call)?.[1] ?? '0';
+          const own = inWriting(ctx.call);
+          await quietly(history.keep(own ? writtenIn(turn, id) : `changes found during turn ${turn} of session ${id}`, own));
+          await quietly(Promise.resolve(learns()?.wrote?.()));
+          pages.opened = true;
+        }
         return hand.run(raw, ctx);
       };
       return [{ ...hand, run }];

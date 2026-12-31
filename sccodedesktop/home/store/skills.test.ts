@@ -129,6 +129,57 @@ describe('what the person set about a skill', () => {
     expect(await history.bring('skills/../notes', first, 'x')).toHaveProperty('error');
   });
 
+  it('a version put back with some of what its scripts keep: those files as they were then, the others as they are now; the version named is the one that data came after', async () => {
+    const home = opened();
+    const history = openHistory(home);
+    const file = (path: string): string => join(home.skills, 'costs', path);
+    const read = (): (string | undefined)[] => ['SKILL.md', 'costs.csv', 'more.yaml', 'old.json', 'log.txt'].map((path) => (existsSync(file(path)) ? readFileSync(file(path), 'utf8') : undefined));
+    mkdirSync(join(home.skills, 'costs'), { recursive: true });
+    for (const [path, text] of [['SKILL.md', 'one'], ['costs.csv', 'a'], ['old.json', '1'], ['log.txt', 'x']] as const) writeFileSync(file(path), text);
+    const first = (await history.keep('first'))!;
+    for (const [path, text] of [['SKILL.md', 'two'], ['costs.csv', 'b'], ['more.yaml', 'new']] as const) writeFileSync(file(path), text);
+    rmSync(file('old.json'));
+    const second = (await history.keep('second'))!;
+    writeFileSync(file('costs.csv'), 'c');
+    const third = (await history.keep('its data alone'))!;
+    const [costs, more, old, log] = ['costs.csv', 'more.yaml', 'old.json', 'log.txt'].map((path) => `skills/costs/${path}`);
+    expect((await history.versions(true)).get('skills/costs')!.map(({ id, data, beside }) => [id, data, beside])).toEqual([
+      [third, [costs], true],
+      [second, [costs, more, old], undefined],
+      [first, [costs, log, old], undefined],
+    ]);
+    expect((await history.versions()).get('skills/costs')).toEqual([second, first].map((id, at) => ({ id, at: expect.any(String) as unknown, message: at === 0 ? 'second' : 'first' })));
+    writeFileSync(file('log.txt'), 'x\ny');
+
+    expect(await history.bring('skills/costs', first, 'as before', [costs!, more!, old!])).toHaveProperty('id');
+    expect(read()).toEqual(['one', 'a', undefined, '1', 'x\ny']);
+    expect(await history.bring('skills/costs', third, 'with it', [costs!, more!, old!])).toHaveProperty('id');
+    expect(read()).toEqual(['two', 'c', 'new', undefined, 'x\ny']);
+    expect((await history.versions()).get('skills/costs')).toMatchObject([{ message: 'with it', brings: second }, { message: 'as before', brings: first }, { id: second }, { id: first }]);
+    // Nothing but that data is another: a change, and no version.
+    expect(await history.bring('skills/costs', second, 'the data of then', [costs!])).toHaveProperty('id');
+    expect(read()).toEqual(['two', 'b', 'new', undefined, 'x\ny']);
+    expect([(await history.versions()).get('skills/costs')![0]!.message, (await history.versions(true)).get('skills/costs')![0]]).toMatchObject(['with it', { message: 'the data of then', brings: second, data: [costs], beside: true }]);
+    expect(await history.bring('skills/costs', second, 'again', [costs!])).toEqual({ error: 'that is how it is now' });
+  });
+
+  it.skipIf(process.platform === 'win32')('a file with a name git writes in quotes is of the skill as any other', async () => {
+    const home = opened();
+    const history = openHistory(home);
+    const [says, data] = ['read "me"\tfirst.md', '\\ \x1e\x1f\n"seen".json'];
+    mkdirSync(join(home.skills, 'odd'), { recursive: true });
+    writeFileSync(join(home.skills, 'odd', 'SKILL.md'), 'one');
+    const first = (await history.keep('first'))!;
+    writeFileSync(join(home.skills, 'odd', data), '1');
+    await history.keep('its data');
+    writeFileSync(join(home.skills, 'odd', says), 'x');
+    const third = await history.keep('what it says');
+    expect((await history.versions(true)).get('skills/odd')).toMatchObject([{ id: third }, { data: [`skills/odd/${data}`], beside: true }, { id: first }]);
+    expect((await history.versions()).get('skills/odd')!.map((one) => one.id)).toEqual([third, first]);
+    expect(await history.bring('skills/odd', first, 'as it began', [`skills/odd/${data}`])).toHaveProperty('id');
+    expect(readdirSync(join(home.skills, 'odd'))).toEqual(['SKILL.md']);
+  });
+
   it('what goes on is one change with the one right before it, until something else comes between', async () => {
     const home = opened();
     const history = openHistory(home);
