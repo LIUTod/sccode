@@ -434,7 +434,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
     if (dangers.length > 0) return key(action, `cannot be taken back: ${action.command}`, signal, undefined, { dangers, marks: dangers });
     const beyond = beyondProject(action.command, ground);
     const changes = beyond.filter(({ keys }) => keys !== true);
-    if (changes.length > 0) return key(action, `changes more of the server than the project: ${action.command}`, signal, undefined, { marks: changes });
+    if (changes.length > 0) return key(action, `changes more of the server than the project: ${action.command}`, signal, undefined, { marks: changes.map(({ start, end }) => ({ start, end })), ...(changes.some(({ fetched }) => fetched === true) ? { offers: [] } : {}) });
     const marks = outward(action);
     if (marks.length > 0) return key(action, `reaches beyond the server: ${action.command}`, signal, undefined, { marks });
     const printed = keysIn(action);

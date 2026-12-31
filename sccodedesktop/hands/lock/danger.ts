@@ -15,7 +15,7 @@ import * as own from 'node:path';
 import type { posix } from 'node:path';
 
 import { asWindows } from '../gitbash.ts';
-import { fedBy, HANDED, HANDED_NAME, lineOf, looksFor, NO_ONES, startsForEach, textFor, workedOut, type Line } from './handed.ts';
+import { fedBy, HANDED, HANDED_NAME, lineOf, looksFor, NO_ONES, runsHanded, startsForEach, textFor, workedOut, type Line } from './handed.ts';
 import { hostAt, reachesOut, runThere } from './outward.ts';
 import { inside, real, writeVerdict, type Places } from './places.ts';
 import { commandsIn, programOf, startedIn, STARTERS, type Command, type Dialect, type Word } from './reading.ts';
@@ -1001,7 +1001,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       const isGiven = program === 'eval' || args.some((arg) => arg !== undefined && /^-[a-z]*c$/.test(arg));
       // A variable in it that is not known stands in the inner line just as unknown.
       const written = program === 'eval' ? undefined : words[args.findIndex((arg) => arg !== undefined && /^-[a-z]*c$/.test(arg)) + 2];
-      const handed = read === undefined || !args.every((arg) => arg?.startsWith('-') === true) ? command.input : textFor(read, command)?.text;
+      const handed = read === undefined || !runsHanded(program, words.slice(1)) ? command.input : textFor(read, command)?.text;
       const text = isGiven ? (given ?? (written?.only === true ? written.text : undefined)) : handed;
       if (text === undefined || depth >= 3) return;
       const inner = commandsIn(text, 'posix');

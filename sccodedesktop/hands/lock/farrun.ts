@@ -6,7 +6,7 @@
  */
 
 import { assigned, MADE_THERE, valueOf } from './danger.ts';
-import { NO_ONES, startsForEach } from './handed.ts';
+import { fedBy, lineOf, NO_ONES, runsFetched, runsHanded, startsForEach, textFor } from './handed.ts';
 import { asService, KEEPS_LOG, looksOnly, UNTOLD } from './looks.ts';
 import { commandsIn, programOf, startedIn, type Command, type Word } from './reading.ts';
 import { holdsKeys, keysNamed, pathOf, THEIR_KEYS, type KeysNamed } from './secrets.ts';
@@ -23,6 +23,8 @@ interface Mark {
   readonly end: number;
   /** All that is done elsewhere is to print a file that holds keys. */
   readonly keys?: true;
+  /** It runs what is fetched on the same line: another thing the next time, it may be. */
+  readonly fetched?: true;
 }
 
 /** Programs about the machine itself, whatever is asked of them that does not only look. */
@@ -133,8 +135,9 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
   const run = (text: string, from: string, range: Mark | undefined, depth: number): boolean => {
     // As long, and known.
     const source = text.replaceAll('$(pwd)', '${PWD}');
-    const all = commandsIn(source);
-    if (all === undefined) return false;
+    const line = lineOf(source);
+    if (line === undefined) return false;
+    const { all } = line;
     /** Where it stands, in this line and in each part of it that a shell of its own runs, and where it stood before that. */
     const stands = new Map<string, string>([['', from]]);
     const past = new Map<string, string>();
@@ -168,6 +171,7 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
       if (!stands.has(key)) stands.set(key, stands.get(command.within.slice(0, -1).join('.')) ?? from);
       const cwd = stands.get(key)!;
       const mark = range ?? { start: command.start, end: command.end };
+      const fetched = runsFetched(line, command);
       const sent = command.words.flatMap((word, n) => sentTo(source, word.end, command.words[n + 1]?.start ?? endOf(source, command))).map(({ word }) => word);
       /** Where it goes to, what it sets, and what it goes through: gathered over all the ways its variables may stand. */
       const goes: string[] = [];
@@ -186,6 +190,10 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
           const set = assigned(word, state, user, cwd);
           if (set !== undefined) sets.set(set.name, [...(sets.get(set.name) ?? values.get(set.name) ?? []), MADE_THERE.test(source.slice(word.start + set.name.length + 1, word.end)) ? '/tmp/made' : (set.value ?? begins(word.start + set.name.length + 1, word.end, known, cwd))]);
         };
+        if (fetched) {
+          found.push({ ...mark, fetched });
+          continue;
+        }
         const keeper = startedIn(its, AS_KEEPER);
         if (AS_KEEPER.test(programOf(keeper[0]?.text ?? ''))) {
           // Asked with the keeper's rights, and only to look.
@@ -211,10 +219,11 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
         if (SHELLS.has(program) || program === 'eval') {
           const given = program === 'eval' ? rest : rest.slice(rest.findIndex(({ text: one }) => /^-[a-z]*c$/.test(one)) + 1).slice(0, 1);
           const says = program === 'eval' || rest.some(({ text: one }) => /^-[a-z]*c$/.test(one));
-          const inner = says ? (given.some(({ open }) => open) ? undefined : given.map(({ text: one }) => one).join(' ')) : command.input;
+          const handed = says || !runsHanded(program, rest) ? undefined : textFor(line, command);
+          const inner = says ? (given.some(({ open }) => open) ? undefined : given.map(({ text: one }) => one).join(' ')) : handed === undefined ? command.input : handed.open ? undefined : handed.text;
           if (inner !== undefined && depth < 3 && run(inner, cwd, mark, depth + 1)) continue;
-          // What a pipe hands it is not known: a script fetched from somewhere, mostly.
-          if (says || (all[at - 1]?.then === '|' && (rest.every(({ text: one }) => one.startsWith('-')) || rest.some(({ text: one }) => one === '-s')))) {
+          // What it is handed and does not stand on the line is not known.
+          if (says || (runsHanded(program, rest) && (handed !== undefined || fedBy(line, command).length > 0))) {
             found.push(mark);
             continue;
           }
@@ -250,7 +259,9 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
     return true;
   };
   if (!run(line, ground.cwd, undefined, 0)) return [{ start: 0, end: line.length }];
-  return found.filter((one, n) => !found.some((other, m) => other.start === one.start && other.end === one.end && (one.keys === other.keys ? m < n : one.keys === true)));
+  // Of one part it is said once: that it changes something, before that it prints keys, and what is fetched before all.
+  const weight = ({ keys, fetched }: Mark): number => (fetched === true ? 2 : keys === true ? 0 : 1);
+  return found.filter((one, n) => !found.some((other, m) => other.start === one.start && other.end === one.end && (weight(one) === weight(other) ? m < n : weight(one) < weight(other))));
 }
 
 /** What the options of a command say it writes to, or works in. */

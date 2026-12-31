@@ -151,3 +151,33 @@ export function startsForEach(program: string, rest: readonly Word[], name?: Wor
     return [put(to < 0 ? its : its.slice(0, to), '{}')];
   });
 }
+
+const SHELL = /^(?:sh|bash|zsh|dash|ksh|ash)$/;
+const INTERPRETER = /^(?:(?:python|pypy|php)[\d.]*|node|deno|bun|perl|ruby)$/;
+const FETCHES = /^(?:curl|wget)$/;
+/** Whether one that runs code is told neither the code nor a file of it: what it is handed is what it runs. */
+export function runsHanded(program: string, rest: readonly Word[]): boolean {
+  const shell = SHELL.test(program);
+  for (let n = 0; n < rest.length; n += 1) {
+    const { text } = rest[n]!;
+    if (/^(?:-|--|\/dev\/stdin)$/.test(text) || (shell && /^-[a-z]*s$/.test(text))) return true;
+    if (/^(?:deno|bun)$/.test(program) && n === 0 && text === 'run') continue;
+    if (!text.startsWith('-') && !(shell && text.startsWith('+'))) return false;
+    if ((shell ? /^-[a-z]*c$/ : /^(?:-[A-Za-z]*[cmerpn]|--(?:eval|print|check|test|run)(?:=|$))/).test(text)) return false;
+    // Its value is the next word.
+    if ((shell ? /^[-+][a-z]*[oO]$/ : /^-[dWX]$/).test(text)) n += 1;
+  }
+  return true;
+}
+/** Whether what a command runs is fetched from another machine on the same line: through a pipe, as a file, or in a word of code. */
+export function runsFetched(line: Line, command: Command): boolean {
+  const [head, ...rest] = startedIn(command.words);
+  const program = programOf(head?.text ?? '');
+  const takes = program === '.' || program === 'source';
+  if (!takes && program !== 'eval' && !SHELL.test(program) && !INTERPRETER.test(program)) return false;
+  const fetched = (from: readonly { readonly start: number; readonly end: number }[]): boolean => line.all.some(({ start, words }) => from.some((one) => start >= one.start && start < one.end) && FETCHES.test(programOf(startedIn(words)[0]?.text ?? '')));
+  if (fetched(rest.filter((word, n) => word.open && (program === 'eval' || (!takes && /^(?:-[A-Za-z]*[cerp]|--(?:eval|print))$/.test(rest[n - 1]?.text ?? '')))))) return true;
+  if (program === 'eval' || !runsHanded(program, rest)) return false;
+  const { files = [], said } = line.handed.get(command.start) ?? {};
+  return fetched(said === undefined ? fedBy(line, command) : [said]) || fetched(line.all.filter(({ start }) => files[0]?.includes(start) === true));
+}
