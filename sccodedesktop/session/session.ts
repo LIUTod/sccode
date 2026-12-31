@@ -1381,15 +1381,14 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
           now,
           run: repositories({ env: environment }).run,
           ...(setup.user === undefined ? {} : { person: setup.user }),
-          model: () => next().speaking,
+          model: next,
           canSpend: () => canSpend(),
           ...(learning === undefined ? {} : { unasked: true as const }),
-          open({ home, project, outer, shut, again }) {
-            const its = next();
+          open({ home, by, project, outer, shut, again }) {
             const { app, limits, places, modelChoices, face, shell, env, timeZone, user, defaultTimeout, letGoMs, frontMs } = setup;
             const same = Object.fromEntries(Object.entries({ app, limits, places, modelChoices, face, shell, env, timeZone, user, defaultTimeout, letGoMs, frontMs }).filter(([, value]) => value !== undefined));
             // No one to ask, no snapshots: in the copy nothing deleted is a loss.
-            return openSession({ ...same, home, project, again: { of: again, outer, shut, ...(learning === undefined ? {} : { offline: true as const }) }, model: its.model, window: its.window, ...(its.speaking === undefined ? {} : { modelName: its.speaking }), confinement, now: clock, mode: 'ask', snapshots: false, lost: async () => [], purse: () => canSpend() });
+            return openSession({ ...same, home, project, again: { of: again, outer, shut, ...(learning === undefined ? {} : { offline: true as const }) }, model: by.model, window: by.window, ...(by.speaking === undefined ? {} : { modelName: by.speaking }), confinement, now: clock, mode: 'ask', snapshots: false, lost: async () => [], purse: () => canSpend() });
           },
         });
   if (redo !== undefined) libraryHands.push(redo.hand);

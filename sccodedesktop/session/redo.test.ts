@@ -40,6 +40,8 @@ const GRADLEW = '#!/bin/sh\nif [ -f ready ]; then echo "3 passed"; exit 0; fi\ne
 const TASK = 'Add a line to notes.txt and run the tests.';
 
 const textOf = (request: Request): string => request.messages.flatMap((message) => message.parts.map((part) => (part.type === 'text' ? part.text : ''))).join('\n');
+/** Asked in the task, by whoever does it: the asking session only quotes it. */
+const doesIt = (request: Request): boolean => textOf({ ...request, messages: request.messages.slice(0, 1) }).includes('notes.txt');
 const toldOf = (request: Request): string => JSON.stringify({ ...request, messages: [] });
 /** Where the skills of the home a request was made in are, and whether one is told of. */
 const skillsAt = (request: Request): string => /In ([^"]*?skills) \(/.exec(toldOf(request))![1]!.replaceAll('\\\\', '\\');
@@ -78,7 +80,7 @@ async function setup(ways: Readonly<Record<string, Way>> = {}, more: { readonly 
   const model: Model = {
     async ask(request, signal) {
       requests.push(request);
-      if (!textOf({ ...request, messages: request.messages.slice(0, 1) }).includes('notes.txt')) return ask.shift() ?? said('Nothing more.');
+      if (!doesIt(request)) return ask.shift() ?? said('Nothing more.');
       const step = request.messages.filter((message) => message.role === 'tool').length;
       const way = Object.entries(ways).find(([name]) => tells(request, name))?.[1] ?? more.without ?? theHardWay;
       signal.throwIfAborted();
@@ -219,6 +221,26 @@ describe('a task done again', () => {
     expect(redone(home).map((line) => [line.skill.name, line.task.came])).toEqual([['open-gate', 'better'], ['poems', 'same']]);
   });
 
+  it('another model chosen in the session meanwhile: all runs have the one it was at, and that one is named', async () => {
+    const drafts = mkdtempSync(join(tmpdir(), 'sccode-draft-'));
+    made.push(drafts);
+    const others: Request[] = [];
+    const other: Model = { ask: async (request) => (others.push(request), said('Nothing more.')) };
+    let asking: Session | undefined;
+    const { home, asks, redo } = await setup({}, {
+      without: (step, request) => {
+        // In the first run of all: chosen as the person does it, while the session's own turn is at work.
+        if (step === 1) asking?.setModel(other, 'another');
+        return theHardWay(step, request);
+      },
+    });
+    asking = asks;
+    await redo({ with: skill(drafts, 'poems', 'How to write a poem.'), times: 2 });
+    const [line] = redone(home);
+    expect(line).toMatchObject({ model: 'played', task: { without: [{ steps: 4 }, { steps: 4 }], with: [{ steps: 4 }, { steps: 4 }] } });
+    expect([others.length > 0, others.some(doesIt)]).toEqual([true, false]);
+  });
+
   it('a run has what is known now, and neither the sessions that were nor a skill of the same name', async () => {
     const seen: string[] = [];
     const { home, project, redo } = await setup(
@@ -266,7 +288,7 @@ describe('a task done again', () => {
       const from = requests.length;
       const text = await redo({ with: skill(join(root, 'drafts', String(n)), 'open-gate', 'Tests of this project pass only once the file ready exists.', of), times: 1 });
       expect([of, text]).toEqual([of, expect.stringMatching(/with open-gate: 2 steps .*, opened\n/)]);
-      const runs = requests.slice(from).filter((request) => textOf({ ...request, messages: request.messages.slice(0, 1) }).includes('notes.txt'));
+      const runs = requests.slice(from).filter((request) => doesIt(request));
       for (const side of [true, false]) {
         const its = runs.filter((request) => tells(request, 'open-gate') === side);
         expect(its.length).toBeGreaterThan(0);
@@ -395,7 +417,7 @@ describe('what is tried, to the runs', () => {
     at = more.inHome === true ? all.home.skills : join(all.root, 'person', 'drafts');
     const from = all.requests.length;
     const given = both(at);
-    return { ...all, given, seen, runs: () => all.requests.slice(from).filter((request) => textOf({ ...request, messages: request.messages.slice(0, 1) }).includes('notes.txt')) };
+    return { ...all, given, seen, runs: () => all.requests.slice(from).filter((request) => doesIt(request)) };
   };
 
   it('is not found where it was given, by a run without it nor by one with another, where nothing shuts commands in', async () => {

@@ -33,7 +33,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fromHome, holdsKeys, inside, real, toGate, type Lock } from '@sccode/hands';
 import { tokensOf, type Line, type SessionFact } from '@sccode/home/format';
 import { endsWhole, farAt, listSessions, openHome, readRecord, rulesNow, sessionFolder, type Home, type Rule } from '@sccode/home/store';
-import type { Hand, HandContext, HandResult } from '@sccode/kernel';
+import type { Hand, HandContext, HandResult, Model } from '@sccode/kernel';
 import { outcomes } from '@sccode/ruler/outcomes';
 import { judgeRedo, together, type Came, type RedoneTask, type RunCount } from '@sccode/ruler/redo';
 
@@ -171,9 +171,16 @@ const spentBy = (runs: Home, since: string, over: boolean): number => {
   return total;
 };
 
+/** The model runs are done by; `speaking`: as records name it. */
+export interface RunModel {
+  readonly model: Model;
+  readonly window: number;
+  readonly speaking: string | undefined;
+}
 /** Opening the session of a run: all else is as the asking one has it. */
 export interface RunOpening {
   readonly home: Home;
+  readonly by: RunModel;
   readonly project: string;
   /** The home that one lies in. */
   readonly outer: string;
@@ -195,8 +202,8 @@ export interface RedoSetup {
   readonly run: Run;
   readonly person?: string;
   readonly open: (opening: RunOpening) => Session;
-  /** The model that does it, as records name it. */
-  readonly model: () => string | undefined;
+  /** The one the asking session is at. Taken once for all the runs of a call: another chosen meanwhile would part the sides. */
+  readonly model: () => RunModel;
   /** Whether the asking session may spend more. */
   readonly canSpend: () => boolean;
 }
@@ -438,10 +445,10 @@ export function openRedo(setup: RedoSetup): Redo {
     return notes;
   };
 
-  const runOnce = async (copy: AsItWas, task: Task, tried: readonly Candidate[], one: Candidate | undefined, signal: AbortSignal): Promise<Went> => {
+  const runOnce = async (copy: AsItWas, task: Task, tried: readonly Candidate[], one: Candidate | undefined, by: RunModel, signal: AbortSignal): Promise<Went> => {
     const its = await homeIn(copy.place, copy, task, tried, one);
     const own = usable(findSkills({ home: its, folders: [], project: pathsOf(its, real(copy.project)), user: undefined })).map((skill) => readFileSync(skill.path, 'utf8')).join('\n');
-    const session = setup.open({ home: its, project: copy.project, outer: home.root, shut: shutTo(copy, task, tried), again: { session: task.session, turn: task.turn, ...(one === undefined ? {} : { with: one.fingerprint }) } });
+    const session = setup.open({ home: its, by, project: copy.project, outer: home.root, shut: shutTo(copy, task, tried), again: { session: task.session, turn: task.turn, ...(one === undefined ? {} : { with: one.fingerprint }) } });
     atWork.add(its);
     const stop = (): void => session.stop();
     signal.addEventListener('abort', stop, { once: true });
@@ -477,6 +484,7 @@ export function openRedo(setup: RedoSetup): Redo {
   };
 
   const doing = async ({ session, turn, with: given, times, unrelated }: { readonly session: string; readonly turn: number; readonly with: readonly string[]; readonly times: number; readonly unrelated: boolean }, ctx: HandContext): Promise<HandResult> => {
+    const by = setup.model();
     if (rulesNow(home).problem !== undefined) throw new Not('the person\'s rules cannot be read now, and what they forbid is not known');
     const task = taskOf(session, turn);
     const tried: Candidate[] = [];
@@ -504,7 +512,7 @@ export function openRedo(setup: RedoSetup): Redo {
         ctx.live(`${String(n + 1)} of ${String(order.length)}: ${side === undefined ? 'without' : `with ${side.name}`}\n`);
         const run = await inTurn(ctx.signal, async () => {
           for (const note of await layOut(copy, task, tried, ctx.signal)) notes.add(note);
-          const its = await runOnce(copy, task, tried, side, ctx.signal);
+          const its = await runOnce(copy, task, tried, side, by, ctx.signal);
           if (its.had.length === 0 || ctx.signal.aborted) return its;
           // A line the project has as well was no secret: looked for in it as it was, not as the run left it.
           await layOut(copy, task, tried, ctx.signal);
@@ -532,16 +540,15 @@ export function openRedo(setup: RedoSetup): Redo {
       const some = went.get(undefined)!.length > 0 && tried.some((one) => went.get(one)!.length > 0);
       if (failed >= MOST_FAILED && !some) throw new Not(`the model service failed in ${String(failed)} runs: ${why}`);
       if (failed > 0) notes.add(`the model service failed in ${failed === 1 ? 'a run, which does not count' : `${String(failed)} runs, and no more were done`}: ${why}`);
-      return answerOf(task, tried, went, unrelated, [...notes]);
+      return answerOf(task, tried, went, unrelated, by.speaking, [...notes]);
     } finally {
       await copy.remove().catch(() => undefined);
     }
   };
 
-  const answerOf = (task: Task, tried: readonly Candidate[], went: ReadonlyMap<Candidate | undefined, readonly Went[]>, unrelated: boolean, notes: readonly string[]): HandResult => {
+  const answerOf = (task: Task, tried: readonly Candidate[], went: ReadonlyMap<Candidate | undefined, readonly Went[]>, unrelated: boolean, model: string | undefined, notes: readonly string[]): HandResult => {
     const without = went.get(undefined)!;
     const at = now().toISOString();
-    const model = setup.model();
     /** What came of each, in words. */
     const verdicts: string[] = [];
     const lines = tried.map((one): RedoneLine => {
