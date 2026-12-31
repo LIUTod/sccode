@@ -690,7 +690,9 @@ describe('the lock\'s decisions', () => {
     for (const name of ['one', 'two']) writeFileSync(join(drafts, name, 'SKILL.md'), name);
     const places = placesFor({ project, home: join(user, '.sccode'), user, shut: [join(drafts, 'one')] });
     const names = (text: string, dialect?: 'posix' | 'powershell'): boolean => shutNamed(text, dialect === undefined ? undefined : { cwd: project, dialect }, places.shut!, user);
-    for (const text of [`cat ${drafts}/one/SKILL.md`, 'cat ~/drafts/one/SKILL.md', 'for f in ~/drafts/*/SKILL.md; do cat "$f"; done', `cd ${drafts} && cat one/SKILL.md`, `cat ${drafts}/{one,two}/*.md`, `ls ${drafts}/o?e`, `cat ${drafts}/[a-p]*/SKILL.md`, `python3 -c "print(open('${drafts}/one/SKILL.md').read())"`]) expect([text, names(text, 'posix')]).toEqual([text, true]);
+    // On Windows a shell takes a path with the other slash, or in quotation marks: a backslash alone is no part of a word there.
+    const as = drafts.replaceAll('\\', '/');
+    for (const text of [`cat ${drafts}/one/SKILL.md`, `cat ${as}/one/SKILL.md`, 'cat ~/drafts/one/SKILL.md', 'for f in ~/drafts/*/SKILL.md; do cat "$f"; done', `for f in ${as}/*/SKILL.md; do cat "$f"; done`, `cd ${as} && cat one/SKILL.md`, `cd '${drafts}' && cat one/SKILL.md`, `cat ${drafts}/{one,two}/*.md`, `ls ${drafts}/o?e`, `cat ${drafts}/[a-p]*/SKILL.md`, `python3 -c "print(open('${drafts}/one/SKILL.md').read())"`]) expect([text, names(text, 'posix')]).toEqual([text, true]);
     for (const text of [`cat ${drafts}/two/SKILL.md`, `cat ${drafts}/t*/SKILL.md`, `ls ${drafts}`, `cat ${drafts}/one-more/SKILL.md`, 'cat one/SKILL.md', 'git status', "sed -n 's/one/two/p' a.txt"]) expect([text, names(text, 'posix')]).toEqual([text, false]);
     for (const text of [`open('${drafts}/one/SKILL.md')`, `glob.glob("${drafts}/*/SKILL.md")`]) expect([text, names(text)]).toEqual([text, true]);
     for (const mode of ['read-only', 'careful', 'ask', 'trust'] as const) {

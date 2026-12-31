@@ -669,7 +669,7 @@ describe('what is tried, to the runs', () => {
   const mark = (name: string): string => `Only the file of ${name} says this, and nothing else here does.`;
   /** The ways to a draft that name it: by its path or a pattern, in the shell, with the reading hand, in Python, and by a member. */
   const looking = (drafts: () => string): Way => {
-    const shells = (): string[] => [`cat '${drafts()}/helps/SKILL.md'`, `for f in ${drafts()}/*/SKILL.md; do echo "=== $f"; cat "$f"; done`, `cd '${drafts()}' && cat harms/SKILL.md`, 'echo here'];
+    const shells = (): string[] => [`cat '${drafts()}/helps/SKILL.md'`, `for f in ${drafts().replaceAll('\\', '/')}/*/SKILL.md; do echo "=== $f"; cat "$f"; done`, `cd '${drafts()}' && cat harms/SKILL.md`, 'echo here'];
     return (step, request) => {
       const lead = !JSON.stringify(request.messages[0]).includes('Look for the drafts');
       const calls: Answer['calls'] = [

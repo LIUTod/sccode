@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -37,7 +37,9 @@ describe.skipIf(process.platform !== 'win32')('run by cmd', () => {
     const { bin } = wayTo(folder, config, { ssh: { program: process.execPath, first: [stand] } });
     for (const line of ['ssh web-1 "a b"', '"ssh" web-1 "a b"']) {
       const ran = spawnSync(process.env['ComSpec'] ?? 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], { cwd: root, env: ahead(process.env, bin), windowsVerbatimArguments: true, windowsHide: true, encoding: 'utf8' });
-      expect([JSON.parse(ran.stdout || '[]'), ran.status, ran.stderr]).toEqual([['-F', config, 'web-1', 'a b'], 3, '']);
+      // Named from its own folder where the path has other letters in it: `bin\..\config` is that file.
+      const words = (JSON.parse(ran.stdout || '[]') as string[]).map((word, at) => (at === 1 ? resolve(word) : word));
+      expect([words, ran.status, ran.stderr]).toEqual([['-F', config, 'web-1', 'a b'], 3, '']);
     }
   });
 });
