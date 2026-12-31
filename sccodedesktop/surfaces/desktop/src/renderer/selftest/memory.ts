@@ -51,8 +51,8 @@ export const walk: AreaWalk = {
     'memory-found': '新會話：找到講同一件事的會話，一行，點開是哪幾個',
     'found-line': '那一行寫著找到幾個',
     'found-open': '點開列出會話、日期、說過的話',
-    'memory-notes': '記憶窗口：左邊是筆記用在哪裡（本項目、協作約定、用戶信息、已停用）、自進化（長期要求、自進化記錄）和最下面的記錄和整理；右邊是一處的筆記，出處在頁邊',
-    'notes-pages': '左邊七項，三處筆記和已停用的寫著條數，沒有技能；最下面說自動記錄開著和近 7 天的用量',
+    'memory-notes': '記憶窗口：左邊是筆記用在哪裡（本項目、協作約定、用戶信息、已停用）、自進化（行為準則、進化清單）和最下面的自行學習；右邊是一處的筆記，出處在頁邊',
+    'notes-pages': '左邊七項，三處筆記和已停用的寫著條數，沒有技能；最下面說自行學習開著、關著或正在進行，宿主不學習時只有名字',
     'notes-parts': '名字旁邊寫著用在哪裡；種類、日子、原話、來自哪個會話在每條的頁邊，不用點開；頁邊的字從一條線開始',
     'notes-there': '最近的在前，手動添加的標出來',
     'notes-first': '第一條筆記離窗口內容的頂部不到 260，說記不成的那一行也算在內',
@@ -81,7 +81,7 @@ export const walk: AreaWalk = {
     'memory-unsaved': '改到一半去看別處的筆記', 'unsaved-said': '頁頂一行寫著未保存的修改是什麼，可以繼續填寫或放棄',
     'unsaved-back': '繼續填寫：回到那一條，字都在，光標在裡面；保存後那一行沒了',
     'note-edited': '改了內容，原話還在，標「手动修改」',
-    'memory-upkeep': '記錄和整理：自動記錄、查找以前的會話、上次整理、糾正重複率、筆記文件',
+    'memory-upkeep': '自行學習：自動記錄、查找以前的會話、上次整理、糾正重複率、筆記文件',
     'upkeep-lines': '各一行，說明現在怎樣；自動做的兩件，開關就在行尾',
     'upkeep-failing': '記不成時，頁頂寫著從什麼時候起、為什麼，旁邊能換模型；記得成就沒有這一行',
     'upkeep-retired': '已停用的筆記自成一頁，不能改，頁邊是原話和來自哪個會話',
@@ -187,7 +187,7 @@ export const walk: AreaWalk = {
       return same;
     };
     await step('memory-notes', [
-      ['notes-pages', () => seen('.panel [data-section]').map((one) => one.dataset['section']).join(' ') === 'project self person retired ways grown keep' && ['project', 'self', 'person', 'retired'].every((one) => /\d+$/.test(text(`.panel [data-section="${one}"]`))) && /自动记录已开启近 7 天 \d+ 条 · \d+/.test(text('.sections-low'))],
+      ['notes-pages', () => seen('.panel [data-section]').map((one) => one.dataset['section']).join(' ') === 'project self person retired grown ways keep' && ['project', 'self', 'person', 'retired'].every((one) => /\d+$/.test(text(`.panel [data-section="${one}"]`))) && ['', '已开启', '已关闭', '正在学习'].includes(text('.sections-low'))],
       ['notes-parts', () => /仅用于此项目/.test(text('.page-title')) && text('.mem-side q') !== '' && seen('.mem-side').length === rows().length && new Set(seen('.mem-side').map((one) => Math.round(one.getBoundingClientRect().left))).size === 1],
       ['notes-first', () => top() < 260],
       ['notes-ground', quiet],
@@ -306,13 +306,13 @@ export const walk: AreaWalk = {
     await until(() => !present('.mem-edit') && rowOf('Safari 16') !== undefined, 8000);
     const edited = rowOf('Safari 16')?.textContent ?? '';
 
-    const upkeep = (): string => text('.mem-upkeep');
+    const upkeep = (): string => text('.ev-learn');
     await go('keep');
     await until(() => present('.mem-upkeep'), 3000);
     await step('memory-upkeep', [
       ['unsaved-back', () => itsWords && !present('.task-draft')],
       ['note-edited', () => edited.includes('手动修改') && edited.includes('改用旧语法的构建目标')],
-      ['upkeep-lines', () => /近 7 天记录 \d+ 条/.test(upkeep()) && /合并 1 条，移动 1 条，停用 1 条/.test(upkeep()) && /\d+%（\d+ \/ \d+）/.test(upkeep()) && seen('.mem-upkeep .switch').map((one) => `${one.closest('[data-act]')?.getAttribute('data-act') ?? ''} ${one.getAttribute('aria-checked') ?? ''}`).join() === 'keep true,lookBack true'],
+      ['upkeep-lines', () => /近 7 天记录 \d+ 条/.test(upkeep()) && /合并 1 条，移动 1 条，停用 1 条/.test(upkeep()) && /\d+%（\d+ \/ \d+）/.test(upkeep()) && seen('.ev-learn .switch').map((one) => `${one.closest('[data-act]')?.getAttribute('data-act') ?? ''} ${one.getAttribute('aria-checked') ?? ''}`).filter((one) => /^(keep|lookBack) /.test(one)).join() === 'keep true,lookBack true'],
       ['notes-aligned', () => aligned('.panel')],
       ['upkeep-failing', () => /从 .+ 起未能记录 · 模型没有回复：连接被拒绝.*更换模型/.test(text('.mem-failing')) === (notes.get().view?.failing !== undefined)],
     ]);

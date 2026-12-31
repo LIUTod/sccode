@@ -8,6 +8,7 @@ import { walk as asking } from './asking.ts';
 import { walk as memory } from './memory.ts';
 import { walk as gauges } from './gauges.ts';
 import { walk as growth } from './growth.ts';
+import { walk as evolve } from './evolve.ts';
 import { walk as extend } from './extend.ts';
 import { walk as servers } from './servers.ts';
 import { walk as terminal } from './terminal.ts';
@@ -64,4 +65,4 @@ import { walk as quiet } from './quiet.ts';
 import type { AreaWalk } from './kit.ts';
 
 /** `first` and `theme` are walked in a start of their own (`selftest.mjs`), `year`, `pace`, `lines` and `aligned` only when they are asked for by name. `memory` is walked before everything else: what it shows (a night's tidying, a session gone quiet) goes on by the clock. */
-export const AREA_WALKS: Readonly<Record<string, AreaWalk>> = { memory, frame, talk, answer, asking, growth, extend, servers, there, terminal, browser, enlarged, settings, plan, import: importing, changes, turns, members, edit, finished, sessions, schedules, choosing, tabs, side, work, owncommands, allowed, crew, limbs, behind, platform, panels, still, calls, looks, pressed, switching, folders, spine, least, heard, queue, budget, goal, line, course, unsaved, ends, first, theme, year, pace, aligned, stage, gauges, foot, wall, overs, quiet, lines };
+export const AREA_WALKS: Readonly<Record<string, AreaWalk>> = { memory, frame, talk, answer, asking, growth, evolve, extend, servers, there, terminal, browser, enlarged, settings, plan, import: importing, changes, turns, members, edit, finished, sessions, schedules, choosing, tabs, side, work, owncommands, allowed, crew, limbs, behind, platform, panels, still, calls, looks, pressed, switching, folders, spine, least, heard, queue, budget, goal, line, course, unsaved, ends, first, theme, year, pace, aligned, stage, gauges, foot, wall, overs, quiet, lines };

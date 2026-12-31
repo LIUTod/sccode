@@ -332,6 +332,9 @@ export const walk: AreaWalk = {
     const line = async (): Promise<void> => {
       const last = growth.get().steps;
       showMemory('grown');
+      // It stands folded under the tree; open by itself where the host knows no tree.
+      await until(() => present('.ev-page') && !present('.ev-page > .late'), 8000);
+      click('.ev-record .part-more > button[aria-expanded="false"]');
       await until(() => growth.get().steps !== last && steps().length > 0 && steps().length === growth.get().steps?.length, 8000);
     };
     /** Further back until it is there, however much was changed since. */

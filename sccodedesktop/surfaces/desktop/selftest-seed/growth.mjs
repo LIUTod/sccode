@@ -10,7 +10,7 @@ import { areasAsked } from '../selftest-areas.mjs';
 export default async function seed({ home: root, project }) {
   const areas = areasAsked();
   // Another area's run shows that area alone: a trial under way or an offer would stand in its pictures.
-  if (areas.length > 0 && !areas.includes('growth') && !areas.includes('looks')) return;
+  if (areas.length > 0 && !['growth', 'evolve', 'looks'].some((one) => areas.includes(one))) return;
   const { madeUp } = await import('../../../session/madeup.ts');
 
   /** A moment `days` before today, in the computer's own time. */
