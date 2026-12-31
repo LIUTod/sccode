@@ -371,6 +371,31 @@ describe('what was given to the agent, once it is over', () => {
     expect([await listed('connected'), await listed('starting'), await listed('failed')]).toEqual(['ended', 'ended', undefined]);
   });
 
+  /** A server the agent looked into, whose reading was under its line again as the work was over. */
+  async function fallen() {
+    const stands = (state: string, trouble?: object): object => ({ notice: 'servers', names: ['web-1'], changed: [{ name: 'web-1', address: 'web-1.example', state, readings: [], services: [], notes: [], projects: [], ...(trouble === undefined ? {} : { trouble }) }] });
+    const over = { what: 'memory', since: at };
+    const all = await opened();
+    all.tell(stands('over', over));
+    await all.given({ kind: 'machine', name: 'web-1' });
+    all.ends();
+    await all.goOn();
+    all.tell(stands('over', { ...over, under: at }));
+    await all.goOn();
+    expect(all.now()).toMatchObject({ is: 'ended', found: { look: 'rest' } });
+    return { ...all, stands, over };
+  }
+  it('a server whose reading stays under its line is well: that is what came of it', async () => {
+    const { now, tell, stands } = await fallen();
+    tell(stands('ok'));
+    expect(now()).toMatchObject({ is: 'ended', found: { look: 'ok' }, work: { said: 'It is there again.' } });
+  });
+  it('one whose reading goes over its line again is as it was before', async () => {
+    const { now, tell, stands, over } = await fallen();
+    tell(stands('over', over));
+    expect(now()).toBeUndefined();
+  });
+
   it('is gone once it was read', async () => {
     const { now, putAway } = await handled();
     putAway(SERVER);

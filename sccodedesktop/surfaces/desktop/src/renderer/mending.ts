@@ -241,7 +241,9 @@ async function lookedAt(one: Mending): Promise<Found | undefined> {
   return foundOf(look);
 }
 const foundOf = (look: Look | undefined): Found | undefined => (look === undefined ? undefined : { look, added: [] });
-const lookOfMachine = (one: ServerView | undefined): Look | undefined => (one === undefined ? undefined : one.state === 'ok' ? 'ok' : one.state === 'off' ? 'off' : one.state === 'comes' ? 'live' : 'bad');
+/** `rest`: what was over its line is under it again, and not for long enough yet to be well. */
+const lookOfMachine = (one: ServerView | undefined): Look | undefined =>
+  one === undefined ? undefined : one.state === 'ok' ? 'ok' : one.state === 'off' ? 'off' : one.state === 'comes' ? 'live' : one.state === 'over' && one.trouble !== undefined && 'under' in one.trouble ? 'rest' : 'bad';
 
 /** What there is since, of the kind that was wanted. Another may be put there meanwhile, by the person or by another session: its own is named in its steps. */
 async function brought({ about, project, session = '', had }: Mending): Promise<Found> {
@@ -300,6 +302,8 @@ const compare = (): void => {
     if (now === undefined || now === 'live' || now === one.found?.look) continue;
     // What it waited for, the person's yes to the project's servers, is given: it can be tried now.
     if (one.about.kind === 'server' && one.found?.look === 'wait' && now === 'rest') void over(key);
+    // What was under its line again as the work was over has stayed so: well is what came of it.
+    else if (one.about.kind === 'machine' && one.found?.look === 'rest' && now === 'ok') put(key, { ...one, found: foundOf(now) });
     else drop(key);
   }
 };

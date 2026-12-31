@@ -95,13 +95,18 @@ describe('the servers in the window', () => {
     expect(troubleWords(over())).toBe('阈值 90%。占用最多：shop-worker，9.1 GB。');
     expect(askedToLook(over())).toBe('服务器 web-1（deploy@192.0.2.10，Ubuntu 24.04）：内存 93%，已持续 2 分钟。阈值 90%。占用最多：shop-worker，9.1 GB。查明原因。需要更改服务器时，先说明原因和处理方法。');
     expect(askedToLook(view({ state: 'away', why: 'refused', since: SINCE }))).toContain('：连接被拒绝，已持续 2 分钟。查明原因。');
+    // Under its line again, and not well yet.
+    const falls = over({ trouble: { what: 'memory', since: SINCE, under: new Date(Date.now() - 65_000).toISOString(), most: { name: 'shop-worker', of: 9.8e9 } }, readings: view().readings });
+    expect(lineOf(falls)).toBe('内存 61%');
+    expect(troubleTitle(falls)).toBe('内存超过 90%，1 分钟前回落');
+    expect(askedToLook(falls)).toContain('：内存超过 90%，1 分钟前回落。阈值 90%。占用最多：shop-worker，9.1 GB。查明原因。');
     const failed = view({ state: 'over', trouble: { what: 'service', name: 'nginx', of: 'service', since: SINCE } });
     expect(troubleTitle(failed)).toBe('服务 nginx 异常，已持续 2 分钟');
     expect(aboutOf(view().readings[1]!, 4)).toBe('9.1 / 14.9 GB');
     expect(aboutOf(view().readings[0]!, 4)).toBe('4 核');
     setPrefs({ language: 'en' });
     expect(lineOf(view())).toBe('CPU 42% · Mem 61%');
-    expect(askedToLook(over())).not.toMatch(/[\u4e00-\u9fff]|\.\.| \./);
+    for (const one of [over(), falls]) expect(askedToLook(one)).not.toMatch(/[\u4e00-\u9fff]|\.\.| \./);
   });
 
   it('every reason, note and piece of news has words, in both languages', async () => {

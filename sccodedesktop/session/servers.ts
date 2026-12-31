@@ -33,8 +33,8 @@ export interface ReadingView {
   readonly past: readonly (number | null)[];
 }
 
-/** What is wrong with one: a reading over its line, or a service or container that failed; since when. */
-export type ServerTrouble = { readonly since: string } & ({ readonly what: ServerReading; readonly most?: { readonly name: string; readonly of: number } } | { readonly what: 'service'; readonly name: string; readonly of: 'service' | 'container' });
+/** What is wrong with one: a reading over its line, or a service or container that failed; since when. `under`: since when the reading is under its line again, not for long enough yet to be well. */
+export type ServerTrouble = { readonly since: string } & ({ readonly what: ServerReading; readonly under?: string; readonly most?: { readonly name: string; readonly of: number } } | { readonly what: 'service'; readonly name: string; readonly of: 'service' | 'container' });
 
 /** What ssh asks the person. `again`: what they gave before was not taken. */
 export interface ServerAsks {
@@ -216,7 +216,7 @@ export const [NEAR_MS, FAR_MS] = [5_000, 60_000];
 /** Read often for so long after someone looked. */
 export const LOOKED_MS = 15_000;
 const AGAIN_MS = [2_000, 5_000, 15_000, 30_000];
-/** How long a reading is over its line before the person is told; a full disk does not empty by itself. */
+/** How long a reading is over its line before the person is told, and under it again before it is well; a full disk does not empty by itself. */
 export const LASTS_MS: Readonly<Record<ServerReading, number>> = { cpu: 5 * 60_000, memory: 5 * 60_000, disk: 0 };
 /** What was told of within the hour goes to and fro: it is told again only when it lasts. */
 const [LATELY_MS, LATELY_LASTS_MS] = [3_600_000, 5 * 60_000];
@@ -371,8 +371,12 @@ export function openServers(setup: ServersSetup): Servers {
     seeks?: true;
     /** When they were asked for last over this connection: not all of them may have answered. */
     sought?: number;
-    /** Since when each reading is over its line, whether that lasted, and whether it was told. */
-    over: Partial<Record<ServerReading, { readonly since: number; lasted: boolean; told: boolean; most?: { readonly name: string; readonly of: number } }>>;
+    /**
+     * Since when each reading is over its line, and which that is; `long`: how long it was, less the time it was under it
+     * meanwhile, up to when it was read last (`at`); whether that lasted, and whether it was told; `under`: since when it
+     * is under it again, without a break.
+     */
+    over: Partial<Record<ServerReading, { readonly since: number; line: number; long: number; at: number; under?: number; lasted: boolean; told: boolean; most?: { readonly name: string; readonly of: number } }>>;
     /** What failed, since when, and whether that was told. */
     failed: Map<string, { readonly since: number; readonly of: 'service' | 'container'; told: boolean }>;
     /** `from`: when it was found to be gone, whatever the reason was then. */
@@ -467,11 +471,12 @@ export function openServers(setup: ServersSetup): Servers {
   const troubleOf = (one: Held): ServerTrouble | undefined => {
     const [failed] = one.failed;
     if (failed !== undefined) return { what: 'service', name: failed[0], of: failed[1].of, since: new Date(failed[1].since).toISOString() };
-    for (const id of ['disk', 'memory', 'cpu'] as const) {
-      const over = one.over[id];
-      if (over?.lasted === true) return { what: id, since: new Date(over.since).toISOString(), ...(over.most === undefined ? {} : { most: over.most }) };
-    }
-    return undefined;
+    const lasted = (['disk', 'memory', 'cpu'] as const).filter((id) => one.over[id]?.lasted === true);
+    // One that is over its line now, before one that is under it again.
+    const id = lasted.find((id) => one.over[id]!.under === undefined) ?? lasted[0];
+    if (id === undefined) return undefined;
+    const { since, under, most } = one.over[id]!;
+    return { what: id, since: new Date(since).toISOString(), ...(under === undefined ? {} : { under: new Date(under).toISOString() }), ...(most === undefined ? {} : { most }) };
   };
 
   const news = (one: Held, what: ServerNews): void => {
@@ -490,6 +495,13 @@ export function openServers(setup: ServersSetup): Servers {
 
   /** The same was told within the hour. */
   const goesToAndFro = (one: Held, what: string, at: number, line?: number): boolean => one.log.notes.some((it) => ((it.kind === 'over' && it.what === what && it.line === line) || (it.kind === 'failed' && it.name === what)) && at - Date.parse(it.at) < LATELY_MS);
+  /** Of a time without readings nothing is known: what was not told yet is timed anew after it, and so is how long one is under its line again. */
+  const lapse = ({ over }: Held): void => {
+    for (const id of READINGS) {
+      if (over[id]?.told === true) delete over[id].under;
+      else delete over[id];
+    }
+  };
   /** How long each reading is over its line now, and what of that is news. */
   const measure = (one: Held): void => {
     const is = shares(one);
@@ -500,16 +512,25 @@ export function openServers(setup: ServersSetup): Servers {
       const was = one.over[id];
       if (is[id] < line) {
         if (was === undefined) continue;
+        was.long -= at - was.at;
+        was.at = at;
+        was.under ??= at;
+        // What lasted is well once it was under its line for as long, without a break; anything else once it was under it as long as over. Where the person has set another line, at once.
+        if (was.line === line && (was.lasted ? at - was.under < paces.lasts[id] : was.long > 0)) continue;
         delete one.over[id];
-        if (was.told) note(one, { at: new Date(at).toISOString(), kind: 'back', what: id, line, ms: at - was.since });
+        if (was.told) note(one, { at: new Date(at).toISOString(), kind: 'back', what: id, line: was.line, ms: at - was.since });
         continue;
       }
-      const over = was ?? (one.over[id] = { since: at, lasted: false, told: false });
+      const over = was ?? (one.over[id] = { since: at, line, long: 0, at, lasted: false, told: false });
+      over.long += at - over.at;
+      over.at = at;
+      over.line = line;
+      delete over.under;
       if (id !== 'disk') {
         const most = mostOf(id, one.before?.look, one.last.look);
         if (most !== undefined) over.most = most;
       }
-      over.lasted ||= at - over.since >= paces.lasts[id];
+      over.lasted ||= over.long >= paces.lasts[id];
       if (!over.lasted || over.told || (at - over.since < LATELY_LASTS_MS && goesToAndFro(one, id, at, line))) continue;
       over.told = true;
       news(one, { at: new Date(at).toISOString(), kind: 'over', what: id, line });
@@ -608,6 +629,7 @@ export function openServers(setup: ServersSetup): Servers {
         // After a sleep the connection is most often gone: what counts is up to when that was found.
         const gone = one.log.last === undefined ? 0 : (one.away?.from ?? at) - Math.max(Date.parse(one.log.last), one.resumed ?? 0);
         if (gone > UNWATCHED_MS) note(one, { at: new Date(at).toISOString(), kind: 'unwatched', ms: gone });
+        if (one.log.last !== undefined && at - Date.parse(one.log.last) > UNWATCHED_MS) lapse(one);
         one.before = before;
         one.last = { look, at, busy, ms: event.ms, net: { down: Math.max(0, (look.net.down - before.look.net.down) / seconds), up: Math.max(0, (look.net.up - before.look.net.up) / seconds) } };
         one.stood = { look, busy };
@@ -652,6 +674,7 @@ export function openServers(setup: ServersSetup): Servers {
         delete one.before;
         delete one.listens;
         delete one.seeks;
+        lapse(one);
         one.ends += 1;
         one.step = 'net';
         if (event.why === 'denied') forget(one);

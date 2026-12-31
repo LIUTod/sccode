@@ -217,6 +217,8 @@ describe('the servers', () => {
     servers.hush('web-1');
     expect(servers.one('web-1')?.quiet).toBe(true);
     made.set({ 'web-1.example': {} });
+    await until(() => servers.one('web-1')!.readings[0]!.of < 0.9);
+    pass(LASTS_MS.cpu);
     await until(() => state('web-1') === 'ok');
     expect(kinds(servers, 'web-1')).toEqual(['back', 'over', 'added']);
     await until(() => servers.one('web-1')?.quiet === undefined);
@@ -225,6 +227,113 @@ describe('the servers', () => {
     servers.change('web-1', { lines: { disk: 0.2 } });
     await until(() => state('web-1') === 'over');
     expect(news).toEqual(['web-1 over cpu', 'web-1 over disk']);
+  });
+
+  /** One server whose processors are as `read` sets them, once that was read; `at` is the time it was. */
+  async function withLoad() {
+    const its = begin({ 'web-1.example': {} });
+    its.servers.add('web-1.example');
+    await until(() => its.state('web-1') === 'ok');
+    const one = () => its.servers.one('web-1')!;
+    const read = async (cpu: number, more: MadeUpServer = {}): Promise<void> => {
+      its.made.set({ 'web-1.example': { cpu, ...more } });
+      await until(() => its.state('web-1') !== 'away' && Math.abs(one().readings[0]!.of - cpu) < 0.001);
+    };
+    return { ...its, one, read };
+  }
+
+  test('the time nothing was read in is not counted to a reading over its line: a sleep, a connection that ended', async () => {
+    const { made, news, now, one, pass, read, state } = await withLoad();
+    await read(0.97);
+    pass(8 * 3_600_000);
+    const woke = now().getTime();
+    await until(() => one().notes.some(({ kind }) => kind === 'unwatched'));
+    // Over it before the night and at the first look after it.
+    expect(news).toEqual([]);
+    expect(one()).toMatchObject({ state: 'ok', readings: [{ of: 0.97 }, {}, {}] });
+    await read(0.96);
+    made.set({ 'web-1.example': { down: 'Timeout, server web-1.example not responding.' } });
+    await until(() => state('web-1') === 'away');
+    pass(LASTS_MS.cpu + 60_000);
+    await read(0.95);
+    expect(state('web-1')).toBe('ok');
+    expect(news.filter((one) => one.includes('over'))).toEqual([]);
+    // From then on it is.
+    pass(LASTS_MS.cpu);
+    await until(() => state('web-1') === 'over');
+    expect(news.filter((one) => one.includes('over'))).toEqual(['web-1 over cpu']);
+    expect(Date.parse(one().trouble!.since)).toBeGreaterThan(woke + LASTS_MS.cpu);
+  });
+
+  test('one that swings about its line is told once, and is well once it was under it for as long as it takes to be told', async () => {
+    const { servers, made, news, one, pass, read, state } = await withLoad();
+    await read(0.97);
+    pass(LASTS_MS.cpu);
+    await until(() => state('web-1') === 'over');
+    servers.hush('web-1');
+    const { since } = one().trouble!;
+    for (let n = 0; n < 3; n += 1) {
+      await read(0.5);
+      pass(LASTS_MS.cpu - 60_000);
+      await read(0.51);
+      expect(one()).toMatchObject({ state: 'over', quiet: true, trouble: { what: 'cpu', since, under: expect.any(String) as string } });
+      await read(0.97);
+      pass(LASTS_MS.cpu + 60_000);
+      await read(0.96);
+      expect(one()).toMatchObject({ state: 'over', quiet: true, trouble: { what: 'cpu', since } });
+      expect(one().trouble).not.toHaveProperty('under');
+    }
+    expect(news).toEqual(['web-1 over cpu']);
+    expect(kinds(servers, 'web-1')).toEqual(['over', 'added']);
+    // What was read before a connection ended is not counted to it either.
+    await read(0.5);
+    made.set({ 'web-1.example': { down: 'Timeout, server web-1.example not responding.' } });
+    await until(() => state('web-1') === 'away');
+    pass(LASTS_MS.cpu + 60_000);
+    await read(0.51);
+    expect(state('web-1')).toBe('over');
+    pass(LASTS_MS.cpu);
+    await until(() => state('web-1') === 'ok');
+    const [back] = one().notes.filter(({ kind }) => kind === 'back' || kind === 'over');
+    expect(back).toMatchObject({ kind: 'back', what: 'cpu', line: 0.9, ms: Date.parse(back!.at) - Date.parse(since) });
+    await until(() => one().quiet === undefined);
+    // Then it is news again; of two, the one that is over its line now is what is wrong.
+    await read(0.97, { memory: 0.95 });
+    pass(LASTS_MS.cpu);
+    await until(() => news.filter((one) => one.includes('over')).length === 3);
+    expect(one().trouble).toMatchObject({ what: 'memory' });
+    await read(0.96, { memory: 0.4 });
+    expect(one().trouble).toMatchObject({ what: 'cpu' });
+    // A line the person sets holds at once, and what is under it is not wrong any more.
+    servers.change('web-1', { lines: { cpu: 0.99 } });
+    expect(one().notes[0]).toMatchObject({ kind: 'back', what: 'cpu', line: 0.9 });
+    expect(one().trouble).toMatchObject({ what: 'memory', under: expect.any(String) as string });
+  });
+
+  test('before it is told, a moment under its line does not begin the time anew, and moments over it do not add up', async () => {
+    const { news, now, one, pass, read, state } = await withLoad();
+    const began = now().getTime();
+    for (let n = 0; n < 3; n += 1) {
+      await read(0.97);
+      await read(0.5);
+      pass(LASTS_MS.cpu - 1000);
+      await read(0.51);
+    }
+    await read(0.97);
+    expect(news).toEqual([]);
+    expect(state('web-1')).toBe('ok');
+    const over = now().getTime();
+    pass(LASTS_MS.cpu - 60_000);
+    await read(0.96);
+    await read(0.5);
+    await read(0.97);
+    expect(news).toEqual([]);
+    pass(60_000);
+    await until(() => state('web-1') === 'over');
+    expect(news).toEqual(['web-1 over cpu']);
+    const since = Date.parse(one().trouble!.since);
+    expect(since).toBeGreaterThan(began + 2 * LASTS_MS.cpu);
+    expect(since).toBeLessThanOrEqual(over);
   });
 
   test('the ports its programs take connections at are read when they are asked for, and forgotten with the connection', async () => {
@@ -345,6 +454,9 @@ describe('the servers', () => {
       await until(() => state('db') === 'over');
       pass(5 * 60_000);
       await until(() => kinds(servers, 'db').filter((kind) => kind === 'over').length === n + 2);
+      // It is read before the clock leaps again: two such leaps at once are a time it was not watched.
+      const { up } = servers.one('db')!;
+      await until(() => servers.one('db')!.up !== up);
     }
     expect(asked).toHaveLength(CHECKS_A_DAY);
     expect(asked.slice(1).every((one) => one === 'db over')).toBe(true);

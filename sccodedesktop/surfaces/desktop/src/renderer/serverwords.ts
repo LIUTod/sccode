@@ -114,6 +114,8 @@ export function troubleTitle({ trouble, readings }: Pick<ServerView, 'trouble' |
   const time = lasted(trouble.since);
   if (trouble.what === 'service') return t('{what} {name} 异常，已持续 {time}', { what: kindOf(trouble.of), name: trouble.name, time });
   const reading = readings.find(({ id }) => id === trouble.what);
+  // Under its line again, and not for long enough yet to be well.
+  if (trouble.under !== undefined && reading !== undefined) return t('{name}超过 {n}，{time}前回落', { name: NAMES[trouble.what](), n: share(reading.line), time: lasted(trouble.under) });
   return t('{name} {now}，已持续 {time}', { name: NAMES[trouble.what](), now: reading === undefined ? '' : share(reading.of), time });
 }
 export function troubleWords({ trouble, readings }: Pick<ServerView, 'trouble' | 'readings'>): string {

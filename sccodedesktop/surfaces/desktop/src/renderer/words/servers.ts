@@ -116,6 +116,7 @@ export const words: Readonly<Record<string, string>> = {
   容器: 'Container',
   '{what} {name} 异常，已持续 {time}': '{what} {name} has failed, for {time}',
   '{name} {now}，已持续 {time}': '{name} at {now} for {time}',
+  '{name}超过 {n}，{time}前回落': '{name} over {n}, back under it {time} ago',
   '{why}，已持续 {time}': '{why}, for {time}',
   '{why} · {time}': '{why} · {time}',
   '阈值 {n}。': 'Threshold {n}. ',
