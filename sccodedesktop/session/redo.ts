@@ -38,7 +38,7 @@ import { outcomes } from '@sccode/ruler/outcomes';
 import { judgeRedo, together, type Came, type RedoneTask, type RunCount } from '@sccode/ruler/redo';
 
 import { asItWas, away, keepRecords, runsOf, type AsItWas } from './asitwas.ts';
-import { file as foldersFile, type Folder } from './foldersknown.ts';
+import { file as foldersFile, formerly, nowAt, type Folder } from './foldersknown.ts';
 import { pathsOf, projectNotesFile } from './prompt.ts';
 import type { Run } from './repositoryground.ts';
 import type { Session } from './session.ts';
@@ -240,7 +240,10 @@ interface Task {
   readonly session: string;
   readonly turn: number;
   readonly words: string;
+  /** Where the project is now. */
   readonly project: string;
+  /** Its folder by every path it goes by, or went by. */
+  readonly names: readonly string[];
   readonly was: RunCount;
   /** What of it the runs have not, in words. */
   readonly notes: readonly string[];
@@ -284,8 +287,13 @@ async function inTurn<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T
   }
 }
 
+/** Where a text names one of these folders, or what is in it; not one beside it whose name begins alike. */
+const naming = (folders: readonly string[]): RegExp => {
+  const longestFirst = [...new Set(folders.flatMap((one) => [one, slashed(one)]))].sort((a, b) => b.length - a.length);
+  return new RegExp(`(?:${longestFirst.map((one) => one.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('|')})(?![\\w-]|\\.\\w)`, 'g');
+};
 /** Paths of the project named in a text lead to the same place in the copy. */
-const moved = (text: string, from: readonly string[], to: string): string => from.reduce((all, one) => all.replaceAll(one, to).replaceAll(slashed(one), slashed(to)), text);
+const moved = (text: string, from: readonly string[], to: string): string => text.replace(naming(from), (one) => (from.includes(one) ? to : slashed(to)));
 
 /** A record as counts: every turn of it, for what a command left running brings about is part of the work. */
 export function countOf(lines: readonly Line[], more = 0): RunCount {
@@ -335,12 +343,17 @@ export function openRedo(setup: RedoSetup): Redo {
     const store = join(folder.dir, 'snapshots');
     if (start?.kind !== 'snapshot' || !existsSync(store)) throw new Not('there is no snapshot of the project as that turn began');
     if (start.also !== undefined && start.also.length > 0) throw new Not(`that session worked in folders beside the project too (${start.also.map((one) => one.folder).join(', ')}), and those are not copied`);
-    if (!existsSync(head.project)) throw new Not(`${head.project} is not there any more`);
+    // Renamed or moved since, it is still that project.
+    const project = nowAt(home, head.project);
+    if (!existsSync(project)) throw new Not(`${head.project} is not there any more`);
+    // Where something else is by now, a path it had means that.
+    const names = [...new Set([project, real(project), ...[head.project, ...formerly(home, project)].filter((one) => !existsSync(one) || real(one) === real(project))])];
     return {
       session,
       turn,
       words: its.words,
-      project: head.project,
+      project,
+      names,
       was: countOf(lines.slice(lines.findIndex((line) => line.kind === 'turn-start' && line.n === turn), lines.findLastIndex((line) => line.kind === 'turn-end' && line.n === turn) + 1)),
       notes: [...(its.after === 0 ? [] : ['the words were said in the middle of a conversation: the runs have the words alone']), ...(its.interjected === 0 ? [] : [`the person said more while it ran (${String(its.interjected)} times): the runs have the first words alone`])],
       then: { at: its.at, store, tree: start.tree, ...(start.hidden === undefined ? {} : { hidden: start.hidden }) },
@@ -374,12 +387,12 @@ export function openRedo(setup: RedoSetup): Redo {
     const root = join(place, 'home');
     await away(root);
     const its = openHome(root, existsSync(home.seed) ? readFileSync(home.seed, 'utf8') : '');
-    const names = [...new Set([task.project, real(task.project)])];
+    const { names } = task;
     for (const [from, to] of [[join(home.notes, 'person.md'), join(its.notes, 'person.md')], [join(home.notes, 'self.md'), join(its.notes, 'self.md')], [projectNotesFile(home, task.project), projectNotesFile(its, copy.project)]] as const) {
       if (existsSync(from)) writeFileSync(to, moved(readFileSync(from, 'utf8'), names, copy.project));
     }
     // To a run the copy is the project: what is for this one alone names it by a path it goes by here.
-    const paths = [...new Set([...names, ...names.flatMap((one) => pathsOf(home, one))])];
+    const paths = [...new Set([...names, ...pathsOf(home, task.project), ...pathsOf(home, real(task.project))])];
     writeFileSync(foldersFile(its), JSON.stringify({ [real(copy.project)]: { is: '', was: paths } satisfies Folder }));
     // A link stays one: what it leads to is judged by the run's own lock, when it is read.
     const kept = { recursive: true, dereference: false, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE };
@@ -455,7 +468,7 @@ export function openRedo(setup: RedoSetup): Redo {
     const late = setTimeout(stop, RUN_MS);
     try {
       session.setBudget(Math.min(PURSE.most, Math.max(PURSE.least, task.was.tokens * PURSE.times)));
-      if (!signal.aborted) await over(session, moved(task.words, [...new Set([task.project, real(task.project)])], copy.project), Date.now() + RUN_MS);
+      if (!signal.aborted) await over(session, moved(task.words, task.names, copy.project), Date.now() + RUN_MS);
     } finally {
       clearTimeout(late);
       signal.removeEventListener('abort', stop);
@@ -478,7 +491,7 @@ export function openRedo(setup: RedoSetup): Redo {
       opened: one !== undefined && all.flat().some((line) => line.kind === 'call' && ((text) => text.includes(names) && /skill\.md/i.test(text))(JSON.stringify(line.args ?? {}).replaceAll('\\\\', '/'))),
       refused: all.flatMap(refusedIn),
       had: tried.flatMap((other) => ((lines) => (other === one || lines.length === 0 ? [] : [{ name: other.name, lines }]))(linesOf(other).filter((line) => back.includes(line) && !own.includes(line)))),
-      strayed: all.flat().some((line) => line.kind === 'call' && ((text) => [task.project, slashed(task.project)].some((path) => new RegExp(`${path.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}(?![\\w.-])`).test(text)))(JSON.stringify(line.args ?? {}).replaceAll('\\\\', '\\'))),
+      strayed: all.flat().some((line) => line.kind === 'call' && JSON.stringify(line.args ?? {}).replaceAll('\\\\', '\\').search(naming([task.project, real(task.project)])) >= 0),
       ...(last?.ended === 'failed' ? { failed: (why?.kind === 'turn-end' ? why.error : undefined) ?? 'it did not answer' } : {}),
     };
   };

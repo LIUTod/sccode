@@ -1,7 +1,7 @@
 /** An earlier task done again in copies of its project, without a skill and with it: what the runs find there, what is kept of them, and what is not done again. A played model, real git. */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -59,8 +59,8 @@ const skill = (at: string, name: string, says: string, of?: string): string => {
   return join(at, name);
 };
 
-/** A person's session that did the task, and another that asks for it to be done again. */
-async function setup(ways: Readonly<Record<string, Way>> = {}, more: { readonly words?: string; readonly before?: (home: Home, project: string) => void; readonly without?: Way; readonly asking?: Partial<SessionSetup> } = {}) {
+/** A person's session that did the task, and another that asks for it to be done again; `then`: done between the two, and gives where that one is. */
+async function setup(ways: Readonly<Record<string, Way>> = {}, more: { readonly words?: (project: string) => string; readonly before?: (home: Home, project: string) => void; readonly then?: (project: string) => string; readonly without?: Way; readonly asking?: Partial<SessionSetup> } = {}) {
   const root = real(mkdtempSync(join(tmpdir(), 'sccode-redo-')));
   made.push(root);
   writeFileSync(join(root, 'gitconfig'), '[user]\n\tname = Person\n\temail = person@example.invalid\n[init]\n\tdefaultBranch = main\n');
@@ -90,9 +90,9 @@ async function setup(ways: Readonly<Record<string, Way>> = {}, more: { readonly 
   const opening = { home, project, model, modelName: 'played', confinement: notShutIn, shell: posixShell, env, timeZone: 'UTC' };
   const before = openSession(opening);
   open.push(before);
-  expect(await before.send(more.words ?? TASK)).toEqual({ reason: 'done' });
+  expect(await before.send(more.words?.(project) ?? TASK)).toEqual({ reason: 'done' });
   await before.close();
-  const asks = openSession({ ...opening, ...more.asking });
+  const asks = openSession({ ...opening, project: more.then?.(project) ?? project, ...more.asking });
   open.push(asks);
   /** Has the asking session call it; gives what the call printed. */
   const redo = async (args: Record<string, unknown>): Promise<string> => {
@@ -296,6 +296,36 @@ describe('a task done again', () => {
       }
     }
     expect(redone(home)).toHaveLength(3);
+  });
+
+  it('a project renamed since: done again as it is known now, and by whatever path it is named, the copy is meant; a folder beside it is not', async () => {
+    let now = '';
+    const { home, project, asks, redo, requests } = await setup(
+      { 'open-gate': opens('open-gate', ['echo more >> notes.txt; : > ready; ./gradlew test']) },
+      {
+        words: (project) => `Add a line to ${project}/notes.txt and run the tests in ${project}. The one in ${project}-old, and ${project}.bak, stay.`,
+        before: (home, project) => writeFileSync(join(home.notes, 'person.md'), `- Works in ${project}-2/web, once in ${project}.\n`),
+        then: (project) => (renameSync(project, `${project}-2`), (now = `${project}-2`)),
+      },
+    );
+    const given = skill(join(project, '..', 'drafts'), 'open-gate', 'Tests of this project pass only once the file ready exists.', project);
+    expect(await redo({ with: given, times: 2 })).toContain(`Not done again: ${project} is not there any more.`);
+    writeFileSync(foldersFile(home), JSON.stringify({ [now]: { is: '1 1', was: [project] } }));
+    const stood = readFileSync(join(now, 'notes.txt'), 'utf8');
+    const from = requests.length;
+    const text = await redo({ with: given, times: 2 });
+    expect(text).toMatch(/with open-gate: 2 steps .*, opened\n {2}better: /);
+    expect(text).not.toContain('named the project itself');
+    expect(redone(home).map((line) => [line.task.came, line.by])).toEqual([['better', asks.id]]);
+    const runs = requests.slice(from).filter(doesIt);
+    expect(runs.length).toBeGreaterThan(0);
+    for (const request of runs) {
+      const copy = /Add a line to (.*)[\\/]notes\.txt/.exec(textOf(request))![1]!;
+      expect(copy).toMatch(/redo-[0-9a-f]{8}[\\/]project-2$/);
+      expect(textOf(request)).toContain(`run the tests in ${copy}. The one in ${project}-old, and ${project}.bak, stay.`);
+      expect(toldOf(request)).toContain(JSON.stringify(`- Works in ${copy}/web, once in ${copy}.`).slice(1, -1));
+    }
+    expect([readFileSync(join(now, 'notes.txt'), 'utf8'), existsSync(project)]).toEqual([stood, false]);
   });
 
   it('what reaches beyond this computer is refused there, asks no one, and is said', async () => {
