@@ -363,6 +363,71 @@ describe('a model chosen whose window the conversation is over', () => {
     expect(session.lines().some((line) => line.kind === 'forgot')).toBe(false);
   });
 
+  it('while the one before writes a handoff, its memory being full: the next question is asked of the new one', async () => {
+    const main = scripted(say('Read.', { cost: { in: 190_000, out: 10 } }), async () => {
+      session.setModel(other, 'other (small)', 100_000);
+      return say('Handoff: read.');
+    });
+    const other = scripted(say('On it.'));
+    const { session } = start(main, undefined);
+    await session.send('Read it.');
+    expect(await session.send('Go on.')).toEqual({ reason: 'done' });
+    expect([main.asked.length, other.asked.length]).toEqual([2, 1]);
+    expect(words(other.asked[0]!)).toContain('Handoff: read.');
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  /** One that answers once, and is out of reach from then on. */
+  const outOfReach = (tokens: number, waits: () => void): Model & { readonly asked: Request[] } => {
+    const asked: Request[] = [];
+    return {
+      asked,
+      ask: (request, signal, live, wait) => {
+        asked.push(request);
+        if (asked.length === 1) return Promise.resolve(say('Read.', { cost: { in: tokens, out: 10 } }));
+        return new Promise((done) => {
+          live({ kind: 'retry', attempt: 1, since: '2026-01-01T10:00:00.000Z', inMs: 30_000, why: 'overloaded', reason: '529 · Overloaded' });
+          wait?.(() => undefined);
+          signal.addEventListener('abort', () => done({ said: [], calls: [], cost: {}, finish: 'stopped' }), { once: true });
+          waits();
+        });
+      },
+    };
+  };
+
+  it('while the one before is waited for to write a handoff: it is left, and the new one is asked at once', async () => {
+    for (const [window, asked, aside] of [[1_000_000, 1, false], [100_000, 2, true]] as const) {
+      let waits!: () => void;
+      const waiting = new Promise<void>((done) => (waits = done));
+      const main = outOfReach(190_000, waits);
+      const other = scripted(...(asked === 1 ? [] : [say('Handoff: read, in short.')]), say('On it.'));
+      const { session } = start(main, undefined);
+      await session.send('Read it.');
+      const turn = session.send('Go on.');
+      await waiting;
+      session.setModel(other, 'other (small)', window);
+      expect(await turn).toEqual({ reason: 'done' });
+      expect([main.asked.length, other.asked.length]).toEqual([2, asked]);
+      // One with room for it all needs no handoff.
+      expect(session.lines().some((line) => line.kind === 'forgot')).toBe(aside);
+      expect(check(session.lines()).broken).toEqual([]);
+    }
+  });
+
+  it('while a handoff the person asked for waits on the one before: the new one writes it', async () => {
+    let waits!: () => void;
+    const waiting = new Promise<void>((done) => (waits = done));
+    const other = scripted(say('Handoff: read, as asked.'));
+    const { session } = start(outOfReach(1_000, waits), undefined);
+    await session.send('Read it.');
+    session.compact('');
+    await waiting;
+    session.setModel(other, 'other (small)', 200_000);
+    await expect.poll(() => session.running).toBe(false);
+    expect(other.asked).toHaveLength(1);
+    expect(session.lines().find((line) => line.kind === 'forgot')).toMatchObject({ by: 'agent', note: expect.stringContaining('as asked') as string });
+  });
+
   it('no handoff could be written there either: the earlier part is set aside, and it goes on', async () => {
     const main = scripted(say('Read.', long));
     const small = scripted(refused, say('On it.'));

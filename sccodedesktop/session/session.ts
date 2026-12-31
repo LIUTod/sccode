@@ -1957,6 +1957,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     return countedOf(context).tokens ?? requestTokens(context, sizes(context.messages).reduce((sum, size) => sum + size, 0));
   };
 
+  /** Ends a handoff whose service is waited for, as another model is chosen: nothing is set aside then, and that one takes over. */
+  let leaving: AbortController | undefined;
   /** No handoff came of the last request for one: the next is made when the conversation takes so many tokens. A service that answers that it does not fit is not waited for. */
   let notBefore = 0;
   /** The models that wrote none when asked over the whole conversation: each is asked over the conversation in short from then on, and a new turn is no reason to ask sooner. What failed may work again by then. */
@@ -1973,11 +1975,12 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
    * was counted before it was asked. Where it does not fit, where the service will not have this request, or where the
    * model wrote none (it went on calling, or only thought), it is asked for over the conversation told in short
    * (`retold`), with no tools to call. Only of one that does not fit is the earlier part set aside without a handoff,
-   * when that gives none either, and not when the person asked or chose. Whatever else goes wrong leaves everything as
+   * when that gives none either, and not when the person asked. Whatever else goes wrong leaves everything as
    * it is (`'failed'`, with the reason; `'budget'`, spent while it was asked for), and it is asked for again
    * (`notBefore`).
    */
-  const handoff = async (signal: AbortSignal, live: (event: Live) => void, why: 'soon' | 'asked' | 'full', words?: string): Promise<TurnEnd | undefined> => {
+  const handoff = async (turn: AbortSignal, live: (event: Live) => void, why: 'soon' | 'asked' | 'full', words?: string): Promise<TurnEnd | undefined> => {
+    const signal = AbortSignal.any([turn, (leaving = new AbortController()).signal]);
     const tell = (text: string): number => write({ kind: 'said', who: 'app', text, handoff: true }).line;
     waitFor('step');
     /** Its text; how asking for it failed; or undefined when no words came. */
@@ -2460,7 +2463,11 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         notBefore = Math.min(notBefore, now + again());
         if (now < Math.max(roomIn(windowNow()), notBefore) || !worked()) return;
       }
-      await handoff(signal, live, asked ? 'asked' : over ? 'full' : why, words);
+      const end = await handoff(signal, live, asked ? 'asked' : over ? 'full' : why, words);
+      if (following === undefined || signal.aborted) return;
+      // Another was chosen meanwhile, and is the next asked: whether it has room is looked at anew. What the person asked for is still to be done where the one before was left.
+      if (asked && end?.reason === 'stopped') [roomAsked, roomWords] = [true, words];
+      await this.makeRoom('soon');
     },
     record: (fact) => void record(fact),
     async sure() {
@@ -2497,7 +2504,15 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   /** A turn the person began to set the working memory aside (`words`: what they said to keep): the handoff, and nothing else. */
   const handoffTurn = async (n: number, after: number, signal: AbortSignal, words: string): Promise<TurnEnd> => {
     write({ kind: 'turn-start', n, after, by: 'person' });
-    const outcome = await handoff(signal, (event) => emit({ kind: 'live', event }), 'asked', words).catch((error: unknown): TurnEnd => ({ reason: 'failed', error: error instanceof Error ? error.message : String(error) }));
+    const work = async (): Promise<TurnEnd | undefined> => {
+      for (;;) {
+        const end = await handoff(signal, (event) => emit({ kind: 'live', event }), 'asked', words);
+        if (end?.reason !== 'stopped' || signal.aborted || following === undefined) return end;
+        // The one it waited for was left for another: that one writes it.
+        takeUp();
+      }
+    };
+    const outcome = await work().catch((error: unknown): TurnEnd => ({ reason: 'failed', error: error instanceof Error ? error.message : String(error) }));
     const end: TurnEnd = outcome ?? { reason: 'done' };
     write({ kind: 'turn-end', n, reason: end.reason, ...(end.reason === 'stopped' ? { by: 'person' as const } : {}), ...(end.error === undefined ? {} : { error: end.error }) });
     return end;
@@ -2947,7 +2962,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       chosen = label;
       if (running === undefined) takeUp();
       // The one it goes on from may be waited for up to ten minutes: the question is asked of this one instead.
-      else if (askNow !== undefined) breakOff?.abort();
+      else if (askNow !== undefined) for (const wait of [breakOff, leaving]) wait?.abort();
       set('model', label, by);
     },
     window: () => limits.of(next().speaking, next().window),
