@@ -212,7 +212,7 @@ export const EN: Readonly<Record<string, string>> = {
   添加: 'Add',
   '图片、文件和功能（也可拖入或粘贴截图，或在开头输入 /）': 'Images, files and commands (or drag files in, paste a screenshot, or type / at the start)',
   '把此前的内容压缩为摘要；完整记录保留': 'Condenses earlier content into a summary; the full record is kept',
-  '新会话继续': 'Continue in a new session',
+  '新会话继续': 'New session from here',
   '新会话继续|acts': 'New session from here',
   '在新会话中继续：带上此前的对话，这条消息放入输入框，可修改后发送；本会话和文件不变': 'Continue in a new session: it takes the earlier conversation along, and this message goes into the input box to be changed and sent; this session and the files stay as they are',
   '新会话包含到此为止的对话': 'A new session that includes the conversation so far',
