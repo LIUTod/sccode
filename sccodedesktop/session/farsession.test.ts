@@ -167,7 +167,7 @@ describe.skipIf(!canBeFar)('a session whose project lies on a server', () => {
     expect(session.servers()).toEqual(['web-1']);
     expect(await session.addFolder(tmpdir())).toBeDefined();
     // Another server that took the name and address of none is not the one the project is on.
-    all[0] = { ...all[0]!, address: 'root@198.51.100.7', added: '2026-12-31T00:00:00Z' };
+    all[0] = { ...all[0]!, address: 'root@198.51.100.7', added: new Date(Date.now() + 1000).toISOString() };
     expect(session.servers()).toEqual([]);
   }, 20_000);
 
