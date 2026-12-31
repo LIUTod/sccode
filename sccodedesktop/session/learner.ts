@@ -22,10 +22,11 @@ import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { tokensOf, type Line } from '@sccode/home/format';
-import { AS_IT_IS, farAt, growthNow, keepGrowth, readGrowth, readRecord, sessionFolder, type AsideLine, type FoundLine, type History, type Home, type LearningLine, type LearntLine } from '@sccode/home/store';
+import { AS_IT_IS, farAt, growthNow, keepGrowth, listSessions, readGrowth, readRecord, sessionFolder, type AsideLine, type FoundLine, type History, type Home, type LearningLine, type LearntLine } from '@sccode/home/store';
 import type { TurnEnd } from '@sccode/kernel';
 
 import { bringBack, turnIn } from './aside.ts';
+import { runsOf } from './asitwas.ts';
 import { dayIn } from './clock.ts';
 import { commandsIn, goesOn } from './doing.ts';
 import { friction, newSince, type Friction } from './friction.ts';
@@ -38,6 +39,7 @@ import { waitsForYes } from './skillbook.ts';
 import { readSkill } from './skills.ts';
 import { openFound, type Branch } from './tree.ts';
 import { personTurns, readTurns, turnOf } from './turns.ts';
+import { spentFor } from './usage.ts';
 
 /** So long after the last turn it takes the person to be away. The look back over a session comes after ten minutes (`reviews.ts`), so its notes are in the account by then. */
 export const IDLE_MS = 20 * 60_000;
@@ -206,19 +208,24 @@ export function openLearner(setup: LearnerSetup): Learner {
     }
   };
 
-  /** A session's lines and its members', and what they spent, as the records have them. */
-  const recorded = (id: string): { readonly ids: ReadonlySet<string>; readonly lines: readonly Line[]; readonly tokens: number } => {
-    const read = (one: string): readonly Line[] => {
-      try {
-        return readRecord(sessionFolder(home, one)).lines;
-      } catch {
-        return [];
-      }
-    };
-    const own = read(id);
+  const read = (of: Home, one: string): readonly Line[] => {
+    try {
+      return readRecord(sessionFolder(of, one)).lines;
+    } catch {
+      return [];
+    }
+  };
+  const tokensIn = (lines: readonly Line[]): number => lines.reduce((all, line) => (line.kind === 'model' ? all + tokensOf(line) : all), 0);
+  /** What the tasks a session had done again spent, and its searches with a model's service: in no line of its own. */
+  const spentBeside = (id: string): number => {
+    const runs = runsOf(home, id);
+    return (existsSync(runs.sessions) ? listSessions(runs).reduce((all, one) => all + tokensIn(read(runs, one)), 0) : 0) + spentFor(home, id, '');
+  };
+  /** A session's lines and its members', as the records have them. */
+  const recorded = (id: string): { readonly ids: ReadonlySet<string>; readonly lines: readonly Line[] } => {
+    const own = read(home, id);
     const members = new Set([...own.flatMap((line) => (line.kind === 'result' && line.session !== undefined ? [line.session] : [])), ...(run?.opened.session.id === id ? run.opened.session.members().map((one) => one.session) : [])]);
-    const lines = [...own, ...[...members].flatMap(read)];
-    return { ids: new Set([id, ...members]), lines, tokens: lines.reduce((all, line) => (line.kind === 'model' ? all + tokensOf(line) : all), 0) };
+    return { ids: new Set([id, ...members]), lines: [...own, ...[...members].flatMap((one) => read(home, one))] };
   };
 
   /** The skills' folders, each by what of it was last written. */
@@ -324,7 +331,8 @@ export function openLearner(setup: LearnerSetup): Learner {
   /** Keeps what came of a run. */
   const close = async (began: LearningLine, how: Pick<LearntLine, 'ended' | 'stopped'>, its?: Run): Promise<void> => {
     const { session } = began;
-    const { ids, lines, tokens } = recorded(session);
+    const { ids, lines } = recorded(session);
+    const tokens = tokensIn(lines) + spentBeside(session);
     if (its !== undefined) await history.keep(`changes found after turn ${String(its.opened.session.lines().findLast((line) => line.kind === 'turn-start')?.n ?? 1)} of session ${session}`);
     if (its !== undefined) await wrote(its);
     const pages = began.web ? pagesIn(lines) : [];
@@ -509,7 +517,8 @@ export function openLearner(setup: LearnerSetup): Learner {
       if (turnedOff) return stop('off');
       if (!web && run.web) return stop('way');
       const { session } = run.opened;
-      const left = cap - spent();
+      // What it spent is off the day's tokens also when it began the day before.
+      const left = cap - spent() - (day(run.at) === day(now().toISOString()) ? 0 : spentIn(run));
       if (left <= 0) return stop('off');
       run.before = spentIn(run);
       session.setBudget(left);

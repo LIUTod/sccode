@@ -789,7 +789,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       ...(learning === undefined ? {} : { learning, cleanBrowser: true as const }),
       book,
       meant: lookFor,
-      hostedSearch: hostedSearch({ home, model: () => entry.name, project: projectPath, day: () => dayIn(setup.timeZone ?? localZone(), setup.now?.() ?? new Date()) }),
+      hostedSearch: hostedSearch({ home, model: () => entry.name, project: projectPath, day: () => dayIn(setup.timeZone ?? localZone(), setup.now?.() ?? new Date()), session: () => session!.id, ...(setup.now === undefined ? {} : { now: setup.now }) }),
       terminals,
       ...(setup.shell === undefined ? {} : { shell: setup.shell }),
       ...(setup.env === undefined ? {} : { env: setup.env }),

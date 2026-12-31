@@ -5,7 +5,7 @@
  * session's name) is in no record, so it is noted aside (`derived/spent.jsonl`) and counted with the rest.
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Home } from '@sccode/home/store';
@@ -19,6 +19,9 @@ export interface OwnSpent {
   readonly day: string;
   /** What for (`noteSpent`). */
   readonly what?: string;
+  /** The session it was asked for, when it was for one, and the moment: it counts in that one's budget (`spentFor`). */
+  readonly session?: string;
+  readonly at?: string;
   readonly model: string;
   readonly project?: string;
   readonly spent: Spent;
@@ -118,7 +121,7 @@ export function usageOf(digests: readonly Digest[], setup: UsageSetup): UsageVie
 const spentFile = (home: Home): string => join(home.derived, 'spent.jsonl');
 
 /** Notes what a question of sccode's own cost, and what it was for. */
-export function noteSpent(home: Home, entry: { readonly day: string; readonly what: string; readonly model: string; readonly project?: string; readonly cost: Cost }): void {
+export function noteSpent(home: Home, entry: { readonly day: string; readonly what: string; readonly session?: string; readonly at?: string; readonly model: string; readonly project?: string; readonly cost: Cost }): void {
   const { cost, ...rest } = entry;
   const spent = plus([0, 0, 0, 0, 0], cost);
   if (all(spent) === 0 && spent[5] === undefined) return;
@@ -138,4 +141,15 @@ export function readSpent(home: Home): OwnSpent[] {
         return [];
       }
     });
+}
+
+/** What was noted for a session, of each home: read again only once more was. */
+const forSessions = new Map<string, { readonly size: number; readonly lines: readonly OwnSpent[] }>();
+/** Tokens noted for a session at or after a moment (an ISO time; empty: ever). */
+export function spentFor(home: Home, session: string, since: string): number {
+  const file = spentFile(home);
+  const size = statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+  let had = forSessions.get(file);
+  if (had?.size !== size) forSessions.set(file, (had = { size, lines: readSpent(home).filter((line) => line.session !== undefined) }));
+  return had.lines.reduce((sum, line) => (line.session === session && (line.at ?? '') >= since ? sum + all(line.spent) : sum), 0);
 }

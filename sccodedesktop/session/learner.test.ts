@@ -15,7 +15,9 @@ import { openHost, type Host, type HostSetup } from './host.ts';
 import { IDLE_MS, LEAST_TOKENS } from './learner.ts';
 import type { Notice, Request, Response as Given } from './protocol.ts';
 import type { FoundView, LearningView, LimbView } from './requests/learning.ts';
+import { runsOf } from './asitwas.ts';
 import { asCrashed, LONG_MS, pastSession, posixShell, until as came } from './testing.ts';
+import { noteSpent } from './usage.ts';
 
 vi.setConfig({ testTimeout: atLeast(60_000) });
 
@@ -443,6 +445,21 @@ describe('making way', () => {
     await until(() => sessionsBegun().length === 2);
   });
 
+  it('past midnight its tokens changed: what it spent by then is taken off them all the same', async () => {
+    const next = held();
+    const { ready, later, learnt, ask, asked, view } = world({ steps: [() => ({ ...shell('sccode list about'), cost: { in: 70_000, out: 0 } }), next.step, said('Not reached.')] });
+    await ready();
+    later(13 * 3600_000 + 50 * 60_000);
+    await until(() => asked.length === 2);
+    later(20 * 60_000);
+    // The new day has nothing spent on it yet.
+    expect((await ask<{ learning: LearningView }>({ kind: 'learning-set', cap: 100_000 })).learning).toMatchObject({ spent: 0 });
+    next.go({ ...shell('sccode list about'), cost: { in: 40_000, out: 0 } });
+    await until(() => learnt().length === 1);
+    expect(learnt()[0]).toMatchObject({ ended: 'budget', tokens: 110_000 });
+    expect((await view()).spent).toBe(0);
+  });
+
   it('turned off while one is made ready, none begins; one asked for with it off goes on when its tokens change', async () => {
     const { ready, learnt, ask, view, sessionsBegun } = world({ steps: [held().step] });
     await ready();
@@ -468,6 +485,11 @@ describe('making way', () => {
     await until(() => before.sessionsBegun().length === 1);
     const [session] = before.sessionsBegun() as [string];
     await until(() => before.asked.length === 1);
+    // A task it had done again, whose records lie beside its own.
+    const at = new Date(before.clock.at).toISOString();
+    const again = pastSession(runsOf(before.home, session), '20261228T102100Z-0001', { kind: 'session', at, format: 1, id: '20261228T102100Z-0001', project: before.project, app: 'test', parent: null, from: null });
+    again.append({ kind: 'model', at, n: 1, model: 'main (m)', in: 30_000, out: 1000 } as never);
+    again.close();
     keepGrowth(before.home, { kind: 'held', at: new Date(before.clock.at).toISOString(), session, skill: 'gone' });
     const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-learner-')));
     made.push(root);
@@ -477,7 +499,7 @@ describe('making way', () => {
     expect(after.host.carryOn(new Date(before.clock.at))).toEqual([]);
     await after.ready();
     await until(() => after.learnt().length === 1);
-    expect(after.learnt()[0]).toMatchObject({ session, ended: 'stopped', stopped: 'lost' });
+    expect(after.learnt()[0]).toMatchObject({ session, ended: 'stopped', stopped: 'lost', tokens: 31_000 });
     expect(growthNow(after.home).held.size).toBe(0);
     expect(after.host.carryOn(new Date(before.clock.at))).toEqual([]);
   });
@@ -487,10 +509,13 @@ describe('making way', () => {
     await before.ready();
     before.later(IDLE_MS);
     await until(() => before.asked.length === 1);
+    // What the search of the model's service used while it was at work, and one of another session.
+    for (const session of [before.sessionsBegun()[0]!, '20261227T100000Z-aaaa']) noteSpent(before.home, { day: '2026-12-28', what: 'search', session, at: new Date(before.clock.at).toISOString(), model: 'main', cost: { in: 4000, out: 500 } });
+    expect((await before.view()).spent).toBe(4500);
     await before.host.close();
     const after = world({ root: before.root });
     expect((await after.view()).runs).toMatchObject([{ session: before.sessionsBegun()[0], ended: 'stopped', made: [] }]);
-    expect(after.learnt()).toMatchObject([{ stopped: 'lost' }]);
+    expect(after.learnt()).toMatchObject([{ stopped: 'lost', tokens: 4500 }]);
   });
 });
 

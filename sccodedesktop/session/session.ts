@@ -72,6 +72,7 @@ import { putBackNews, takingBack, type TakeBack, type TakenBack } from './takeba
 import { countedOf, messageTokens, requestTokens, roughTokens } from './tokens.ts';
 import { spokenAfter, type Spoken } from './spoken.ts';
 import { partsOf, transcript, type TurnView } from './transcript.ts';
+import { spentFor } from './usage.ts';
 import { answersSaid, ASK_NO_ONE, ASK_SKIPPED, type Answers } from './words.ts';
 
 export interface SessionSetup {
@@ -2025,8 +2026,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const its = spending(writer.lines());
     return (its.at(-1)?.sum ?? 0) - (its[upTo(its, from) - 1]?.sum ?? 0);
   };
-  /** What its members, the side questions asked of it and the tasks it had done again spent from that moment on. */
-  const besideSince = (from: number): number => (crew?.spentSince(momentOf(from)) ?? 0) + sidesSpentSince(setup.home, id, momentOf(from)) + (redo?.spentSince(momentOf(from)) ?? 0);
+  /** What its members, the side questions asked of it, the tasks it had done again and the searches of a model's service spent from that moment on. */
+  const besideSince = (from: number): number => (crew?.spentSince(momentOf(from)) ?? 0) + sidesSpentSince(setup.home, id, momentOf(from)) + (redo?.spentSince(momentOf(from)) ?? 0) + spentFor(setup.home, id, momentOf(from));
   /** Tokens spent since the budget was set, side questions counted in: the person's purse, not a goal's. */
   const spent = (): number => (budget === undefined ? 0 : ownSince(budget.from) + besideSince(budget.from));
   /** What a goal has used by now, the turn at work with it. */

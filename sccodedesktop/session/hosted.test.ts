@@ -11,7 +11,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { takeAway } from '../hands/testing.ts';
 import { atLeast } from '../limits.ts';
 import { hostedSearch } from './hosted.ts';
-import { APP_SEED, openSession } from './session.ts';
+import { APP_SEED, openSession, type Session } from './session.ts';
 import { posixShell } from './testing.ts';
 import { readSpent } from './usage.ts';
 
@@ -60,6 +60,42 @@ describe('the search of a model\'s service', () => {
     writeFileSync(home.models, '{');
     expect(search()).toBeUndefined();
   });
+});
+
+it('what a search used counts in the budget of the session it was for, opened again too', { timeout: atLeast(60_000) }, async () => {
+  const { home } = setup({ main: messages }, 'main');
+  const usage = { input_tokens: 900, output_tokens: 40 };
+  vi.stubGlobal('fetch', async (url: string | URL) =>
+    String(url).startsWith('https://one.example') ? new Response(JSON.stringify({ model: 'claude-made-up', content: [{ type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: 'https://docs.example/', title: 'Docs' }] }], usage })) : new Response('<form id="challenge-form">', { status: 202 }),
+  );
+  const project = join(home.root, '..', 'project');
+  mkdirSync(project);
+  const steps: Answer[] = [{ said: [], calls: [{ tool: 'shell', args: { command: `sccode call web.search '{"query":"tray"}'` } }], cost: { in: 10, out: 0 }, finish: 'calls' }];
+  const model: Model = { ask: async () => steps.shift() ?? { said: [{ type: 'text', text: 'Found.' }], calls: [], cost: { in: 10, out: 0 }, finish: 'end' } };
+  const begin = (id?: string): Session => {
+    const session: Session = openSession({
+      home,
+      project,
+      model,
+      ...(id === undefined ? {} : { id }),
+      snapshots: false,
+      shell: posixShell,
+      confinement: { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] },
+      env: { ...process.env, SCCODE_BROWSER: process.execPath },
+      hostedSearch: hostedSearch({ home, model: () => 'main', project, day: () => '2026-01-02', session: () => session.id }),
+    });
+    return session;
+  };
+  const session = begin();
+  session.setBudget(500);
+  // Ten of its own, and then more than there is with the search.
+  expect(await session.send('look for it')).toMatchObject({ reason: 'budget' });
+  expect(session.spent()).toEqual({ all: 950, beside: 940, limit: 500 });
+  await session.close();
+  const again = begin(session.id);
+  expect(again.spent()).toMatchObject({ all: 950, beside: 940 });
+  await again.close();
+  expect(readSpent(home)).toMatchObject([{ day: '2026-01-02', what: 'search', session: session.id, spent: [900, 40, 0, 0, 1] }]);
 });
 
 it('in a session, web.search asks it when the search page is a check', { timeout: atLeast(60_000) }, async () => {

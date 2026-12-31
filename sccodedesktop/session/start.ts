@@ -65,7 +65,7 @@ export function startSession(start: Start): { session: Session; home: Home; mode
     return found;
   };
   // By the home's settings: those of another file are not looked at here.
-  const hosted = start.models === undefined ? { hostedSearch: hostedSearch({ home, model: () => name, project: rest.project, day: () => dayIn(rest.timeZone ?? localZone(), new Date()) }) } : {};
-  const session = openSession({ ...rest, ...hosted, home, meant: look, standIn, modelName: `${name} (${chosen.model})`, model: connected.model, ...(connected.window === undefined ? {} : { window: connected.window }) });
+  const hosted = start.models === undefined ? { hostedSearch: hostedSearch({ home, model: () => name, project: rest.project, day: () => dayIn(rest.timeZone ?? localZone(), new Date()), session: () => session.id }) } : {};
+  const session: Session = openSession({ ...rest, ...hosted, home, meant: look, standIn, modelName: `${name} (${chosen.model})`, model: connected.model, ...(connected.window === undefined ? {} : { window: connected.window }) });
   return { session, home, model: `${name} (${chosen.model})` };
 }
