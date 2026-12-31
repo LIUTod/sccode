@@ -7,7 +7,8 @@
  * the computer woken), when the account (`friction.ts`) holds something that came since it was last looked at, on mains power, and with enough of the day's tokens left. It
  * makes way: a turn of the person's anywhere ends it, and so does the last window closing when nothing is to go on
  * without one; the same account is begun with again then. Asked for by the person it begins at once, and goes on beside
- * their work until they stop it. Turned off, either ends.
+ * their work until they stop it. Turned off, either ends. Its session may be open in a window: from the first turn the
+ * person begins there the run is over, and what is made in it is theirs (`theirs`).
  *
  * One mechanism, one product, so that nothing is done twice: a correction a draft of the standing instructions was made
  * from is not new here (`Friction.drafted`), a task a schedule does or is offered for is not in the account, and a
@@ -64,6 +65,8 @@ export interface LearnOpening {
   readonly pages: { opened: boolean };
   /** A call of its, or of a member's, changed skills. */
   readonly wrote: () => void | Promise<void>;
+  /** Whether the person has begun a turn in it: the run is over, and what is made from then on is theirs. */
+  readonly theirs: () => boolean;
 }
 export interface LearnOpened {
   readonly session: Session;
@@ -128,9 +131,19 @@ interface Run {
   readonly wrote: Set<string>;
   /** Spent before its budget was last set. */
   before: number;
+  /** The person has begun a turn in its session. */
+  theirs: boolean;
   stopped?: NonNullable<LearntLine['stopped']>;
   end?: TurnEnd;
   settling?: Promise<void>;
+}
+
+type TurnStart = Extract<Line, { readonly kind: 'turn-start' }>;
+/** What a run was, as the records have it: its session's turns until the person began one there, and its members'. */
+interface Recorded {
+  readonly lines: readonly Line[];
+  /** Whether a turn is one of these. */
+  readonly has: (turn: { readonly session: string; readonly turn: number } | undefined) => boolean;
 }
 
 /** Whether what a session was at until then was learning: with no turn of its after that kept as learnt, or cut off before it was kept. */
@@ -205,8 +218,8 @@ export function openLearner(setup: LearnerSetup): Learner {
   /** What could not be put back as its run ended: tried again as the program starts, and before the next run. */
   const loose = async (): Promise<void> => {
     for (const session of new Set([...growthNow(home).held.values()].map((one) => one.session))) {
-      const { ids, lines } = recorded(session);
-      await offer(session, ids, pagesIn(lines));
+      const its = recorded(session);
+      await offer(session, its, pagesIn(its.lines));
     }
   };
 
@@ -223,11 +236,12 @@ export function openLearner(setup: LearnerSetup): Learner {
     const runs = runsOf(home, id);
     return (existsSync(runs.sessions) ? listSessions(runs).reduce((all, one) => all + tokensIn(read(runs, one)), 0) : 0) + spentFor(home, id, '');
   };
-  /** A session's lines and its members', as the records have them. */
-  const recorded = (id: string): { readonly ids: ReadonlySet<string>; readonly lines: readonly Line[] } => {
-    const own = read(home, id);
+  const recorded = (id: string): Recorded => {
+    const all = read(home, id);
+    const theirs = all.find((line): line is TurnStart => line.kind === 'turn-start' && line.by === 'person');
+    const own = theirs === undefined ? all : all.slice(0, all.indexOf(theirs));
     const members = new Set([...own.flatMap((line) => (line.kind === 'result' && line.session !== undefined ? [line.session] : [])), ...(run?.opened.session.id === id ? run.opened.session.members().map((one) => one.session) : [])]);
-    return { ids: new Set([id, ...members]), lines: [...own, ...[...members].flatMap((one) => read(home, one))] };
+    return { has: (turn) => turn !== undefined && (turn.session === id ? theirs === undefined || turn.turn < theirs.n : members.has(turn.session)), lines: [...own, ...[...members].flatMap((one) => read(home, one))] };
   };
 
   /** The skills' folders, each by what of it was last written. */
@@ -250,9 +264,9 @@ export function openLearner(setup: LearnerSetup): Learner {
    * Whether a version is said to be another's than the run's: the person's, a change brought in, or another session's.
    * Whichever keep comes first after a write takes it, and not each says whose it is: what no one is named for is the run's.
    */
-  const others = (message: string, ids: ReadonlySet<string>): boolean => {
-    const its = turnIn(message);
-    return its === undefined ? /^(?:the person |brought in from |the skill )/.test(message) : !ids.has(its.session);
+  const others = (message: string, its: Recorded): boolean => {
+    const turn = turnIn(message);
+    return turn === undefined ? /^(?:the person |brought in from |the skill )/.test(message) : !its.has(turn);
   };
   /**
    * Of the skills changed since it was last looked, those the run wrote. Once a page was asked for they are held back,
@@ -271,27 +285,27 @@ export function openLearner(setup: LearnerSetup): Learner {
         if (!held.has(skill)) keepGrowth(home, { kind: 'held', at: now().toISOString(), session: its.opened.session.id, skill, ...(before === undefined ? {} : { before }) });
       }
     }
-    const { ids } = recorded(its.opened.session.id);
+    const all = recorded(its.opened.session.id);
     const versions = await history.versions();
-    for (const skill of changed) if (!others(versions.get(`skills/${skill}`)?.[0]?.message ?? '', ids)) its.wrote.add(skill);
+    for (const skill of changed) if (!others(versions.get(`skills/${skill}`)?.[0]?.message ?? '', all)) its.wrote.add(skill);
   };
 
   /** What it wrote after asking for pages: kept as a version and offered, the folder as it was before. What cannot be put back now stays held. */
-  const offer = async (session: string, ids: ReadonlySet<string>, pages: FoundLine['pages']): Promise<FoundLine[]> => {
+  const offer = async (session: string, its: Recorded, pages: FoundLine['pages']): Promise<FoundLine[]> => {
     const offered: FoundLine[] = [];
-    const its = [...growthNow(home).held].filter(([, { session: by }]) => by === session);
-    if (its.length === 0) return offered;
+    const held = [...growthNow(home).held].filter(([, { session: by }]) => by === session);
+    if (held.length === 0) return offered;
     // Nothing is taken from the folder that the history does not have.
     const found = 'changes found before a skill was held back';
     await history.keep(found);
     if (history.why() !== undefined) return offered;
     const back = (skill: string, version: string): ReturnType<History['bring']> => bringBack(home, history, skill, version, waitsForYes(skill), asideBefore(skill, session), now);
-    for (const [skill, { before }] of its) {
+    for (const [skill, { before }] of held) {
       const over = (): void => keepGrowth(home, { kind: 'held', at: now().toISOString(), session, skill, over: true });
       const folder = join(home.skills, skill);
       const [last] = (await history.versions()).get(`skills/${skill}`) ?? [];
       // Back by now, or changed or removed by the person meanwhile: that stands.
-      if (last !== undefined && last.id !== before && others(last.message, ids)) {
+      if (last !== undefined && last.id !== before && others(last.message, its)) {
         over();
         continue;
       }
@@ -333,17 +347,17 @@ export function openLearner(setup: LearnerSetup): Learner {
   /** Keeps what came of a run. */
   const close = async (began: LearningLine, how: Pick<LearntLine, 'ended' | 'stopped'>, its?: Run): Promise<void> => {
     const { session } = began;
-    const { ids, lines } = recorded(session);
-    const tokens = tokensIn(lines) + spentBeside(session);
-    if (its !== undefined) await history.keep(`changes found after turn ${String(its.opened.session.lines().findLast((line) => line.kind === 'turn-start')?.n ?? 1)} of session ${session}`);
+    const all = recorded(session);
+    const tokens = Math.max(tokensIn(all.lines) + spentBeside(session), its === undefined ? 0 : spentIn(its));
+    if (its !== undefined) await history.keep(`changes found after turn ${String(its.opened.session.lines().findLast((line): line is TurnStart => line.kind === 'turn-start' && line.by !== 'person')?.n ?? 1)} of session ${session}`);
     if (its !== undefined) await wrote(its);
-    const pages = began.web ? pagesIn(lines) : [];
-    const offered = await offer(session, ids, pages);
+    const pages = began.web ? pagesIn(all.lines) : [];
+    const offered = await offer(session, all, pages);
     // As they were before by now: what it made of those is what is offered.
     const heldBack = new Set(readGrowth(home).flatMap((line) => (line.kind === 'held' && line.session === session ? [line.skill] : [])));
-    const made = (await setup.branches()).filter((one) => one.view.state !== 'cut' && ((one.made !== undefined && ids.has(one.made.session)) || (one.view.kind === 'skill' && ((skill) => its?.wrote.has(skill) === true && !heldBack.has(skill))(one.view.id.slice('skill:'.length))))).map((one) => ({ id: one.view.id, name: one.view.name }));
+    const made = (await setup.branches()).filter((one) => one.view.state !== 'cut' && (all.has(one.made) || (one.view.kind === 'skill' && ((skill) => its?.wrote.has(skill) === true && !heldBack.has(skill))(one.view.id.slice('skill:'.length))))).map((one) => ({ id: one.view.id, name: one.view.name }));
     const versions = await history.versions();
-    const written = new Set([...(its?.wrote ?? []), ...[...versions].flatMap(([folder, all]) => (all.some((one) => ids.has(turnIn(one.message)?.session ?? '')) ? [folder.slice('skills/'.length)] : []))]);
+    const written = new Set([...(its?.wrote ?? []), ...[...versions].flatMap(([folder, its]) => (its.some((one) => all.has(turnIn(one.message))) ? [folder.slice('skills/'.length)] : []))]);
     const stands = new Set([...made.flatMap((one) => (one.id.startsWith('skill:') ? [one.id.slice('skill:'.length)] : [])), ...offered.map((one) => one.skill)]);
     keepGrowth(home, {
       kind: 'learnt',
@@ -352,7 +366,7 @@ export function openLearner(setup: LearnerSetup): Learner {
       began: began.at,
       by: began.by,
       web: began.web,
-      tokens: its === undefined ? tokens : Math.max(tokens, spentIn(its)),
+      tokens,
       ...how,
       made: [...made, ...offered.map((one) => ({ name: one.name }))],
       dropped: [...written].filter((skill) => !stands.has(skill)).length,
@@ -360,10 +374,10 @@ export function openLearner(setup: LearnerSetup): Learner {
     });
   };
 
-  /** Whether the run is over: its turn ended, and nothing it left goes on or begins another. */
+  /** Whether the run is over: its turn ended, and nothing it left goes on or begins another, or the person began one there. */
   const look = (): void => {
     const its = run;
-    if (closed || its?.end === undefined || its.settling !== undefined || goesOn(its.opened.session, new Set())) return;
+    if (closed || its?.end === undefined || its.settling !== undefined || (!its.theirs && goesOn(its.opened.session, new Set()))) return;
     const { session } = its.opened;
     const { end, stopped } = its;
     // Ended by the program's closing: by the app, as the record has it.
@@ -446,15 +460,20 @@ export function openLearner(setup: LearnerSetup): Learner {
       });
       const its: { run?: Run } = {};
       const pages = { opened: false };
-      const opened = setup.open({ pages, project, by, title: writesChinese(turns) ? '自行学习' : 'Automatic learning', budget: left, web, wrote: async () => void (its.run !== undefined && (await wrote(its.run))) });
+      const opened = setup.open({ pages, project, by, title: writesChinese(turns) ? '自行学习' : 'Automatic learning', budget: left, web, wrote: async () => void (its.run !== undefined && (await wrote(its.run))), theirs: () => its.run?.theirs === true });
       if (opened === undefined) {
         if (by === 'person') throw new Error('sccode is closing');
         return;
       }
       const at = now().toISOString();
-      const mine: Run = { opened, at, by, on, web, pages, versions, marks: marksNow(), wrote: new Set(), before: 0 };
+      const mine: Run = { opened, at, by, on, web, pages, versions, marks: marksNow(), wrote: new Set(), before: 0, theirs: false };
       its.run = mine;
       run = mine;
+      opened.session.on((event) => {
+        // In a member of its only once the run is over: until then that one works for the run.
+        const heard = event.kind === 'member' && mine.settling !== undefined ? event.event : event;
+        if (heard.kind === 'fact' && heard.line.kind === 'turn-start' && heard.line.by === 'person') mine.theirs = true;
+      });
       keepGrowth(home, { kind: 'learning', at, session: opened.session.id, web, by });
       setup.changed();
       void opened.begin(words).then(
@@ -551,14 +570,14 @@ export function openLearner(setup: LearnerSetup): Learner {
       await begin('app').catch(() => undefined);
     },
     heard(session, event) {
+      const begins = event.kind === 'fact' && event.line.kind === 'turn-start' && event.line.by === 'person';
+      // One a schedule, a goal or a command's end began says nothing of where the person is.
+      if (begins || (event.kind === 'turn' && !event.running && session.lines().findLast((line) => line.kind === 'turn-start')?.by === 'person')) heardAt = now().getTime();
       const its = run?.opened.session.id === session.id ? run : undefined;
       if (its !== undefined) {
         if (event.kind === 'turn' && !event.running && its.end !== undefined && event.end !== undefined) its.end = event.end;
         return void setImmediate(look);
       }
-      const begins = event.kind === 'fact' && event.line.kind === 'turn-start' && event.line.by === 'person';
-      // One a schedule, a goal or a command's end began says nothing of where the person is.
-      if (begins || (event.kind === 'turn' && !event.running && session.lines().findLast((line) => line.kind === 'turn-start')?.by === 'person')) heardAt = now().getTime();
       if (begins && run?.by === 'app') stop('way');
     },
     woke() {

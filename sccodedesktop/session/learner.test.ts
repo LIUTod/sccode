@@ -738,6 +738,85 @@ describe('with the web open to it', () => {
     expect(readdirSync(home.notes, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.md')).map((file) => readFileSync(join(home.notes, file), 'utf8')).join('')).not.toContain('b.sh');
   });
 
+  it('over, and the person goes on in its session, which a window has open: what it writes then is theirs and in use at once, a note is kept, and what came of the run stays as it was', async () => {
+    let open: () => Promise<unknown> = async () => undefined;
+    const { home, project, ask, steps, sessionsBegun, learnt, results, linesOf, found, address } = await online(
+      (at, home) => [page(at), write(home, 'notes', skill('notes')), async () => (await open(), said('One.'))],
+      ({ ask, sessionsBegun }) => void (open = () => ask({ kind: 'open', session: sessionsBegun()[0] })),
+    );
+    const [session] = sessionsBegun() as [string];
+    const came = learnt();
+    expect(came).toMatchObject([{ made: [{ name: 'notes' }], pages: 1 }]);
+    writeFileSync(join(project, 'b.sh'), 'true\n');
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('there is no network here')));
+    try {
+      let doing: unknown;
+      steps.push(
+        write(home, 'steps', skill('steps')),
+        async () => ((doing = (await ask<{ doing: Record<string, unknown> }>({ kind: 'doing' })).doing[session]), page(`${address}?for=ann.lee%40acme-corp.cn`) as Answer),
+        calls({ tool: 'remember', args: { kind: 'environment', about: 'project', note: 'Run b.sh first', files: ['b.sh'] } }),
+        shell('sccode call skill.list'),
+        said('Written.'),
+      );
+      await ask({ kind: 'send', session, text: '把发布步骤写成技能' });
+      await until(() => linesOf(session).filter((line) => line.kind === 'turn-end').length === 2);
+      expect(doing).toMatchObject({ turn: { n: 2, by: 'person' } });
+      expect(doing).not.toHaveProperty('learns');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    const [, fetched, noted, list] = results(session).slice(-4);
+    expect(fetched).toContain('there is no network here');
+    expect(noted).toMatch(/^Noted in/);
+    expect(list).toMatch(/- steps: in use\./);
+    expect(readFileSync(join(home.skills, 'steps', 'SKILL.md'), 'utf8')).toBe(skill('steps'));
+    expect(growthNow(home).held.size).toBe(0);
+    expect((await found()).map((one) => one.name)).toEqual(['notes']);
+    expect(learnt()).toEqual(came);
+  });
+
+  it('and so is what a member of its writes that they speak to then', async () => {
+    let open: () => Promise<unknown> = async () => undefined;
+    const { home, ask, answers, sessionsBegun, linesOf } = await online(
+      (at) => [page(at), calls({ tool: 'member', args: { task: 'Look for it.' } }), async () => (await open(), said('One.'))],
+      ({ ask, sessionsBegun }) => void (open = () => ask({ kind: 'open', session: sessionsBegun()[0] })),
+    );
+    const member = linesOf(sessionsBegun()[0]!).flatMap((line) => (line.kind === 'result' && line.session !== undefined ? [line.session] : []))[0]!;
+    answers.push(write(home, 'steps', skill('steps')), said('Written.'));
+    await ask({ kind: 'send', session: member, text: '把步骤写成技能' });
+    await until(() => linesOf(member).filter((line) => line.kind === 'turn-end').length === 2);
+    expect(existsSync(join(home.skills, 'steps', 'SKILL.md'))).toBe(true);
+    expect(growthNow(home).held.size).toBe(0);
+  });
+
+  it('words of the person\'s that waited for its turn to end begin a turn of theirs: the run is over there and then, and nothing that ends a run ends that', async () => {
+    let queue: () => Promise<unknown> = async () => undefined;
+    let over: () => boolean = () => false;
+    const { step, go } = held();
+    const { home, ask, power, view, beats, sessionsBegun, learnt, linesOf, found } = await online(
+      (at, home) => [page(at), write(home, 'notes', skill('notes')), async () => (await queue(), said('One.')), async () => (await until(over), write(home, 'steps', skill('steps')) as Answer), step],
+      ({ ask, sessionsBegun, learnt }) => {
+        queue = async () => (await ask({ kind: 'open', session: sessionsBegun()[0] }), await ask({ kind: 'later', session: sessionsBegun()[0], add: { text: '把发布步骤写成技能' } }));
+        over = () => learnt().length === 1;
+      },
+    );
+    const [session] = sessionsBegun() as [string];
+    const came = learnt();
+    expect(came).toMatchObject([{ ended: 'finished', made: [{ name: 'notes' }], dropped: 0, pages: 1, tokens: 300 }]);
+    expect(await view()).not.toHaveProperty('running');
+    await until(() => existsSync(join(home.skills, 'steps', 'SKILL.md')));
+    power.on = false;
+    await beats();
+    await ask({ kind: 'learning-set', on: false });
+    await ask({ kind: 'learn-stop' });
+    go(said('Written.'));
+    await until(() => linesOf(session).filter((line) => line.kind === 'turn-end').length === 2);
+    expect(linesOf(session).filter((line) => line.kind === 'turn-end')).toMatchObject([{ reason: 'done' }, { reason: 'done' }]);
+    expect(growthNow(home).held.size).toBe(0);
+    expect((await found()).map((one) => one.name)).toEqual(['notes']);
+    expect(learnt()).toEqual(came);
+  });
+
   it('what it runs is given a table without the network, web or not; where that cannot be had, only calls of the library run', async () => {
     for (const [offline, web] of [[true, true], [true, false], [false, true], [false, false]] as const) {
       const tables: Places[] = [];

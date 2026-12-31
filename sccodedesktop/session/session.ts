@@ -164,9 +164,10 @@ export interface SessionSetup {
    * It learns (`learning.ts`), its members with it: the agent's own skills are written though it is read-only, and no
    * outside service is there. Its commands reach no network: a page is read through the library or not at all, and
    * without `web` not at all. `pages.opened` is set by the first call that could give one: what is made after that waits
-   * for the person's yes. `wrote`: a call changed skills, kept in the history as this change.
+   * for the person's yes. `wrote`: a call changed skills, kept in the history as this change. `theirs`: the person has
+   * begun a turn in it; what it can reach stays as it was opened, what is made from then on is theirs as in any session.
    */
-  readonly learning?: { readonly by: 'app' | 'person'; readonly web: boolean; readonly pages: { opened: boolean }; readonly wrote?: (change: string) => void | Promise<void> };
+  readonly learning?: { readonly by: 'app' | 'person'; readonly web: boolean; readonly pages: { opened: boolean }; readonly wrote?: (change: string) => void | Promise<void>; readonly theirs?: () => boolean };
   /** The outside services as the person's window has them: what it can do with one, the agent can (`servicehands.ts`). */
   readonly connections?: Connections;
   /** Who on this computer draws pictures (`drawing.ts`); none, and nothing is said of pictures. */
@@ -261,8 +262,8 @@ export interface Session {
   lines(): readonly Line[];
   /** The snapshots of its project (`snapshot.ts`); undefined when it takes none (a member's: its lead does). */
   snapshots(): Snapshots | undefined;
-  /** It is one that sccode learns in, and who began that: `app`, sccode by itself. A member of its is none. */
-  readonly learns?: 'app' | 'person';
+  /** It is one that sccode learns in, and who began that: `app`, sccode by itself. A member of its is none, nor is it one once the person has begun a turn in it. */
+  readonly learns?: 'app' | 'person' | undefined;
   /** Its project lies on a server: there are no snapshots of it, and what its members changed there is in their records (`changedByAll`). */
   readonly elsewhere?: () => readonly { readonly session: string; readonly lines: readonly Line[] }[];
   /** Every fact as it is written, what the model writes as it comes, a turn beginning and ending. Returns: stop listening. */
@@ -895,6 +896,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   /** Those worked in now: one that is not there, or that something has taken the place of, waits until it is back. */
   const folders = (): readonly string[] => (memberOf === undefined ? added.filter(isThere) : usable(setup.leadFolders?.() ?? [], ground));
   const { learning } = setup;
+  /** While it learns: until the person begins a turn in it. */
+  const learns = (): typeof learning => (learning?.theirs?.() === true ? undefined : learning);
   const table = {
     ...(learning === undefined && setup.again?.offline === undefined ? {} : { offline: 'here' as const }),
     ...placesFor({ project, home: setup.home.root, ...(setup.again === undefined ? {} : { outer: setup.again.outer, shut: setup.again.shut }), ...(learning === undefined ? {} : { learns: true as const }), ...(far === undefined ? {} : { far: far.place.root }), ...(copy === undefined ? {} : { alsoWritable: gitsPlaces(copy) }) }),
@@ -1062,7 +1065,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   if (setup.draws !== undefined) libraryHands.push(pictureHand({ draws: setup.draws, lock, disk, files: folder.files, environment, still: spared }));
   const history = setup.history ?? openHistory(setup.home, environment);
   const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
-  const shut = (): string | undefined => (learning?.pages.opened === true ? "a page was asked for in this session. What is made after that waits for the person's yes, which a skill can and a note cannot." : undefined);
+  const shut = (): string | undefined => (learns()?.pages.opened === true ? "a page was asked for in this session. What is made after that waits for the person's yes, which a skill can and a note cannot." : undefined);
   const remember = rememberHand({ shut, home: setup.home, project, session: id, lines: () => writer.lines(), today, history, places: lock.places, ...(far === undefined ? {} : { disk }), ready: untilReady });
   if (memberOf === undefined) libraryHands.push(dropHand({ shut, home: setup.home, project, history, now, lock, ready: untilReady }));
   // It opens nothing until it is asked (`home/store/search.ts`).
@@ -1366,7 +1369,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       await quietly(history.keep(writtenIn(turn, id), true).then(async (change) => {
         if (change === undefined) return;
         await noticeSkills(setup.home, history, now);
-        await learning?.wrote?.(change);
+        await learns()?.wrote?.(change);
       }));
     }
   };
@@ -1441,7 +1444,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       if (!/^(?:web|browser)\./.test(hand.name)) return hand.name.startsWith('service.') ? [] : [hand];
       if (!web) return [];
       const run: Hand['run'] = async (raw, ctx) => {
-        const theirs = holdsTheirs(hand.name, raw);
+        const theirs = learns() === undefined ? [] : holdsTheirs(hand.name, raw);
         if (theirs.length > 0) return { ok: false, text: `Not sent: it holds ${theirs.join(' and ')}. From a session that learns no path of the project or of a person's folder, email address, key or sign-in link goes to the web.` };
         pages.opened = true;
         return hand.run(raw, ctx);
@@ -2670,7 +2673,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const session: Session = {
     id,
     belongs,
-    ...(setup.learning === undefined || setup.member !== undefined ? {} : { learns: setup.learning.by }),
+    get learns() {
+      return memberOf === undefined ? learns()?.by : undefined;
+    },
     folder,
     lines: () => writer.lines(),
     snapshots: () => snapshots,
