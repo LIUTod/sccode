@@ -78,7 +78,7 @@ exec '${own}' "$@"
     acts,
     commit: (message: string) => acts.commit(project, [{ path: 'a.txt', stamp: stampOf(join(project, 'a.txt')) }], message),
     /** The act, with the terminal's part before its `nth` run of git; whether it came to that. */
-    async during(nth: number, act: () => Promise<Did>): Promise<{ readonly did: Did; readonly came: boolean }> {
+    async during<T = Did>(nth: number, act: () => Promise<T>): Promise<{ readonly did: T; readonly came: boolean }> {
       writeFileSync(join(root, 'runs'), '');
       writeFileSync(join(root, 'when'), String(nth));
       const did = await act();
@@ -148,6 +148,20 @@ describe.skipIf(process.platform === 'win32')('a commit made in a terminal meanw
       return true;
     });
     expect(moments).toBeGreaterThan(5);
+  });
+
+  it('while the repository is looked at: the last commit and what a push would take are of one moment', async () => {
+    let met = 0;
+    // A look starts several runs of git at once, and the count passes some moments over: all up to one after its end are tried.
+    await each(async (at, nth) => {
+      const { did: view, came } = await at.during(nth, () => at.acts.look(at.project));
+      if (came) met += 1;
+      const { last, ahead, outgoing } = view!;
+      const since = last!.subject === 'meanwhile';
+      expect([nth, last!.commit, ahead, outgoing.map((one) => one.subject)]).toEqual(since ? [nth, at.git('rev-parse', 'HEAD'), 1, ['meanwhile']] : [nth, at.git('rev-parse', came ? 'HEAD^' : 'HEAD'), 0, []]);
+      return nth < 24;
+    });
+    expect(met).toBeGreaterThan(5);
   });
 
   it('while a hook refuses one: it is said to be refused', async () => {

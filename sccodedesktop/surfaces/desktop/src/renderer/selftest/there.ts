@@ -219,7 +219,7 @@ export const walk: AreaWalk = {
     await until(() => find<HTMLButtonElement>(box)?.disabled === false, 5000);
     await step('there-chosen', [['chosen-ready', () => text(box) === '提交全部'], ['chosen-one-line', () => all('.panel-body, .git-part, .commit-words').every((its) => its.scrollWidth <= its.clientWidth + 1)]]);
     click(box);
-    await until(() => present('.panel [data-act="push"]'), 20_000);
+    await until(() => find<HTMLButtonElement>('.panel [data-act="push"]')?.disabled === false, 20_000);
     await step('there-committed', [['committed-said', () => text('.panel').includes('订单列表每页 20 条') && text('.panel [data-act="push"]').includes('1')]]);
     click('.panel [data-act="push"]');
     await until(() => text('.panel').includes('与远端一致'), 20_000);

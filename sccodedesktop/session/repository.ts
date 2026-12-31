@@ -485,7 +485,7 @@ export function repositories(setup: RepositoriesSetup = {}, ground: RepositoryGr
     const lastOf = async (): Promise<RepositoryView['last']> => {
       if (place.head === undefined) return undefined;
       const undo = doing === undefined && madeHere.get(place.folder) === place.head && !(await isPushed(place, place.head)) && !(await isMerge(place, place.head));
-      return { commit: place.head, subject: words(await ask(place.root, ['log', '-1', '--format=%s', 'HEAD'])), ...(undo ? { undo: true as const } : {}) };
+      return { commit: place.head, subject: words(await ask(place.root, ['log', '-1', '--format=%s', place.head])), ...(undo ? { undo: true as const } : {}) };
     };
     const between = async (): Promise<Pick<RepositoryView, 'to' | 'follows' | 'outgoing' | 'ahead' | 'behind' | 'pull'>> => {
       const none = { outgoing: [], ahead: 0, behind: 0 };
@@ -505,15 +505,17 @@ export function repositories(setup: RepositoriesSetup = {}, ground: RepositoryGr
       const [there, tip] = await Promise.all([at(out.ref), at(from.ref)]);
       const to = { remote: out.remote, branch: out.branch };
       const follows = its !== '' && there !== undefined && its === out.ref ? { follows: true as const } : {};
-      if (place.head === undefined) return { to, ...follows, ...none };
-      const range = there !== undefined ? [`${out.ref}..HEAD`] : ['HEAD', '--not', `--remotes=${out.remote}`];
+      const { head } = place;
+      if (head === undefined) return { to, ...follows, ...none };
+      // Of the commit named as the last, not of wherever the branch is by now: one made meanwhile is told of by the next look, whole.
+      const range = there !== undefined ? [`${out.ref}..${head}`] : [head, '--not', `--remotes=${out.remote}`];
       const [outgoing, ahead, behind, incoming, coming, own] = await Promise.all([
         listing(range),
         count(range),
-        there === undefined ? 0 : count([`HEAD..${out.ref}`]),
-        tip === undefined ? [] : listing([`HEAD..${tip}`]),
-        tip === undefined ? 0 : count([`HEAD..${tip}`]),
-        tip === undefined ? 0 : count([`${tip}..HEAD`]),
+        there === undefined ? 0 : count([`${head}..${out.ref}`]),
+        tip === undefined ? [] : listing([`${head}..${tip}`]),
+        tip === undefined ? 0 : count([`${head}..${tip}`]),
+        tip === undefined ? 0 : count([`${tip}..${head}`]),
       ]);
       return {
         to,
