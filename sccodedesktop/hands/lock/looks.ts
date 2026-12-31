@@ -195,6 +195,23 @@ const THERE: Readonly<Record<string, Program>> = {
   },
 };
 
+/**
+ * More of that on the server the project itself lies on, where these are part of the work on it: what a program says of
+ * itself, of its settings and of its log.
+ */
+const ON_ITS_SERVER: Readonly<Record<string, Program>> = {
+  service: { flags: /^--(?:status-all|no-pager|full)$/, only: ([name, does, ...more]) => (name?.text === '--status-all' ? does === undefined : name?.text.startsWith('-') === false && does?.text === 'status' && more.every(({ text }) => text.startsWith('-'))) },
+};
+/** What stands in a command for what only the shell there knows. */
+export const UNTOLD = '\uFFFD';
+
+/** A service's own script by its path, as what it is: `/etc/init.d/nginx restart` is `service nginx restart`. */
+export function asService(words: readonly Word[]): readonly Word[] {
+  const [head, ...rest] = words;
+  const its = head === undefined || head.open ? null : /^(?:\/usr\/local)?\/etc\/(?:init|rc)\.d\/(?:[^/]+\/)*([^/]+)$/.exec(head.text);
+  return its === null ? words : [{ ...head!, text: 'service' }, { ...head!, text: its[1]! }, ...rest];
+}
+
 /** Programs that say their version and end, given that alone. */
 const VERSIONS: ReadonlySet<string> = new Set(['node', 'npm', 'bun', 'deno', 'python', 'python3', 'pip', 'pip3', 'uv', 'ruby', 'perl', 'php', 'go', 'rustc', 'cargo', 'java', 'gcc', 'g++', 'clang', 'cmake', 'make', 'docker', 'swift', 'dotnet', 'git', 'rg', 'jq', 'gh']);
 const VERSION = /^(?:--version|-v|-V|-version|version)$/;
@@ -276,22 +293,24 @@ const patternIn = (word: Word): Word => {
   return { ...word, text: folder === '' ? '.' : folder };
 };
 
-/** `there`: the line is run on another machine. `far`: tells of an `ssh` in it, by its words, whether that only looks there. */
-export function looksOnly(line: string, shell: { readonly cwd: string; readonly dialect?: Dialect | undefined; readonly user?: string; readonly there?: true; readonly far?: (words: readonly Word[]) => boolean }): Looks | undefined {
+/** `there`: the line is run on another machine; `project`: on the server the project itself lies on. `far`: tells of an `ssh` in it, by its words, whether that only looks there. */
+export function looksOnly(line: string, shell: { readonly cwd: string; readonly dialect?: Dialect | undefined; readonly user?: string; readonly there?: true | 'project'; readonly far?: (words: readonly Word[]) => boolean }): Looks | undefined {
   const commands = plainly(line, shell.dialect, true);
   if (commands === undefined) return undefined;
   const unnamed = new Set<string>();
   let cwd = shell.cwd;
-  for (const [index, command] of commands.entries()) {
+  const known = shell.there === undefined ? PROGRAMS : { ...PROGRAMS, ...THERE, ...(shell.there === 'project' ? ON_ITS_SERVER : {}) };
+  for (const [index, written] of commands.entries()) {
+    const command = shell.there === 'project' ? { ...written, words: asService(written.words) } : written;
     const [head, ...rest] = command.words;
     if (shell.far !== undefined && head!.text === 'ssh' && head!.bare) {
       if (!shell.far(rest)) return undefined;
       continue;
     }
     // Asked with the rights of the machine's keeper: only for what tells how it stands, not for reading any file.
-    const its = shell.there === true && head!.text === 'sudo' ? rest.slice(rest[0]?.text === '-n' ? 1 : 0) : undefined;
+    const its = shell.there !== undefined && head!.text === 'sudo' ? rest.slice(rest[0]?.text === '-n' ? 1 : 0) : undefined;
     if (its !== undefined && !Object.hasOwn(THERE, its[0]?.text ?? '')) return undefined;
-    const seen = looks(its === undefined ? command : { ...command, words: its }, commands[index - 1], cwd, shell.user, shell.there === true ? { ...PROGRAMS, ...THERE } : PROGRAMS);
+    const seen = looks(its === undefined ? command : { ...command, words: its }, commands[index - 1], cwd, shell.user, known);
     if (seen === undefined) return undefined;
     for (const folder of seen.unnamed) unnamed.add(folder);
     cwd = seen.cwd;

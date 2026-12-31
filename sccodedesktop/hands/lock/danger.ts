@@ -163,7 +163,7 @@ async function builtThere(disk: Lookup, path: string, from: string): Promise<boo
   return false;
 }
 /** The name of a temporary folder or file made there and then. */
-const MADE_THERE = /^(["']?)(?:\$\(|`)\s*(?:\S*\/)?mktemp\b[^;&|()`]*(?:\)|`)\1$/;
+export const MADE_THERE = /^(["']?)(?:\$\(|`)\s*(?:\S*\/)?mktemp\b[^;&|()`]*(?:\)|`)\1$/;
 /** What git leaves when it is cut off, and then refuses to work beside. */
 const LEFT_LOCK = /\.lock$/;
 
@@ -187,7 +187,7 @@ interface State {
 }
 
 /** A word's value, when it can be told without running anything. */
-function valueOf(word: Word, state: State, user: string, cwd: string | undefined): string | undefined {
+export function valueOf(word: Pick<Word, 'text' | 'open' | 'only' | 'names' | 'tilde'>, state: Pick<State, 'values' | 'temporary'>, user: string, cwd: string | undefined): string | undefined {
   let text = word.text;
   if (word.open) {
     if (!word.only) return undefined;
@@ -203,7 +203,7 @@ function valueOf(word: Word, state: State, user: string, cwd: string | undefined
 }
 
 /** What `NAME=value` sets, when that is what the word is and the value can be told. */
-function assigned(word: Word, state: State, user: string, cwd: string | undefined): { readonly name: string; readonly value: string | undefined } | undefined {
+export function assigned(word: Word, state: Pick<State, 'values' | 'temporary'>, user: string, cwd: string | undefined): { readonly name: string; readonly value: string | undefined } | undefined {
   const set = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s.exec(word.text);
   if (set === null) return undefined;
   return { name: set[1]!, value: valueOf({ ...word, text: set[2]!, tilde: set[2]!.startsWith('~') }, state, user, cwd) };
