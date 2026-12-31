@@ -222,7 +222,7 @@ it('instructions below a folder beside the project are named to the agent once i
   const line = `- Folders of ${at('api')} with instructions for agents of their own, named here, not shown: jobs/AGENTS.md.`;
   expect(given.map((words) => words.split(line).length - 1)).toEqual([0, 1, 1]);
   // New since: told as a change, and among the instructions with the next looking.
-  expect(given[2]).toContain('web/AGENTS.md (new)');
+  expect(given[2]).toContain(`${at('api/web/AGENTS.md')} (new)`);
 });
 
 describe('one file of a folder beside the project', () => {
