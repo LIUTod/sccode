@@ -833,7 +833,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       else if (event.kind === 'goal-next') tell({ notice: 'goal-next', session: id, ...(event.goal === undefined ? {} : { goal: event.goal }) });
       else if (event.kind === 'unsaved') tell({ notice: 'unsaved', session: id, ...(event.why === undefined ? {} : { why: event.why }) });
       else if (event.kind === 'jobs') tell({ notice: 'jobs', session: id, running: id === opened.id ? commandsIn(opened).length : event.running });
-      else if (event.kind === 'turn') tell({ notice: 'turn', session: id, running: event.running, ...(event.end === undefined ? {} : { end: event.end }), ...(event.goesOn === true ? { goesOn: true as const } : {}) });
+      else if (event.kind === 'turn') tell({ notice: 'turn', session: id, running: event.running, ...(event.end === undefined ? {} : { end: event.end }), ...(event.goesOn === true ? { goesOn: true as const } : {}), ...(!event.running && opened.learns === 'app' ? { learns: true as const } : {}) });
       else if (event.kind === 'member') {
         // A member of this session: how it stands goes to its lead's faces; what it does, to those that opened it.
         if (event.event.kind === 'fact' || event.event.kind === 'turn' || event.event.kind === 'spoken') membersChanged(id);

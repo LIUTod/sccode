@@ -675,8 +675,9 @@ function heard(notice: Notice): void {
       if (state.sessions[notice.session] === undefined && state.tabs.includes(notice.session)) void load(notice.session).then(() => !notice.running && patchSession(notice.session, over()));
       patchSession(notice.session, notice.running ? { running: true, goesOn: false } : { running: false, live: '', liveThought: '', broken: false, ...over() });
       // A turn the person stopped needs no word; one that ended by itself does, if they are elsewhere.
-      // A member's end is its lead's news. Where it goes on, what was asked for is not done yet.
-      if (!notice.running && notice.end !== undefined && notice.end.reason !== 'stopped' && !(goesOn && notice.end.reason === 'done') && state.sessions[notice.session]?.member === undefined) {
+      // A member's end is its lead's news. Where it goes on, what was asked for is not done yet. What came of learning
+      // by itself is on the workbench when they are back.
+      if (!notice.running && notice.learns !== true && notice.end !== undefined && notice.end.reason !== 'stopped' && !(goesOn && notice.end.reason === 'done') && state.sessions[notice.session]?.member === undefined) {
         const end = notice.end;
         tell('tellDone', notice.session, end.reason === 'done' ? (end.left === undefined ? t('已完成') : leftLine(end.left, getPrefs().language)) : end.reason === 'budget' ? t('已达到上限，已停止') : end.reason === 'cut' ? t('回复被截断，已停止') : t('未完成：{error}', { error: notWritten(end.error) ? t(failureWords(end.failure, end.error).title) : (end.error === undefined ? t('发生错误') : causeOf(end.error)) }));
       }

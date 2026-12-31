@@ -132,6 +132,8 @@ describe('when it begins by itself', () => {
     expect(linesOf(session).find((line) => line.kind === 'turn-start')).toMatchObject({ by: 'schedule' });
     expect(learnt()[0]).toMatchObject({ session, by: 'app', web: false, ended: 'finished', made: [], dropped: 0, tokens: 100 });
     expect(await view()).toMatchObject({ spent: 100, waits: 'nothing', runs: [{ session, tokens: 100, made: [], dropped: 0, ended: 'finished' }] });
+    // The face that tells the person a turn is over is told that none of theirs was.
+    expect(notices.filter((one) => one.notice === 'turn' && one.session === session && !one.running)).toMatchObject([{ end: { reason: 'done' }, learns: true }]);
     // Nothing came of it: nothing is said of it when the person is back.
     expect((await ask<{ report: readonly { id: string }[] }>({ kind: 'report', since: '2026-12-28T00:00:00.000Z' })).report).toEqual([]);
     expect(notices.filter((one) => one.notice === 'learning').length).toBeGreaterThanOrEqual(2);

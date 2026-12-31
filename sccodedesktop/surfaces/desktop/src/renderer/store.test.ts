@@ -761,6 +761,12 @@ describe('a turn that ended while something at work in it is to begin the next',
     expect([said, its()]).toEqual([['已完成'], { running: false, goesOn: false, unread: true }]);
   });
 
+  it('one sccode learnt in by itself: the person began none, and is not told that it is over', async () => {
+    const { said, over, its } = await away();
+    over({ learns: true });
+    expect([said, its()]).toEqual([[], { running: false, goesOn: false, unread: true }]);
+  });
+
   it('is over without a turn once nothing is at work in it any more', async () => {
     const { port, said, over, its } = await away();
     over({ goesOn: true });

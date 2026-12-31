@@ -362,8 +362,11 @@ export type Notice =
   | { readonly notice: 'live'; readonly session: string; readonly live: Live }
   /** Background jobs of a session running now, its members' among them, for a face to show; the service does not leave while there are any. */
   | { readonly notice: 'jobs'; readonly session: string; readonly running: number }
-  /** `goesOn`: it ended, and something it left at work (a member, a command) begins the next when that ends. */
-  | { readonly notice: 'turn'; readonly session: string; readonly running: boolean; readonly end?: TurnEnd; readonly goesOn?: true }
+  /**
+   * `goesOn`: it ended, and something it left at work (a member, a command) begins the next when that ends. `learns`: it
+   * was one sccode learnt in by itself, and no work the person waits for.
+   */
+  | { readonly notice: 'turn'; readonly session: string; readonly running: boolean; readonly end?: TurnEnd; readonly goesOn?: true; readonly learns?: true }
   /** A model chosen (`name`) for a conversation too long for it: in use now, with its window, or the one before `stays`, no handoff having been written, or `name` having been removed from the settings meanwhile. */
   | { readonly notice: 'model'; readonly session: string; readonly name: string; readonly model?: string; readonly window?: number; readonly stays?: 'stopped' | 'failed' | 'removed'; readonly error?: string }
   /** Words said to it are on their way into its record, or have reached it: those that have not. */
