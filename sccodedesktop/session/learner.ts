@@ -47,7 +47,7 @@ export const IDLE_MS = 20 * 60_000;
 export const LEAST_TOKENS = 60_000;
 /** How long an answer about the power holds: on Windows each takes a program of its own. */
 const POWER_MS = 120_000;
-/** While nothing is heard, the account is looked at again after so long: the notes in it can change by themselves. */
+/** Where one could not begin, it is looked at again after so long: the mains, the notes and the day change by themselves. */
 const AGAIN_MS = 10 * 60_000;
 /** The most of what was learnt a face is given: the latest. */
 const RUNS = 50;
@@ -172,8 +172,10 @@ export function openLearner(setup: LearnerSetup): Learner {
   let power: { readonly at: number; readonly on: Promise<boolean | undefined> } | undefined;
   /** When the person was last there: a turn of theirs began or ended; as the program starts, or the computer wakes, someone has just come. */
   let heardAt = now().getTime();
-  /** When there was last nothing new to learn from. */
-  let nothingAt = 0;
+  /** When it was last looked whether one is to begin, and the settings as they were then; undefined: it is looked at the next beat. */
+  let looked: { readonly at: number; readonly settings: string } | undefined;
+  /** The person's settings, models and keys, by when each was last written. */
+  const settingsNow = (): string => [join(home.root, 'settings.json'), home.models, home.keys].map((file) => ((stat) => `${String(stat?.size)} ${String(stat?.mtimeMs)}`)(statSync(file, { throwIfNoEntry: false }))).join('\n');
 
   const day = (at: string): string => dayIn(at, zone);
   const learnt = (): LearntLine[] => readGrowth(home).filter((line): line is LearntLine => line.kind === 'learnt');
@@ -506,7 +508,10 @@ export function openLearner(setup: LearnerSetup): Learner {
         ...(why === undefined ? {} : { waits: why }),
       };
     },
-    begin: () => begin('person'),
+    begin() {
+      looked = undefined;
+      return begin('person');
+    },
     stop: () => stop('person'),
     set() {
       if (run === undefined || run.settling !== undefined) return;
@@ -532,11 +537,15 @@ export function openLearner(setup: LearnerSetup): Learner {
         return;
       }
       if (beginning || !learningSettings(home).on || busy()) return;
-      if (at.getTime() - heardAt < IDLE_MS || (heardAt <= nothingAt && at.getTime() - nothingAt < AGAIN_MS)) return;
+      if (at.getTime() - heardAt < IDLE_MS) return;
+      // Until then no beat reads a record, nor starts the program that tells of the mains.
+      const settings = settingsNow();
+      if (looked !== undefined && heardAt <= looked.at && settings === looked.settings && Math.abs(at.getTime() - looked.at) < AGAIN_MS) return;
       await readTurns(home);
       if (near(at)) return;
       const why = await waits(at);
-      if (why === 'nothing') nothingAt = at.getTime();
+      if (why === 'busy' || why === 'recent') return;
+      looked = { at: at.getTime(), settings };
       if (why !== undefined) return;
       // Why it did not begin is seen where it is asked for (`waits`).
       await begin('app').catch(() => undefined);

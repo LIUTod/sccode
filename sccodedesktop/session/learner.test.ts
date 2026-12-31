@@ -7,12 +7,12 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import type { Confinement, Places } from '@sccode/hands';
-import { growthNow, keepGrowth, openHistory, openHome, placeFar, readGrowth, readRecord, readSchedules, readShelf, sessionFolder, type LearntLine } from '@sccode/home/store';
+import { changeSettings, growthNow, keepGrowth, openHistory, openHome, placeFar, readGrowth, readRecord, readSchedules, readShelf, sessionFolder, type LearntLine } from '@sccode/home/store';
 import type { Answer, Request as ModelRequest } from '@sccode/kernel';
 
 import { atLeast } from '../limits.ts';
 import { openHost, type Host, type HostSetup } from './host.ts';
-import { IDLE_MS, LEAST_TOKENS } from './learner.ts';
+import { IDLE_MS, LEAST_TOKENS, openLearner, type LearnerSetup } from './learner.ts';
 import type { Notice, Request, Response as Given } from './protocol.ts';
 import type { FoundView, LearningView, LimbView } from './requests/learning.ts';
 import { runsOf } from './asitwas.ts';
@@ -322,6 +322,78 @@ describe('when it begins by itself', () => {
     expect((await ask<{ learning: LearningView }>({ kind: 'learning-set', web: true })).learning).toMatchObject({ web: true, cap: 50_000 });
     expect(JSON.parse(readFileSync(join(home.root, 'settings.json'), 'utf8'))).toMatchObject({ learning: { cap: 50_000 } });
     expect(sessionsBegun()).toEqual([]);
+  });
+});
+
+describe('where it cannot begin', () => {
+  /** A learner by itself, its beats half a minute apart, and how often it looked, read the records and asked for the mains. */
+  async function beating(more: Partial<LearnerSetup> = {}, prepare: (home: ReturnType<typeof openHome>, at: number) => void = () => undefined) {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-learner-')));
+    made.push(root);
+    const project = join(root, 'shop');
+    mkdirSync(project);
+    const its = openHome(join(root, '.sccode'), '- First.\n');
+    const clock = { at: Date.parse('2026-12-28T10:00:00Z') };
+    const seen = { looks: 0, records: 0, mains: 0, opened: 0 };
+    const at = '2026-12-27T10:00:00.000Z';
+    const session = pastSession(its, '20261227T100000Z-aaaa', { kind: 'session', at, format: 1, id: '20261227T100000Z-aaaa', project, app: 'test', parent: null, from: null });
+    session.append({ kind: 'turn-start', at, n: 1, after: 0, by: 'person' });
+    session.append({ kind: 'said', at, who: 'person', text: '生成发布说明并发给我' });
+    session.append({ kind: 'turn-end', at, n: 1, reason: 'stopped', by: 'person' });
+    session.close();
+    prepare(its, clock.at);
+    const home = new Proxy(its, { get: (of, key) => ((seen.records += key === 'sessions' ? 1 : 0), Reflect.get(of, key) as unknown) });
+    const learner = openLearner({
+      home,
+      history: openHistory(its),
+      now: () => new Date(clock.at),
+      zone: 'UTC',
+      sessions: () => [],
+      branches: async () => [],
+      commands: false,
+      changed: () => undefined,
+      ...more,
+      model: () => ((seen.looks += 1), more.model?.() ?? true),
+      onMains: async () => ((seen.mains += 1), more.onMains === undefined ? true : more.onMains()),
+      open: (opening) => ((seen.opened += 1), more.open?.(opening)),
+    });
+    const beats = async (minutes: number): Promise<typeof seen> => {
+      for (let n = 0; n < minutes * 2; n += 1) {
+        clock.at += 30_000;
+        await learner.beat(new Date(clock.at));
+      }
+      return { ...seen };
+    };
+    return { learner, home: its, beats };
+  }
+  const failed = (home: ReturnType<typeof openHome>, at: number): void => keepGrowth(home, { kind: 'learnt', at: new Date(at).toISOString(), session: '20261228T090000Z-bbbb', began: new Date(at - 60_000).toISOString(), by: 'app', web: false, tokens: 10, ended: 'failed', made: [], dropped: 0 });
+  const less = (home: ReturnType<typeof openHome>): void => void writeFileSync(join(home.root, 'settings.json'), JSON.stringify({ learning: { cap: LEAST_TOKENS - 1 } }));
+  const cases: readonly (readonly [string, Partial<LearnerSetup>, ((home: ReturnType<typeof openHome>, at: number) => void)?])[] = [
+    ['on battery', { onMains: async () => false }],
+    ['where the mains cannot be told', { onMains: async () => undefined }],
+    ['with its tokens spent', {}, less],
+    ['after one that broke off', {}, failed],
+    ['without a model', { model: () => false }],
+    ['with no session to be had now', { open: () => undefined }],
+    ['when one cannot be opened', { open: () => { throw new Error('no'); } }],
+  ];
+  for (const [where, more, prepare] of cases) it(`${where} it looks again after ten minutes, at once when a setting changed or the person asked for one; between, no beat reads a record or asks for the mains`, async () => {
+    const { learner, home, beats } = await beating(more, prepare);
+    // Nothing is looked at while the person may still be there.
+    expect(await beats(19)).toEqual({ looks: 0, records: 0, mains: 0, opened: 0 });
+    const first = await beats(2);
+    expect([first.looks, first.mains <= 1, first.opened <= 1]).toEqual([1, true, true]);
+    expect(await beats(8)).toEqual(first);
+    const second = await beats(2);
+    expect(second.looks).toBe(2);
+    expect(await beats(5)).toEqual(second);
+    changeSettings(home, { learning: { web: true } });
+    const third = await beats(0.5);
+    expect(third.looks).toBe(3);
+    expect(await beats(5)).toEqual(third);
+    await learner.begin().catch(() => undefined);
+    expect((await beats(0.5)).looks).toBe(4);
+    await learner.close();
   });
 });
 
