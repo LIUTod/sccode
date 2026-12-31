@@ -4,7 +4,7 @@ export { defaultHome, homeAt, openHome, type Home } from './home.ts';
 export { behind, endNow, endWhole, enter, oneAtATime, oneThread, restsFor, Round, tookTooLong, wasInTime } from './lane.ts';
 export { linksIn, nestedOf, passingBy, STAGED } from './nested.ts';
 export { clearLocks, EMPTY_TO_GIT, foldersOnPath, gitAlone, gitProgram, linkText, LONG_PATHS, madeWhole, NOT_FROM_HERE, programAt, standsInOnly, valueOf } from './tools.ts';
-export { openHistory, ownChange, type Change, type ChangedFile, type History, type Version } from './history.ts';
+export { AS_IT_IS, openHistory, ownChange, type Change, type ChangedFile, type History, type Version } from './history.ts';
 export { approvalOf, approveServices, changeService, expandService, projectServices, readServices, serviceFrom, servicesFrom, setProjectService, variablesIn, type ProjectServices, type Services, type ServiceSettings } from './services.ts';
 export { joinLine, pastedServices, plainJson, splitLine } from './pasted.ts';
 export { readSignIn, writeSignIn, type SignIn } from './signins.ts';

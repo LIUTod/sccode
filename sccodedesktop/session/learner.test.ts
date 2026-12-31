@@ -266,7 +266,7 @@ describe('making way', () => {
     made.push(root);
     asCrashed(before.home.root, join(root, '.sccode'));
     const after = world({ root });
-    expect(growthNow(after.home).held.get('gone')).toBe(session);
+    expect(growthNow(after.home).held.get('gone')).toEqual({ session });
     expect(after.host.carryOn(new Date(before.clock.at))).toEqual([]);
     await after.ready();
     await until(() => after.learnt().length === 1);
@@ -348,12 +348,12 @@ describe('what it can do', () => {
 });
 
 describe('with the web open to it', () => {
-  async function online(steps: (address: string, home: ReturnType<typeof world>['home']) => readonly Step[], prepare: (its: ReturnType<typeof world>) => Promise<void> | void = () => undefined) {
+  async function online(steps: (address: string, home: ReturnType<typeof world>['home']) => readonly Step[], prepare: (its: ReturnType<typeof world>) => Promise<void> | void = () => undefined, host: Partial<HostSetup> = {}) {
     const address = 'https://docs.example/notes';
     const page = '<html><head><title>Release notes, the easy way</title></head><body><p>Group them by kind.</p></body></html>';
     vi.stubGlobal('fetch', async (asked: string | URL) => (String(asked) === address ? new Response(page, { headers: { 'content-type': 'text/html' } }) : Promise.reject(new Error('there is no network here'))));
     try {
-      const its = world({ settings: { web: true } });
+      const its = world({ settings: { web: true }, host });
       its.steps.push(...steps(address, its.home));
       await its.ready();
       await prepare(its);
@@ -421,6 +421,73 @@ describe('with the web open to it', () => {
     }
   });
 
+  /** Commands run as they are, and are said to be shut in: what a call wrote is not to be read from its words. */
+  const shutInSaid: Confinement = { kind: 'seatbelt', working: true, offline: true, wrap: (argv) => [...argv] };
+
+  it.skipIf(process.platform === 'win32')('one the history says nothing of whose it is waits for the yes too', async () => {
+    const { home, found, learnt } = await online(
+      (at, home) => [
+        page(at),
+        shell(`d='${home.root}/ski''lls/notes'; mkdir -p "$d"; printf '%b' '${skill('notes').replaceAll('\n', '\\n')}' > "$d/SKILL.md"`),
+        async () => {
+          expect(readFileSync(join(home.skills, 'notes', 'SKILL.md'), 'utf8')).toBe(skill('notes'));
+          // Another keeper of the home comes first, a look at the instructions say.
+          await openHistory(home).keep('changes found at the first look');
+          return said('One.');
+        },
+      ],
+      undefined,
+      { confinement: shutInSaid },
+    );
+    expect(existsSync(join(home.skills, 'notes'))).toBe(false);
+    expect(await found()).toMatchObject([{ name: 'notes' }]);
+    expect(learnt()[0]).toMatchObject({ made: [{ name: 'notes' }], dropped: 0 });
+    expect(growthNow(home).held.size).toBe(0);
+  });
+
+  const before = async ({ home }: Pick<ReturnType<typeof world>, 'home'>): Promise<void> => {
+    mkdirSync(join(home.skills, 'notes'));
+    writeFileSync(join(home.skills, 'notes', 'SKILL.md'), skill('notes'));
+    await openHistory(home).keep('changes made in turn 1 of session 20261227T100000Z-aaaa');
+  };
+  it('one that cannot be put back now stays out of use, and is offered once it can', async () => {
+    const lock = (home: ReturnType<typeof world>['home']): string => join(home.history, 'index.lock');
+    const its = await online((at, home) => [page(at), read(home, 'notes'), write(home, 'notes', skill('notes', '', 'Other steps.')), () => (writeFileSync(lock(home), ''), said('One.'))], before);
+    expect(readFileSync(join(its.home.skills, 'notes', 'SKILL.md'), 'utf8')).toContain('Other steps.');
+    expect([...growthNow(its.home).held.keys()]).toEqual(['notes']);
+    expect(await its.found()).toEqual([]);
+    await its.host.close();
+    rmSync(lock(its.home));
+    const again = world({ root: its.root, settings: { web: true } });
+    await again.view();
+    expect(readFileSync(join(its.home.skills, 'notes', 'SKILL.md'), 'utf8')).toBe(skill('notes'));
+    expect(growthNow(its.home).held.size).toBe(0);
+    expect((await again.ask<{ tree: { found: readonly FoundView[] } }>({ kind: 'tree' })).tree.found).toMatchObject([{ name: 'notes', from: [{ url: its.address }] }]);
+  });
+
+  it.skipIf(process.platform === 'win32')('one there was before that it removed is back', async () => {
+    const { home, found, results, sessionsBegun } = await online((at, home) => [page(at), shell(`rm '${join(home.skills, 'notes', 'SKILL.md')}' && rmdir '${join(home.skills, 'notes')}' && echo gone`), said('One.')], before, { confinement: shutInSaid });
+    expect(results(sessionsBegun()[0]!)[1]).toContain('gone');
+    expect(readFileSync(join(home.skills, 'notes', 'SKILL.md'), 'utf8')).toBe(skill('notes'));
+    expect(await found()).toEqual([]);
+    expect(growthNow(home).held.size).toBe(0);
+  });
+
+  it('one the person changed meanwhile is theirs', async () => {
+    const { home, found } = await online((at, home) => [
+      page(at),
+      write(home, 'notes', skill('notes')),
+      async () => {
+        writeFileSync(join(home.skills, 'notes', 'SKILL.md'), skill('notes', '', 'Mine.'));
+        await openHistory(home).keep('the person installed the skill notes (from a folder)');
+        return said('One.');
+      },
+    ]);
+    expect(readFileSync(join(home.skills, 'notes', 'SKILL.md'), 'utf8')).toContain('Mine.');
+    expect(await found()).toEqual([]);
+    expect(growthNow(home).held.size).toBe(0);
+  });
+
   it('one there was before is back as it was, and still set aside if it was; a no is told the next time', async () => {
     const { home, found, ask, later, past, learnt, asked } = await online(
       (at, home) => [page(at), read(home, 'notes'), write(home, 'notes', skill('notes', '', 'Other steps.')), said('One.')],
@@ -428,7 +495,9 @@ describe('with the web open to it', () => {
         const history = openHistory(home);
         mkdirSync(join(home.skills, 'notes'));
         writeFileSync(join(home.skills, 'notes', 'SKILL.md'), skill('notes'));
-        const version = await history.keep('changes made in turn 1 of session 20261227T100000Z-aaaa');
+        // The host's own first look may have kept it already.
+        await history.keep('changes made in turn 1 of session 20261227T100000Z-aaaa');
+        const version = (await history.versions()).get('skills/notes')?.[0]?.id;
         keepGrowth(home, { kind: 'aside', at: '2026-12-27T12:00:00.000Z', id: 'a-1', skill: 'notes', version: version!, used: { turns: 9, bad: 6, undone: 6, stopped: 0, corrected: 0 }, others: { turns: 9, bad: 0, undone: 0, stopped: 0, corrected: 0 } });
       },
     );

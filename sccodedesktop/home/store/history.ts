@@ -183,6 +183,9 @@ const said = (message: string): Pick<Change, 'message' | 'takesBack' | 'brings'>
   return named === null ? { message: message.trim() } : { message: message.slice(0, named.index).trim(), [named[1] === BRINGS ? 'brings' : 'takesBack']: named[2]! };
 };
 
+/** What `bring` says when the folder is that version already. */
+export const AS_IT_IS = 'that is how it is now';
+
 /** `environment`: the person's, for git to be found where their own terminal finds it. */
 export function openHistory(home: Home, environment: () => Promise<Readonly<Record<string, string | undefined>>> = async () => process.env, longestMs = LONGEST_MS): History {
   const dir = home.history;
@@ -388,7 +391,7 @@ export function openHistory(home: Home, environment: () => Promise<Readonly<Reco
     if (ran.code !== 0) return { error: `it could not be put back: ${firstLine(ran.err)}` };
     const { id: made, error } = await commit(`${message}\n\n${BRINGS}${id}`);
     if (made !== undefined) return { id: made };
-    return { error: error === undefined ? 'that is how it is now' : `it could not be put back: ${error}` };
+    return { error: error === undefined ? AS_IT_IS : `it could not be put back: ${error}` };
   };
 
   return {
