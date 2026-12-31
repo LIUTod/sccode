@@ -85,6 +85,8 @@ const STOPS_ALL: ReadonlySet<string> = new Set(['ENOSPC', 'EDQUOT', 'EROFS', 'EM
 const SCRIPT_BYTES = 256_000;
 
 const placeOf = (home: Home): string => join(real(home.root), 'copies');
+/** Something beside a copy, by the folder both lie in. The copy has the project's name, which may be any: this one has the copy's own number in it. */
+const beside = (place: string, what: string): string => join(place, `${what}-${place.slice(-8)}`);
 const listed = (out: Buffer): string[] => out.toString('utf8').split('\0').filter((one) => one !== '');
 const byName = (paths: readonly string[]): string => [...paths].sort().join(', ');
 export const slashed = (path: string): string => path.split(sep).join('/');
@@ -128,7 +130,7 @@ export async function away(folder: string): Promise<void> {
 export const runsOf = (home: Home, session: string): Home => ({ ...home, sessions: join(home.sessions, session, 'redone') });
 
 /** The homes runs had beside a copy, by the folder it lies in: one, unless one before could not be taken away in time. */
-export const homesIn = (place: string): string[] => readdirSync(place).filter((name) => /^home(?:-\d+)?$/.test(name)).map((name) => join(place, name));
+export const homesIn = (place: string): string[] => readdirSync(place).map((name) => join(place, name)).filter((one) => one.startsWith(beside(place, 'home')));
 
 /**
  * The records of runs, out of a home they had beside the copy and into the folder of the session that asked for them.
@@ -158,7 +160,7 @@ const allKept = async (place: string, home: Home, session: string): Promise<bool
 /** A home for the next run beside a copy. That of the run before goes, its records kept; where it cannot go now, the next has another name. */
 export async function homeFor(place: string, home: Home, session: string): Promise<string> {
   for (let n = 1; ; n += 1) {
-    const folder = join(place, n === 1 ? 'home' : `home-${String(n)}`);
+    const folder = `${beside(place, 'home')}${n === 1 ? '' : `-${String(n)}`}`;
     if ((await keepRecords(homeAt(folder), home, session)) && (await away(folder).then(() => true, () => false))) return folder;
   }
 }
@@ -210,7 +212,7 @@ export async function asItWas(setup: AsItWasSetup): Promise<AsItWas> {
     if (ran.code !== 0) throw new Error(`the project could not be laid out as it was: ${ran.said === '' ? `git ${args[0]!} failed` : ran.said}`);
     return ran.out;
   };
-  const kept = { GIT_DIR: store, GIT_WORK_TREE: its, GIT_INDEX_FILE: join(place, 'index') };
+  const kept = { GIT_DIR: store, GIT_WORK_TREE: its, GIT_INDEX_FILE: beside(place, 'index') };
 
   /** The same place in the copy, or as it is outside the project; undefined: a folder the project is in. */
   const leads = (to: string, at: string): string | undefined => {
@@ -268,7 +270,7 @@ export async function asItWas(setup: AsItWasSetup): Promise<AsItWas> {
   /** Whether a file of the project and its copy here share their room: on one disk, whose file system does that. */
   const sharing = async (): Promise<boolean> => {
     if (setup.shares !== undefined) return setup.shares;
-    const [one, other, tried] = [await stat(project), await stat(place), join(place, 'tried')];
+    const [one, other, tried] = [await stat(project), await stat(place), beside(place, 'tried')];
     if (one.dev !== other.dev) return false;
     const done = await copyFile(join(place, HELD), tried, constants.COPYFILE_FICLONE_FORCE).then(() => true, () => false);
     await rm(tried, { force: true });

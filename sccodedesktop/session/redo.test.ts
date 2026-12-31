@@ -14,7 +14,7 @@ import { listSessions, openHistory, openHome, readRecord, sessionFolder, type Ho
 import type { Answer, Failure, Model, Request } from '@sccode/kernel';
 
 import { atLeast } from '../limits.ts';
-import { asItWas, runsOf, takeAwayLeft } from './asitwas.ts';
+import { asItWas, homeFor, homesIn, runsOf, takeAwayLeft } from './asitwas.ts';
 import { openDigests } from './digest.ts';
 import { file as foldersFile } from './foldersknown.ts';
 import { proofOf } from './proof.ts';
@@ -61,13 +61,13 @@ const skill = (at: string, name: string, says: string, of?: string): string => {
   return join(at, name);
 };
 
-/** A person's session that did the task, and another that asks for it to be done again; `then`: done between the two, and gives where that one is. */
-async function setup(ways: Readonly<Record<string, Way>> = {}, more: { readonly words?: (project: string) => string; readonly before?: (home: Home, project: string) => void; readonly then?: (project: string) => string; readonly without?: Way; readonly asking?: Partial<SessionSetup> } = {}) {
+/** A person's session that did the task, and another that asks for it to be done again; `then`: done between the two, and gives where that one is; `called`: the project's folder. */
+async function setup(ways: Readonly<Record<string, Way>> = {}, more: { readonly called?: string; readonly words?: (project: string) => string; readonly before?: (home: Home, project: string) => void; readonly then?: (project: string) => string; readonly without?: Way; readonly asking?: Partial<SessionSetup> } = {}) {
   const root = real(mkdtempSync(join(tmpdir(), 'sccode-redo-')));
   made.push(root);
   writeFileSync(join(root, 'gitconfig'), '[user]\n\tname = Person\n\temail = person@example.invalid\n[init]\n\tdefaultBranch = main\n');
   const home = openHome(join(root, '.sccode'), APP_SEED);
-  const project = join(root, 'project');
+  const project = join(root, more.called ?? 'project');
   mkdirSync(project);
   writeFileSync(join(project, 'gradlew'), GRADLEW, { mode: 0o755 });
   writeFileSync(join(project, 'notes.txt'), 'first\n');
@@ -330,6 +330,14 @@ describe('a task done again', () => {
     expect([readFileSync(join(now, 'notes.txt'), 'utf8'), existsSync(project)]).toEqual([stood, false]);
   });
 
+  it.each(['home', 'home-2', 'index', 'tried'])('a project whose folder is called %s, as something beside a copy may be: it is there whole, and nothing in it is taken for a record of a run', async (called) => {
+    const { root, home, asks, redo } = await setup({}, { called, before: (_, project) => (mkdirSync(join(project, 'sessions', 'mine'), { recursive: true }), writeFileSync(join(project, 'sessions', 'mine', 'one.txt'), 'x')) });
+    const text = await redo({ with: skill(join(root, 'drafts'), 'poems', 'How to write a poem.'), times: 1 });
+    expect(text).toMatch(/\nwithout: 4 steps \(2 failed\).*tests passed\n/);
+    const runs = runsOf(home, asks.id);
+    expect([listSessions(runs).length, readdirSync(runs.sessions).length, readdirSync(join(home.root, 'copies'))]).toEqual([2, 2, []]);
+  });
+
   it('tried from a folder called as that of another skill of the home: each has its own files, and all runs have the other alike', async () => {
     /** A skill that goes by another name than its folder. */
     const under = (at: string, folder: string, name: string): string => {
@@ -465,7 +473,7 @@ describe('a task done again', () => {
     const { run } = repositories({ env: async () => process.env });
     const snapshots = join(home.sessions, listSessions(home).find((id) => id !== asks.id)!, 'snapshots');
     const copy = await asItWas({ home, run, project, at: new Date().toISOString(), store: snapshots, tree: 'none', asks: asks.id });
-    const its = openHome(join(copy.place, 'home'), '');
+    const its = openHome(await homeFor(copy.place, home, asks.id), '');
     mkdirSync(join(its.sessions, 'r1'), { recursive: true });
     writeFileSync(join(its.sessions, 'r1', 'records.jsonl'), '');
     await takeAwayLeft(home);
@@ -580,8 +588,9 @@ describe('the records of the runs, where another program has them open (Windows)
     };
     return () => tried;
   };
-  /** The home and what is beside it, of every copy there is. */
-  const left = (home: Home): string[] => readdirSync(join(home.root, 'copies')).flatMap((name) => readdirSync(join(home.root, 'copies', name)).filter((one) => one !== 'index')).sort();
+  const places = (home: Home): string[] => readdirSync(join(home.root, 'copies')).map((name) => join(home.root, 'copies', name));
+  /** What is left of every copy, but for git's own index: how many homes of runs, and the names of all else. */
+  const left = (home: Home): (number | string)[] => places(home).flatMap((place) => [homesIn(place).length, ...readdirSync(place).filter((one) => !one.startsWith('index-') && !homesIn(place).includes(join(place, one)))]);
   const tries = async (without: Way = theHardWay) => {
     const { root, ...its } = await setup({ 'open-gate': opens('open-gate', ['echo more >> notes.txt; : > ready; ./gradlew test']) }, { without });
     return { ...its, given: skill(join(root, 'drafts'), 'open-gate', 'Tests of this project pass only once the file ready exists.') };
@@ -601,27 +610,27 @@ describe('the records of the runs, where another program has them open (Windows)
   });
 
   it('all the while: what the runs came to is compared, kept and counted all the same, none finds the one before, and the next cleaning brings them home', async () => {
-    let homes: (() => string[]) | undefined;
+    let of: Home | undefined;
     // The last run, one without the skill, looks for it in what the two before it left.
     const looks: Way = (step, request) => {
-      const there = (homes?.() ?? []).map((one) => join(one, 'skills', 'open-gate', 'SKILL.md')).filter((path) => existsSync(path));
+      const there = (of === undefined ? [] : places(of).flatMap(homesIn)).map((one) => join(one, 'skills', 'open-gate', 'SKILL.md')).filter((path) => existsSync(path));
       if (there.length < 2) return theHardWay(step, request);
       return step < there.length ? said('', [{ tool: 'read', args: { path: there[step]! } }]) : theHardWay(step - there.length, request);
     };
     const { home, asks, redo, given } = await tries(looks);
-    homes = () => readdirSync(join(home.root, 'copies')).flatMap((name) => ['home-2', 'home-3'].map((one) => join(home.root, 'copies', name, one)));
+    of = home;
     heldOpen(Number.POSITIVE_INFINITY);
     const text = await redo({ with: given, times: 2 });
     expect(text).toContain('better: tests passed in 2 of 2 without it, in 2 of 2 with it');
     expect(text).not.toContain('had read it');
     // Both looks of the last were refused.
     expect(redone(home, fingerprintOf(given)).map(({ task }) => [task.came, task.without.map((run) => run.failed)])).toEqual([['better', [2, 4]]]);
-    expect(left(home)).toEqual(['held.json', 'home', 'home-2', 'home-3', 'home-4']);
+    expect(left(home)).toEqual([4, 'held.json']);
     const spent = asks.spent().all;
     // Each run asked three times at least, at 110 tokens.
     expect(spent).toBeGreaterThanOrEqual(4 * 3 * 110);
     await takeAwayLeft(home);
-    expect(left(home)).toHaveLength(5);
+    expect(left(home)).toEqual([4, 'held.json']);
     letGo();
     await takeAwayLeft(home);
     expect([left(home), listSessions(runsOf(home, asks.id)).length, asks.spent().all]).toEqual([[], 4, spent]);
