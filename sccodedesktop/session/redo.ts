@@ -430,14 +430,14 @@ export function openRedo(setup: RedoSetup): Redo {
     };
   };
 
-  const doing = async ({ session, turn, with: given, times }: { readonly session: string; readonly turn: number; readonly with: readonly string[]; readonly times: number }, ctx: HandContext): Promise<HandResult> => {
+  const doing = async ({ session, turn, with: given, times, unrelated }: { readonly session: string; readonly turn: number; readonly with: readonly string[]; readonly times: number; readonly unrelated: boolean }, ctx: HandContext): Promise<HandResult> => {
     if (rulesNow(home).problem !== undefined) throw new Not('the person\'s rules cannot be read now, and what they forbid is not known');
     const task = taskOf(session, turn);
     const tried: Candidate[] = [];
     for (const one of given) tried.push(await candidateOf(one, task, ctx));
     if (new Set(tried.map((one) => basename(one.folder))).size < tried.length) throw new Not('two of the skills have folders of one name');
     // In a session where each command waits for the person's yes, so does all of this, once.
-    const decision = await setup.lock.check({ kind: 'run', command: `sccode call growth.redo '${JSON.stringify({ session, turn, with: given, times })}'`, unconfined: false, ...(setup.unasked === true ? { shell: { cwd: setup.project, dialect: 'posix' as const }, library: true as const } : {}) }, ctx.signal);
+    const decision = await setup.lock.check({ kind: 'run', command: `sccode call growth.redo '${JSON.stringify({ session, turn, with: given, times, ...(unrelated ? { unrelated } : {}) })}'`, unconfined: false, ...(setup.unasked === true ? { shell: { cwd: setup.project, dialect: 'posix' as const }, library: true as const } : {}) }, ctx.signal);
     await ctx.gate(toGate(decision));
     if (!decision.allow) throw new Not(decision.note ?? 'it is not allowed now');
     const copy = await asItWas({ home, run: setup.run, project: task.project, ...task.then, asks: setup.session, ...(setup.person === undefined ? {} : { person: setup.person }) });
@@ -486,22 +486,22 @@ export function openRedo(setup: RedoSetup): Redo {
       const some = went.get(undefined)!.length > 0 && tried.some((one) => went.get(one)!.length > 0);
       if (failed >= MOST_FAILED && !some) throw new Not(`the model service failed in ${String(failed)} runs: ${why}`);
       if (failed > 0) notes.add(`the model service failed in ${failed === 1 ? 'a run, which does not count' : `${String(failed)} runs, and no more were done`}: ${why}`);
-      return answerOf(task, tried, went, [...notes]);
+      return answerOf(task, tried, went, unrelated, [...notes]);
     } finally {
       await copy.remove().catch(() => undefined);
     }
   };
 
-  const answerOf = (task: Task, tried: readonly Candidate[], went: ReadonlyMap<Candidate | undefined, readonly Went[]>, notes: readonly string[]): HandResult => {
+  const answerOf = (task: Task, tried: readonly Candidate[], went: ReadonlyMap<Candidate | undefined, readonly Went[]>, unrelated: boolean, notes: readonly string[]): HandResult => {
     const without = went.get(undefined)!;
     const at = now().toISOString();
     const model = setup.model();
     const lines = tried.map((one): RedoneLine => {
       const its = went.get(one)!;
       const opened = its.some((run) => run.opened);
-      const { came, why } = judgeRedo(without.map((run) => run.count), its.map((run) => run.count), opened);
+      const { came, why } = judgeRedo(without.map((run) => run.count), its.map((run) => run.count), { opened, other: unrelated });
       const words = cut(task.words, 500);
-      return { at, skill: { name: one.name, fingerprint: one.fingerprint }, task: { words, session: task.session, turn: task.turn, ...(opened ? {} : { other: true as const }), without: without.map((run) => run.count), with: its.map((run) => run.count), came }, why, ...(model === undefined ? {} : { model }), by: setup.session, runs: { without: without.map((run) => run.id), with: its.map((run) => run.id) } };
+      return { at, skill: { name: one.name, fingerprint: one.fingerprint }, task: { words, session: task.session, turn: task.turn, ...(opened && !unrelated ? {} : { other: true as const }), without: without.map((run) => run.count), with: its.map((run) => run.count), came }, why, ...(model === undefined ? {} : { model }), by: setup.session, runs: { without: without.map((run) => run.id), with: its.map((run) => run.id) } };
     });
     const judged = lines.filter((line) => line.task.without.length > 0 && line.task.with.length > 0);
     for (const line of judged) keep(home, line);
@@ -519,7 +519,7 @@ export function openRedo(setup: RedoSetup): Redo {
 
   const hand: Hand = {
     name: 'growth.redo',
-    description: 'Does an earlier turn\'s task again in copies of its project, without a skill and with it. The copies are the project as it stood then; steps, tokens and tests are compared, and the comparison is kept for that version of the skill.',
+    description: 'Redoes an earlier turn\'s task in project copies, with and without a skill. The copies are the project as it stood then; steps, tokens and tests are compared, and the comparison is kept for that version of the skill.',
     parameters: {
       type: 'object',
       properties: {
@@ -527,18 +527,19 @@ export function openRedo(setup: RedoSetup): Redo {
         turn: { type: 'integer' },
         with: { type: ['string', 'array'], description: 'A folder with a SKILL.md, anywhere; or up to four.' },
         times: { type: 'integer', description: 'Runs a side, 1 to 3; 2 by default.' },
+        unrelated: { type: 'boolean', description: 'true: a task the skill is not about, to see that it does no harm there. It comes out the same or worse, never better.' },
       },
       required: ['session', 'turn', 'with'],
       additionalProperties: false,
     },
     concurrent: true,
     async run(raw, ctx): Promise<HandResult> {
-      const { session, turn, with: skills, times = TIMES } = raw as { session?: unknown; turn?: unknown; with?: unknown; times?: number };
+      const { session, turn, with: skills, times = TIMES, unrelated } = raw as { session?: unknown; turn?: unknown; with?: unknown; times?: number; unrelated?: unknown };
       const given = typeof skills === 'string' ? [skills] : skills;
       if (typeof session !== 'string' || typeof turn !== 'number' || !Array.isArray(given) || given.length === 0 || given.length > MOST_SKILLS || !given.every((one) => typeof one === 'string' && one !== '')) return { ok: false, text: 'Give session, turn, and with: the folder of a skill, or up to four.' };
       if (!Number.isInteger(times) || times < 1 || times > MOST_TIMES) return { ok: false, text: `times is 1 to ${String(MOST_TIMES)}.` };
       const signal = AbortSignal.any([ctx.signal, closed.signal]);
-      const work = doing({ session, turn, with: given as string[], times }, { ...ctx, signal });
+      const work = doing({ session, turn, with: given as string[], times, unrelated: unrelated === true }, { ...ctx, signal });
       const quiet = work.catch(() => undefined);
       working.add(quiet);
       void quiet.then(() => working.delete(quiet));

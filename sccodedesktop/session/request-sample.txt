@@ -1,5 +1,5 @@
 ######## macOS
-Bytes: 16,336, of them the system text 5,618, the tools 7,893, the project and the session 1,543, the turn 1,186.
+Bytes: 16,334, of them the system text 5,616, the tools 7,893, the project and the session 1,543, the turn 1,186.
 
 ==== the request, besides what follows
 {"model":"made-up","stream":true,"stream_options":{"include_usage":true}}
@@ -47,7 +47,7 @@ You are sccode: an agent working on this person's computer, in their projects, w
   - terminal: an interactive terminal. For programs that prompt for input, full-screen programs and servers to watch. `sccode call terminal.open '{"command":"…"}'` opens one, and answers with its screen and all that can be done there; terminal.list has the person's and yours.
   - note.drop {note, why}: Take out a note that no longer holds.
   - member.list: how far each is, in the background too, and where recall reads its work; member.stop {member}.
-  - growth.redo {session, turn, with, times?}: Does an earlier turn's task again in copies of its project, without a skill and with it.
+  - growth.redo {session, turn, with, times?, unrelated?}: Redoes an earlier turn's task in project copies, with and without a skill.
   - skill.list, skill.restore: every skill and why one is not in use, its earlier versions, and restoring one.
   - service.list, service.add, service.change, service.test, service.remove: the outside services (MCP): how each stands and why, connecting and changing them. Presets: Blender, Godot.
   - read, write, edit, ask, remember, recall, member: your own tools, from code: same permissions, same records; what they return goes to the script.
@@ -441,7 +441,7 @@ Edited src/cart.js:
      3	}
 
 ######## Linux: what differs
-Bytes: 16,341, of them the system text 5,627, the tools 7,893, the project and the session 1,539, the turn 1,186.
+Bytes: 16,339, of them the system text 5,625, the tools 7,893, the project and the session 1,539, the turn 1,186.
 ---- system
 - - This computer: macOS 26.5 (arm64); commands run in zsh.
 - - sccode's home is /Users/ada/.sccode; nothing there can be written except your skills folder.
@@ -460,7 +460,7 @@ Bytes: 16,341, of them the system text 5,627, the tools 7,893, the project and t
 + - The project: /home/ada/shop, a git repository on branch main.
 
 ######## Windows: what differs
-Bytes: 16,316, of them the system text 5,574, the tools 7,893, the project and the session 1,567, the turn 1,186.
+Bytes: 16,314, of them the system text 5,572, the tools 7,893, the project and the session 1,567, the turn 1,186.
 ---- system
 - - This computer: macOS 26.5 (arm64); commands run in zsh.
 - - Commands run in a system sandbox: they can write in the project, temporary folders and tool caches. Writing anywhere else is refused, including a program's own folder in the user's home. writable opens the folders it names, unconfined all but sccode's home; both ask the person.
@@ -493,7 +493,7 @@ Bytes: 12,749, of them the system text 4,089, the tools 5,333, the project and t
 -   - terminal: an interactive terminal. For programs that prompt for input, full-screen programs and servers to watch. `sccode call terminal.open '{"command":"…"}'` opens one, and answers with its screen and all that can be done there; terminal.list has the person's and yours.
 -   - note.drop {note, why}: Take out a note that no longer holds.
 -   - member.list: how far each is, in the background too, and where recall reads its work; member.stop {member}.
--   - growth.redo {session, turn, with, times?}: Does an earlier turn's task again in copies of its project, without a skill and with it.
+-   - growth.redo {session, turn, with, times?, unrelated?}: Redoes an earlier turn's task in project copies, with and without a skill.
 -   - read, write, edit, ask, remember, recall, member: your own tools, from code: same permissions, same records; what they return goes to the script.
 +   - terminal.list: The terminals of this project, the person's and yours: number, name, what runs in it and how it stands.
 +   - terminal.read {terminal, lines?, skip?}: The screen of a terminal as it is now, as text: yours or the person's.

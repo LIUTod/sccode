@@ -176,6 +176,17 @@ describe('a task done again', () => {
     }
   });
 
+  it('a task said to be unrelated can only count against a skill, however much shorter it got', async () => {
+    const drafts = mkdtempSync(join(tmpdir(), 'sccode-draft-'));
+    made.push(drafts);
+    const good = skill(drafts, 'open-gate', 'Tests of this project pass only once the file ready exists.');
+    const { home, redo } = await setup({ 'open-gate': opens('open-gate', ['echo more >> notes.txt; : > ready; ./gradlew test']) });
+    const text = await redo({ with: good, times: 1, unrelated: true });
+    expect(text).toMatch(/opened\n {2}same: .*so less is no gain/);
+    expect(redone(home).map((line) => [line.task.came, line.task.other])).toEqual([['same', true]]);
+    expect(cameOf(home, fingerprintOf(good))).toBe('same');
+  });
+
   it('the service gives out halfway: what was done by then is compared and kept, and the rest is said', async () => {
     const drafts = mkdtempSync(join(tmpdir(), 'sccode-draft-'));
     made.push(drafts);

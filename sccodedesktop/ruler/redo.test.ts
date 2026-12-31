@@ -68,14 +68,41 @@ describe('a task done again, without a skill and with it', () => {
 
   it('owes nothing to a skill that was never opened: only how it ended counts', () => {
     const [slow, quick] = [[run(20, 90_000), run(21, 95_000)], [run(8, 38_000), run(9, 40_000)]];
-    expect(judgeRedo(slow, quick, false).came).toBe('same');
-    expect(judgeRedo(quick, slow, false).came).toBe('same');
-    expect(judgeRedo(quick, slow, false).why).toContain('the skill was opened in none of the runs with it');
-    expect(judgeRedo(quick, [run(8, 38_000, { tests: 'failed' }), run(9, 40_000)], false).came).toBe('worse');
+    expect(judgeRedo(slow, quick, { opened: false }).came).toBe('same');
+    expect(judgeRedo(quick, slow, { opened: false }).came).toBe('same');
+    expect(judgeRedo(quick, slow, { opened: false }).why).toContain('the skill was opened in none of the runs with it');
+    expect(judgeRedo(quick, [run(8, 38_000, { tests: 'failed' }), run(9, 40_000)], { opened: false }).came).toBe('worse');
   });
 
   it('says nothing where one side has no run', () => {
     expect(judgeRedo([], [run(8, 38_000)])).toEqual({ came: 'same', why: ['one side has no run'] });
+  });
+
+  it('does not judge sides of different numbers of runs', () => {
+    expect(judgeRedo([run(7, 36_000)], [run(3, 13_000), run(2, 12_500)])).toEqual({ came: 'same', why: ['1 run without it and 2 with it: not judged'] });
+    expect(judgeRedo([run(7, 36_000), run(7, 36_000)], [run(3, 13_000, { tests: 'failed' })])).toEqual({ came: 'same', why: ['2 runs without it and 1 with it: not judged'] });
+  });
+
+  it('on a task the skill is not about, it can only do harm', () => {
+    const [slow, quick] = [[run(20, 90_000), run(21, 95_000)], [run(8, 38_000), run(9, 40_000)]];
+    const { came, why } = judgeRedo(slow, quick, { other: true });
+    expect(came).toBe('same');
+    expect(why).toContain('steps 20, 21 → 8, 9: fewer');
+    expect(why.at(-1)).toBe('the skill is not about this task, so less is no gain');
+    expect(judgeRedo([run(9, 40_000, { tests: 'failed' })], [run(9, 40_000)], { other: true }).came).toBe('same');
+    expect(judgeRedo(quick, slow, { other: true }).came).toBe('worse');
+    expect(judgeRedo(quick, [run(8, 38_000, { tests: 'failed' }), run(9, 40_000)], { other: true }).came).toBe('worse');
+    expect(together([judgeRedo(slow, quick, { other: true }).came])).toBe('same');
+  });
+
+  it('the runs of a real model at one task, against a skill that helps, one out of date, and one with nothing for it', () => {
+    const without = [run(10, 86_314), run(8, 72_967)];
+    expect(judgeRedo(without, [run(4, 23_284), run(6, 29_444)]).came).toBe('better');
+    expect(judgeRedo(without, [run(16, 120_877, { failed: 1 }), run(26, 196_345, { failed: 2 })]).came).toBe('worse');
+    expect(judgeRedo(without, [run(12, 112_972, { failed: 1 }), run(7, 45_539, { failed: 1, tests: 'failed' })]).came).toBe('worse');
+    // Another task, which the one out of date is not about; the last run of it was not to be paid for.
+    const none = { tests: 'none' } as const;
+    expect(judgeRedo([run(7, 36_046, none)], [run(3, 13_189, none), run(2, 12_532, none)], { other: true }).came).toBe('same');
   });
 });
 

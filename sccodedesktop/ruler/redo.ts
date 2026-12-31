@@ -8,6 +8,10 @@
  * a third at least (failed steps: by two), since one run says nothing of its own spread. Counts that point both ways
  * decide nothing.
  *
+ * A task the skill is not about is there to show harm: it went the same or worse, never better. What it took less there
+ * is chance, or something the skill does that no one asked of it. Sides of different numbers of runs (the purse ran out,
+ * one did not count) are not judged.
+ *
  * What that can tell, and what it cannot (computed in the test, not measured: steps spread by 16% and tokens by 20%, as
  * the bench's runs of one task do, one failed step to a run, tests failing by themselves once in 25):
  *
@@ -72,9 +76,20 @@ const COUNTS = [
   { of: 'tokens', words: 'tokens', least: (was: number) => was * APART, said: (tokens: number) => `${String(Math.round(tokens / 1000))}k` },
 ] as const;
 
-/** Which way a task went better, and the facts it is judged by. `opened`: the skill was, in a run at least; one that never was is owed nothing. */
-export function judgeRedo(without: readonly RunCount[], withIt: readonly RunCount[], opened = true): { readonly came: Came; readonly why: readonly string[] } {
+export interface About {
+  /** The skill was, in a run at least; one that never was is owed nothing. */
+  readonly opened?: boolean;
+  /** The task is none the skill is about. */
+  readonly other?: boolean;
+}
+/** Which way a task went better, and the facts it is judged by. */
+export function judgeRedo(without: readonly RunCount[], withIt: readonly RunCount[], about: About = {}): { readonly came: Came; readonly why: readonly string[] } {
   if (without.length === 0 || withIt.length === 0) return { came: 'same', why: ['one side has no run'] };
+  if (without.length !== withIt.length) return { came: 'same', why: [`${String(without.length)} ${without.length === 1 ? 'run' : 'runs'} without it and ${String(withIt.length)} with it: not judged`] };
+  const { came, why } = compared(without, withIt, about.opened ?? true);
+  return about.other === true && came === 'better' ? { came: 'same', why: [...why, 'the skill is not about this task, so less is no gain'] } : { came, why };
+}
+function compared(without: readonly RunCount[], withIt: readonly RunCount[], opened: boolean): { readonly came: Came; readonly why: readonly string[] } {
   const both = [...without, ...withIt];
   const tested = both.some((run) => run.tests !== 'none');
   const why = [...(tested || both.some(badly) ? [`tests passed in ${ended(without, 'without', tested)}, in ${ended(withIt, 'with', tested)}`] : ['no test result']), ...(opened ? [] : ['the skill was opened in none of the runs with it'])];
