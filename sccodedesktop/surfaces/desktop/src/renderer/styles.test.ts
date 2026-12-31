@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { EN } from './i18n.ts';
 import { MAKES_ROOM } from './inputheight.ts';
 
 const FOLDER = join(import.meta.dirname, 'styles');
@@ -123,6 +124,14 @@ describe('the styles', () => {
     const untold = [...read].filter((one) => !MAKES_ROOM.some((name) => new RegExp(`\\.${name}(?![\\w-])`).test(one.split(/[\s>+~]+(?![^(]*\))/).at(-1)!)));
     expect(read.size).toBeGreaterThan(8);
     expect(untold).toEqual([]);
+  });
+
+  it('in English the left column of the memory window has room for its longest name and what is said at its end', () => {
+    const sheet = readFileSync(join(FOLDER, 'sections.css'), 'utf8');
+    const wide = Number((/:root:lang\(en\) \.is-memory \.sectioned \{ grid-template-columns: (\d+)px /.exec(sheet) ?? /\.sectioned \{[^}]*grid-template-columns: (\d+)px /.exec(sheet))?.[1]);
+    const names = ['本项目', '协作约定', '用户信息', '已停用|notes', '进化清单', '行为准则', '自行学习'].map((key) => EN[key]!.length);
+    // Its letters at 13px are 6.4px wide on average, those of the tag at 12px 5; 32px are the sides, and 8px stand between.
+    expect(wide).toBeGreaterThanOrEqual(Math.max(...names) * 6.4 + EN['验证中|nav']!.length * 5 + 40);
   });
 
   it('an area names what it styles: no rule of its sheet is for an element or an attribute alone', () => {

@@ -122,6 +122,8 @@
   .sectioned-page { padding: 12px 16px 24px; }
   :is(.page-foot, .page-top) { padding-inline: 16px; }
 }
+/* In English the names of this window are longer: as wide as the longest of them with what is said at its end. */
+@container sectioned (min-width: 600px) { :root:lang(en) .is-memory .sectioned { grid-template-columns: 208px minmax(0, 1fr); } }
 /* A page beside a list of its window: the way back is there where the page stands alone. */
 .sectioned.beneath .page-name > [data-act="back"] { display: none; }
 @container ext-room (max-width: 599px) {
