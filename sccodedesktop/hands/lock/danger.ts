@@ -427,6 +427,11 @@ const VALUED: ReadonlySet<string> = new Set(['--filter', '-F', '--dir', '-C', '-
 /** Those of `mysqladmin`, where `-f` and `-p` stand alone. */
 const ADMIN_VALUED: ReadonlySet<string> = new Set(['-h', '--host', '-u', '--user', '-P', '--port', '-S', '--socket', '-i', '--sleep', '-c', '--count', '--protocol', '--connect-timeout', '--shutdown-timeout']);
 
+/** What a search finds, where it starts something for it: no line has a variable of this name. */
+const FOUND = 'find {}';
+const FOUND_NAME: Word = { ...HANDED_NAME, text: `\${${FOUND}}`, names: [FOUND] };
+const STARTS = /^-(?:exec|ok)(?:dir)?$/;
+
 const DEVICE = /^\/dev\/(?!null$|zero$|full$|random$|urandom$|stdin$|stdout$|stderr$|fd\/|tty|shm\/)/;
 
 /** The package that would be published, from the folder it is published from; `private` ones a registry refuses. */
@@ -502,9 +507,13 @@ function gitDanger(call: Call, there: boolean): { readonly found?: Found; readon
     case 'gc':
     case 'prune':
       return known(rest.args).some((arg) => /^--(?:prune|expire)=(?:now|all)$/.test(arg)) ? { found: { kind: 'history', what: [] } } : {};
-    case 'stash':
-      if (rest.args.every((arg) => arg !== undefined && /^(?:push|save|-[uaq]+|--(?:include-untracked|all|quiet))$/.test(arg))) return { aside: true };
+    case 'stash': {
+      const its = operands(rest, new Set(['-m', '--message']));
+      // All of it, and not what is chosen or left in place.
+      const whole = its.length === 0 || its[0] === 'save' || (its[0] === 'push' && its.length === 1);
+      if (whole && !['p', 'k', 'S'].some((one) => letter(rest, one)) && !flag(rest, '--patch', '--keep-index', '--staged', '--pathspec-from-file')) return { aside: true };
       return rest.args[0] === 'clear' || rest.args[0] === 'drop' ? { found: { kind: 'stash', what: rest.args[0] === 'drop' ? known(operands({ ...rest, args: rest.args.slice(1) })) : [] } } : {};
+    }
     case 'clean': {
       const [both, only] = [letter(rest, 'x'), letter(rest, 'X')];
       if (!(there || both || only) || !forced || letter(rest, 'n') || flag(rest, '--dry-run')) return {};
@@ -651,6 +660,9 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     return all;
   };
 
+  /** Whether a word names a temporary folder or file made earlier on the line, or something in it. */
+  const inMade = (word: Word): boolean => word.only && word.names.every((name) => state.made.has(name)) && /^\$\{\w+\}(?:\/|$)/.test(word.text) && !/(?:^|\/)\.\.(?:\/|$)/.test(word.text);
+
   /**
    * A folder deleted with all that is in it, which only the shell knows: it may be any, the whole project too. Not one
    * made on the same line for the time being, nor one a loop goes through whose names stand there, nor one named as
@@ -662,8 +674,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
         const value = valueOf(word, state, user, cwd);
         if (value !== undefined) return cwd === undefined && place(value, cwd) === undefined && !madeAgain(paths, value, '.') && !maybeMadeAgain(paths, value, '.');
         if (!word.open || inLoop(word, cwd) !== undefined || MADE_THERE.test(source.slice(word.start, word.end))) return false;
-        const inMade = word.only && word.names.every((name) => state.made.has(name)) && /^\$\{\w+\}(?:\/|$)/.test(word.text) && !/(?:^|\/)\.\.(?:\/|$)/.test(word.text);
-        return !inMade && (await again?.(word)) !== true;
+        return !inMade(word) && (await again?.(word)) !== true;
       }),
     );
     return words.filter((_, n) => are[n]).map((word) => source.slice(word.start, word.end).replace(/^(["'])(.*)\1$/s, '$2').slice(0, 80));
@@ -671,7 +682,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
   const addUnknown = async (call: Call, words: readonly Word[], cwd: string | undefined, source: string): Promise<void> => {
     const what = await unknown(words, cwd, source, call.again);
     // What another command hands it is written nowhere.
-    if (what.length > 0) dangers.push({ kind: 'delete', start: call.start, end: call.end, what: what.filter((one) => one !== '') });
+    if (what.length > 0) dangers.push({ kind: 'delete', start: call.start, end: call.end, what: what.filter((one) => one !== '' && one !== HANDED) });
   };
   /** A file whose name only the shell knows, but of which what is written there says enough: it lies there for the moment, or is made again. */
   const passes = (word: Word, source: string): boolean => {
@@ -971,6 +982,9 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       if (pushes) state.left.set(key, [...(state.left.get(key) ?? []), cwd]);
       if (args.length === 0) return goes(pushes ? swapped : user);
       if (args.includes('-')) return goes(past);
+      const folder = words.slice(1).find(({ text }) => !text.startsWith('-'));
+      // One made on the line holds nothing but what the line puts there.
+      if (read !== undefined && folder !== undefined && (MADE_THERE.test(source.slice(folder.start, folder.end)) || inMade(folder))) return goes('/tmp/made');
       const named = args.filter((arg) => arg === undefined || !arg.startsWith('-'))[0];
       const to = named === undefined ? undefined : place(named, cwd);
       // One that is not there is not gone to, unless something before it on the line may have made it by then.
@@ -1004,6 +1018,16 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     if (program === 'xargs' && read !== undefined) {
       if (depth < 3) for (const started of startsForEach(program, words.slice(1), HANDED_NAME)) await run({ ...command, words: started }, before, depth + 1, source, { start, end }, read);
       return;
+    }
+    if (/^g?find$/.test(program) && read !== undefined && depth < 3) {
+      const at = words.findIndex(({ text }) => STARTS.test(text));
+      for (const started of startsForEach(program, words.slice(1), FOUND_NAME)) {
+        // Which files go when it starts `rm` itself is looked up below.
+        if (programOf(started[0]?.text ?? '') === 'rm') continue;
+        // Started in the folder of each, a name is another one there.
+        state.from.set(FOUND, words[at]!.text.endsWith('dir') ? [] : [{ ...command, words: words.slice(0, at) }]);
+        await run({ ...command, words: started }, before, depth + 1, source, { start, end }, read);
+      }
     }
     // What it is handed through the pipe is known only then.
     const deleter = program === 'xargs' ? args.findIndex((arg) => arg !== undefined && programOf(arg) === 'rm') : -1;
