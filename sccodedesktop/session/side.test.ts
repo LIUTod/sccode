@@ -600,7 +600,7 @@ describe('words for after the turn', () => {
     expect(await ask({ kind: 'later', session })).toMatchObject({ later: [{ text: 'Then this.' }] });
     await ask({ kind: 'later', session, say: 1 });
     await until(() => answers.length >= 2);
-    expect(texts(asked.main[1]!).at(-1)).toBe('Then this.');
+    expect(texts(asked.main[1]!).slice(-2)).toEqual(['Then this.', 'The person stopped your last turn before it was done.']);
     answers[1]!(said('Done.'));
     await until(() => turns() >= 2);
   });
