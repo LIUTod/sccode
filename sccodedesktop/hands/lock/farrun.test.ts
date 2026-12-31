@@ -596,6 +596,44 @@ EOF`],
   ['free', 'tmux new -d -s shop "npm start"'],
   ['free', 'screen -ls'],
   ['free', 'setsid node server.js > out.log 2>&1 &'],
+  // A statement on its input is the same as one on the line.
+  ['ask', 'mysql shop <<< "update orders set paid = 1"'],
+  ['ask', 'echo "set a 1" | redis-cli'],
+  ['ask', 'cat fix.sql | mysql shop'],
+  ['ask', 'echo "$SQL" | mysql shop'],
+  ['ask', 'echo "select 1; $(cat more.sql)" | mysql shop'],
+  ['ask', '(echo "select 1;"; cat fix.sql) | mysql shop'],
+  ['ask', 'echo "select 1" | mysql shop > /etc/x'],
+  ['ask', 'echo a | redis-cli -x set b'],
+  ['each', 'mysql shop <<< "drop table orders"'],
+  ['each', `cat <<'EOF' | mysql shop
+drop table orders;
+EOF`],
+  ['each', `cat <<'EOF' | docker exec -i db mysql shop
+truncate table orders;
+EOF`],
+  ['each', 'echo flushall | redis-cli'],
+  ['each', 'printf "flushdb\\n" | redis-cli -n 1'],
+  ['each', 'redis-cli <<< flushall'],
+  ['each', 'echo "drop database shop" | docker exec -i db mysql'],
+  ['each', 'docker exec -i db mysql <<< "drop table orders"'],
+  ['each', 'docker compose exec -T db psql shop <<< "truncate orders"'],
+  ['each', 'sudo -u postgres psql <<< "drop database shop"'],
+  ['each', 'mysqladmin -uroot -f drop shop'],
+  ['each', 'mysqladmin -u root -p drop shop'],
+  ['each', '(echo "use shop;"; echo "drop table orders;") | mysql'],
+  ['each', 'for t in a b; do echo "drop table $t;"; done | mysql shop'],
+  ['each', 'printf "drop table %s;" orders | mysql shop'],
+  ['each', 'echo "db.orders.drop()" | mongosh shop'],
+  ['free', 'mysql shop <<< "select 1"'],
+  ['free', 'echo "select count(*) from orders" | mysql shop'],
+  ['free', 'echo "get x" | redis-cli'],
+  ['free', 'printf "get a\\nttl a\\n" | redis-cli'],
+  ['free', `psql shop <<< '\\dt'`],
+  ['free', `cat <<'EOF' | psql shop
+select 1;
+select 2;
+EOF`],
   // Only looking at the machine, and beside it what the same program changes.
   ['free', 'tail -f /var/log/app.log'],
   ['free', 'tail -100f /var/log/app.log'],

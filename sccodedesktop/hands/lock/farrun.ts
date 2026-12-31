@@ -271,7 +271,7 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
           // Of its own words none is written to: what it starts does that.
           if (started.length > 0 && (program === 'xargs' || searches)) continue;
         }
-        if (MACHINE.has(program) || program.startsWith('mkfs') || programs(program, texts, source) || (program === 'journalctl' && texts.some((one) => KEEPS_LOG.test(one))) || (DATABASE.has(program) && !onlyAsks(program, texts, command.input))) {
+        if (MACHINE.has(program) || program.startsWith('mkfs') || programs(program, texts, source) || (program === 'journalctl' && texts.some((one) => KEEPS_LOG.test(one))) || (DATABASE.has(program) && !onlyAsks(program, texts, textFor(line, command)?.text))) {
           found.push(mark);
           continue;
         }
@@ -342,7 +342,10 @@ const written = (words: readonly Word[], source: string, untold = true): string 
 const onlyAsks = (program: string, texts: readonly string[], input: string | undefined): boolean => {
   // `redis-cli -n 1 get x`: the statement is what stands after its options.
   const from = texts.findIndex((text, at) => !text.startsWith('-') && !/^-(?:h|p|s|a|u|n|r|i|d|x)$|^--(?:user|pass)$/.test(texts[at - 1] ?? ''));
-  if (program === 'redis-cli') return from >= 0 && ASKS.test(texts.slice(from).join(' '));
+  if (program === 'redis-cli') {
+    const all = from >= 0 ? [texts.slice(from).join(' ')] : (input ?? '').split('\n').filter((row) => row.trim() !== '');
+    return all.length > 0 && all.every((one) => ASKS.test(one));
+  }
   const said = [...texts.filter((text, at) => !text.startsWith('-') && /^-(?:e|c|Q|q)$|^--(?:execute|command|query|eval)$/.test(texts[at - 1] ?? '')), ...texts.flatMap((text) => /^--(?:execute|command|query)=(.*)$/s.exec(text)?.[1] ?? []), ...(input === undefined ? [] : [input])];
   return said.length > 0 && said.every((one) => ASKS.test(one) && !CHANGES.test(one));
 };

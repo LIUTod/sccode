@@ -424,6 +424,9 @@ const ITS_OWN = /^(?:rm|unlink|shred|trash-empty|g?find|git|git-filter-repo|bfg|
 /** Options of package managers and others that take a value, so the value is not taken for the command word. */
 const VALUED: ReadonlySet<string> = new Set(['--filter', '-F', '--dir', '-C', '--prefix', '--cwd', '-w', '--workspace', '--registry', '--tag', '--access', '--otp', '--context', '-n', '--namespace', '--kubeconfig', '--profile', '--region', '-f', '--file', '-p', '--project-name', '--repo', '-R', '--schema', '--config', '-H', '--host', '-U', '--username', '-u', '--user', '-h', '-P', '--port', '-d', '--dbname', '-D', '--database', '--notes', '--notes-file', '--title', '-t', '--target']);
 
+/** Those of `mysqladmin`, where `-f` and `-p` stand alone. */
+const ADMIN_VALUED: ReadonlySet<string> = new Set(['-h', '--host', '-u', '--user', '-P', '--port', '-S', '--socket', '-i', '--sleep', '-c', '--count', '--protocol', '--connect-timeout', '--shutdown-timeout']);
+
 const DEVICE = /^\/dev\/(?!null$|zero$|full$|random$|urandom$|stdin$|stdout$|stderr$|fd\/|tty|shm\/)/;
 
 /** The package that would be published, from the folder it is published from; `private` ones a registry refuses. */
@@ -805,12 +808,12 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       return add({ kind: 'database', what: [...new Set(names)] });
     }
     if (program === 'mysqladmin') {
-      const words = known(operands(call, VALUED));
+      const words = known(operands(call, ground.there === undefined ? VALUED : ADMIN_VALUED));
       if (words[0] === 'drop') add({ kind: 'database', what: words.slice(1, 2) });
       return;
     }
     if (program === 'redis-cli') {
-      if (known(call.args).some((arg) => /^flush(?:all|db)$/i.test(arg))) add({ kind: 'database', what: [] });
+      if (known(call.args).some((arg) => /^flush(?:all|db)$/i.test(arg)) || (ground.there !== undefined && /(?:^|[\n;])\s*flush(?:all|db)\b/i.test(call.input ?? ''))) add({ kind: 'database', what: [] });
       return;
     }
     if (program === 'mongosh' || program === 'mongo') {
@@ -1012,7 +1015,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     }
     // What `echo` prints goes to the next command's input.
     const from = before !== undefined && before.then === '|' && ['echo', 'printf'].includes(before.words[0]?.text ?? '') ? before.words.slice(1).filter((word) => !word.open).map((word) => word.text).join(' ') : undefined;
-    const input = command.input ?? from;
+    const input = read === undefined ? (command.input ?? from) : textFor(read, command)?.text;
     const again = read === undefined ? undefined : (word: Word): boolean => onlyMadeAgain(word.only ? word.names.flatMap((name) => (name === HANDED ? fedBy(read, command) : (state.from.get(name) ?? []))) : (workedOut(read, command, word.start, word.end) ?? []), cwd);
     await judge({ program, args, words: words.slice(1), start, end, again, ...(input === undefined ? {} : { input }) }, cwd, source);
   };

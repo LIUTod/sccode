@@ -11,8 +11,8 @@ import { dirname, relative, isAbsolute } from 'node:path';
 import type { Rule } from '@sccode/home/store';
 
 import type { Action } from './lock.ts';
-import { isOwn } from './opened.ts';
 import { MACHINE } from './looks.ts';
+import { isOwn } from './opened.ts';
 import { inside, real } from './places.ts';
 import { commandsIn, plainly, programOf, type Command, type Dialect } from './reading.ts';
 import { holding, holdsKeys } from './secrets.ts';
