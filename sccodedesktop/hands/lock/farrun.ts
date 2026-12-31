@@ -6,6 +6,7 @@
  */
 
 import { assigned, MADE_THERE, valueOf } from './danger.ts';
+import { NO_ONES, startsForEach } from './handed.ts';
 import { asService, KEEPS_LOG, looksOnly, UNTOLD } from './looks.ts';
 import { commandsIn, programOf, startedIn, type Command, type Word } from './reading.ts';
 import { holdsKeys, keysNamed, pathOf, THEIR_KEYS, type KeysNamed } from './secrets.ts';
@@ -49,8 +50,6 @@ const TO_LAST: ReadonlySet<string> = new Set(['cp', 'install', 'ln', 'rsync', 's
 /** Those that write to each place they name, with their options that take a value. */
 const TO_EACH: Readonly<Record<string, RegExp | undefined>> = { tee: undefined, touch: /^-[drt]$/, mkdir: /^-m$/, rmdir: undefined, truncate: /^-[rs]$/, rm: undefined, unlink: undefined };
 const SHELLS: ReadonlySet<string> = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash']);
-/** Places of no one's: for what lies there for the moment only, and what is no file at all. */
-const NO_ONES = /^\/(?:(?:private\/)?(?:tmp|var\/tmp|var\/folders)|dev\/(?:null|stdin|stdout|stderr|fd|shm|tty))(?:\/|$)/;
 /** What only takes the files it names into the shell, or says something of them. */
 const TAKES_ONLY: ReadonlySet<string> = new Set(['source', '.', 'export', 'local', 'readonly', 'declare', 'set', 'unset', 'echo', 'printf', 'test', '[', '[[', 'for', 'case', 'select', 'exit', 'return', 'wait', 'true', 'false']);
 /** Options that say where a program writes, or in which folder it works: the path stands behind one in the same word, or is the next. */
@@ -267,21 +266,6 @@ const intoOf = (program: string, rest: readonly Word[], source: string): readonl
     const at = source.slice(word.start, word.end).indexOf(option);
     return { ...word, text: path, tilde: path.startsWith('~'), start: at < 0 ? word.start : word.start + at + option.length };
   });
-
-/** What a command starts for each thing it is handed or finds, as words. */
-function startsForEach(program: string, rest: readonly Word[]): readonly (readonly Word[])[] {
-  if (program === 'xargs') {
-    const at = rest.findIndex(({ text }, n) => !text.startsWith('-') && !/^-[InPLsdEaJRS]$/.test(rest[n - 1]?.text ?? ''));
-    return at < 0 ? [] : [rest.slice(at)];
-  }
-  if (program !== 'find') return [];
-  return rest.flatMap(({ text }, n) => {
-    if (!/^-(?:exec|ok)(?:dir)?$/.test(text)) return [];
-    const its = rest.slice(n + 1);
-    const to = its.findIndex((word) => word.text === ';' || word.text === '+');
-    return [to < 0 ? its : its.slice(0, to)];
-  });
-}
 
 /** Of a command's words, those it writes to. */
 function writesIn(program: string, rest: readonly Word[], operands: readonly Word[]): readonly Word[] {

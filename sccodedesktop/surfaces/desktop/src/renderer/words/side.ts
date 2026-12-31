@@ -32,6 +32,8 @@ export const words: Readonly<Record<string, string>> = {
   '将改写仓库的历史（{what}），无法撤销': 'Rewrites the history of the repository ({what}); this cannot be undone',
   '将删除 git stash 中的改动，无法撤销': 'Deletes changes stored in git stash; this cannot be undone',
   '将删除 git stash 中的改动（{what}），无法撤销': 'Deletes changes stored in git stash ({what}); this cannot be undone',
+  '将丢弃未提交的改动，无法撤销': 'Discards uncommitted changes; this cannot be undone',
+  '将丢弃 {what} 中未提交的改动，无法撤销': 'Discards uncommitted changes in {what}; this cannot be undone',
   '将删除数据库中的 {what}，无法撤销': 'Deletes {what} in the database; this cannot be undone',
   '将删除数据库中的数据，无法撤销': 'Deletes data in the database; this cannot be undone',
   '将删除容器的数据卷 {what}，无法撤销': 'Deletes the container volume {what}; this cannot be undone',

@@ -15,6 +15,7 @@ import * as own from 'node:path';
 import type { posix } from 'node:path';
 
 import { asWindows } from '../gitbash.ts';
+import { fedBy, HANDED, HANDED_NAME, lineOf, looksFor, NO_ONES, startsForEach, textFor, workedOut, type Line } from './handed.ts';
 import { hostAt, reachesOut, runThere } from './outward.ts';
 import { inside, real, writeVerdict, type Places } from './places.ts';
 import { commandsIn, programOf, startedIn, STARTERS, type Command, type Dialect, type Word } from './reading.ts';
@@ -31,6 +32,8 @@ export type DangerKind =
   | 'history'
   /** Changes set aside with `git stash`, dropped. */
   | 'stash'
+  /** Files put back as they are in a commit, with changes of theirs that are in none. */
+  | 'changes'
   | 'database'
   /** Data volumes of containers removed. */
   | 'volume'
@@ -56,6 +59,8 @@ export interface Lost {
   readonly why: 'ignored' | 'outside' | 'not-kept';
   /** The project's own repository has been asked: it is in no commit as it is, nor ignored. */
   readonly own?: true;
+  /** Of these, a file git has, but not as it is now. */
+  readonly changed?: true;
 }
 
 /**
@@ -182,6 +187,8 @@ interface State {
   readonly loops: Map<string, readonly Word[]>;
   /** Variables holding a temporary folder or file made on the same line. */
   readonly made: Set<string>;
+  /** On a server, the commands whose output a variable holds. */
+  readonly from: Map<string, readonly Command[]>;
   /** What `$TMPDIR` is where the line runs, when that is not here. */
   readonly temporary?: string;
 }
@@ -270,6 +277,8 @@ interface Call {
   readonly end: number;
   /** Text on its input: a here-document, or what `echo` hands it through a pipe. */
   readonly input?: string;
+  /** Whether all that a word only the shell knows may name is made again. */
+  readonly again?: ((word: Word) => boolean) | undefined;
 }
 
 const known = (args: readonly (string | undefined)[]): string[] => args.filter((arg): arg is string => arg !== undefined);
@@ -429,11 +438,19 @@ async function packageIn(disk: Lookup, folder: string | undefined): Promise<{ re
   }
 }
 
-/** What `git clean` takes with the files a repository ignores: where it looks (all of it when none is given), what it is told to leave, and whether whole folders go. */
+/** What `git clean` takes: where it looks (all of it when none is given), what it is told to leave, and whether whole folders go. */
 interface Clean {
   readonly paths: readonly (string | undefined)[];
   readonly spared: readonly RegExp[];
   readonly folders: boolean;
+  /** On a server, where a file git was never told of is in no snapshot either: whether those go, and whether the ignored ones do. Elsewhere only these are looked for. */
+  readonly takes?: { readonly untold: boolean; readonly ignored: boolean };
+}
+/** The files that are put back as they are in a commit: these, or all when none is given. */
+interface Back {
+  readonly paths: readonly (string | undefined)[];
+  /** A word may be a branch or a commit as well: it is a path when something is there. */
+  readonly maybe?: true;
 }
 
 /** A pattern as an ignore file has it, for a path from the project's own folder; undefined when it is more than `*` and `?`. */
@@ -445,8 +462,8 @@ function ignoring(pattern: string): RegExp | undefined {
   return new RegExp(`${its.includes('/') ? '^' : '(?:^|/)'}${like}(?:/|$)`);
 }
 
-/** What a `git` command does that cannot be taken back; deletions are looked at by the caller (`delete`). */
-function gitDanger(call: Call): { readonly found?: Found; readonly folder?: string; readonly clean?: Clean; readonly worktree?: string } {
+/** What a `git` command does that cannot be taken back; deletions are looked at by the caller (`delete`). `there`: on a server. `aside`: it puts all changes aside, where they are kept. */
+function gitDanger(call: Call, there: boolean): { readonly found?: Found; readonly folder?: string; readonly clean?: Clean; readonly worktree?: string; readonly back?: Back; readonly aside?: true } {
   let at = 0;
   let folder: string | undefined;
   while (at < call.args.length) {
@@ -460,6 +477,8 @@ function gitDanger(call: Call): { readonly found?: Found; readonly folder?: stri
   }
   const sub = call.args[at];
   const rest: Call = { ...call, args: call.args.slice(at + 1) };
+  const forced = letter(rest, 'f') || flag(rest, '--force');
+  const back = (its: Back) => (there && !letter(rest, 'p') && !flag(rest, '--patch') ? { back: its, ...(folder === undefined ? {} : { folder }) } : {});
   switch (sub) {
     case 'push': {
       if (flag(rest, '--dry-run') || letter(rest, 'n')) return {};
@@ -469,8 +488,8 @@ function gitDanger(call: Call): { readonly found?: Found; readonly folder?: stri
       const gone = known(refs).filter((ref) => ref.startsWith(':')).map((ref) => ref.slice(1).replace(/^refs\/(?:heads|tags)\//, ''));
       if (deleting) return { found: { kind: 'remote', what: named } };
       if (gone.length > 0) return { found: { kind: 'remote', what: gone } };
-      const forced = flag(rest, '--force', '--force-with-lease', '--mirror') || letter(rest, 'f') || known(refs).some((ref) => ref.startsWith('+'));
-      return forced ? { found: { kind: 'force-push', what: named.length > 0 ? named : remote === undefined ? [] : [remote] } } : {};
+      const over = forced || flag(rest, '--force-with-lease', '--mirror') || known(refs).some((ref) => ref.startsWith('+'));
+      return over ? { found: { kind: 'force-push', what: named.length > 0 ? named : remote === undefined ? [] : [remote] } } : {};
     }
     case 'filter-branch':
     case 'filter-repo':
@@ -481,20 +500,35 @@ function gitDanger(call: Call): { readonly found?: Found; readonly folder?: stri
     case 'prune':
       return known(rest.args).some((arg) => /^--(?:prune|expire)=(?:now|all)$/.test(arg)) ? { found: { kind: 'history', what: [] } } : {};
     case 'stash':
+      if (rest.args.every((arg) => arg !== undefined && /^(?:push|save|-[uaq]+|--(?:include-untracked|all|quiet))$/.test(arg))) return { aside: true };
       return rest.args[0] === 'clear' || rest.args[0] === 'drop' ? { found: { kind: 'stash', what: rest.args[0] === 'drop' ? known(operands({ ...rest, args: rest.args.slice(1) })) : [] } } : {};
     case 'clean': {
-      const ignored = letter(rest, 'x') || letter(rest, 'X');
-      if (!ignored || !(letter(rest, 'f') || flag(rest, '--force')) || letter(rest, 'n') || flag(rest, '--dry-run')) return {};
+      const [both, only] = [letter(rest, 'x'), letter(rest, 'X')];
+      if (!(there || both || only) || !forced || letter(rest, 'n') || flag(rest, '--dry-run')) return {};
       const leaves = ['-e', '--exclude'];
       const spared = optionValues(rest, leaves).map(ignoring);
       // Told to leave something only the shell knows: what goes cannot be told.
       if (spared.includes(undefined) || rest.args.some((arg, i) => arg === undefined && leaves.includes(rest.args[i - 1] ?? ''))) return {};
       const paths = operands(rest, new Set(leaves));
-      return { clean: { paths, spared: spared as RegExp[], folders: paths.length > 0 || letter(rest, 'd') }, ...(folder === undefined ? {} : { folder }) };
+      return { clean: { paths, spared: spared as RegExp[], folders: paths.length > 0 || letter(rest, 'd'), ...(there ? { takes: { untold: !only, ignored: both || only } } : {}) }, ...(folder === undefined ? {} : { folder }) };
+    }
+    case 'reset':
+      return flag(rest, '--hard') ? back({ paths: [] }) : {};
+    case 'switch':
+      return forced || flag(rest, '--discard-changes') ? back({ paths: [] }) : {};
+    // To the index alone it changes no file.
+    case 'restore':
+      return (flag(rest, '--staged') || letter(rest, 'S')) && !(flag(rest, '--worktree') || letter(rest, 'W')) ? {} : back({ paths: operands(rest, new Set(['-s', '--source', '--conflict', '--pathspec-from-file'])) });
+    case 'checkout': {
+      const ended = rest.args.indexOf('--');
+      if (ended >= 0 && ended < rest.args.length - 1) return flag(rest, '--ours', '--theirs') ? {} : back({ paths: rest.args.slice(ended + 1) });
+      if (forced) return back({ paths: [] });
+      const words = operands(rest, new Set(['-b', '-B', '--orphan', '--conflict']));
+      return words.length === 0 || letter(rest, 'b') || letter(rest, 'B') || flag(rest, '--orphan') ? {} : back({ paths: words, maybe: true });
     }
     case 'worktree': {
       const [act, path] = operands(rest);
-      return act === 'remove' && (letter(rest, 'f') || flag(rest, '--force')) && path !== undefined ? { worktree: path } : {};
+      return act === 'remove' && forced && path !== undefined ? { worktree: path } : {};
     }
     default:
       return {};
@@ -512,7 +546,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
   const { dirname, join, relative, resolve, sep } = paths;
   const commands = commandsIn(line, dialect);
   if (commands === undefined) return [];
-  const state: State = { values: new Map(), folders: new Map([['', ground.cwd]]), past: new Map(), left: new Map(), loops: new Map(), made: new Set(), ...(ground.there === undefined ? {} : { temporary: '/tmp' }) };
+  const state: State = { values: new Map(), folders: new Map([['', ground.cwd]]), past: new Map(), left: new Map(), loops: new Map(), made: new Set(), from: new Map(), ...(ground.there === undefined ? {} : { temporary: '/tmp' }) };
   const dangers: Danger[] = [];
   const project = await real(ground.project);
   const roots = [project, ...(await Promise.all((ground.folders ?? []).map(real)))];
@@ -619,19 +653,25 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
    * made on the same line for the time being, nor one a loop goes through whose names stand there, nor one named as
    * only what is made again is, wherever that is.
    */
-  const unknown = (words: readonly Word[], cwd: string | undefined, source: string): string[] =>
+  const unknown = (words: readonly Word[], cwd: string | undefined, source: string, again: Call['again']): string[] =>
     words
       .filter((word) => {
         const value = valueOf(word, state, user, cwd);
         if (value !== undefined) return cwd === undefined && place(value, cwd) === undefined && !madeAgain(paths, value, '.') && !maybeMadeAgain(paths, value, '.');
         if (!word.open || inLoop(word, cwd) !== undefined || MADE_THERE.test(source.slice(word.start, word.end))) return false;
         const inMade = word.only && word.names.every((name) => state.made.has(name)) && /^\$\{\w+\}(?:\/|$)/.test(word.text) && !/(?:^|\/)\.\.(?:\/|$)/.test(word.text);
-        return !inMade;
+        return !inMade && again?.(word) !== true;
       })
       .map((word) => source.slice(word.start, word.end).replace(/^(["'])(.*)\1$/s, '$2').slice(0, 80));
   const addUnknown = (call: Call, words: readonly Word[], cwd: string | undefined, source: string): void => {
-    const what = unknown(words, cwd, source);
-    if (what.length > 0) dangers.push({ kind: 'delete', start: call.start, end: call.end, what });
+    const what = unknown(words, cwd, source, call.again);
+    // What another command hands it is written nowhere.
+    if (what.length > 0) dangers.push({ kind: 'delete', start: call.start, end: call.end, what: what.filter((one) => one !== '') });
+  };
+  /** A file whose name only the shell knows, but of which what is written there says enough: it lies there for the moment, or is made again. */
+  const passes = (word: Word, source: string): boolean => {
+    const its = source.slice(word.start, word.end).replace(/["'\\]/g, '');
+    return its !== '' && !/(?:^|\/)\.\.(?:\/|$)/.test(its) && (/^\/(?:private\/)?(?:tmp|var\/tmp|dev\/shm)\//.test(its) || madeAgain(paths, its, '.'));
   };
 
   /**
@@ -652,6 +692,26 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     });
   };
 
+  /** Whether names come from nothing but searches for what is made again, or in a place where things lie for the moment. */
+  const onlyMadeAgain = (from: readonly Command[], cwd: string | undefined): boolean => {
+    let found = false;
+    for (const one of from) {
+      const words = startedIn(one.words);
+      const program = programOf(words[0]?.text ?? '');
+      const { at, names } = looksFor(words, true);
+      if (names) {
+        const passing = at.length > 0 && at.every((word) => NO_ONES.test(place(valueOf(word, state, user, cwd) ?? '', cwd) ?? ''));
+        if (!passing && !(/^g?find$/.test(program) && looksForMadeAgain(words.slice(1).map(({ text }) => text)))) return false;
+        found = true;
+        // On the way they may only become fewer.
+      } else if (at.length > 0 || !/^(?:sort|uniq|shuf|tac|head|tail|cat|tr|[ef]?grep)$/.test(program)) return false;
+    }
+    return found;
+  };
+
+  /** What is changed has been put aside, earlier on the line. */
+  let aside = false;
+
   const judge = async (call: Call, cwd: string | undefined, source: string): Promise<void> => {
     const { program } = call;
     if (contained && ITS_OWN.test(program) && !(program === 'npm' && call.args[0] === 'unpublish')) return;
@@ -665,7 +725,9 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     if (program === 'rm' || program === 'unlink' || program === 'shred' || program === 'trash-empty') {
       const targets = operands(call, program === 'shred' ? new Set(['-n', '-s', '--iterations', '--size']) : new Set());
       const words = wordsIn(targets);
-      if (program === 'rm' && (letter(call, 'r') || letter(call, 'R') || flag(call, '--recursive'))) addUnknown(call, words.filter((word) => word !== undefined), cwd, source);
+      const folders = program === 'rm' && (letter(call, 'r') || letter(call, 'R') || flag(call, '--recursive'));
+      // One file is as lost where there are no snapshots.
+      if (folders || ground.there !== undefined) addUnknown(call, words.filter((word): word is Word => word !== undefined && (folders || !passes(word, source))), cwd, source);
       return addLost(call, await lostOf(await withHistory(await targetsOf(call, targets, words, cwd)), true));
     }
     if (dialect === 'powershell' && ['remove-item', 'ri', 'del', 'erase', 'rd', 'rmdir'].includes(program)) {
@@ -684,21 +746,36 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     }
     if (program === 'git' || program === 'git-filter-repo') {
       if (program === 'git-filter-repo') return add({ kind: 'history', what: [] });
-      const { found, folder, clean, worktree } = gitDanger(call);
+      const { found, folder, clean, worktree, back, aside: put } = gitDanger(call, ground.there !== undefined);
       if (found !== undefined) add(found);
+      if (put === true) aside = true;
       const at = folder === undefined ? cwd : place(folder, cwd);
       const root = at === undefined ? undefined : rootOf(await real(at));
       if (clean !== undefined && at !== undefined && root !== undefined) {
         const cleaned = clean.paths.length === 0 ? [at] : await targetsOf(call, clean.paths, clean.paths.map(wordOf), at);
         const itself = await Promise.all(cleaned.map(real));
         const goes = async (one: Lost): Promise<boolean> => {
-          if (one.why !== 'ignored' && itself.includes(one.path)) return false;
+          if (clean.takes === undefined ? one.why !== 'ignored' && itself.includes(one.path) : one.changed === true || !(one.why === 'ignored' ? clean.takes.ignored : clean.takes.untold || one.own !== true)) return false;
           if (clean.spared.some((pattern) => pattern.test(relative(root, one.path).split(sep).join('/')))) return false;
           return clean.folders || (await disk.kind(one.path)) !== 'folder';
         };
         const lost = await lostOf(cleaned, true);
         const gone = await Promise.all(lost.map(goes));
         await addLost(call, lost.filter((_, n) => gone[n]));
+      }
+      if (back !== undefined && !aside && at !== undefined && root !== undefined) {
+        const words = wordsIn(back.paths);
+        const named: (string | undefined)[] = [];
+        // A pattern in quotes is git's own: any file may be meant.
+        let all = back.paths.length === 0;
+        for (const [n, path] of back.paths.entries()) {
+          const word = words[n];
+          if (back.maybe === true && (path === undefined || (word?.pattern !== true && (await disk.kind(place(path, at) ?? '')) === undefined))) continue;
+          if (path === undefined ? word === undefined || inLoop(word, at) === undefined : word?.pattern !== true && /^:|[*?[]/.test(path)) all = true;
+          named.push(path);
+        }
+        const lost = (await lostOf(all ? [root] : await targetsOf(call, named, wordsIn(named), at), true)).filter((one) => one.why === 'not-kept' && (one.changed === true || one.own !== true));
+        if (lost.length > 0) add({ kind: 'changes', what: (await Promise.all(lost.slice(0, NAMED).map((one) => say(one.path)))).filter((one) => one !== './'), why: 'not-kept' });
       }
       if (worktree !== undefined) await addLost(call, (await lostOf(await targetsOf(call, [worktree], [undefined], at), true)).filter((one) => one.why !== 'ignored'));
       return;
@@ -779,7 +856,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
   let contained = false;
 
   /** One command as it stands: assignments and starters taken off, what a shell is given read in its place. */
-  const run = async (command: Command, before: Command | undefined, depth: number, source: string, range?: { readonly start: number; readonly end: number }): Promise<void> => {
+  const run = async (command: Command, before: Command | undefined, depth: number, source: string, range?: { readonly start: number; readonly end: number }, read?: Line): Promise<void> => {
     const key = command.within.join('.');
     if (!state.folders.has(key)) {
       const outer = command.within.slice(0, -1).join('.');
@@ -799,6 +876,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       if (set === undefined) return;
       state.loops.delete(set.name);
       state.made.delete(set.name);
+      if (read !== undefined) state.from.set(set.name, workedOut(read, command, word.start + set.name.length + 1, word.end) ?? []);
       if (MADE_THERE.test(source.slice(word.start + set.name.length + 1, word.end))) state.made.add(set.name);
       if (set.value === undefined) state.values.delete(set.name);
       else state.values.set(set.name, set.value);
@@ -859,10 +937,26 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     if (program === 'for' && words[2]?.text === 'in') {
       state.values.delete(words[1]!.text);
       state.loops.set(words[1]!.text, words.slice(3));
+      const from = read === undefined ? [] : words.slice(3).map((word) => workedOut(read, command, word.start, word.end));
+      state.from.set(words[1]!.text, from.includes(undefined) ? [] : from.flatMap((some) => some ?? []));
+      return;
+    }
+    if (program === 'read' && read !== undefined) {
+      for (const { text } of words.slice(1)) {
+        state.values.delete(text);
+        state.loops.delete(text);
+        state.made.delete(text);
+        state.from.set(text, fedBy(read, command));
+      }
       return;
     }
     const start = range?.start ?? words[0]!.start;
     const end = range?.end ?? command.end;
+    // Where nothing brings a file back, what it starts is judged as if it were written there, with a name in it that is not known.
+    if (program === 'xargs' && read !== undefined) {
+      if (depth < 3) for (const started of startsForEach(program, words.slice(1), HANDED_NAME)) await run({ ...command, words: started }, before, depth + 1, source, { start, end }, read);
+      return;
+    }
     // What it is handed through the pipe is known only then.
     const deleter = program === 'xargs' ? args.findIndex((arg) => arg !== undefined && programOf(arg) === 'rm') : -1;
     if (deleter >= 0 && !contained && args.slice(deleter + 1).some((arg) => arg === '--recursive' || /^-[A-Za-z]*[rR]/.test(arg ?? ''))) {
@@ -875,7 +969,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     if (held !== undefined) {
       const was = contained;
       contained = true;
-      if (depth < 3) await run({ ...command, words: held }, before, depth + 1, source, { start, end });
+      if (depth < 3) await run({ ...command, words: held }, before, depth + 1, source, { start, end }, read);
       contained = was;
       return;
     }
@@ -907,7 +1001,8 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       const isGiven = program === 'eval' || args.some((arg) => arg !== undefined && /^-[a-z]*c$/.test(arg));
       // A variable in it that is not known stands in the inner line just as unknown.
       const written = program === 'eval' ? undefined : words[args.findIndex((arg) => arg !== undefined && /^-[a-z]*c$/.test(arg)) + 2];
-      const text = isGiven ? (given ?? (written?.only === true ? written.text : undefined)) : command.input;
+      const handed = read === undefined || !args.every((arg) => arg?.startsWith('-') === true) ? command.input : textFor(read, command)?.text;
+      const text = isGiven ? (given ?? (written?.only === true ? written.text : undefined)) : handed;
       if (text === undefined || depth >= 3) return;
       const inner = commandsIn(text, 'posix');
       const held = state.folders.get(key);
@@ -918,13 +1013,15 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     // What `echo` prints goes to the next command's input.
     const from = before !== undefined && before.then === '|' && ['echo', 'printf'].includes(before.words[0]?.text ?? '') ? before.words.slice(1).filter((word) => !word.open).map((word) => word.text).join(' ') : undefined;
     const input = command.input ?? from;
-    await judge({ program, args, words: words.slice(1), start, end, ...(input === undefined ? {} : { input }) }, cwd, source);
+    const again = read === undefined ? undefined : (word: Word): boolean => onlyMadeAgain(word.only ? word.names.flatMap((name) => (name === HANDED ? fedBy(read, command) : (state.from.get(name) ?? []))) : (workedOut(read, command, word.start, word.end) ?? []), cwd);
+    await judge({ program, args, words: words.slice(1), start, end, again, ...(input === undefined ? {} : { input }) }, cwd, source);
   };
 
   const runAll = async (all: readonly Command[], depth: number, source: string, range?: { readonly start: number; readonly end: number }): Promise<void> => {
     let before: Command | undefined;
+    const read = ground.there === undefined ? undefined : lineOf(source);
     for (const [n, command] of all.entries()) {
-      await run(command, before, depth, source, range);
+      await run(command, before, depth, source, range, read);
       before = command;
       if (!GOES.test(programOf(startedIn(command.words)[0]?.text ?? ''))) passed += `${source.slice(command.start, command.end)}\n`;
       if (stays === undefined || command.then === '&&' || command.then === '|') continue;

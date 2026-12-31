@@ -8,7 +8,7 @@ import { describe, expect, test } from 'vitest';
 
 import { homeAt, placeFar, standsFor, type Rule } from '@sccode/home/store';
 
-import type { Lookup } from './danger.ts';
+import type { Lookup, Lost } from './danger.ts';
 import { lockOf, type Action, type Asking, type Mode } from './lock.ts';
 import { placesFor } from './places.ts';
 
@@ -18,8 +18,8 @@ const home = homeAt(join(base, 'home'));
 mkdirSync(home.root);
 const place = placeFar(home, { server: 'web-1', added: '2026-12-30T10:00:00.000Z', to: 'deploy@192.0.2.9' }, PROJECT);
 
-/** What is there; of the project, `src` and `package.json` are in a commit. */
-const FILES = ['src/a.ts', 'src/b.ts', 'package.json', 'data/orders.db', 'dist/app.js', 'build/app.js', 'node_modules/x/index.js', '.env', '.git/HEAD', 'uploads/a.png'].map((name) => `${PROJECT}/${name}`).concat('/etc/nginx/nginx.conf', '/etc/hosts', '/srv/other/a.js', '/var/log/app.log', '/var/www/other/index.html', '/www/wwwroot/site/index.php', '/home/deploy/.bashrc', '/home/deploy/data/x.db');
+/** What is there; of the project, `src` and `package.json` are in a commit, and git is told to ignore what is made again and `.env`. */
+const FILES = ['src/a.ts', 'src/b.ts', 'package.json', 'data/orders.db', 'dist/app.js', 'build/app.js', 'node_modules/x/index.js', '.env', '.git/HEAD', 'uploads/a.png', 'notes.txt'].map((name) => `${PROJECT}/${name}`).concat('/etc/nginx/nginx.conf', '/etc/hosts', '/srv/other/a.js', '/var/log/app.log', '/var/www/other/index.html', '/www/wwwroot/site/index.php', '/home/deploy/.bashrc', '/home/deploy/data/x.db');
 const there: Lookup = {
   path: posix,
   inside: (path, folder) => path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`),
@@ -31,8 +31,17 @@ const there: Lookup = {
   known: (path) => standsFor(place, path),
 };
 
+/** What git says there of some paths of the project. `changed`: files of a commit that are not as they are in it. */
+const saidByGit = (changed: readonly string[]) => (paths: readonly string[]): Lost[] => {
+  const all: Lost[] = [
+    ...['dist', 'build', 'node_modules', '.env'].map((name): Lost => ({ path: `${PROJECT}/${name}`, why: 'ignored' })),
+    ...['data', 'uploads', 'notes.txt'].map((name): Lost => ({ path: `${PROJECT}/${name}`, why: 'not-kept', own: true })),
+    ...changed.map((name): Lost => ({ path: `${PROJECT}/${name}`, why: 'not-kept', own: true, changed: true })),
+  ];
+  return paths.flatMap((path) => all.filter((one) => there.inside(one.path, path) || there.inside(path, one.path)).map((one) => (there.inside(path, one.path) ? { ...one, path } : one)));
+};
 /** `slow`: how long the server takes to say what of the project would be lost. */
-function lock(mode: Mode, rules: readonly Rule[] = [], answer = false, slow = 0) {
+function lock(mode: Mode, rules: readonly Rule[] = [], answer = false, slow = 0, lost = saidByGit([])) {
   const asked: Asking[] = [];
   const its = lockOf({
     places: placesFor({ project: place.project, home: home.root, far: place.root }),
@@ -40,13 +49,13 @@ function lock(mode: Mode, rules: readonly Rule[] = [], answer = false, slow = 0)
     mode: () => mode,
     rules: () => rules,
     ask: async (question) => (asked.push(question), answer),
-    on: { name: 'web-1', place, user: () => '/home/deploy', there, lost: async (paths) => (slow > 0 && (await new Promise((done) => setTimeout(done, slow))), paths).filter((path) => !/\/(?:src|package\.json)/.test(path)).map((path) => (/\/(?:dist|build)(?:\/|$)/.test(path) ? { path, why: 'ignored' } : { path, why: 'not-kept', own: true })) },
+    on: { name: 'web-1', place, user: () => '/home/deploy', there, lost: async (paths) => (slow > 0 && (await new Promise((done) => setTimeout(done, slow))), lost(paths)) },
   });
   return { asked, check: (action: Action) => its.check(action, new AbortController().signal), run: (command: string, cwd = PROJECT) => its.check({ kind: 'run', command, unconfined: false, shell: { cwd, dialect: 'posix' }, on: 'web-1' }, new AbortController().signal) };
 }
 /** What becomes of a command: `free`, or why it is asked about. */
-async function of(mode: Mode, command: string, rules: readonly Rule[] = []): Promise<string> {
-  const { asked, run } = lock(mode, rules);
+async function of(mode: Mode, command: string, rules: readonly Rule[] = [], lost = saidByGit([])): Promise<string> {
+  const { asked, run } = lock(mode, rules, false, 0, lost);
   const decision = await run(command);
   return asked.length > 0 ? (asked[0]!.dangers === undefined ? /^[a-z]+(?: [a-z-]+)*/.exec(asked[0]!.why)![0] : 'each time') : decision.allow ? 'free' : 'refused';
 }
@@ -206,7 +215,6 @@ const TABLE: readonly (readonly [becomes: 'free' | 'ask' | 'each', command: stri
   ['ask', 'echo x | tee -a "$LOG"'],
   ['ask', 'sed -i "s/a/b/" "$CONF"'],
   ['ask', 'echo x | tee "$LOG"'],
-  ['ask', 'rm "$F"'],
   ['ask', 'touch "$F"'],
   ['ask', 'mkdir -p "$D"'],
   ['ask', 'truncate -s 0 "$LOG"'],
@@ -342,6 +350,45 @@ const TABLE: readonly (readonly [becomes: 'free' | 'ask' | 'each', command: stri
   ['each', 'echo "drop database shop" | mysql -uroot'],
   ['each', 'mysql shop <<EOF\ntruncate table orders;\nEOF'],
   ['each', 'php artisan db:wipe --force'],
+  // A file is as lost as a folder where nothing brings it back: one handed on by another command, or known only to the shell there.
+  ['each', 'ls /var/www/other | xargs rm'],
+  ['each', 'find . -name "*.bak" -print0 | xargs -0 rm -f'],
+  ['each', 'cat list.txt | xargs -I{} rm x/{}'],
+  ['each', 'cat list.txt | xargs -0I {} rm {}'],
+  ['each', 'ls data | xargs -n 1 sudo rm'],
+  ['each', 'git ls-files -o | xargs rm'],
+  ['each', 'ls data | xargs -I{} sh -c "rm data/{}"'],
+  ['each', 'docker volume ls -q | xargs docker volume rm'],
+  ['each', 'cat list.txt | while read -r f; do rm "$f"; done'],
+  ['each', 'while read -r f; do rm "$f"; done < <(find data -type f)'],
+  ['each', 'for f in $(cat list.txt); do rm -f "$f"; done'],
+  ['each', '(find . -name "*.pyc"; ls data) | xargs rm'],
+  ['each', 'rm $(cat list.txt)'],
+  ['each', 'rm "$F"'],
+  ['each', 'unlink "$F"'],
+  ['free', 'find . -name "*.pyc" | xargs rm'],
+  ['free', 'find . -name "*.pyc" -print0 | sort -z | xargs -0 rm -f'],
+  ['free', 'find /tmp -name "shop-*" | xargs rm'],
+  ['free', 'rm -f /tmp/shop-$(date +%F).log'],
+  ['free', 'git ls-files -d | xargs git rm'],
+  ['free', 'ls | xargs echo rm'],
+  // What git was never told of, taken away by it; and with nothing changed, all of it put back as it is in a commit.
+  ['each', 'git clean -f'],
+  ['each', 'git clean -fd'],
+  ['each', 'git clean -fdx'],
+  ['each', 'git clean -fdX'],
+  ['each', 'cd data && git clean -fd .'],
+  ['free', 'git clean -n'],
+  ['free', 'git clean -fdn'],
+  ['free', 'git clean -fd src'],
+  ['free', 'git clean -fd -e data -e uploads -e notes.txt'],
+  ['free', 'git fetch && git reset --hard origin/main'],
+  ['free', 'git reset --hard HEAD~1'],
+  ['free', 'git checkout -- src/a.ts'],
+  ['free', 'git checkout .'],
+  ['free', 'git checkout -f main'],
+  ['free', 'git restore src'],
+  ['free', 'git switch -f main'],
   // Only looking at the machine, and beside it what the same program changes.
   ['free', 'tail -f /var/log/app.log'],
   ['free', 'tail -100f /var/log/app.log'],
@@ -571,6 +618,57 @@ describe('自动, command by command', () => {
   test.each(TABLE)('%s: %s', async (becomes, command) => {
     const said = await of('ask', command);
     expect(said === 'free' ? 'free' : said === 'each time' ? 'each' : 'ask', said).toBe(becomes);
+  });
+});
+
+/** With `src/a.ts` changed and not committed: what of it goes. */
+const CHANGED: readonly (readonly [becomes: 'free' | 'each', command: string])[] = [
+  ['each', 'git reset --hard'],
+  ['each', 'git fetch && git reset --hard origin/main'],
+  ['each', 'git checkout -- src/a.ts'],
+  ['each', 'git checkout src/a.ts'],
+  ['each', 'git checkout HEAD src'],
+  ['each', 'git checkout .'],
+  ['each', 'git checkout -- .'],
+  ['each', 'git checkout -- "*.ts"'],
+  ['each', 'git checkout -f main'],
+  ['each', 'git checkout --force'],
+  ['each', 'git restore src/a.ts'],
+  ['each', 'git restore .'],
+  ['each', 'git restore --staged --worktree src'],
+  ['each', 'git restore --source=HEAD~1 src/a.ts'],
+  ['each', 'git switch -f main'],
+  ['each', 'git switch --discard-changes main'],
+  ['each', 'cd src && git checkout -- .'],
+  ['each', 'git -C src checkout -- a.ts'],
+  ['each', 'git checkout -- "$F"'],
+  ['each', 'for f in src/a.ts src/b.ts; do git checkout -- "$f"; done'],
+  ['each', 'git diff --name-only | xargs git checkout --'],
+  ['free', 'git checkout main'],
+  ['free', 'git checkout -b fix'],
+  ['free', 'git checkout -- src/b.ts'],
+  ['free', 'git restore package.json'],
+  ['free', 'git restore --staged src/a.ts'],
+  ['free', 'git switch main'],
+  ['free', 'git reset'],
+  ['free', 'git reset --soft HEAD~1'],
+  ['free', 'git clean -fd src'],
+  ['free', 'git stash && git reset --hard origin/main'],
+  ['free', 'git stash -u; git checkout -f main'],
+];
+describe('files of a commit that were changed', () => {
+  test.each(CHANGED)('%s: %s', async (becomes, command) => {
+    const said = await of('ask', command, [], saidByGit(['src/a.ts']));
+    expect(said === 'each time' ? 'each' : said).toBe(becomes);
+  });
+
+  test('it says which; where git cannot tell, they are taken to be lost', async () => {
+    const { asked, run } = lock('ask', [], false, 0, saidByGit(['src/a.ts', 'src/b.ts']));
+    await run('git fetch && git reset --hard origin/main');
+    await run('git clean -fd');
+    expect(asked.map(({ dangers }) => dangers)).toEqual([[{ kind: 'changes', start: 13, end: 41, what: ['src/a.ts', 'src/b.ts'], why: 'not-kept' }], [{ kind: 'delete', start: 0, end: 13, what: ['data/', 'uploads/', 'notes.txt'], why: 'not-kept' }]]);
+    const untold = (paths: readonly string[]): Lost[] => paths.map((path) => ({ path, why: 'not-kept' }));
+    for (const command of ['git reset --hard', 'git checkout -- src', 'git clean -fd']) expect(await of('ask', command, [], untold), command).toBe('each time');
   });
 });
 

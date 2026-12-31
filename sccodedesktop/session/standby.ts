@@ -44,15 +44,15 @@ export async function notCommitted(run: Run, root: string, paths: readonly strin
     // One said to be deleted that is not there has nothing left to lose.
     const said = await Promise.all(
       listed(status.out)
-        .map((entry) => ({ path: at(entry.slice(3)), ignored: entry.startsWith('!!'), gone: entry.slice(0, 2).includes('D') }))
+        .map((entry) => ({ path: at(entry.slice(3)), ignored: entry.startsWith('!!'), changed: !/^(?:\?\?|!!)/.test(entry), gone: entry.slice(0, 2).includes('D') }))
         .map(async (one) => (one.gone && (await disk.kind(one.path)) === undefined ? [] : [one])),
     );
     const states = said.flat();
     const each = paths.map(async (path): Promise<Lost[]> => {
-      const own = (its: string): Lost => ({ path: its, why: 'not-kept', own: true });
-      const about = states.filter((one) => inside(one.path, path) || inside(path, one.path)).map(({ path: its, ignored }) => ({ path: inside(path, its) ? path : its, ignored }));
+      const own = (its: string, changed = false): Lost => ({ path: its, why: 'not-kept', own: true, ...(changed ? { changed } : {}) });
+      const about = states.filter((one) => inside(one.path, path) || inside(path, one.path)).map(({ path: its, ignored, changed }) => ({ path: inside(path, its) ? path : its, ignored, changed }));
       const passed = files.filter((one) => !one.known && inside(one.path, path)).map((one) => own(one.path));
-      if (about.length > 0 || passed.length > 0) return [...about.map(({ path: its, ignored }): Lost => (ignored ? { path: its, why: 'ignored' } : own(its))), ...passed];
+      if (about.length > 0 || passed.length > 0) return [...about.map(({ path: its, ignored, changed }): Lost => (ignored ? { path: its, why: 'ignored' } : own(its, changed))), ...passed];
       // Nothing said of it: it is held when git lists it, not when git does not look there (inside another repository).
       const empty = (await disk.kind(path)) === 'folder' && (await disk.names(path))?.length === 0;
       return empty || files.some((one) => inside(one.path, path)) ? [] : [own(path)];

@@ -233,6 +233,7 @@ const DANGER_WORDS: Readonly<Record<Danger['kind'], string>> = {
   remote: 'deletes something on a remote',
   history: 'rewrites or deletes a repository\'s history',
   stash: 'drops stashed changes',
+  changes: 'discards changes that are in no commit',
   database: 'drops or empties a database',
   volume: 'removes data volumes',
   publish: 'publishes',

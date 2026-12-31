@@ -351,6 +351,13 @@ function filesOf(program: Program, words: readonly Word[]): readonly Word[] | un
   return before > 0 || files.length > (program.most ?? Infinity) ? undefined : files;
 }
 
+/** The files and folders that a command which only looks is given, as its words say; undefined for one not known here, or with an option that is not. */
+export function looksAt([head, ...rest]: readonly Word[]): readonly Word[] | undefined {
+  const name = head?.text ?? '';
+  const program = [ON_ITS_SERVER, THERE, PROGRAMS].find((some) => Object.hasOwn(some, name))?.[name];
+  return program === undefined ? undefined : filesOf({ ...(Object.hasOwn(PRINTS, name) ? { words: PRINTS[name]! } : {}), ...program }, rest);
+}
+
 /** The folder a pattern stands in: what comes before the part that has it. */
 const patternIn = (word: Word): Word => {
   const at = word.text.search(/[*?[]/);

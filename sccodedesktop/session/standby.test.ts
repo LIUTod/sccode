@@ -58,6 +58,8 @@ describe('what the project\'s own repository holds', () => {
     expect(await lost('src/a.ts')).toEqual([['src/a.ts', 'not-kept', true]]);
     expect(await lost('src/b.ts')).toEqual([]);
     expect(await lost('src')).toEqual([['src/a.ts', 'not-kept', true], ['src/new.ts', 'not-kept', true]]);
+    // Which of them git has as it was, and which it was never told of.
+    expect((await notCommitted(run, project, [join(project, 'src')]))!.map(({ changed }) => changed)).toEqual([true, undefined]);
     expect(await lost('out', '.env')).toEqual([['out', 'ignored', false], ['.env', 'ignored', false]]);
     // Added, never committed: no commit has it.
     write('lib/added.ts');

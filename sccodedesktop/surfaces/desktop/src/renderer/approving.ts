@@ -148,6 +148,8 @@ const said = (danger: Danger): string => {
       return none ? t('将改写仓库的历史，无法撤销') : t('将改写仓库的历史（{what}），无法撤销', { what });
     case 'stash':
       return none ? t('将删除 git stash 中的改动，无法撤销') : t('将删除 git stash 中的改动（{what}），无法撤销', { what });
+    case 'changes':
+      return none ? t('将丢弃未提交的改动，无法撤销') : t('将丢弃 {what} 中未提交的改动，无法撤销', { what });
     case 'database':
       return none ? t('将删除数据库中的数据，无法撤销') : t('将删除数据库中的 {what}，无法撤销', { what });
     case 'volume':
