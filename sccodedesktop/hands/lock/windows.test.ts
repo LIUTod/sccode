@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 
+import { lockOf, type Asking } from './lock.ts';
+import { placesFor } from './places.ts';
 import { farIn, type LockServer } from './there.ts';
 import { looksAtWindows, takenAwayInWindows } from './windows.ts';
 
@@ -61,4 +63,28 @@ test('a command to a server of Windows is read as its shell does; to another one
   expect(looks("ssh web-1 'df -h'")).toBe(true);
   expect(looks("ssh -F other win-1 'tasklist'")).toBe(false);
   expect(looks('ssh win-1')).toBe(false);
+});
+
+test('what changes a server of Windows is asked about first, and each time where it cannot be taken back', async () => {
+  const of = async (command: string): Promise<string> => {
+    const asked: Asking[] = [];
+    const lock = lockOf({
+      places: placesFor({ project: '/p', home: '/home-of-sccode' }),
+      confinement: { working: true, offline: true } as never,
+      mode: () => 'ask',
+      ask: async (question) => (asked.push(question), true),
+      undo: { project: '/p' },
+      servers: { all: () => [{ name: 'win-1', hosts: [], joined: true, windows: true }], join: () => undefined },
+    });
+    await lock.check({ kind: 'run', command, unconfined: false, shell: { cwd: '/p', dialect: 'posix' } }, new AbortController().signal);
+    return asked[0] === undefined ? 'free' : (asked[0].dangers?.length ?? 0) > 0 ? 'each time' : 'asked';
+  };
+  const lines = [
+    'Stop-Service nginx', 'Restart-Service nginx', 'Start-Service nginx', 'Set-Service nginx -StartupType Disabled', 'Restart-Computer -Force', 'Stop-Computer', 'iisreset', 'iisreset /restart', 'net stop W3SVC', 'net start W3SVC', 'sc stop W3SVC', 'sc.exe config W3SVC start= disabled',
+    'shutdown /r /t 0', 'taskkill /F /IM node.exe', 'Stop-Process -Name node', 'schtasks /delete /tn nightly /f', 'Set-Content C:\\app\\web.config x', 'Get-Service nginx | Restart-Service', 'cd C:\\app; Restart-Service nginx', 'powershell -NoProfile -Command Restart-Service nginx', 'cmd /c iisreset',
+  ];
+  for (const line of lines) for (const command of [`ssh win-1 "${line}"`, `ssh win-1 '${line}'`]) expect(await of(command), command).toBe('asked');
+  expect(await of('ssh win-1 Stop-Service nginx')).toBe('asked');
+  for (const line of ['Remove-Item -Recurse -Force C:\\inetpub\\old', 'rd /s /q C:\\inetpub\\old', 'cd C:\\inetpub; Remove-Item -Recurse old', 'powershell -Command Remove-Item -Recurse C:\\inetpub\\old']) expect(await of(`ssh win-1 "${line}"`), line).toBe('each time');
+  for (const line of ['Get-Service nginx', 'tasklist']) expect(await of(`ssh win-1 "${line}"`), line).toBe('free');
 });
