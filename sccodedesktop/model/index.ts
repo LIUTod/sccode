@@ -6,3 +6,4 @@ export { LEVELS, levelsOf, nearestOf, standardOf, waysByName, waysIn, type Think
 export { addressFor, CATALOG_URL, readCatalog, trimCatalog, type CatalogModel, type CatalogProtocol, type CatalogProvider } from './catalog.ts';
 export { shippedCatalog, type KeptCatalog } from './shipped.ts';
 export { PICTURE_BYTES } from './pictures.ts';
+export { webSearchOf, type WebFound, type WebSearch, type WebSearched } from './web-search.ts';

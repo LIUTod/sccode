@@ -34,6 +34,7 @@ import { otherWay, systemProxies, unusableProxy, wayTo } from '@sccode/model/pro
 import { THINKING, type Asked, type Attachment, type Carried, type ComputerView, type GivenAnswer, type MemoryView, type Notice, type Request, type Response, type SessionSummary, type SettingsView, type Thinking, type UsageView, type WordsSoFar } from './protocol.ts';
 import { hostAt, maskOf, originAt } from './keys.ts';
 import { machineHere } from './machine.ts';
+import { hostedSearch } from './hosted.ts';
 import { looksByItself, meant } from './meant.ts';
 import { copyAt, lastNote } from './copies.ts';
 import { knowFolder } from './moved.ts';
@@ -782,6 +783,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       ...(joins === undefined ? {} : { joins }),
       book,
       meant: lookFor,
+      hostedSearch: hostedSearch({ home, model: () => entry.name, project: projectPath, day: () => dayIn(setup.timeZone ?? localZone(), setup.now?.() ?? new Date()) }),
       terminals,
       ...(setup.shell === undefined ? {} : { shell: setup.shell }),
       ...(setup.env === undefined ? {} : { env: setup.env }),

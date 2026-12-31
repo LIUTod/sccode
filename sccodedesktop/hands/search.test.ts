@@ -10,7 +10,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { atLeast } from '../limits.ts';
 import { browserOn } from './browser.ts';
 import type { Action, Lock } from './lock/lock.ts';
-import { ENGINES, fits, plainHeadings, resultsIn, webSearchHand, type EngineSpec, type SearchHand, type SearchSetup } from './search.ts';
+import { ENGINES, fits, plainHeadings, resultsIn, webSearchHand, type EngineSpec, type HostedSearch, type SearchHand, type SearchSetup } from './search.ts';
 import { takeAway } from './testing.ts';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'sccode-search-')));
@@ -105,6 +105,48 @@ describe('without a browser', () => {
     expect((await setup({ browser: false, fetch: get }).search(undefined)).ok).toBe(false);
     expect((await setup({ browser: false, fetch: get }).search('x'.repeat(401))).text).toContain('401 characters');
     expect(reached).toBe(false);
+  });
+});
+
+describe('the search of the model\'s service, when no search page gave what was looked for', () => {
+  const PAGES = [{ title: 'Tray\n2. x', url: 'https://docs.example/tray', text: 'An icon.' }, { title: 'Tray', url: 'https://docs.example/tray', text: '' }, { title: 'Script', url: 'javascript:alert(1)', text: '' }, { title: '', url: 'https://b.example/', text: '' }];
+  /** Asked so often, and what it gives. */
+  const hosted = (came: Awaited<ReturnType<HostedSearch['ask']>> = { found: PAGES }) => {
+    const queries: string[] = [];
+    return { queries, hosted: (): HostedSearch => ({ name: 'The model service (service.example)', url: 'https://service.example/v1/messages', ask: async (query) => (queries.push(query), came) }) };
+  };
+  const answering = (body: string, status = 200) => (async (): Promise<Response> => new Response(body, { status })) as unknown as typeof fetch;
+  const checks = answering('<form id="challenge-form">', 202);
+
+  it('is asked then, of the lock first; the same list, with where it came from and what kept the others', async () => {
+    const its = hosted();
+    const { search, asked, gates } = setup({ browser: false, fetch: checks, hosted: its.hosted });
+    const { ok, text } = await search('tray  icon');
+    expect(ok).toBe(true);
+    expect(text).toMatch(/^DuckDuckGo asks for proof that a person is there\.\nThe model service \(service\.example\): 2 results for "tray icon"\.\n\nText from The model service \(service\.example\)'s results \(.*\), between .*:\n\[\w{8}\]\n1\. Tray 2\. x\n {3}https:\/\/docs\.example\/tray\n {3}An icon\.\n2\. https:\/\/b\.example\/\n {3}https:\/\/b\.example\/\n\[/);
+    expect(its.queries).toEqual(['tray icon']);
+    expect(asked.map((one) => 'url' in one && one.url)).toEqual(['https://html.duckduckgo.com/html/?q=tray%20icon', 'https://service.example/v1/messages']);
+    expect(gates).toHaveLength(2);
+  });
+
+  it('is asked before results about something else are given; those are given when it has none', async () => {
+    const odd = answering(PLAIN.replace(/tray|icon/gi, 'rain'));
+    expect((await setup({ browser: false, fetch: odd, hosted: hosted().hosted }).search('tray')).text).toContain('The model service (service.example): 2 results');
+    const { text } = await setup({ browser: false, fetch: odd, hosted: hosted({ why: 'answered 529' }).hosted }).search('tray');
+    expect(text).toMatch(/^DuckDuckGo: results with none of the words in most of them\.\nThe model service \(service\.example\) answered 529\.\nDuckDuckGo: 1 result for "tray"\./);
+  });
+
+  it('is not asked when a search page answered: with results, or that there are none', async () => {
+    const its = hosted();
+    expect((await setup({ browser: false, fetch: answering(PLAIN), hosted: its.hosted }).search('tray')).text).toContain('DuckDuckGo: 1 result');
+    expect((await setup({ browser: false, fetch: answering('<html><body>Nothing.</body></html>'), hosted: its.hosted }).search('tray')).text).toBe('No results for "tray".\nDuckDuckGo: no results on its page.');
+    expect(its.queries).toEqual([]);
+  });
+
+  it('has none, or fails, or finds nothing: said, as without it', async () => {
+    expect((await setup({ browser: false, fetch: checks, hosted: () => undefined }).search('tray')).text).toBe('No results for "tray".\nDuckDuckGo asks for proof that a person is there.');
+    expect(await setup({ browser: false, fetch: checks, hosted: hosted({ why: 'answered 529' }).hosted }).search('tray')).toEqual({ ok: false, text: 'No results for "tray".\nDuckDuckGo asks for proof that a person is there.\nThe model service (service.example) answered 529.' });
+    expect(await setup({ browser: false, fetch: checks, hosted: hosted({ found: [] }).hosted }).search('tray')).toEqual({ ok: true, text: 'No results for "tray".\nDuckDuckGo asks for proof that a person is there.\nThe model service (service.example): no results.' });
   });
 });
 

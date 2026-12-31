@@ -26,6 +26,7 @@ import { waysByName, type ThinkingWays } from './wire/thinking.ts';
 import { resolveDefaultMaxTokens } from './wire/providers/anthropic.ts';
 import { createProvider, type ProviderConfig } from './wire/providers/index.ts';
 import type { Tool } from './wire/tool.ts';
+import { forgetSearches } from './web-search.ts';
 import { withoutWritten } from './written.ts';
 
 /** One model service, as the person configured it. Which protocol, which model, where, with which key. */
@@ -168,7 +169,7 @@ function endOf({ protocol, baseUrl, model }: Connection): End {
 }
 
 /** Forgets what the services answered: each is sent pictures, the level chosen, the length known, the thinking it is taken to want and what goes beside the question again, and answers anew. */
-export const forgetAnswered = (): void => (sights.clear(), refusals.clear(), lengths.clear(), backs.clear(), ends.clear(), extras.clear());
+export const forgetAnswered = (): void => (sights.clear(), refusals.clear(), lengths.clear(), backs.clear(), ends.clear(), extras.clear(), forgetSearches());
 
 /** What a service said, without the key: some say back the one they were given, and what failed is shown and recorded. */
 export function withoutKey(words: string, key: string | readonly string[] | undefined): string {

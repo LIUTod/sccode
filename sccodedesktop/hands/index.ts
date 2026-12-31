@@ -23,7 +23,7 @@ export { CALL_MS, callable, connectServer, START_MS, WAIT_MS, withoutKeys, type 
 export { commandPath } from './mcp-wire.ts';
 export { signIn, SignInTrouble, signOut, withGrant, type Grant, type SignInKind, type SignInSetup } from './oauth.ts';
 export { PAGE_BYTES, PAGE_CHARACTERS, readableText, webFetchHand, type WebSetup } from './web.ts';
-export { webSearchHand, type SearchHand, type SearchSetup } from './search.ts';
+export { webSearchHand, type HostedSearch, type SearchHand, type SearchSetup } from './search.ts';
 export { bwrapArguments, findConfinement, seatbeltProfile, type Confinement } from './lock/confine.ts';
 export { describeDanger, lockOf, OUTWARD, type Action, type Answered, type Ask, type Asking, type Decision, type Lock, type LockSetup, type Mode, type OnServer, type Proposed } from './lock/lock.ts';
 export { toGate } from './gate.ts';

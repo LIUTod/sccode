@@ -7,6 +7,9 @@
  * One engine is asked, and the next only when that one asks for proof that a person is there, does not answer, or gives
  * results with none of the words in them; what kept it is said. A check is never answered here and never gone around.
  * Without a browser on this computer one engine is asked by a plain request.
+ *
+ * When none of them gave results about the words, and one at least could not be read, the search of the model's own
+ * service is asked, where it has one (`SearchSetup.hosted`): it is a question to a model, and counted as one.
  */
 
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
@@ -126,6 +129,17 @@ export function resultsIn(headings: readonly Heading[], engine: EngineSpec): rea
   return [...found.values()].slice(0, MOST_RESULTS);
 }
 
+/** What a service gave, as the list of an engine is: on one line each, each address once, no other kinds of address. */
+function listed(found: readonly Found[]): readonly Found[] {
+  const pages = new Map<string, Found>();
+  for (const { title, url, text } of found) {
+    if (!URL.canParse(url) || !/^https?:$/.test(new URL(url).protocol)) continue;
+    const { href } = new URL(url);
+    if (!pages.has(href)) pages.set(href, { title: tidy(title, TITLE_CHARACTERS) || href, url: href, text: tidy(text, TEXT_CHARACTERS) });
+  }
+  return [...pages.values()].slice(0, MOST_RESULTS);
+}
+
 /** The words that would be in a page about them: those of letters and numbers whole, others by twos. */
 function wordsOf(query: string): readonly string[] {
   const plain = query.toLowerCase().replace(/(?:^|\s)-\S+/g, ' ').replace(/\b(?:site|filetype|intitle|inurl):/g, ' ');
@@ -167,6 +181,15 @@ export function plainHeadings(html: string): readonly Heading[] {
     });
 }
 
+/** The search of a model's service, as the session's side makes it: nothing here asks a model. */
+export interface HostedSearch {
+  /** Whose it is, as it stands before its results. */
+  readonly name: string;
+  readonly url: string;
+  /** `why`: said after its name. */
+  ask(query: string, signal: AbortSignal): Promise<{ readonly found: readonly Found[] } | { readonly why: string }>;
+}
+
 export interface SearchSetup extends BrowsingSetup {
   /** The session's `files/`. */
   readonly files: string;
@@ -179,6 +202,8 @@ export interface SearchSetup extends BrowsingSetup {
   readonly browser?: false;
   /** The browser it looks in, shared with what else opens pages no one is shown; one of its own without it. */
   readonly browsing?: Browsing;
+  /** The search of the service the session's model is at, looked up each time it is needed; undefined: it has none. */
+  readonly hosted?: () => HostedSearch | undefined;
 }
 
 /** What came of asking one engine: what it found, or what kept it from being read. */
@@ -270,6 +295,8 @@ export function webSearchHand(setup: SearchSetup): SearchHand {
       /** Results with none of the words in them: given when no engine has others. */
       let odd: { readonly name: string; readonly found: readonly Found[] } | undefined;
       let answered = 0;
+      /** One that could not be read, or gave something else. */
+      let failed = false;
       const told = (name: string, found: readonly Found[], more = ''): HandResult => {
         const goes = found.some(({ url }) => /\/goto\?/.test(url)) ? ' Its links are its own, and lead on in the browser (browser.open).' : '';
         const list = found.map(({ title, url, text }, index) => `${String(index + 1)}. ${title}\n   ${url}${text === '' ? '' : `\n   ${text}`}`).join('\n');
@@ -283,6 +310,7 @@ export function webSearchHand(setup: SearchSetup): SearchHand {
         const came = how === 'browser' ? await inBrowser(engine, address, ctx) : await byRequest(query, ctx);
         if (ctx.signal.aborted) return { ok: false, text: 'Not searched: stopped.' };
         if (came === undefined) return 'no browser';
+        failed ||= 'why' in came || (came.found.length > 0 && !fits(query, came.found));
         if ('why' in came) kept.push(`${name} ${came.why}.`);
         else if (came.found.length === 0) {
           answered += 1;
@@ -308,6 +336,17 @@ export function webSearchHand(setup: SearchSetup): SearchHand {
       if (!browser) {
         const came = await ask(ENGINES.duckduckgo, 'request');
         if (came !== undefined && came !== 'no browser') return came;
+      }
+      const hosted = failed ? setup.hosted?.() : undefined;
+      if (hosted !== undefined) {
+        const no = await allowed(hosted.url, ctx);
+        if (no !== undefined) return { ok: false, text: [...kept, no].join('\n') };
+        const came = await hosted.ask(query, ctx.signal);
+        if (ctx.signal.aborted) return { ok: false, text: 'Not searched: stopped.' };
+        const pages = 'why' in came ? [] : listed(came.found);
+        if (pages.length > 0) return told(hosted.name, pages);
+        if (!('why' in came)) answered += 1;
+        kept.push('why' in came ? `${hosted.name} ${came.why}.` : `${hosted.name}: no results.`);
       }
       if (odd !== undefined) return told(odd.name, odd.found, ' None of the engines asked had others.');
       const none = `No results for ${JSON.stringify(query)}.`;

@@ -13,7 +13,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, thereIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
 import { farAt, mend, openHistory, openWriter, readRecord, rulesNow, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
-import { badArguments, browserHands, Browsing, carryingHands, defaultShell, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
+import { badArguments, browserHands, Browsing, carryingHands, defaultShell, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, type SearchSetup, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
 import { withoutWritten } from '@sccode/model/written';
 
@@ -144,6 +144,8 @@ export interface SessionSetup {
   readonly search?: Search;
   /** The earlier sessions a new one's first words are about, or what `recall` is asked for, as a model reads them (`meant.ts`); only by their words when absent. */
   readonly meant?: RecallSetup['meant'];
+  /** The search of the model's own service, for when no search page can be read (`hosted.ts`); without it there is none. */
+  readonly hostedSearch?: SearchSetup['hosted'];
   /** The terminals, the person's and the agents' (the host shares one table); the session's own when absent. */
   readonly terminals?: Terminals;
   /** This session is a member's: the call of the lead's session that gave it its task. Members give no tasks themselves. */
@@ -993,7 +995,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   });
   libraryHands.push(...browser.hands);
   // Looked for in the same browser, on pages apart from the session's.
-  libraryHands.push(webSearchHand({ lock, files: folder.files, profile, browsing: pagesUnseen, ...env }).hand);
+  libraryHands.push(webSearchHand({ lock, files: folder.files, profile, browsing: pagesUnseen, ...(setup.hostedSearch === undefined ? {} : { hosted: setup.hostedSearch }), ...env }).hand);
   // Terminals (`hands/terminal/`): this session's own, and the person's to read. A member reads them, and opens none.
   const terminals = setup.terminals ?? new Terminals();
   // One opened before a server is joined goes there as well once it is.

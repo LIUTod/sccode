@@ -8,6 +8,7 @@ import { connect, LEVELS, waysIn, type Connection } from '@sccode/model';
 
 import { openLevels } from './levels.ts';
 import { dayIn } from './digest.ts';
+import { hostedSearch } from './hosted.ts';
 import { looksByItself, meant } from './meant.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
 import { standInFrom } from './standin.ts';
@@ -63,6 +64,8 @@ export function startSession(start: Start): { session: Session; home: Home; mode
     if (cost !== undefined) noteSpent(home, { day: dayIn(rest.timeZone ?? localZone(), new Date()), what: 'look', model: name, project: where.project[0]!, cost });
     return found;
   };
-  const session = openSession({ ...rest, home, meant: look, standIn, modelName: `${name} (${chosen.model})`, model: connected.model, ...(connected.window === undefined ? {} : { window: connected.window }) });
+  // By the home's settings: those of another file are not looked at here.
+  const hosted = start.models === undefined ? { hostedSearch: hostedSearch({ home, model: () => name, project: rest.project, day: () => dayIn(rest.timeZone ?? localZone(), new Date()) }) } : {};
+  const session = openSession({ ...rest, ...hosted, home, meant: look, standIn, modelName: `${name} (${chosen.model})`, model: connected.model, ...(connected.window === undefined ? {} : { window: connected.window }) });
   return { session, home, model: `${name} (${chosen.model})` };
 }
