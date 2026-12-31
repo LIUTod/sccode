@@ -51,6 +51,7 @@ export const words: Readonly<Record<string, string>> = {
   '{steps}，测试未通过': '{steps}, tests failed',
   '尚无验证结果。': 'No verification result yet.',
   '在项目副本中重做了 {n} 个以前的任务，有改善。': '{n} earlier {n|task|tasks} done again in a copy of the project, with better results.',
+  '在项目副本中重做了 {n} 个以前的任务，次数不足，尚无结论。': '{n} earlier {n|task|tasks} done again in a copy of the project; too few runs to tell.',
   '在项目副本中重做了 {n} 个以前的任务，没有明显差别。': '{n} earlier {n|task|tasks} done again in a copy of the project, with no clear difference.',
   '在项目副本中重做了 {n} 个以前的任务，结果变差。': '{n} earlier {n|task|tasks} done again in a copy of the project, with worse results.',
   '测试全部通过。': 'All tests passed.',
