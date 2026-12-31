@@ -30,6 +30,8 @@ export interface SkillView {
   readonly project?: string;
   readonly elsewhere?: true;
   readonly off?: string;
+  /** What a session that learns wrote once a page was asked for: not used before the person's yes (`learner.ts`). */
+  readonly held?: true;
   /** Set aside since then, having done harm; put back with `skill-back`. */
   readonly aside?: string;
   /** Why it was set aside, or is back as it was before. */
@@ -179,6 +181,7 @@ export function openSkillBook({ home, history, user, confined }: SkillBookSetup)
           ...(one.project === undefined ? {} : { project: one.project }),
           ...(one.elsewhere === undefined ? {} : { elsewhere: one.elsewhere }),
           ...(one.off === undefined ? {} : { off: one.off }),
+          ...(one.held === undefined ? {} : { held: one.held }),
           ...(one.aside === undefined ? {} : { aside: one.aside }),
           ...(harm === undefined ? {} : { harm }),
           ...(trial === undefined ? {} : { trial }),

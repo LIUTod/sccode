@@ -59,6 +59,20 @@ describe('seen', () => {
     expect(await seen()).toEqual([['here', project, true], ['there', join(root, 'api'), true]]);
   });
 
+  it('one written once a page was asked for: not said to be in use before the person\'s yes', async () => {
+    const { call, book, home, project, write, skill } = setup();
+    const path = write(join(home.skills, 'notes'), skill('notes'));
+    const held = (more: object = {}): void => keepGrowth(home, { kind: 'held', at: '2026-12-28T10:00:00.000Z', session: 's-learns', skill: 'notes', ...more });
+    held();
+    const waits = `notes: written once a page was asked for: not in use before the person's yes. ${path}`;
+    expect((await call('list')).text).toContain(`- ${waits}`);
+    expect((await call('list', { name: 'notes' })).text.split('\n')[0]).toBe(waits);
+    expect((await book.list(project)).skillList).toMatchObject([{ name: 'notes', held: true }]);
+    held({ over: true });
+    expect((await call('list')).text).toContain(`- notes: in use. ${path}`);
+    expect((await book.list(project)).skillList[0]).not.toHaveProperty('held');
+  });
+
   it('every one there is, each with why it is not used, and those that were removed', async () => {
     const { call, home, project, user, history, write, skill } = setup();
     expect((await call('list')).text).toBe('No skills.');

@@ -32,6 +32,7 @@ const cut = (text: string, most: number): string => (text.length > most ? `${tex
 function standing(skill: SkillView): string {
   if (skill.problem !== undefined) return `cannot be used: ${skill.problem}`;
   if (skill.off !== undefined) return `turned off by the person (${minute(skill.off)})`;
+  if (skill.held === true) return "written once a page was asked for: not in use before the person's yes";
   if (skill.aside !== undefined) return `set aside since ${minute(skill.aside)}, having done harm; changed, it is in use again`;
   if (skill.elsewhere === true) return `not used here: it is for the project ${skill.project!} alone`;
   if (skill.coveredBy !== undefined) return `not used: ${skill.coveredBy} has the same name`;

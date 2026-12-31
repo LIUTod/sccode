@@ -541,8 +541,9 @@ describe('with the web open to it', () => {
   const write = (home: ReturnType<typeof world>['home'], name: string, text: string): Step => calls({ tool: 'write', args: { path: join(home.skills, name, 'SKILL.md'), content: text } });
 
   it('a skill written before a page was read is in use; one written after waits for the person\'s yes', async () => {
-    const { home, learnt, found, address, ask, sessionsBegun, view, asked, results } = await online((at, home) => [write(home, 'own', skill('own')), page(at), write(home, 'notes', skill('notes')), said('Two.')]);
+    const { home, learnt, found, address, ask, sessionsBegun, view, asked, results } = await online((at, home) => [write(home, 'own', skill('own')), page(at), write(home, 'notes', skill('notes')), shell('sccode call skill.list'), said('Two.')]);
     expect(results(sessionsBegun()[0]!)[1]).toContain('Group them by kind.');
+    expect(results(sessionsBegun()[0]!)[3]).toMatch(/- notes: written once a page was asked for: not in use before the person's yes\. .*\n- own: in use\./);
     expect(textsOf(asked[0]!).find((text) => text.startsWith('This is idle time'))).toContain(`The web can be searched and read, in a browser without the person's sign-ins. ${NONE_RUN} They were told: official documentation, GitHub, developer communities, blogs and papers come first, and what is searched for holds no project names, code or personal details. Once a page was asked for,`);
     expect(existsSync(join(home.skills, 'own', 'SKILL.md'))).toBe(true);
     expect(existsSync(join(home.skills, 'notes'))).toBe(false);
