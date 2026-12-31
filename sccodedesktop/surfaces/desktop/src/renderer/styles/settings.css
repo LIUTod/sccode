@@ -350,6 +350,11 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
   --wait-wash: oklch(from var(--wait-mark) var(--wash-tone) min(c * 3, 0.13) h); --accent-wash: oklch(from var(--accent-mark) var(--wash-tone) min(c * 3, 0.13) h);
   --wash: 2;
 }
+/* What is chosen or pressed stands on the sheet too, lighter than what is not: the picture is seen through it. */
+@media not (forced-colors: active) {
+  :root[data-wall] { --thumb: rgb(255 255 255 / 0.72); --on-thumb: var(--fg); }
+  @media (prefers-color-scheme: dark) { :root[data-wall] { --thumb: rgb(255 255 255 / 0.17); } }
+}
 /* The words' shadow, by the layers chosen (`wordShadow`); on what is solid, none. */
 :root[data-close] { --close: 0 0 2px rgb(var(--close-tone) / 1); }
 :root[data-close="2"] { --close: 0 0 2px rgb(var(--close-tone) / 1), 0 0 4px rgb(var(--close-tone) / 0.8); }

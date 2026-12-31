@@ -380,7 +380,15 @@ export const walk: AreaWalk = {
     await step('servers-bench-wall');
     await open(web);
     await step('servers-wall', [['page-fits', fits]]);
+    // The key of the head while its page is open: the picture is seen through it as through the rest.
+    const through = (): boolean => [...document.querySelectorAll('.btn[aria-pressed="true"]')].some((one) => /rgba\(.+, 0\.\d+\)/.test(getComputedStyle(one).backgroundColor));
+    servers.set({ adding: true });
+    await pause(500);
+    await step('servers-wall-adding', [['pressed-through', through]]);
     await hang(await daylight());
+    await step('servers-day-adding', [['pressed-through', through]]);
+    servers.set({ adding: false });
+    await pause(500);
     await step('servers-day', [['page-fits', fits]]);
     setPrefs({ theme: 'light', language: 'en', back: NO_BACKING });
     await pause(500);
