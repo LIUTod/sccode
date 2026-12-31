@@ -12,14 +12,14 @@
 <p align="center"><b>Fully local · Enterprise-grade security · No telemetry</b><br/>No servers, no account. Sessions, notes and keys stay on your computer.<br/>Model requests go straight to the service you choose; no usage data is collected.<br/>File changes and commands follow your permissions, with a system sandbox on macOS and Linux.</p>
 
 <p align="center">
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.5/SCCODE-V1.0.5-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="Download for macOS" height="44" /></picture></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.5/SCCODE-V1.0.5-WINDOWS.exe"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-windows-light.svg" /><img src="assets/readme/download-windows-dark.svg" alt="Download for Windows" height="44" /></picture></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.5/SCCODE-V1.0.5-LINUX.deb"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-linux-light.svg" /><img src="assets/readme/download-linux-dark.svg" alt="Download for Linux" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.6/SCCODE-V1.0.6-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="Download for macOS" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.6/SCCODE-V1.0.6-WINDOWS.exe"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-windows-light.svg" /><img src="assets/readme/download-windows-dark.svg" alt="Download for Windows" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.6/SCCODE-V1.0.6-LINUX.deb"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-linux-light.svg" /><img src="assets/readme/download-linux-dark.svg" alt="Download for Linux" height="44" /></picture></a>
   <a href="#command-line"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-cli-light.svg" /><img src="assets/readme/download-cli-dark.svg" alt="Install the command line" height="44" /></picture></a>
 </p>
 
 <p align="center">
-  Desktop <a href="https://github.com/LIUTod/sccode/releases/tag/v1.0.5"><b>v1.0.5</b></a> ·
+  Desktop <a href="https://github.com/LIUTod/sccode/releases/tag/v1.0.6"><b>v1.0.6</b></a> ·
   English · <a href="README.zh.md">简体中文</a> ·
   <a href="https://scream.chat">scream.chat</a><br/>
   <sub>Special edition: <a href="https://github.com/LIUTod/sccode/releases/tag/v0.22.4">v0.22.4</a></sub>
@@ -38,11 +38,11 @@
 
 ## How it works for you
 
-Several jobs can run at once, all on one workbench: how far each has got, what it has used, and which one is waiting for you. A row of instruments at the top shows how much context is left, how fast words come and how busy the computer is. To add a word, send it from the foot of the workbench without switching over.
+Several jobs can run at once, all on one workbench: how far each has got, what it has used, and which one is waiting for you. A row of instruments at the top shows how much context is left, how fast words come and how busy the computer and your servers are. To add a word, send it from the foot of the workbench without switching over.
 
 ### <img src="assets/readme/icon-talk.svg" width="20" height="20" alt="" />&nbsp; When you’re there
 
-Tell it what you want. It reads the code, makes the change and runs the tests. Before a push it stops and asks. Don’t like the result? Roll the whole turn back. Something else on your mind? Ask it on the side, without stopping the work.
+Tell it what you want. It reads the code, makes the change and runs the tests. Before a push it stops and asks. Don’t like the result? Roll the whole turn back. Something else on your mind? “Ask separately”, without stopping the work.
 
 <p align="center">
   <img src="assets/readme/talk-en.webp" width="920" alt="The conversation in the middle, the page the agent made in the browser on the right" />
@@ -50,7 +50,7 @@ Tell it what you want. It reads the code, makes the change and runs the tests. B
 
 ### <img src="assets/readme/icon-away.svg" width="20" height="20" alt="" />&nbsp; When you’re not
 
-Give it a goal and a budget, or a time to start, turn on “Keep running when the window is closed”, and it carries on without the window. After a crash or a power cut, open it again and it picks up where it stopped. When you’re back, whatever needs an answer is on the workbench and in the small window at the menu bar or tray, and you can answer right there.
+Give it a goal, with limits if you want them, or a time to start, turn on “Keep running when the window is closed”, and it carries on without the window. After a crash or a power cut, open it again and it picks up where it stopped. When you’re back, whatever needs an answer is on the workbench and in the small window at the menu bar or tray, and you can answer right there.
 
 <p align="center">
   <img src="assets/readme/away-en.webp" width="920" alt="A session with a goal, and the small window at the menu bar: two things wait, two are in progress" />
@@ -64,12 +64,20 @@ It calls in help. Members split the work, and you can see how far each one has g
   <img src="assets/readme/crew-en.webp" width="920" alt="Three members at work on the API, the docs and the tests at the same time" />
 </p>
 
-### <img src="assets/readme/icon-grows.svg" width="20" height="20" alt="" />&nbsp; After a few months
+### <img src="assets/readme/icon-servers.svg" width="20" height="20" alt="" />&nbsp; When it’s about servers
 
-Say “pnpm, not npm” once and it writes that down. Correct the same habit again and it changes how it works, on trial for 30 turns. If that makes things worse, the change is dropped. It retires notes that no longer hold, and asks first about the ones you wrote.
+Nothing to install on the server: SSH is enough. Its processor, memory and disk, and any service that stopped, stand beside this computer on the workbench, and you are told when one goes over. If the project lives on a server, open the folder there: it edits there and tests there. Restarting a service or touching files elsewhere asks you first; deleting data asks every time.
 
 <p align="center">
-  <img src="assets/readme/memory-en.webp" width="920" alt="The memory window: notes about you, how you work together, and the project" />
+  <img src="assets/readme/servers-en.webp" width="920" alt="The page of a server: its load, the last 24 hours, services and containers" />
+</p>
+
+### <img src="assets/readme/icon-grows.svg" width="20" height="20" alt="" />&nbsp; After a few months
+
+Say “pnpm, not npm” once and it writes that down. When you’re away and the computer is plugged in, it goes back over past sessions, turns the steps that kept failing into a skill, and does an old task again to see. If that goes worse, the skill goes. What it noted, what it learnt, where each came from and how often it was used are all on the evolution list; prune what you don’t want.
+
+<p align="center">
+  <img src="assets/readme/memory-en.webp" width="920" alt="The evolution list: what it noted and learnt, where each came from, and whether it helps" />
 </p>
 
 ### Easy on the eyes
@@ -104,9 +112,9 @@ Sessions from other agents can be moved in. Pick your own model service.
 
 | | Installer | Runs on |
 | --- | --- | --- |
-| <img src="assets/readme/icon-macos.svg" width="20" height="20" alt="" />&nbsp; **macOS** | [`SCCODE-V1.0.5-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.5/SCCODE-V1.0.5-MAC.dmg) | Apple silicon |
-| <img src="assets/readme/icon-windows.svg" width="20" height="20" alt="" />&nbsp; **Windows** | [`SCCODE-V1.0.5-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.5/SCCODE-V1.0.5-WINDOWS.exe) | Windows 10 / 11, x64 |
-| <img src="assets/readme/icon-linux.svg" width="20" height="20" alt="" />&nbsp; **Linux** | [`SCCODE-V1.0.5-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.5/SCCODE-V1.0.5-LINUX.deb) | Debian / Ubuntu, x64 |
+| <img src="assets/readme/icon-macos.svg" width="20" height="20" alt="" />&nbsp; **macOS** | [`SCCODE-V1.0.6-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.6/SCCODE-V1.0.6-MAC.dmg) | Apple silicon |
+| <img src="assets/readme/icon-windows.svg" width="20" height="20" alt="" />&nbsp; **Windows** | [`SCCODE-V1.0.6-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.6/SCCODE-V1.0.6-WINDOWS.exe) | Windows 10 / 11, x64 |
+| <img src="assets/readme/icon-linux.svg" width="20" height="20" alt="" />&nbsp; **Linux** | [`SCCODE-V1.0.6-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.6/SCCODE-V1.0.6-LINUX.deb) | Debian / Ubuntu, x64 |
 | <img src="assets/readme/icon-cli.svg" width="20" height="20" alt="" />&nbsp; **Command line** | [`npm install -g scream-code`](sccodecli/README.md) | macOS, Windows, Linux; Node.js 22.19 or later |
 
 On macOS, installed with this line, it opens without being stopped by the system:
@@ -115,7 +123,7 @@ On macOS, installed with this line, it opens without being stopped by the system
 curl -fsSL https://github.com/LIUTod/sccode/releases/latest/download/install-mac.sh | bash
 ```
 
-Have an older desktop version? Update from inside the app, then bring your model connections, MCP servers, schedules and sessions over under Settings → Import. What is new: [v1.0.5](https://github.com/LIUTod/sccode/releases/tag/v1.0.5).
+Have an older desktop version? Update from inside the app, then bring your model connections, MCP servers, schedules and sessions over under Settings → Import. What is new: [v1.0.6](https://github.com/LIUTod/sccode/releases/tag/v1.0.6).
 
 > [!NOTE]
 > The installers are not signed by a platform vendor yet: the system stops the first start once. The file is not damaged.
@@ -135,7 +143,7 @@ scream
 
 ## Source
 
-The desktop app is in [`sccodedesktop`](sccodedesktop), the command line in [`sccodecli`](sccodecli). The desktop app’s checks run on macOS, Windows and Linux: types, more than six thousand tests, and a walk through the real window.
+The desktop app is in [`sccodedesktop`](sccodedesktop), the command line in [`sccodecli`](sccodecli). The desktop app’s checks run on macOS, Windows and Linux: types, more than nine thousand tests, and a walk through the real window.
 
 ## One last thing
 
