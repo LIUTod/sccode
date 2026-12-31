@@ -5,8 +5,6 @@
  * rules of this kind: a script that does such a thing inside is not seen.
  */
 
-import { posix } from 'node:path';
-
 import { assigned, MADE_THERE, programOf, startedIn, valueOf } from './danger.ts';
 import { asService, KEEPS_LOG, looksOnly, UNTOLD } from './looks.ts';
 import { commandsIn, type Command, type Word } from './reading.ts';
@@ -49,7 +47,7 @@ const CHANGES = /;\s*(?!\s*(?:select|show|describe|desc|explain)\b)\S|\binto\s+(
 /** Those that put something where their last word says; of what comes before it they only take. */
 const TO_LAST: ReadonlySet<string> = new Set(['cp', 'install', 'ln', 'rsync', 'scp']);
 /** Those that write to each place they name, with their options that take a value. */
-const TO_EACH: Readonly<Record<string, RegExp>> = { tee: /^$/, touch: /^-[drt]$/, mkdir: /^-m$/, rmdir: /^$/, truncate: /^-[rs]$/, rm: /^$/, unlink: /^$/ };
+const TO_EACH: Readonly<Record<string, RegExp | undefined>> = { tee: undefined, touch: /^-[drt]$/, mkdir: /^-m$/, rmdir: undefined, truncate: /^-[rs]$/, rm: undefined, unlink: undefined };
 const SHELLS: ReadonlySet<string> = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash']);
 /** Places of no one's: for what lies there for the moment only, and what is no file at all. */
 const NO_ONES = /^\/(?:(?:private\/)?(?:tmp|var\/tmp|var\/folders)|dev\/(?:null|stdin|stdout|stderr|fd|shm|tty))(?:\/|$)/;
@@ -141,16 +139,24 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
     /** Where it stands, in this line and in each part of it that a shell of its own runs, and where it stood before that. */
     const stands = new Map<string, string>([['', from]]);
     const past = new Map<string, string>();
-    /** Whether a word leads out of the project. One that only the shell there knows does unless it begins with a folder. */
-    const leaves = (word: Word, known: Map<string, string>, cwd: string): boolean => {
-      if (!word.open) return outside(pathThere(word, cwd, user));
+    /** What a word that stands there says as far as it is known; undefined when it begins with what only the shell there knows, or may lead out of the folder it begins with. */
+    const begins = (from: number, to: number, known: Map<string, string>, cwd: string): string | undefined => {
       const value = (name: string): string | undefined => valueOf({ text: `\${${name}}`, open: true, only: true, names: [name], tilde: false }, { values: known, temporary: '/tmp' }, user, cwd);
       // A name alone (`${f##*/}`) has no folder; one whose end is cut off (`${f%.bak}`) begins as before.
-      const put = source.slice(word.start, word.end).replace(/["'\\]/g, '').replace(/\$\{\w+##\*\/\}/g, 'x').replace(/\$(?:\{(\w+)(?:%[^{}]*)?\}|(\w+))/g, (its, braced?: string, plain?: string) => value(braced ?? plain!) ?? its);
+      const put = source.slice(from, to).replace(/["'\\]/g, '').replace(/\$\{\w+##\*\/\}|\$\(basename [^()]*\)/g, UNTOLD).replace(/\$(?:\{(\w+)(?:%[^{}]*)?\}|(\w+))/g, (its, braced?: string, plain?: string) => value(braced ?? plain!) ?? its);
       const at = put.search(/[$`]/);
-      const begins = at < 0 ? put : put.slice(0, at);
-      if (begins === '' || /^~[^/]*$/.test(begins) || (at >= 0 && /(?:^|\/)\.\.(?:\/|$)/.test(put.slice(at)))) return true;
-      return outside(pathThere({ text: at < 0 ? begins : posix.dirname(`${begins}x`), open: false, tilde: begins.startsWith('~') }, cwd, user));
+      const its = at < 0 ? put : `${put.slice(0, at)}${UNTOLD}`;
+      if (at === 0 || /^~[^/]/.test(its) || (at > 0 && /(?:^|\/)\.\.(?:\/|$)/.test(put.slice(at)))) return undefined;
+      return its.startsWith('~') ? `${user}${its.slice(1)}` : its;
+    };
+    /** Where a word leads there; undefined when that may be anywhere. */
+    const leads = (word: Word, known: Map<string, string>, cwd: string): string | undefined => {
+      const text = word.open ? begins(word.start, word.end, known, cwd) : undefined;
+      return word.open && text === undefined ? undefined : pathThere(text === undefined ? word : { text, open: false, tilde: false }, cwd, user);
+    };
+    const leaves = (word: Word, known: Map<string, string>, cwd: string): boolean => {
+      const path = leads(word, known, cwd);
+      return path === undefined || outside(path);
     };
     const beside = sentTo(besides(source, all), 0, source.length);
     /** What is sent to a file between two commands: by a whole loop, a shell of its own, or no program at all. */
@@ -179,7 +185,7 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
         });
         const remember = (word: Word): void => {
           const set = assigned(word, state, user, cwd);
-          if (set !== undefined) sets.set(set.name, [...(sets.get(set.name) ?? values.get(set.name) ?? []), MADE_THERE.test(source.slice(word.start + set.name.length + 1, word.end)) ? '/tmp/made' : set.value]);
+          if (set !== undefined) sets.set(set.name, [...(sets.get(set.name) ?? values.get(set.name) ?? []), MADE_THERE.test(source.slice(word.start + set.name.length + 1, word.end)) ? '/tmp/made' : (set.value ?? begins(word.start + set.name.length + 1, word.end, known, cwd))]);
         };
         const keeper = startedIn(its, AS_KEEPER);
         if (AS_KEEPER.test(programOf(keeper[0]?.text ?? ''))) {
@@ -193,14 +199,14 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
           command.words.forEach(remember);
           continue;
         }
-        if (head.open) {
+        if (head.open || head.text.includes(UNTOLD)) {
           found.push(mark);
           continue;
         }
         const program = programOf(head.text);
         if (program === 'cd' || program === 'pushd') {
           const to = rest.find(({ text: one }) => !one.startsWith('-') || one === '-');
-          goes.push(to === undefined ? user : to.text === '-' ? (past.get(key) ?? SOMEWHERE) : to.open ? (leaves(to, known, cwd) ? SOMEWHERE : cwd) : pathThere(to, cwd, user)!);
+          goes.push(to === undefined ? user : to.text === '-' ? (past.get(key) ?? SOMEWHERE) : (leads(to, known, cwd) ?? SOMEWHERE));
           continue;
         }
         if (SHELLS.has(program) || program === 'eval') {
@@ -215,7 +221,7 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
           }
         }
         if (looksFar(written(its, source), { ...ground, cwd }) !== undefined) continue;
-        if (program === 'for' || program === 'select') sets.set(rest[0]?.text ?? '', [...(sets.get(rest[0]?.text ?? '') ?? []), ...(rest[1]?.text === 'in' ? rest.slice(2).map((word) => (word.open ? undefined : valueOf(word, state, user, cwd))) : [undefined])]);
+        if (program === 'for' || program === 'select') sets.set(rest[0]?.text ?? '', [...(sets.get(rest[0]?.text ?? '') ?? []), ...(rest[1]?.text === 'in' ? rest.slice(2).map((word) => valueOf(word, state, user, cwd) ?? (word.open ? begins(word.start, word.end, known, cwd) : undefined)) : [undefined])]);
         if (program === 'read') for (const { text: name } of rest) sets.set(name, [undefined]);
         if (/^(?:export|local|readonly|declare|typeset)$/.test(program)) command.words.forEach(remember);
         if (TAKES_ONLY.has(program)) continue;
@@ -288,8 +294,7 @@ function writesIn(program: string, rest: readonly Word[], operands: readonly Wor
     const files = operands.filter((word) => (word.open || word.text !== '') && !given.includes(word));
     return given.length > 0 || rest.some(({ text }) => /^--(?:expression|file)=/.test(text)) ? files : files.slice(1);
   }
-  const takes = Object.hasOwn(TO_EACH, program) ? TO_EACH[program] : undefined;
-  return takes === undefined ? [] : operands.filter((word) => !takes.test(rest[rest.indexOf(word) - 1]?.text ?? ''));
+  return Object.hasOwn(TO_EACH, program) ? operands.filter((word) => TO_EACH[program]?.test(rest[rest.indexOf(word) - 1]?.text ?? '') !== true) : [];
 }
 
 /** Words as a line again, with their values in them; one that only the shell there knows is said to be that, or left as it is written. */
