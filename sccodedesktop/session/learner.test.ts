@@ -36,6 +36,8 @@ type Step = Answer | ((request: ModelRequest, signal: AbortSignal) => Answer | P
 
 const textsOf = (request: ModelRequest): string[] => request.messages.flatMap((message) => message.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])));
 const isLearning = (request: ModelRequest): boolean => textsOf(request).some((text) => /^(?:This is idle time|The person asked for this now)/.test(text));
+/** What it is told where no command of its runs. */
+const NONE_RUN = 'No command runs here but `sccode` calls: nothing on this computer keeps a command from the network. read reads files and folders.';
 const skill = (name: string, more = '', steps = 'Steps.'): string => `---\nname: ${name}\ndescription: What ${name} does.\n${more}---\n\n${steps}\n`;
 
 function world(had: { readonly steps?: readonly Step[]; readonly mains?: boolean | undefined; readonly settings?: Record<string, unknown>; readonly past?: boolean; readonly root?: string; readonly host?: Partial<HostSetup> } = {}) {
@@ -504,7 +506,7 @@ describe('what it can do', () => {
           '# What there is for it',
           `- The project here is ${project}. It is only read, and so is every other folder. What can be written: your skills in ${home.skills}, notes on the project (remember, environment; note.drop), and the temporary folder, for drafts.`,
           '- A skill written there is told to the sessions that begin after this one; with `project:` in its front matter, to those of that project alone.',
-          '- The person has not opened the web for this: no page can be searched for or read. Commands reach no network.',
+          `- The person has not opened the web for this: no page can be searched for or read. ${NONE_RUN}`,
           '- 400,000 tokens are left for it today; it ends when they are spent, and as soon as the person begins something.',
           '- That there is nothing to learn is an answer too.',
         ].join('\n'),
@@ -541,7 +543,7 @@ describe('with the web open to it', () => {
   it('a skill written before a page was read is in use; one written after waits for the person\'s yes', async () => {
     const { home, learnt, found, address, ask, sessionsBegun, view, asked, results } = await online((at, home) => [write(home, 'own', skill('own')), page(at), write(home, 'notes', skill('notes')), said('Two.')]);
     expect(results(sessionsBegun()[0]!)[1]).toContain('Group them by kind.');
-    expect(textsOf(asked[0]!).find((text) => text.startsWith('This is idle time'))).toContain('The web can be searched and read, in a browser without the person\'s sign-ins; commands reach no network.');
+    expect(textsOf(asked[0]!).find((text) => text.startsWith('This is idle time'))).toContain(`The web can be searched and read, in a browser without the person's sign-ins. ${NONE_RUN} They were told: official documentation, GitHub, developer communities, blogs and papers come first, and what is searched for holds no project names, code or personal details. Once a page was asked for,`);
     expect(existsSync(join(home.skills, 'own', 'SKILL.md'))).toBe(true);
     expect(existsSync(join(home.skills, 'notes'))).toBe(false);
     expect(growthNow(home).held.size).toBe(0);
@@ -585,7 +587,8 @@ describe('with the web open to it', () => {
         expect(tables.length).toBeGreaterThan(0);
         expect(tables.every((places) => places.offline === 'here')).toBe(true);
       } else expect(ran).not.toContain('ran\n');
-      expect(textsOf(its.asked[0]!).find((text) => text.startsWith('This is idle time'))).toContain('ommands reach no network');
+      const words = textsOf(its.asked[0]!).find((text) => text.startsWith('This is idle time'))!;
+      expect([words.includes('ommands reach no network'), words.includes(NONE_RUN)]).toEqual([offline, !offline]);
       await its.host.close();
     }
   });

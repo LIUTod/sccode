@@ -84,6 +84,8 @@ export interface LearnerSetup {
   readonly branches: () => Promise<readonly Branch[]>;
   /** Whether the computer is on mains power; undefined when that cannot be told. */
   readonly onMains: () => Promise<boolean | undefined>;
+  /** Whether the commands of a session that learns run here: they are shut off from the network, or none does. */
+  readonly commands: boolean;
   /** Opens a session to learn in; undefined while nothing is to begin by itself. */
   readonly open: (its: LearnOpening) => LearnOpened | undefined;
   /** It began, ended, or was let go of. */
@@ -424,6 +426,7 @@ export function openLearner(setup: LearnerSetup): Learner {
         project,
         skills: home.skills,
         web,
+        commands: setup.commands,
         left,
       });
       const its: { run?: Run } = {};

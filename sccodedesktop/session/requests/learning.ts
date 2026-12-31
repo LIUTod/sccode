@@ -173,7 +173,7 @@ export type Notices =
   { readonly notice: 'learning' };
 
 /** What of the host it goes by. */
-export type LearningParts = Pick<HostParts, 'home' | 'history' | 'book' | 'now' | 'tell' | 'summary' | 'sessions' | 'model' | 'learn'> & { readonly setup: Pick<HostParts['setup'], 'timeZone' | 'onMains'> };
+export type LearningParts = Pick<HostParts, 'home' | 'history' | 'confinement' | 'book' | 'now' | 'tell' | 'summary' | 'sessions' | 'model' | 'learn'> & { readonly setup: Pick<HostParts['setup'], 'timeZone' | 'onMains'> };
 
 export function learning(parts: LearningParts): HostArea<Requests, Answers> {
   const { home, history, now } = parts;
@@ -202,6 +202,7 @@ export function learning(parts: LearningParts): HostArea<Requests, Answers> {
     model: () => parts.model() !== undefined,
     branches,
     onMains: parts.setup.onMains ?? (async () => undefined),
+    commands: parts.confinement.working && parts.confinement.offline === true,
     open: (its) => parts.learn(its),
     changed: () => parts.tell({ notice: 'learning' }),
   });

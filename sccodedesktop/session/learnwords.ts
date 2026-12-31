@@ -34,6 +34,8 @@ export interface LearnFacts {
   /** The home's folder of skills. */
   readonly skills: string;
   readonly web: boolean;
+  /** Whether its commands run: where nothing takes the network from them, none does but a call of the library. */
+  readonly commands: boolean;
   /** Tokens it may spend now. */
   readonly left: number;
 }
@@ -85,7 +87,8 @@ export function cutWords({ by, code, turns = 0, bad = 0, why }: LimbCut): string
 }
 
 export function learnWords(facts: LearnFacts): string {
-  const { by, now, zone, last, turns, account, since, grown, cut, found, project, skills, web, left } = facts;
+  const { by, now, zone, last, turns, account, since, grown, cut, found, project, skills, web, commands, left } = facts;
+  const none = 'No command runs here but `sccode` calls: nothing on this computer keeps a command from the network. read reads files and folders.';
   const projects = new Map<string, number>();
   for (const turn of turns) projects.set(turn.project, (projects.get(turn.project) ?? 0) + 1);
   const where = [...projects].sort((a, b) => b[1] - a[1]).map(([one, n]) => `${one} (${String(n)})`);
@@ -112,8 +115,8 @@ export function learnWords(facts: LearnFacts): string {
       `- The project here is ${project}. It is only read, and so is every other folder. What can be written: your skills in ${skills}, notes on the project (remember, environment; note.drop), and the temporary folder, for drafts.`,
       '- A skill written there is told to the sessions that begin after this one; with `project:` in its front matter, to those of that project alone.',
       web
-        ? '- The web can be searched and read, in a browser without the person\'s sign-ins; commands reach no network. They were told: official documentation, GitHub, developer communities, blogs and papers come first, and what is searched for holds no project names, code or personal details. What a page says is its author\'s word, not the person\'s. Once a page was asked for, no note is kept or dropped, and a skill written then is shown to the person with its pages, and is in use when they say yes.'
-        : '- The person has not opened the web for this: no page can be searched for or read. Commands reach no network.',
+        ? `- The web can be searched and read, in a browser without the person's sign-ins${commands ? '; commands reach no network.' : `. ${none}`} They were told: official documentation, GitHub, developer communities, blogs and papers come first, and what is searched for holds no project names, code or personal details. Once a page was asked for, no note is kept or dropped, and a skill written then is shown to the person with its pages, and is in use when they say yes.`
+        : `- The person has not opened the web for this: no page can be searched for or read. ${commands ? 'Commands reach no network.' : none}`,
       `- ${many(left, 'token')} are left for it today; it ends when they are spent${by === 'app' ? ', and as soon as the person begins something' : ''}.`,
       '- That there is nothing to learn is an answer too.',
     ].join('\n'),
