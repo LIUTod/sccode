@@ -29,12 +29,22 @@ const titleOf = (state: Pick<State, 'summaries' | 'sessions'>, id: string): stri
   return first?.kind === 'said' && first.text !== undefined && first.text !== '' ? first.text : t('新会话');
 };
 
+/**
+ * What the person has going. A session sccode learns in by itself is none of it, but where they go on in it themselves:
+ * stopped, it loses nothing it has written, and it begins again another time.
+ */
+const theirs = (doing: Doings): Doings => Object.fromEntries(Object.entries(doing).filter(([, one]) => one.learns !== 'app' || one.turn?.by === 'person'));
+
+const isRunning = (one: Doings[string]): boolean => one.turn !== undefined || (one.members?.working ?? 0) > 0;
+/** Whether tokens are being used now, by whatever began it. */
+export const inUse = (doing: Doings): boolean => Object.values(doing).some(isRunning);
+
 /** How many of the person's sessions have a turn under way, how many commands in the background, and in how many something goes on by itself. Members' count with their lead's. */
 export const atWork = (doing: Doings): Omit<Standing, 'waiting' | 'going'> => {
-  const all = Object.values(doing);
+  const all = Object.values(theirs(doing));
   const many = (which: (one: Doings[string]) => boolean): number => all.filter(which).length;
   return {
-    running: many((one) => one.turn !== undefined || (one.members?.working ?? 0) > 0),
+    running: many(isRunning),
     jobs: many((one) => (one.jobs ?? 0) > 0),
     goals: many((one) => one.goal?.state === 'active' || one.goal?.resumeAt !== undefined),
     later: many((one) => one.resumeAt !== undefined),
@@ -43,6 +53,6 @@ export const atWork = (doing: Doings): Omit<Standing, 'waiting' | 'going'> => {
 
 export const standingOf = (state: Pick<State, 'summaries' | 'sessions' | 'questions'>, doing: Doings): Standing => ({
   waiting: cardsOf(state.questions).map((card) => ({ session: card.questions[0].session, kind: card.kind, title: titleOf(state, card.questions[0].session) })),
-  going: rowsAtWork(doing, state.summaries, state.questions).map(({ session, title }) => ({ session, title })),
+  going: rowsAtWork(theirs(doing), state.summaries, state.questions).map(({ session, title }) => ({ session, title })),
   ...atWork(doing),
 });

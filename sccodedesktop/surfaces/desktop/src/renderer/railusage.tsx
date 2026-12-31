@@ -13,7 +13,7 @@ import { Icon } from './icons.tsx';
 import { tokens } from './meters.ts';
 import { toggleSmallWindow } from './panels.tsx';
 import { setPrefs, usePrefs } from './prefs.ts';
-import { atWork } from './standing.ts';
+import { inUse } from './standing.ts';
 import { useStore } from './store.ts';
 import { inksOf } from './usageview.ts';
 import { weekdayOf } from './when.ts';
@@ -29,7 +29,7 @@ export function RailUsage({ on, focus, onFocus }: { readonly on: boolean; readon
   const { railUsage: unfolded } = usePrefs();
   const days = bench.use((now) => now.usage)?.days ?? [];
   const reached = useStore((state) => state.connected && !state.hostDown);
-  const running = bench.use((now) => reached && atWork(now.doing).running > 0);
+  const running = bench.use((now) => reached && inUse(now.doing));
   const [at, setAt] = useState<number | undefined>();
   const last = days.length - 1;
   // The number beside it on the workbench is the same.

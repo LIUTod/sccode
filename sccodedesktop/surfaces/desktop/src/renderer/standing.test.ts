@@ -4,7 +4,7 @@ import type { SessionSummary } from '@sccode/session/protocol';
 
 import type { Doings } from './benchrows.ts';
 import { setPrefs } from './prefs.ts';
-import { atWork, standingOf } from './standing.ts';
+import { atWork, inUse, standingOf } from './standing.ts';
 import type { Question, State } from './store.ts';
 
 const state = (questions: readonly unknown[], summaries: readonly unknown[] = [], sessions: unknown = {}): Pick<State, 'summaries' | 'sessions' | 'questions'> => ({ questions: questions as Question[], summaries: summaries as SessionSummary[], sessions: sessions as State['sessions'] });
@@ -23,6 +23,20 @@ describe('how the work stands, for the tray and the badge', () => {
     const goal = { text: 'Ship it.', state: 'active' };
     const doing = { a: { turn: { n: 1, by: 'app', since: '' }, goal }, b: { goal: { ...goal, state: 'paused', resumeAt: '2026-12-24T10:00:00.000Z' } }, c: { resumeAt: '2026-12-24T10:00:00.000Z' }, d: { jobs: 1 } } as unknown as Doings;
     expect(atWork(doing)).toEqual({ running: 1, jobs: 1, goals: 2, later: 1 });
+  });
+
+  it('one sccode learns in by itself is no work of the person’s; one they had it begin is, and so is what they have it do there', () => {
+    const begun = { n: 1, by: 'schedule', since: '' };
+    const at = (one: object): Doings => ({ a: { turn: begun, jobs: 1, members: { working: 1, all: 1 }, ...one } }) as unknown as Doings;
+    const kept = state([], [{ id: 'a', title: '自行学习', project: '/work/shop' }]);
+    const alone = standingOf(kept, at({ learns: 'app' }));
+    expect([alone.running, alone.jobs, alone.going]).toEqual([0, 0, []]);
+    // It uses tokens as any other does.
+    expect([inUse(at({ learns: 'app' })), inUse({})]).toEqual([true, false]);
+    for (const theirs of [{ learns: 'person' }, { learns: 'app', turn: { ...begun, by: 'person' } }]) {
+      const its = standingOf(kept, at(theirs));
+      expect([its.running, its.jobs, its.going]).toEqual([1, 1, [{ session: 'a', title: '自行学习' }]]);
+    }
   });
 
   it('says each thing that waits, and each session at work that does not, under its title', () => {
