@@ -120,6 +120,7 @@ export const words: Readonly<Record<string, string>> = {
   选择密钥文件: 'Choose key file',
   '也可粘贴带 -i 的 ssh 命令。只保存文件的位置，不保存内容。': 'An ssh command with -i can be pasted too. Only the location of the file is saved, not its content.',
   移除密钥文件: 'Remove key file',
+  不允许读取服务器的密钥文件: 'Key files of servers cannot be read',
   // what is wrong with one, and what happened
   容器: 'Container',
   '{what} {name} 异常，已持续 {time}': '{what} {name} has failed, for {time}',

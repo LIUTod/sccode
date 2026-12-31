@@ -74,6 +74,7 @@ const WHY: readonly Known[] = [
   [/^the person's rule: never /, () => t('已保存的规则禁止此操作')],
   [/^Read-only: |^the person set read-only\.$/, () => t('当前为只读权限')],
   [/^sccode keeps its keys /, () => t('不允许读取密钥和浏览器数据')],
+  [/^This is the key file of one of the servers/, () => t('不允许读取服务器的密钥文件')],
   [/^No tool writes here: /, () => t('不允许写入 sccode 的数据目录')],
   [/^the session ended\.$/, () => t('会话已结束')],
   [/^the side question was answered\.$/, () => t('单独问已结束')],
