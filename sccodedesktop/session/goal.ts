@@ -18,6 +18,8 @@ export interface GoalBudget {
   readonly minutes?: number;
 }
 const PARTS = ['tokens', 'turns', 'minutes'] as const;
+/** Why a model service is waited for, not asked and answering: time that is not of the goal's. */
+const WAITED_FOR: ReadonlySet<string> = new Set(['unreachable', 'proxy', 'overloaded', 'rate']);
 
 export type GoalState = 'active' | 'paused' | 'done' | 'blocked' | 'out' | 'ended';
 
@@ -166,7 +168,7 @@ export function used(goal: Goal, lines: readonly Line[], beside: (from: string, 
       turns.push({ n: turn.n, own: true });
     } else if (line.kind === 'model' && turn.its) {
       tokens += tokensOf(line);
-      if (line.before?.why === 'unreachable' || line.before?.why === 'proxy') ms -= line.before.ms;
+      if (line.before?.why !== undefined && WAITED_FOR.has(line.before.why)) ms -= line.before.ms;
     } else if (line.kind === 'turn-end') {
       if (turn.its) ms += Math.max(0, Date.parse(seen) - Date.parse(turn.at));
       turn = undefined;

@@ -7,6 +7,7 @@ import type { ModelLive, Request } from '@sccode/kernel';
 
 import { openLength, type Length } from './answer-length.ts';
 import { connect, forgetAnswered, modelOf, type Connection, type RetryPolicy } from './connect.ts';
+import { createKeyRing } from './wire/keys.ts';
 import { APIConnectionError, APIContextOverflowError, APIProviderRateLimitError, APIStatusError } from './wire/errors.ts';
 import type { Message, StreamedMessagePart } from './wire/message.ts';
 import type { ChatProvider, FinishReason, StreamedMessage } from './wire/provider.ts';
@@ -533,11 +534,35 @@ describe('when nothing is reached', () => {
 
   it('several keys, all of them at their limit: each is tried, and then it waits', async () => {
     waits.length = 0;
-    const { provider, sent } = service([...Array.from({ length: 12 }, () => new APIProviderRateLimitError('Too many requests')), ok]);
+    const { provider, sent } = service([...Array.from({ length: 20 }, () => new APIProviderRateLimitError('Too many requests')), ok]);
     const keys: ChatProvider = { ...provider, withThinking: () => keys, rotateApiKey: () => true };
     expect(await modelOf(keys, instant).ask(request(), new AbortController().signal, () => undefined, () => undefined)).toMatchObject({ finish: 'end' });
-    expect(sent).toHaveLength(13);
+    expect(sent).toHaveLength(21);
     expect(waits.length).toBeGreaterThan(5);
+  });
+
+  it('a key whose limit is over again is come back to while another is still at its own', async () => {
+    waits.length = 0;
+    const { provider } = service([]);
+    const passed = (): number => waits.reduce((sum, ms) => sum + ms, 0);
+    const ring = createKeyRing(['first', 'second'], { now: passed });
+    const keys: ChatProvider = {
+      ...provider,
+      withThinking: () => keys,
+      rotateApiKey: () => {
+        const was = ring.current()!;
+        if (!ring.rotate() || ring.current() === was) return false;
+        ring.markCooldown(was, 30_000);
+        return true;
+      },
+      // The first is at its limit for this minute, the second for today.
+      generate: async (...asked) => {
+        if (ring.current() === 'second' || passed() < 60_000) throw new APIProviderRateLimitError('Rate limit reached');
+        return service([ok]).provider.generate(...asked);
+      },
+    };
+    expect(await modelOf(keys, instant).ask(request(), new AbortController().signal, () => undefined, () => undefined)).toMatchObject({ finish: 'end' });
+    expect(passed()).toBeLessThan(180_000);
   });
 
   it('an answer broken off counts among the retries, however long the network was away before and after', async () => {

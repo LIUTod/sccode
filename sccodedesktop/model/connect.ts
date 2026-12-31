@@ -220,6 +220,8 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
       let tries = 0;
       /** Not reached, or busy, time after time: since when, how often, and how long it was tried and waited for. */
       let away: { readonly since: string; readonly tries: number; ms: number } | undefined;
+      /** So many keys may still be tried without a wait between; after each wait one more, for its limit may be over by then. */
+      let turns = retry.retries;
       for (;;) {
         // Each attempt starts empty: nothing of a retried attempt is kept, and what it used is told apart from the next one's (`before`).
         const written: ContentPart[] = [];
@@ -343,7 +345,8 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
           const left = away === undefined ? again && tries <= retry.retries : away.ms < AWAY_MS;
           const told = { kind: 'retry', ...(away === undefined ? { attempt: tries, of: retry.retries } : { attempt: away.tries, since: away.since }), why: kind } as const;
           // A key with a limit reached, or nothing left, gives way to the next one at once; otherwise wait, longer each time.
-          if ((away?.tries ?? tries) <= retry.retries && error instanceof APIProviderRateLimitError && provider.rotateApiKey?.() === true) {
+          if (turns > 0 && (away !== undefined || tries <= retry.retries) && error instanceof APIProviderRateLimitError && provider.rotateApiKey?.() === true) {
+            turns -= 1;
             live({ ...told, inMs: 0, reason: 'rate limited: next key' });
             continue;
           }
@@ -362,6 +365,7 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
           waiting?.(() => now.abort());
           await retry.sleep(inMs, AbortSignal.any([signal, now.signal]));
           if (signal.aborted) return stopped(shown, ended);
+          turns = Math.max(turns, 1);
           // By what was to be waited, not by the clock: a computer asleep uses up none of it, nor does the person who has it asked now.
           if (away !== undefined && !now.signal.aborted) away.ms += inMs;
         }

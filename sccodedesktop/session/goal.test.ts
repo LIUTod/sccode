@@ -194,10 +194,10 @@ describe('a goal', () => {
     expect(session.goal()).toMatchObject({ state: 'out', why: 'its 10 minutes are used' });
   });
 
-  it('minutes its model service was out of reach are not of its budget', async () => {
+  it.each(['unreachable', 'overloaded', 'rate'] as const)('minutes its model service was waited for (%s) are not of its budget', async (why) => {
     let past = 0;
     const later = (minutes: number, answer: Answer) => (): Answer => ((past += minutes * 60_000), answer);
-    const away = { cost: { in: 1, out: 1, before: { tries: 20, ms: 9 * 60_000, why: 'unreachable' as const } } };
+    const away = { cost: { in: 1, out: 1, before: { tries: 20, ms: 9 * 60_000, why } } };
     const { session } = setup([later(12, { ...said('', [call('shell', { command: 'echo a' })]), ...away }), later(1, said('', [library('goal.done', { summary: 'Done.' })])), () => said('Done.')], { now: () => new Date(Date.now() + past) });
     session.setGoal('Take your time.', { minutes: 10 });
     await settled(() => session.goal()?.state !== 'active');
