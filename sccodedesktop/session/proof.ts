@@ -1,16 +1,13 @@
 /**
  * How a skill did when earlier tasks were done again without it and with it, by what the skill holds: another version
- * is another skill to it. The place where the redo (`growth.redo`) is joined: the tree and the judging of skills
- * (`tree.ts`, `aside.ts`) ask here, and nowhere else.
+ * is another skill to it. The tree and the judging of skills (`tree.ts`, `aside.ts`) ask here what the redo
+ * (`growth.redo`) came to, and nowhere else.
  */
 
 import type { Home } from '@sccode/home/store';
 
-import type { LimbProof, RedoneTask } from './requests/learning.ts';
-
-// The two names of the redo, until it is there: `import { fingerprintOf, redone } from './redo.ts'` takes their place.
-const fingerprintOf = (_folder: string): string => '';
-const redone = (_home: Home, _fingerprint: string): readonly { readonly at: string; readonly task: RedoneTask }[] => [];
+import { fingerprintOf, redone } from './redo.ts';
+import type { LimbProof } from './requests/learning.ts';
 
 export type Redone = Omit<Extract<LimbProof, { readonly how: 'redone' }>, 'how'>;
 

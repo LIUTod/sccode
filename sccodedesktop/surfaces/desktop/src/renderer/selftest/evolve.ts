@@ -107,29 +107,24 @@ export const walk: AreaWalk = {
     await until(() => (approveAll(), !running()), 20_000);
     const turnOf = (id: string): number => transcriptOf(getState().sessions[id]?.lines ?? []).turns.at(-1)?.n ?? 0;
 
-    // As the host itself answers. One that does not know these requests yet says so, and then this part is left out.
-    const real = await actions.ask({ kind: 'tree' });
-    const unknown = !real.ok && real.error.startsWith('there is no request');
-    if (unknown) console.warn('evolve: this host knows no tree yet; its own answers are not looked at');
+    // As the host itself answers.
+    await tree();
+    const limbs = evolve.get().tree?.limbs ?? [];
+    const kinds = (['note', 'rule', 'skill', 'schedule'] as const).filter((kind) => limbs.some((limb) => limb.kind === kind));
+    if (kinds.length < 4) console.warn(`evolve: of the host only ${kinds.join(', ')}`);
+    const skill = limbs.find((limb) => limb.kind === 'skill' && limb.state !== 'cut');
+    await step('evolve-host', [['host-kinds', () => kinds.length >= 3 && limbs.some((limb) => limb.uses !== undefined)], ['tree-stands', standing]]);
+    if (skill === undefined) failed('evolve-host', 'host-open');
     else {
-      await tree();
-      const limbs = evolve.get().tree?.limbs ?? [];
-      const kinds = (['note', 'rule', 'skill', 'schedule'] as const).filter((kind) => limbs.some((limb) => limb.kind === kind));
-      if (kinds.length < 4) console.warn(`evolve: of the host only ${kinds.join(', ')}`);
-      const skill = limbs.find((limb) => limb.kind === 'skill' && limb.state === 'on');
-      await step('evolve-host', [['host-kinds', () => kinds.length >= 3 && limbs.some((limb) => limb.uses !== undefined)], ['tree-stands', standing]]);
-      if (skill === undefined) failed('evolve-host', 'host-open');
-      else {
-        await tree(skill.id);
-        await until(() => present('.ev-detail dl'), 5000);
-        const from = present('.ev-detail .ev-from');
-        const stateNow = (): string | undefined => evolve.get().tree?.limbs.find((limb) => limb.id === skill.id)?.state;
-        click('.ev-detail [data-act="cut-limb"]');
-        const cut = await until(() => stateNow() === 'cut' && present('.ev-detail [data-act="back-limb"]:not([disabled])'), 8000);
-        click('.ev-detail [data-act="back-limb"]');
-        const back = await until(() => stateNow() === 'on' && present('.ev-detail [data-act="cut-limb"]:not([disabled])'), 8000);
-        await step('evolve-host-open', [['host-open', () => from], ['host-cut', () => cut && back]]);
-      }
+      await tree(skill.id);
+      await until(() => present('.ev-detail dl'), 5000);
+      const from = present('.ev-detail .ev-from');
+      const stateNow = (): string | undefined => evolve.get().tree?.limbs.find((limb) => limb.id === skill.id)?.state;
+      click('.ev-detail [data-act="cut-limb"]');
+      const cut = await until(() => stateNow() === 'cut' && present('.ev-detail [data-act="back-limb"]:not([disabled])'), 8000);
+      click('.ev-detail [data-act="back-limb"]');
+      const back = await until(() => stateNow() === skill.state && present('.ev-detail [data-act="cut-limb"]:not([disabled])'), 8000);
+      await step('evolve-host-open', [['host-open', () => from], ['host-cut', () => cut && back]]);
     }
 
     const restore = madeUp();

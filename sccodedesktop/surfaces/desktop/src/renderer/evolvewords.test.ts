@@ -69,6 +69,18 @@ describe('what stands behind it', () => {
 
   it('by whom it was cut, and when', () => {
     expect((['person', 'ruler', 'agent'] as const).map((by) => cutWords({ by, at: '2020-12-24T04:00:00Z' }))).toEqual(['手动裁剪 · 2020-12-24', '验证未通过，自动裁剪 · 2020-12-24', '由 Agent 裁剪 · 2020-12-24']);
+    const said = (more: Partial<Parameters<typeof cutWords>[0]>): string => cutWords({ by: 'ruler', at: '2020-12-24T04:00:00Z', ...more });
+    expect([said({ code: 'redone' }), said({ code: 'worse', turns: 5, bad: 3 }), said({ code: 'broke', turns: 3 }), said({ code: 'trial', turns: 20, bad: 6 }), said({ code: 'unreadable' }), said({ code: 'replaced' }), said({ by: 'agent', code: 'removed' }), said({ by: 'person', code: 'removed' }), said({ by: 'agent', code: 'said' })]).toEqual([
+      '重做以前的任务，结果变差，自动裁剪 · 2020-12-24',
+      '5 轮中，撤销、停止或纠正 3 次，自动裁剪 · 2020-12-24',
+      '脚本连续 3 轮未能运行，自动裁剪 · 2020-12-24',
+      '行为准则修改后的 20 轮中，撤销、停止或纠正 6 次，已恢复原内容 · 2020-12-24',
+      '技能文件无法使用 · 2020-12-24',
+      '已由其他条目取代 · 2020-12-24',
+      '由 Agent 删除 · 2020-12-24',
+      '手动删除 · 2020-12-24',
+      '由 Agent 裁剪 · 2020-12-24',
+    ]);
   });
 });
 

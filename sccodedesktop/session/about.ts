@@ -129,6 +129,7 @@ export const TOPICS: readonly Topic[] = [
       `It begins ${String(IDLE_MS / 60_000)} minutes after the person's last turn, while nothing runs and the computer is plugged in (where that cannot be told, only when they ask for it), once something came into the account since the last time. It is a session of its own, in the list as a schedule's run is, and ends as soon as the person begins something; they can begin one at any time, and stop one.`,
       'It reads the project, and writes only your skills and notes on the project. With the web on it has a browser without the person\'s sign-ins; a skill it wrote once it had asked for a page is shown to them with the pages, and is in use when they say yes; notes it keeps only before that.',
       `growth.account has it from the records and the notes of the last ${String(BACK_DAYS)} days, each with its sessions and turns: a step that failed the same way in several turns, what the person corrected, undid or stopped, and what they asked for on several days. It counts, and judges nothing.`,
+      'growth.redo does an earlier turn\'s task again, without a skill and with it, in copies of the project as it stood then, and compares steps, tokens and tests. It takes minutes, and spends from this session. What came of it stands beside the skill in the evolution list; a skill earlier tasks went worse with is taken out of use.',
     ],
   },
   {

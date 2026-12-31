@@ -214,7 +214,7 @@ export function Learning({ failing, keep, keeps, children }: { readonly failing:
         {keep}
         {there === undefined ? null : (
           <>
-            <Switched act="learn" name={t('自行学习')} note={t('空闲时回看会话和笔记，把反复出错的步骤和重复的做法写成技能或准则；重做以前的任务，有改善才使用')}>
+            <Switched act="learn" name={t('自行学习')} note={t('空闲时回看会话和笔记，把反复出错的步骤和重复的做法写成技能或笔记；重做以前的任务来验证，结果变差的自动裁剪')}>
               <Switch label={t('自行学习')} on={there.on} disabled={busy === 'set'} onChange={(on) => void setLearning({ on })} />
             </Switched>
             <Switched act="web" under off={!there.on} name={t('允许上网查找')} note={t('优先读取官方文档、GitHub、开发者社区、博客和论文。搜索词不含项目名、代码和个人信息；找到的列在工作台的「建议」，采用后才使用')}>

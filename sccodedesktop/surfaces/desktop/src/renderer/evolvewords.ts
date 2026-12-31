@@ -49,7 +49,19 @@ export function usesWords({ kind, uses }: LimbView): string | undefined {
 }
 
 const CUT: Readonly<Record<NonNullable<LimbDetail['cut']>['by'], string>> = { person: phrase('手动裁剪'), ruler: phrase('验证未通过，自动裁剪'), agent: phrase('由 Agent 裁剪') };
-export const cutWords = ({ by, at }: NonNullable<LimbDetail['cut']>): string => `${t(CUT[by])} · ${amid(dayName(at).name)}`;
+/** By whom it was cut or what came of it, and when. */
+export function cutWords({ by, at, code, turns = 0, bad = 0 }: NonNullable<LimbDetail['cut']>): string {
+  const how =
+    code === 'redone' ? t('重做以前的任务，结果变差，自动裁剪')
+    : code === 'worse' ? t('{n} 轮中，撤销、停止或纠正 {bad} 次，自动裁剪', { n: turns, bad })
+    : code === 'broke' ? t('脚本连续 {n} 轮未能运行，自动裁剪', { n: turns })
+    : code === 'trial' ? t('行为准则修改后的 {n} 轮中，撤销、停止或纠正 {bad} 次，已恢复原内容', { n: turns, bad })
+    : code === 'unreadable' ? t('技能文件无法使用')
+    : code === 'replaced' ? t('已由其他条目取代')
+    : code === 'removed' ? (by === 'agent' ? t('由 Agent 删除') : t('手动删除'))
+    : t(CUT[by]);
+  return `${how} · ${amid(dayName(at).name)}`;
+}
 
 /** The run in the middle: one that went astray does not stand for the others. */
 const middle = (runs: readonly RunCount[]): RunCount | undefined => [...runs].sort((one, other) => one.steps - other.steps)[Math.floor((runs.length - 1) / 2)];
@@ -108,6 +120,7 @@ export function learntWords({ made, dropped, tokens: spent, ended }: LearntView)
 
 const WAITS: Readonly<Record<NonNullable<LearningView['waits']>, string>> = {
   battery: phrase('正在使用电池，接通电源后开始。'),
+  power: phrase('无法确定是否接通电源，不会自动开始。'),
   busy: phrase('有会话正在进行，空闲后开始。'),
   nothing: phrase('暂无需要学习的内容。'),
   spent: phrase('今天的用量已达到上限，明天继续。'),
