@@ -195,21 +195,86 @@ const THERE: Readonly<Record<string, Program>> = {
   },
 };
 
+/** No option of a program takes the next word. */
+const NONE = /(?!)/;
+const INSPECT_TAKES = /^(?:-n|-f|--(?:tail|since|until|filter|format|type))$/;
+const COMPOSE_TAKES = /^(?:-[fpn]|--(?:tail|since|until|file|project-name))$/;
+const KUBECTL_TAKES = /^(?:-[noclL]|--(?:namespace|context|output|selector|field-selector|sort-by|tail|since|container|label-columns))$/;
+/** Options that make the log of the machine smaller, or write beside it. */
+export const KEEPS_LOG = /^--(?:vacuum-\w+|rotate|flush|sync|(?:smart-)?relinquish-var|setup-keys|update-catalog|cursor-file)(?:=.*)?$/;
+/** What stands in a command for what only the shell there knows. */
+export const UNTOLD = '\uFFFD';
 /**
  * More of that on the server the project itself lies on, where these are part of the work on it: what a program says of
  * itself, of its settings and of its log.
  */
 const ON_ITS_SERVER: Readonly<Record<string, Program>> = {
+  tail: { flags: new RegExp(`^-(?:\\d*[fFqvr]*|[fFqvr]*[nc]${COUNT}[fF]?)$|^--(?:follow(?:=\\w+)?|retry|quiet|silent|verbose|(?:lines|bytes|pid|sleep-interval)=${COUNT})$`), takes: /^-(?:[fFqvr]*[nc]|s)$/ },
+  // `+!…` and the like are things to do once it is open.
+  less: { flags: /^-[aeEfFgGiImMnNqQrRsSuUwWX]+$/, only: (words) => words.every(({ text }) => !text.startsWith('+') || /^\+\d*[gGF]?$/.test(text)) },
+  more: { flags: /^-(?:[cdeflpsu]+|\d+)$/, only: (words) => words.every(({ text }) => !text.startsWith('+') || /^\+\d+$/.test(text)) },
+  zcat: { flags: /^-[qv]+$/ },
+  zgrep: { ...GREP, words: 1 },
+  // Its program written there, and nothing in it that starts another, writes, or reads what is not named.
+  awk: { flags: /^-(?:F.+|v.+)$/, takes: /^-[Fv]$/, only: (words) => said(words, /^-[Fv]$/).slice(0, 1).some((text) => !/system|getline|ENVIRON|close\s*\(|[|>@]/.test(text) && !text.includes(UNTOLD)) },
+  nginx: { flags: /^-[qtTvV]+$/, takes: /^-[cp]$/, most: 0, only: (words) => words.some(({ text }) => /^-q?[tTvV]/.test(text)) },
+  ...Object.fromEntries(['apachectl', 'apache2ctl', 'httpd'].map((program): [string, Program] => [program, { flags: /^-[tSvVlLM]$/, only: (words) => words.length === 1 && /^(?:-|configtest$)/.test(words[0]!.text) }])),
+  pm2: { flags: /^--(?:nostream|raw|err|out|json|timestamp|lines=\d+)$/, takes: /^--lines$/, only: (words) => /^(?:list|ls|status|show|describe|jlist|prettylist|logs)$/.test(said(words, /^--lines$/)[0] ?? '') },
+  supervisorctl: { takes: /^-c$/, only: (words) => said(words, /^-c$/)[0] === 'status' },
+  ufw: { only: ([does, ...more]) => does?.text === 'status' && more.every(({ text }) => /^(?:verbose|numbered)$/.test(text)) },
+  ...Object.fromEntries(['iptables', 'ip6tables'].map((program): [string, Program] => [program, { flags: /^(?:-[LSnvx]+|--(?:list|list-rules|numeric|verbose|exact|line-numbers))$/, takes: /^(?:-t|--table)$/, only: (words) => words.some(({ text }) => /^(?:-[nvx]*[LS]|--list)/.test(text)) }])),
+  // Its words may be cut short (`ip r a` adds one): only what is written out is known.
+  ip: { ...THERE['ip']!, only: (words) => {
+    const [what, does] = said(words, NONE);
+    return does === undefined ? /^[a-z]+$/.test(what ?? '') : /^(?:a|addr|address|r|route|l|link|n|neigh|rule)$/.test(what!) && /^(?:show|list|ls|dev)$/.test(does);
+  } },
+  ifconfig: { flags: /^-[aslv]$/, most: 1, only: (words) => !words.some(({ text }) => /^(?:up|down)$/.test(text)) },
+  mount: { most: 0 },
+  sysctl: { flags: /^-(?:[aAbeNnqX]+|-(?:all|names|values|ignore|binary|deprecated))$/, only: (words) => words.length > 0 && !words.some(({ text }) => text.includes('=') || text.includes(UNTOLD)) },
+  hostnamectl: { only: (words) => words.length === 0 || (words.length === 1 && words[0]!.text === 'status') },
+  // A secret of a cluster is printed whole.
+  kubectl: {
+    flags: /^-(?:[Awp]|[fw]|n.+|o.+|l.+|-(?:all-namespaces|watch|no-headers|show-labels|follow|previous|timestamps|all-containers|prefix|client|containers|(?:namespace|context|output|selector|field-selector|sort-by|tail|since|container|label-columns|request-timeout)=.*))$/,
+    takes: KUBECTL_TAKES,
+    only: (words) => {
+      const [does, ...its] = said(words, KUBECTL_TAKES);
+      if (does === 'get' || does === 'describe') return its.length > 0 && !words.some(({ text }) => text === '-f') && !its.some((text) => /(?:^|[,/])secrets?(?:$|[,/.])/i.test(text) || text.includes(UNTOLD));
+      return /^(?:logs|top|version|api-resources)$/.test(does ?? '') || (does === 'cluster-info' && its.length === 0);
+    },
+  },
+  ...Object.fromEntries(['docker', 'podman', 'nerdctl'].map((program): [string, Program] => [program, { ...THERE['docker']!, takes: INSPECT_TAKES, only: (words) => {
+    const [first, second] = said(words, INSPECT_TAKES);
+    return first === 'inspect' || (/^(?:container|image|network|volume)$/.test(first ?? '') && second === 'inspect') || THERE['docker']!.only!(words);
+  } }])),
+  ...Object.fromEntries(['docker-compose', 'podman-compose'].map((program): [string, Program] => [program, { ...THERE['docker']!, takes: COMPOSE_TAKES, only: (words) => /^(?:ps|ls|logs|top|images|version)$/.test(said(words, COMPOSE_TAKES)[0] ?? '') }])),
+  brew: { flags: /^(?:-1|--(?:versions|json(?:=\w+)?|cask|formula|installed|full-name|pinned))$/, only: ([does, what]) => /^(?:list|info)$/.test(does?.text ?? '') || (does?.text === 'services' && (what === undefined || what.text === 'list')) },
+  launchctl: { only: ([does]) => /^(?:list|print)$/.test(does?.text ?? '') },
+  diskutil: { flags: /^-(?:plist|all)$/, only: ([does]) => /^(?:list|info)$/.test(does?.text ?? '') },
+  apt: { flags: /^(?:-a|--(?:installed|upgradable|all-versions|manual-installed))$/, only: (words) => said(words, NONE)[0] === 'list' },
+  dpkg: { flags: /^(?:-[lLsS]|--(?:list|listfiles|status|search))$/, only: ([does]) => does?.text.startsWith('-') === true },
+  rpm: { flags: /^(?:-q[acdfgilpR]*|--(?:last|changelog|provides|requires|whatprovides|whatrequires|scripts|(?:qf|queryformat)=.*))$/, takes: /^--(?:qf|queryformat)$/, only: ([does]) => /^-q/.test(does?.text ?? '') },
+  ...Object.fromEntries(['yum', 'dnf'].map((program): [string, Program] => [program, { flags: /^(?:-[qC]|--(?:installed|available|showduplicates|all|quiet))$/, only: (words) => /^(?:list|info)$/.test(said(words, NONE)[0] ?? '') }])),
+  fdisk: { flags: /^-l$/, only: ([does]) => does?.text === '-l' },
+  // Whether one still runs: nothing is sent to it.
+  kill: { flags: /^-0$/, only: ([signal, ...them]) => signal?.text === '-0' && them.length > 0 },
+  certbot: { only: (words) => words.length === 1 && words[0]!.text === 'certificates' },
+  systemctl: { ...THERE['systemctl']!, only: (words) => said(words, UNIT_TAKES)[0] === 'cat' || THERE['systemctl']!.only!(words) },
+  journalctl: { flags: /^-/, only: (words) => !words.some(({ text }) => KEEPS_LOG.test(text)) },
+  psql: { flags: /^(?:-[lqtAxX]+|--(?:list|tuples-only|no-align|quiet|no-psqlrc|(?:host|port|username)=.*))$/, takes: /^(?:-[hpU]|--(?:host|port|username))$/, most: 0, only: (words) => words.some(({ text }) => /^(?:-[qtAxX]*l|--list$)/.test(text)) },
   service: { flags: /^--(?:status-all|no-pager|full)$/, only: ([name, does, ...more]) => (name?.text === '--status-all' ? does === undefined : name?.text.startsWith('-') === false && does?.text === 'status' && more.every(({ text }) => text.startsWith('-'))) },
 };
-/** What stands in a command for what only the shell there knows. */
-export const UNTOLD = '\uFFFD';
-
 /** A service's own script by its path, as what it is: `/etc/init.d/nginx restart` is `service nginx restart`. */
 export function asService(words: readonly Word[]): readonly Word[] {
   const [head, ...rest] = words;
   const its = head === undefined || head.open ? null : /^(?:\/usr\/local)?\/etc\/(?:init|rc)\.d\/(?:[^/]+\/)*([^/]+)$/.exec(head.text);
   return its === null ? words : [{ ...head!, text: 'service' }, { ...head!, text: its[1]! }, ...rest];
+}
+
+/** What is run by `sudo`, without the options that say as whom, and that nothing is asked. */
+function pastSudo(words: readonly Word[]): readonly Word[] {
+  let its = words;
+  while (/^-(?:[nHE]+|u)$/.test(its[0]?.text ?? '')) its = its.slice(its[0]!.text === '-u' ? 2 : 1);
+  return its;
 }
 
 /** Programs that say their version and end, given that alone. */
@@ -308,8 +373,9 @@ export function looksOnly(line: string, shell: { readonly cwd: string; readonly 
       continue;
     }
     // Asked with the rights of the machine's keeper: only for what tells how it stands, not for reading any file.
-    const its = shell.there !== undefined && head!.text === 'sudo' ? rest.slice(rest[0]?.text === '-n' ? 1 : 0) : undefined;
-    if (its !== undefined && !Object.hasOwn(THERE, its[0]?.text ?? '')) return undefined;
+    // On the project's own server whatever only looks does so with them as well.
+    const its = shell.there === undefined || head!.text !== 'sudo' ? undefined : shell.there === 'project' ? asService(pastSudo(rest)) : rest.slice(rest[0]?.text === '-n' ? 1 : 0);
+    if (its !== undefined && (shell.there === 'project' ? its.length === 0 || its[0]!.text === 'cd' : !Object.hasOwn(THERE, its[0]?.text ?? ''))) return undefined;
     const seen = looks(its === undefined ? command : { ...command, words: its }, commands[index - 1], cwd, shell.user, known);
     if (seen === undefined) return undefined;
     for (const folder of seen.unnamed) unnamed.add(folder);

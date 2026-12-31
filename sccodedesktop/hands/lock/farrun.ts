@@ -8,7 +8,7 @@
 import { posix } from 'node:path';
 
 import { assigned, MADE_THERE, programOf, startedIn, valueOf } from './danger.ts';
-import { asService, looksOnly, UNTOLD } from './looks.ts';
+import { asService, KEEPS_LOG, looksOnly, UNTOLD } from './looks.ts';
 import { THEIR_KEYS } from './outward.ts';
 import { commandsIn, type Command, type Word } from './reading.ts';
 import { holdsKeys, keysNamed, pathOf, type KeysNamed } from './secrets.ts';
@@ -76,8 +76,6 @@ const INTO: Readonly<Record<string, RegExp>> = {
 /** The names such options have in any program. */
 const INTO_ANY = /^--(?:out(?:put)?(?:-?(?:file|dir|path|document|directory))?|dest(?:ination)?|dir|directory(?:-prefix)?|target-dir(?:ectory)?|install-dir|dist-dir|result-file|log-?file)(?:=(.*))?$/is;
 const AS_KEEPER = /^(?:sudo|doas)$/;
-/** Options that make the log of the machine smaller, or put it elsewhere. */
-const KEEPS_LOG = /^--(?:vacuum-\w+(?:=.*)?|rotate|flush|sync|(?:smart-)?relinquish-var|setup-keys|update-catalog)$/;
 /** Of a command's variables, no more ways than these to stand together are gone through: with more, they are as unknown. */
 const MOST_WAYS = 1_000;
 /** What a package manager installs for everyone on the machine. */
