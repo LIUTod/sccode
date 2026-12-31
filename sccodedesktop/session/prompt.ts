@@ -9,9 +9,9 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { arch, release, version } from 'node:os';
-import { basename, dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
-import type { Mode } from '@sccode/hands';
+import { real, type Mode } from '@sccode/hands';
 import { textIn } from '@sccode/hands/encoding';
 import { readNote, thereIn, type SessionFact, type ShownPart, type Told } from '@sccode/home/format';
 import { readGrowth, type Home } from '@sccode/home/store';
@@ -505,7 +505,8 @@ export function foldersTo(project: string): string[] {
  * (`~/.agents/AGENTS.md`, when `user` is given), then in each folder from the repository's root down to the project
  * the first of `AGENTS.md` and `CLAUDE.md`; so too for each of the `folders` worked in beside it. Those of folders below
  * these are only named (`instructed.ts`). Too long together: those of the folders beside it are left out first, then the
- * broadest; one file alone too long is cut, saying where the rest is.
+ * broadest; one file alone too long is cut, saying where the rest is. A file they take in (`@docs/rules.md`) stands before
+ * the one that names it, and is left out before it.
  */
 export function instructionsFor(project: string, user?: string, folders: readonly string[] = []): Instructions | undefined {
   const named = (folder: string): string[] =>
@@ -513,16 +514,33 @@ export function instructionsFor(project: string, user?: string, folders: readonl
       const name = INSTRUCTION_NAMES.find((candidate) => existsSync(join(at, candidate)));
       return name === undefined ? [] : [join(at, name)];
     });
-  const read = (paths: readonly string[]): { path: string; text: string }[] =>
+  const taken = new Set<string>();
+  const read = (paths: readonly string[], within?: string): { path: string; text: string }[] =>
     paths.flatMap((path) => {
+      if (taken.has(path)) return [];
+      taken.add(path);
       const text = writtenIn(path)?.trim();
-      return text === undefined || text === '' ? [] : [{ path, text }];
+      if (text === undefined || text === '') return [];
+      const root = within ?? real(foldersTo(dirname(path))[0]!);
+      return [...read(namedIn(text, path, root), root), { path, text }];
     });
   const ofProject = [...theirs(user), ...named(project)];
   const own = read(ofProject);
   // Folders of one repository share what is above them.
   const beside = read([...new Set(folders.flatMap(named))].filter((path) => !ofProject.includes(path)));
   return within(own, beside);
+}
+/**
+ * The files such a file takes in: named alone on a line, `@docs/rules.md`, from its own folder. Only text inside the same
+ * project: what a repository says is not to bring in a file of the person's from elsewhere.
+ */
+function namedIn(text: string, path: string, root: string): string[] {
+  const code = /^ {0,3}(```|~~~)[^]*?^ {0,3}\1/gm;
+  return [...text.replace(code, '').matchAll(/^\s*(?:[-*]\s+)?@([^\s@]+\.(?:md|mdc|txt))\s*$/gm)].flatMap(([, name]) => {
+    const file = resolve(dirname(path), name!);
+    const inside = relative(root, real(file));
+    return inside === '' || inside.startsWith('..') || isAbsolute(inside) || !existsSync(file) || !statSync(file).isFile() ? [] : [file];
+  });
 }
 /** The person's own. */
 const theirs = (user: string | undefined): string[] => (user !== undefined && existsSync(join(user, '.agents', 'AGENTS.md')) ? [join(user, '.agents', 'AGENTS.md')] : []);

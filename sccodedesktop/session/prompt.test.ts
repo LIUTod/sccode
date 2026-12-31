@@ -1,8 +1,8 @@
 /** The four layers: each only when it has something, facts read from the home and this computer. */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { release, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -444,6 +444,25 @@ describe('reading the home and the project', () => {
     mkdirSync(loose);
     writeFileSync(join(loose, 'AGENTS.md'), 'Loose.');
     expect(instructionsFor(loose)).toEqual({ files: [{ path: join(loose, 'AGENTS.md'), text: 'Loose.' }] });
+  });
+
+  it('a file it takes in is read with it, before it; not one outside the project, in an example, or named in a sentence', () => {
+    const at = root();
+    const write = (path: string, text: string): void => {
+      mkdirSync(dirname(join(at, path)), { recursive: true });
+      writeFileSync(join(at, path), text);
+    };
+    write('../private.md', 'The person\'s own.');
+    write('CLAUDE.md', 'Ours.\n@docs/rules.md\n- @docs/none.md\n@../private.md\nAs @docs/other.md says.\n```\n@docs/other.md\n```');
+    write('docs/rules.md', 'Rules.\n@more.md\n@../CLAUDE.md');
+    write('docs/more.md', 'More.');
+    write('docs/other.md', 'Other.');
+    expect(instructionsFor(at)!.files.map(({ path, text }) => [relative(at, path).split(sep).join('/'), text.split('\n')[0]])).toEqual([['docs/more.md', 'More.'], ['docs/rules.md', 'Rules.'], ['CLAUDE.md', 'Ours.']]);
+    // Reached by a link that leads out of the project, it is outside.
+    if (process.platform === 'win32') return;
+    symlinkSync(join(at, '..', 'private.md'), join(at, 'docs', 'linked.md'));
+    write('CLAUDE.md', '@docs/linked.md');
+    expect(instructionsFor(at)!.files.map(({ text }) => text)).toEqual(['@docs/linked.md']);
   });
 
   it('a file of instructions in another encoding is read as it was written; one in UTF-8 as before, mark or not', () => {
