@@ -604,6 +604,32 @@ describe('making way', () => {
     expect(after.host.carryOn(new Date(before.clock.at))).toEqual([]);
   });
 
+  it.skipIf(process.platform === 'win32')('what cannot be kept of it as the program starts is kept when it is asked for again', async () => {
+    const its = world({ past: false });
+    const file = join(its.home.root, 'growth.jsonl');
+    keepGrowth(its.home, { kind: 'learning', at: '2026-12-28T09:00:00.000Z', session: '20261228T090000Z-bbbb', web: false, by: 'app' });
+    chmodSync(file, 0o400);
+    expect(await its.ask({ kind: 'learning' })).toMatchObject({ ok: false });
+    chmodSync(file, 0o600);
+    expect((await its.view()).runs).toMatchObject([{ session: '20261228T090000Z-bbbb', ended: 'stopped' }]);
+  });
+
+  it.skipIf(process.platform === 'win32')('whatever fails as it ends, what it spent is counted, and the same account is not begun with again', async () => {
+    const { ready, home, later, sessionsBegun, learnt, view, beats } = world({ steps: [() => (chmodSync(home.notes, 0), said('Nothing.'))] });
+    mkdirSync(home.notes, { recursive: true });
+    await ready();
+    later(IDLE_MS);
+    await until(() => sessionsBegun().length === 1);
+    await beats();
+    chmodSync(home.notes, 0o700);
+    await beats();
+    later(10 * 60_000);
+    await beats();
+    expect(sessionsBegun()).toHaveLength(1);
+    expect(learnt()).toMatchObject([{ ended: 'finished', tokens: 100, made: [], dropped: 0 }]);
+    expect((await view()).spent).toBe(100);
+  });
+
   it('closed in the middle: what came of it is kept once the program is there again', async () => {
     const before = world({ steps: [held().step] });
     await before.ready();
@@ -1045,6 +1071,93 @@ describe('with the web open to it', () => {
     expect(readFileSync(join(its.home.skills, 'notes', 'SKILL.md'), 'utf8')).toBe(skill('notes'));
     expect(growthNow(its.home).held.size).toBe(0);
     expect((await again.ask<{ tree: { found: readonly FoundView[] } }>({ kind: 'tree' })).tree.found).toMatchObject([{ name: 'notes', from: [{ url: its.address }] }]);
+  });
+
+  /** With the folder shut nothing can be taken from it, nor put in another's place: what a program that has a file open does on Windows. */
+  const shut = (folder: string): void => chmodSync(folder, 0o500);
+  const open = (folder: string): void => chmodSync(folder, 0o700);
+  const script = (home: ReturnType<typeof world>['home']): string => join(home.skills, 'notes', 'scripts', 'a.sh');
+  const both = (home: ReturnType<typeof world>['home']): string[] => [join(home.skills, 'notes', 'SKILL.md'), script(home)].map((file) => readFileSync(file, 'utf8'));
+  const foundIn = async (its: ReturnType<typeof world>): Promise<readonly FoundView[]> => (await its.ask<{ tree: { found: readonly FoundView[] } }>({ kind: 'tree' })).tree.found;
+
+  it.skipIf(process.platform === 'win32')('one whose folder cannot be taken away stays out of use and holds up nothing else: the run is kept with what it spent, others are offered, the next run begins; it is offered once it can be', async () => {
+    const { home, host, root, found, learnt, view, later, past, steps } = await online((at, home) => [page(at), write(home, 'notes', skill('notes')), write(home, 'office/words', skill('words')), () => (shut(join(home.skills, 'notes')), said('One.'))]);
+    expect(learnt()[0]).toMatchObject({ ended: 'finished', tokens: 400, made: [{ name: 'words' }], dropped: 0 });
+    expect((await view()).spent).toBe(400);
+    expect([inUse(home), (await found()).map((one) => one.name), existsSync(join(home.skills, 'office'))]).toEqual([[], ['words'], false]);
+    later(10 * 60_000);
+    past('20261228T100000Z-bbbb', 5, ['部署到测试环境']);
+    later(IDLE_MS);
+    steps.push(said('Two.'));
+    await until(() => learnt().length === 2);
+    expect([...growthNow(home).held.keys()]).toEqual(['notes']);
+    open(join(home.skills, 'notes'));
+    await host.close();
+    const again = world({ root, settings: { web: true } });
+    await again.view();
+    expect(existsSync(join(home.skills, 'notes'))).toBe(false);
+    expect(growthNow(home).held.size).toBe(0);
+    expect((await foundIn(again)).map((one) => one.name).sort()).toEqual(['notes', 'words']);
+  });
+
+  it.skipIf(process.platform === 'win32')('one of whose folder only a part can be taken away is no skill any more: it is offered then and there, and is whole with the yes', async () => {
+    const { home, found, ask, learnt } = await online((at, home) => [page(at), write(home, 'notes', skill('notes')), calls({ tool: 'write', args: { path: script(home), content: 'echo one\n' } }), () => (shut(join(script(home), '..')), said('One.'))]);
+    open(join(script(home), '..'));
+    expect([inUse(home), growthNow(home).held.size]).toEqual([[], 0]);
+    expect(learnt()[0]).toMatchObject({ made: [{ name: 'notes' }], dropped: 0 });
+    const [one] = await found();
+    expect(one).toMatchObject({ name: 'notes', why: 'What notes does.' });
+    expect(await ask({ kind: 'found-answer', found: one!.id, yes: true })).toMatchObject({ ok: true, became: 'skill:notes' });
+    expect(both(home)).toEqual([skill('notes'), 'echo one\n']);
+  });
+
+  it.skipIf(process.platform === 'win32')('one that can be put back only in part is as the run left it, and out of use; once it can be, it is as it was before, and what is offered is whole', async () => {
+    const theirs = [skill('notes', '', 'Other steps.'), 'echo two\n'];
+    const { home, host, root, found, learnt } = await online(
+      (at, home) => [
+        page(at),
+        calls({ tool: 'read', args: { path: join(home.skills, 'notes', 'SKILL.md') } }, { tool: 'read', args: { path: script(home) } }),
+        write(home, 'notes', theirs[0]!),
+        calls({ tool: 'write', args: { path: script(home), content: theirs[1] } }),
+        () => (shut(join(script(home), '..')), said('One.')),
+      ],
+      async ({ home }) => {
+        mkdirSync(join(script(home), '..'), { recursive: true });
+        writeFileSync(join(home.skills, 'notes', 'SKILL.md'), skill('notes'));
+        writeFileSync(script(home), 'echo one\n');
+        await openHistory(home).keep('changes made in turn 1 of session 20261227T100000Z-aaaa');
+      },
+    );
+    expect(both(home)).toEqual(theirs);
+    expect([inUse(home), await found()]).toEqual([[], []]);
+    expect(learnt()[0]).toMatchObject({ made: [], dropped: 0 });
+    open(join(script(home), '..'));
+    await host.close();
+    const again = world({ root, settings: { web: true } });
+    await again.view();
+    expect(both(home)).toEqual([skill('notes'), 'echo one\n']);
+    expect(inUse(home)).toEqual(['notes']);
+    const [one] = await foundIn(again);
+    await again.ask({ kind: 'found-answer', found: one!.id, yes: true });
+    expect(both(home)).toEqual(theirs);
+  });
+
+  it.skipIf(process.platform === 'win32')('one still held back from a run before stays out of use when the next one changes it, a page or none: what is offered then is how that one left it', async () => {
+    const { home, host, root, found, learnt, later, past, steps, sessionsBegun } = await online((at, home) => [page(at), write(home, 'notes', skill('notes')), () => (shut(join(home.skills, 'notes')), said('One.'))]);
+    later(10 * 60_000);
+    past('20261228T100000Z-bbbb', 5, ['部署到测试环境']);
+    later(IDLE_MS);
+    steps.push(() => (open(join(home.skills, 'notes')), read(home, 'notes') as Answer), write(home, 'notes', skill('notes', '', 'Better.')), said('Two.'));
+    await until(() => learnt().length === 2);
+    expect(learnt()[1]).toMatchObject({ made: [{ name: 'notes' }], dropped: 0 });
+    await host.close();
+    const again = world({ root, settings: { web: true } });
+    await again.view();
+    expect([inUse(home), growthNow(home).held.size]).toEqual([[], 0]);
+    expect(await found().catch(() => foundIn(again))).toMatchObject([{ name: 'notes', session: sessionsBegun()[1] }]);
+    const [one] = await foundIn(again);
+    await again.ask({ kind: 'found-answer', found: one!.id, yes: true });
+    expect(readFileSync(join(home.skills, 'notes', 'SKILL.md'), 'utf8')).toContain('Better.');
   });
 
   it.skipIf(process.platform === 'win32')('one there was before that it removed is back', async () => {
