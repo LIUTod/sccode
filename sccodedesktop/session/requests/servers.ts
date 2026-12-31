@@ -14,8 +14,8 @@ export type { DialWhy, HostKey, KnownHost, ReadingView, ServerAsks, ServerComing
 export type Requests =
   /** All of them. `near`: someone looks at them, and they are read often for a while: asked again while that goes on. */
   | { readonly kind: 'servers'; readonly near?: true }
-  /** The hosts of the person's own ssh settings that can be added: read only when asked for. */
-  | { readonly kind: 'server-known' }
+  /** The hosts of the person's own ssh settings that can be added: read only when asked for. `out`: this one is taken out of the list before; `back`: put back in it. */
+  | { readonly kind: 'server-known'; readonly out?: string; readonly back?: string }
   /** Begins to add one: as typed (`deploy@web-1.example -p 2222`), or by its name among those. */
   | { readonly kind: 'server-add'; readonly to: string; readonly known?: true }
   /** What ssh asks of one (of the one on its way in, without a name); no value: they would rather not. */
@@ -69,6 +69,8 @@ export const servers = (parts: HostParts): HostArea<Requests, Answers> => ({
         return { servers: all.list(), ...(coming === undefined ? {} : { coming }) };
       }
       case 'server-known':
+        if (request.out !== undefined) all.unlist(request.out, true);
+        if (request.back !== undefined) all.unlist(request.back, false);
         return { known: all.known() };
       case 'server-add': {
         const serverNot = all.add(request.to, request.known);

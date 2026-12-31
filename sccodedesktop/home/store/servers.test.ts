@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
 import { openHome } from './home.ts';
-import { addServer, changeServer, isServerAddress, isServerName, readServers, removeServer } from './servers.ts';
+import { addServer, changeServer, isServerAddress, isServerName, isUnlisted, readServers, removeServer, setUnlisted } from './servers.ts';
 
 const newHome = () => openHome(join(mkdtempSync(join(tmpdir(), 'sccode-servers-')), 'home'), 'seed');
 const ADDED = '2026-12-30T10:00:00.000Z';
@@ -55,6 +55,26 @@ test('a file that is no list of servers says so, and is not written over', () =>
   expect(() => readServers(home)).toThrow('needs "servers"');
   expect(() => addServer(home, { name: 'web', to: 'web', added: ADDED })).toThrow('needs "servers"');
   expect(readFileSync(path, 'utf8')).toBe('{ "servers": { "web": 1 } }');
+});
+
+test('a host taken out of the list of those to add stays out until it is put back, or leads elsewhere', () => {
+  const home = newHome();
+  const path = join(home.root, 'servers.json');
+  const old = { name: 'old', to: 'root@192.0.2.9', port: 2222 };
+  expect(isUnlisted(home)(old)).toBe(false);
+  setUnlisted(home, old, true);
+  setUnlisted(home, old, true);
+  setUnlisted(home, { name: 'nas', to: 'nas' }, true);
+  expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ servers: [], unlisted: [old, { name: 'nas', to: 'nas' }] });
+  expect([isUnlisted(home)(old), isUnlisted(home)({ ...old, to: 'root@192.0.2.10' }), isUnlisted(home)({ name: 'old', to: old.to })]).toEqual([true, false, false]);
+  addServer(home, { name: 'web', to: 'web', added: ADDED });
+  setUnlisted(home, old, false);
+  expect([isUnlisted(home)(old), isUnlisted(home)({ name: 'nas', to: 'nas' })]).toEqual([false, true]);
+  expect(readServers(home).map(({ name }) => name)).toEqual(['web']);
+  // What someone wrote there that is no host holds nothing back, and stays.
+  writeFileSync(path, JSON.stringify({ servers: [], unlisted: [7, { name: 'x' }] }));
+  setUnlisted(home, old, true);
+  expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ servers: [], unlisted: [7, { name: 'x' }, old] });
 });
 
 test('nothing that ssh, its settings or a shell would take for its own is a name or an address', () => {

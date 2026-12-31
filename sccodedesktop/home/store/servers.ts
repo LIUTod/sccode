@@ -3,8 +3,10 @@
  * for it. No password and no key is in it: those are the system's ssh to keep, or are asked for and held in memory.
  *
  * { "servers": [{ "name": "web-1", "to": "deploy@web-1.example", "port": 2222, "added": "…",
- * "lines": { "memory": 0.95 }, "looks": true, "patrol": "08:00", "paused": "…", "projects": ["/…/shop"] }] }
+ * "lines": { "memory": 0.95 }, "looks": true, "patrol": "08:00", "paused": "…", "projects": ["/…/shop"] }],
+ * "unlisted": [{ "name": "old", "to": "root@old.example" }] }
  *
+ * `unlisted`: hosts of the person's own ssh settings they took out of the list of those to add; their settings stay as they are.
  * An entry that cannot be used holds back no other, and stays in the file as it is.
  */
 
@@ -69,6 +71,10 @@ function serverFrom(raw: unknown): KeptServer | undefined {
   };
 }
 
+/** A host of the person's own ssh settings: by its name, and where that leads. */
+export type HostNamed = Pick<KeptServer, 'name' | 'to' | 'port'>;
+const sameHost = (a: HostNamed, b: HostNamed): boolean => a.name === b.name && a.to === b.to && a.port === b.port;
+
 const file = (home: Home): string => join(home.root, 'servers.json');
 
 /** The entries of the file as they are, those that cannot be used among them. */
@@ -121,4 +127,25 @@ export function removeServer(home: Home, name: string): boolean {
   if (left.length === list.length) return false;
   write(home, whole, left);
   return true;
+}
+
+const unlistedIn = (whole: Raw): readonly unknown[] => (Array.isArray(whole['unlisted']) ? whole['unlisted'] : []);
+const hostFrom = (raw: unknown): HostNamed | undefined => {
+  if (!isMap(raw) || typeof raw['name'] !== 'string' || typeof raw['to'] !== 'string') return undefined;
+  return { name: raw['name'], to: raw['to'], ...(isPort(raw['port']) ? { port: raw['port'] } : {}) };
+};
+/** Those taken out of the list of hosts to add. One whose settings lead elsewhere since is another, and listed. */
+export function isUnlisted(home: Home): (host: HostNamed) => boolean {
+  const all = unlistedIn(entries(home).whole).flatMap((raw) => hostFrom(raw) ?? []);
+  return (host) => all.some((one) => sameHost(one, host));
+}
+/** Taken out of that list, or put back in it. */
+export function setUnlisted(home: Home, { name, to, port }: HostNamed, out: boolean): void {
+  const { whole, list } = entries(home);
+  const its: HostNamed = { name, to, ...(port === undefined ? {} : { port }) };
+  const others = unlistedIn(whole).filter((raw) => {
+    const one = hostFrom(raw);
+    return one === undefined || !sameHost(one, its);
+  });
+  write(home, { ...whole, unlisted: out ? [...others, its] : others }, list);
 }

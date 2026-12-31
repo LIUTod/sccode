@@ -608,10 +608,13 @@ function Add() {
                   <button type="button" className="btn quiet small" data-host={name} onClick={() => (type(''), connect(name, true))}>
                     {t('连接')}
                   </button>
+                  <button type="button" className="icon" data-act="unlist" aria-label={t('移除 {name}', { name })} title={t('移除')} onClick={() => void serverActions.unlist(name)}>
+                    <Icon name="x" />
+                  </button>
                 </li>
               ))}
             </ul>
-            <p className="quiet">{t('仅读取名称和地址，不读取私钥。')}</p>
+            <p className="quiet">{t('来自 ~/.ssh/config，仅读取名称和地址，不读取私钥。移除不更改该文件，之后仍可输入名称连接。')}</p>
           </section>
         )}
       </div>

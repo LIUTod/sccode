@@ -107,6 +107,16 @@ export const serverActions = {
     const answer = await told({ kind: 'server-add', to, ...(known ? { known } : {}) });
     if (answer !== undefined && 'serverNot' in answer && answer.serverNot !== undefined) servers.set({ notAdded: notAddedWords(answer.serverNot) });
   },
+  /** A host of the person's own ssh settings is taken out of the list of those to add: at once, for it can be put back. */
+  async unlist(name: string): Promise<void> {
+    const list = async (which: { readonly out: string } | { readonly back: string }): Promise<boolean> => {
+      const answer = await told({ kind: 'server-known', ...which });
+      if (answer === undefined || !('known' in answer)) return false;
+      servers.set({ known: answer.known });
+      return true;
+    };
+    if (await list({ out: name })) actions.done(t('已移除 {name}', { name }), { act: { label: t('撤销'), run: () => void list({ back: name }) } });
+  },
   /** No value: what ssh asks is not answered. */
   answer: (server: string | undefined, value?: string): void => void told({ kind: 'server-answer', ...(server === undefined ? {} : { server }), ...(value === undefined ? {} : { value }) }),
   leave: (): void => void told({ kind: 'server-do', what: 'leave' }),

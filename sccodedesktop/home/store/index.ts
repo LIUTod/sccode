@@ -24,7 +24,7 @@ export { openSearch, snippetOf, type Alike, type SaidBy, type Search, type Searc
 export { ECHOES, saying } from './search-read.ts';
 export { fold, matches, parts, pieces, wanted, type Piece, type Wanted } from './pieces.ts';
 export { farAt, farName, farPlaces, placeFar, sameServer, standsFor, thereOf, type FarPlace, type FarServer } from './far.ts';
-export { addServer, changeServer, isServerAddress, isServerName, LINES, readServers, removeServer, type KeptServer, type ServerPatch, type ServerReading } from './servers.ts';
+export { addServer, changeServer, isServerAddress, isServerName, isUnlisted, LINES, readServers, removeServer, setUnlisted, type HostNamed, type KeptServer, type ServerPatch, type ServerReading } from './servers.ts';
 export { bringBack, keepProject, keepSession, moveAside, purge, readShelf, settleShelf, TRASH_DAYS, type KeptProject, type KeptSession, type Patch, type Shelf } from './shelf.ts';
 export { BACK_IN_A_ROW, endsWhole, growthFile, growthNow, growthOf, keepGrowth, readGrowth, type Against, type AsideLine, type CutLine, type FoundAfter, type FoundLine, type Growth, type GrowthLine, type LearningLine, type LearntLine, type OfferLine, type SeedLine, type TrialLine, type TurnCount, type VerdictLine } from './growth.ts';
 export { changeSettings, readSettings, type HomeSettings } from './settings.ts';

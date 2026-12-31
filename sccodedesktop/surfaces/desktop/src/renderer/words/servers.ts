@@ -217,7 +217,7 @@ export const words: Readonly<Record<string, string>> = {
   连接: 'Connect',
   '使用系统的 SSH 连接。服务器上不安装任何内容，也不需要 root 权限。': 'Connects with the system’s SSH. Nothing is installed on the server, and root is not needed.',
   '本机 SSH 配置中的主机': 'Hosts in this computer’s SSH settings',
-  '仅读取名称和地址，不读取私钥。': 'Only names and addresses are read, no private keys.',
+  '来自 ~/.ssh/config，仅读取名称和地址，不读取私钥。移除不更改该文件，之后仍可输入名称连接。': 'From ~/.ssh/config: only names and addresses are read, no private keys. Removing one leaves that file as it is; typing its name still connects.',
   无读数: 'No readings',
   '已连接，状态不可读取': 'Connected, state not readable',
   '登录的账号没有读取系统状态的权限，因此没有读数、阈值和巡检。会话和终端可正常使用。': 'The account signed in may not read the state of the system, so there are no readings, thresholds or checks. Sessions and terminals work.',

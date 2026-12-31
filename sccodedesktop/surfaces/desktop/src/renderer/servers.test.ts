@@ -184,4 +184,21 @@ describe('the servers in the window', () => {
     expect(servers.get()).toMatchObject({ open: undefined, list: [{ name: 'db' }] });
     expect(asked.some(({ kind }) => kind === 'server-add')).toBe(true);
   });
+
+  it("a host of the person's own settings is out of the list at one press, and the message at the top puts it back", async () => {
+    const old = { name: 'old', to: 'root@192.0.2.9' };
+    const { servers, serverActions, asked, port } = await opened();
+    const { getState } = await import('./store.ts');
+    servers.set({ known: [old] });
+    const out = serverActions.unlist('old');
+    await answers(port, { held: (request) => (asked.push(request), false), said: { 'server-known': { known: [] } } });
+    await out;
+    expect(servers.get().known).toEqual([]);
+    const { message } = getState();
+    expect(message).toMatchObject({ text: '已移除 old', ok: true, act: { label: '撤销' } });
+    message!.act!.run();
+    await answers(port, { held: (request) => (asked.push(request), false), said: { 'server-known': { known: [old] } } });
+    expect(servers.get().known).toEqual([old]);
+    expect(asked.filter(({ kind }) => kind === 'server-known')).toMatchObject([{ out: 'old' }, { back: 'old' }]);
+  });
 });

@@ -14,7 +14,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { addressIn, busyBetween, dial, FarError, farMachine, FOR_OURS, knownHosts, mostOf, nameFor, onPath, openAskpass, openPort, ownChannel, shownAs, sshConfig, startsScripts, thereAs, wayTo, type Address, type Askpass, type Dial, type DialEvent, type DialWhy, type Environment, type FarMachine, type HostKey, type KnownHost, type Listening, type OpenedPort, type Place, type Program, type Prompt, type Reached, type ServerLook as Look, type ServiceNow, type Wanted, type Way } from '@sccode/hands';
-import { addServer, changeServer, isServerName, LINES, readServers, removeServer, renameOver, sameServer, type FarServer, type Home, type KeptServer, type ServerPatch, type ServerReading } from '@sccode/home/store';
+import { addServer, changeServer, isServerName, isUnlisted, LINES, readServers, removeServer, renameOver, sameServer, setUnlisted, type FarServer, type Home, type KeptServer, type ServerPatch, type ServerReading } from '@sccode/home/store';
 
 import { checksOn, dayHere, dayOf, dropLog, NO_LOG, PART_MS, readLog, withNote, withReading, writeLog, type ServerLog, type ServerNote } from './serverlog.ts';
 
@@ -181,8 +181,10 @@ export interface Servers {
   closePort(name: string, here: number): void;
   /** Someone looks: read often for a while from now on. */
   near(): void;
-  /** The hosts of the person's own ssh settings that are not here yet. */
+  /** The hosts of the person's own ssh settings that are not here yet, without those they took out of this list. */
   known(): readonly KnownHost[];
+  /** One of them is taken out of that list, or put back in it: their settings stay as they are. */
+  unlist(name: string, out: boolean): void;
   /** Begins to add one, as the person typed it, or by its name in their settings (`known`); why not. */
   add(typed: string, known?: true): 'address' | 'there' | undefined;
   /** What ssh asks of this one (of the one on its way in without a name) is answered; undefined: it is not. */
@@ -1080,7 +1082,14 @@ export function openServers(setup: ServersSetup): Servers {
         else later(one, paces.near);
       }
     },
-    known: () => knownHosts(person).filter((host) => ![...held.values()].some(({ its }) => its.name === host.name || (its.to === host.to && its.port === host.port))),
+    known() {
+      const unlisted = isUnlisted(home);
+      return knownHosts(person).filter((host) => !unlisted(host) && ![...held.values()].some(({ its }) => its.name === host.name || (its.to === host.to && its.port === host.port)));
+    },
+    unlist(name, out) {
+      const host = knownHosts(person).find((one) => one.name === name);
+      if (host !== undefined) setUnlisted(home, host, out);
+    },
     add(typed, its) {
       const known = its === undefined ? undefined : knownHosts(person).find(({ name }) => name === typed);
       const address: Address | undefined = known !== undefined ? { to: known.name } : its === undefined ? addressIn(typed) : undefined;

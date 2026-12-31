@@ -58,6 +58,8 @@ export const walk: AreaWalk = {
   titles: {
     'servers-none-thin': '工作台，只有本機，365 寬、英文',
     'servers-none': '還沒有服務器：輸入框、本機 SSH 配置裡的兩台', 'none-known': '兩台都列著，有用戶、地址和端口', 'add-focus': '點「添加服务器」以後焦點在輸入框', 'page-fits': '內容不超出窗口的寬',
+    'servers-unlisted': '本機 SSH 配置裡的一台按「移除」', 'unlist-goes': '那一行沒了，頂上說已移除',
+    'servers-listed': '按頂上的「撤销」', 'unlist-back': '那一行回到原處',
     'servers-wrong': '地址寫錯：原因在輸入框下面', 'wrong-said': '寫著格式，輸入的還在',
     'servers-print': '首次連接：指紋要人確認', 'print-shown': '連接過程停在指紋，寫著指紋本身', 'print-not-kept': '還沒有加進清單',
     'servers-added': '加進來了：讀數、最近 24 小時、服務和容器、記錄、巡檢', 'added-reads': '三項讀數和網絡都有', 'added-off': '巡檢沒有打開，超過閾值時只通知', 'added-ip': '標題和列表裡寫著連得到的 IP，內網地址在下面',
@@ -127,6 +129,15 @@ export const walk: AreaWalk = {
     await add('no address');
     await until(() => present('.sv-add .bad'), 3000);
     await step('servers-wrong', [['add-focus', () => focused], ['wrong-said', () => text('.sv-add .bad').includes('用户@地址') && find<HTMLInputElement>('.sv-add input')!.value === 'no address']]);
+    // One of the person's own settings goes at one press, and comes back from the message at the top.
+    const known = (): string => all('.sv-known li b').map((its) => its.textContent).join();
+    const were = known();
+    click('.sv-known li:nth-child(2) [data-act="unlist"]');
+    const went = await until(() => known() === 'staging', 4000);
+    await step('servers-unlisted', [['unlist-goes', () => went && getState().message?.text === '已移除 nas'], ['page-fits', fits]]);
+    [...document.querySelectorAll<HTMLButtonElement>('button')].find((its) => its.textContent === '撤销')?.click();
+    const back = await until(() => known() === were, 4000);
+    await step('servers-listed', [['unlist-back', () => back && were === 'staging,nas']]);
     click('.sv-known [data-host="staging"]');
     await until(() => present('[data-act="print-yes"]'), 15_000);
     await step('servers-print', [

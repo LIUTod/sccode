@@ -47,7 +47,8 @@ button.sv-name:hover, .sv-row[data-on] > .sv-name { color: var(--fg); }
 .sv-set .segmented button { height: 24px; padding: 0 12px; font-size: 12px; white-space: nowrap; }
 .sv-add { padding-top: 20px; }
 .sv-add > section > form + p { margin-top: 8px; }
-.sv-known li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 48px; }
+.sv-known li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 48px; }
+.sv-known li > .icon { margin-left: -4px; }
 .sv-known li + li { border-top: 1px solid var(--edge); }
 .sv-known li > span:nth-child(2) { display: grid; }
 .sv-known b { font-weight: 500; line-height: 18px; }

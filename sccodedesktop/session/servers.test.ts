@@ -426,6 +426,33 @@ describe('the servers', () => {
     expect(servers.forSessions.all()).toMatchObject([{ name: 'staging', hosts: ['192.0.2.8'], port: 2222 }]);
   });
 
+  test("a host of the person's own settings is taken out of the list and put back; their file is not written, and its name still reaches it", async () => {
+    const { servers, start, made, state } = begin({ '192.0.2.8': {} });
+    const path = join(made.home, '.ssh/config');
+    const theirs = 'Host staging\n  HostName 192.0.2.8\n\nHost old\n  HostName 192.0.2.9\n  User root\n';
+    writeFileSync(path, theirs);
+    const names = (all = servers): string[] => all.known().map(({ name }) => name);
+    expect(names()).toEqual(['staging', 'old']);
+    servers.unlist('old', true);
+    expect(names()).toEqual(['staging']);
+    // One that is in their settings no more is passed over.
+    servers.unlist('gone', true);
+    servers.unlist('old', false);
+    expect(names()).toEqual(['staging', 'old']);
+    servers.unlist('old', true);
+    servers.unlist('staging', true);
+    servers.close();
+    const again = start();
+    expect(names(again)).toEqual([]);
+    expect(again.add('staging')).toBeUndefined();
+    await until(() => again.one('staging')?.state === 'ok');
+    expect(state('staging')).toBe('ok');
+    // The same name for another machine is another host.
+    writeFileSync(path, theirs.replace('192.0.2.9', '192.0.2.10'));
+    expect(names(again)).toEqual(['old']);
+    expect(readFileSync(path, 'utf8')).toContain('HostName 192.0.2.10');
+  });
+
   test('looked through at its time once a day; the agent is given it only when something is found, and not without end', async () => {
     const asked: string[] = [];
     const { servers, now, state, pass } = begin({ 'web-1.example': {}, 'db.example': { disk: 0.95 } }, { check: (server, about) => (asked.push(`${server.name} ${about}`), `s${String(asked.length)}`) });
