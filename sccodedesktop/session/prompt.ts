@@ -506,7 +506,7 @@ export function foldersTo(project: string): string[] {
  * the first of `AGENTS.md` and `CLAUDE.md`; so too for each of the `folders` worked in beside it. Those of folders below
  * these are only named (`instructed.ts`). Too long together: those of the folders beside it are left out first, then the
  * broadest; one file alone too long is cut, saying where the rest is. A file they take in (`@docs/rules.md`) stands before
- * the one that names it, and is left out before it.
+ * the one that names it, and is left out before any that is there by its own name.
  */
 export function instructionsFor(project: string, user?: string, folders: readonly string[] = []): Instructions | undefined {
   const named = (folder: string): string[] =>
@@ -515,6 +515,7 @@ export function instructionsFor(project: string, user?: string, folders: readonl
       return name === undefined ? [] : [join(at, name)];
     });
   const taken = new Set<string>();
+  const byOthers = new Set<string>();
   const read = (paths: readonly string[], within?: string): { path: string; text: string }[] =>
     paths.flatMap((path) => {
       if (taken.has(path)) return [];
@@ -522,13 +523,14 @@ export function instructionsFor(project: string, user?: string, folders: readonl
       const text = writtenIn(path)?.trim();
       if (text === undefined || text === '') return [];
       const root = within ?? real(foldersTo(dirname(path))[0]!);
+      if (within !== undefined && !ofProject.includes(path)) byOthers.add(path);
       return [...read(namedIn(text, path, root), root), { path, text }];
     });
   const ofProject = [...theirs(user), ...named(project)];
   const own = read(ofProject);
   // Folders of one repository share what is above them.
   const beside = read([...new Set(folders.flatMap(named))].filter((path) => !ofProject.includes(path)));
-  return within(own, beside);
+  return within(own, beside, byOthers);
 }
 /**
  * The files such a file takes in: named alone on a line, `@docs/rules.md`, from its own folder. Only text inside the same
@@ -547,11 +549,12 @@ const theirs = (user: string | undefined): string[] => (user !== undefined && ex
 /** The person's own, then those a project on a server has, as they were read there. */
 export const instructionsThere = (user: string | undefined, its: readonly { readonly path: string; readonly text: string }[]): Instructions | undefined =>
   within([...theirs(user).flatMap((path) => ((text) => (text === undefined || text === '' ? [] : [{ path, text }]))(writtenIn(path)?.trim())), ...its], []);
-function within(own: { path: string; text: string }[], beside: { path: string; text: string }[]): Instructions | undefined {
+function within(own: { path: string; text: string }[], beside: { path: string; text: string }[], byOthers: ReadonlySet<string> = new Set()): Instructions | undefined {
   const left: string[] = [];
   let total = [...own, ...beside].reduce((sum, file) => sum + file.text.length, 0);
   while (own.length + beside.length > 1 && total > INSTRUCTIONS_CHARACTERS) {
-    const gone = (beside.length > 0 ? beside : own).shift()!;
+    const from = beside.length > 0 ? beside : own;
+    const [gone] = from.splice(Math.max(0, from.findIndex(({ path }) => byOthers.has(path))), 1) as [{ path: string; text: string }];
     left.push(gone.path);
     total -= gone.text.length;
   }

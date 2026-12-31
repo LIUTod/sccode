@@ -446,6 +446,18 @@ describe('reading the home and the project', () => {
     expect(instructionsFor(loose)).toEqual({ files: [{ path: join(loose, 'AGENTS.md'), text: 'Loose.' }] });
   });
 
+  it('too long together, what a file takes in is left out before the person\'s own', () => {
+    const at = root();
+    mkdirSync(join(at, 'user', '.agents'), { recursive: true });
+    mkdirSync(join(at, 'project', 'docs'), { recursive: true });
+    writeFileSync(join(at, 'user', '.agents', 'AGENTS.md'), 'Mine.');
+    writeFileSync(join(at, 'project', 'AGENTS.md'), 'Ours.\n@docs/long.md');
+    writeFileSync(join(at, 'project', 'docs', 'long.md'), 'x'.repeat(63_995));
+    const { files, left } = instructionsFor(join(at, 'project'), join(at, 'user'))!;
+    expect(files.map(({ text }) => text)).toEqual(['Mine.', 'Ours.\n@docs/long.md']);
+    expect(left).toEqual([join(at, 'project', 'docs', 'long.md')]);
+  });
+
   it('a long file of empty lines is looked through at once', () => {
     const at = root();
     writeFileSync(join(at, 'AGENTS.md'), `Ours.${'\n'.repeat(60_000)}The end.`);
