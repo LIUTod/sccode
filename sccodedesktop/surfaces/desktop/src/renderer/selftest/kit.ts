@@ -25,6 +25,9 @@ export interface Step {
   readonly checks: readonly Check[];
 }
 
+/** The highest number a terminal had in the walks' project that an area closed again: a number is not given twice. */
+export const numbered = { last: 0 };
+
 export const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 /** The branches of members given tasks together are in the line of their turn once it is over: that is opened. */
 export async function openCrew(which = '.crew'): Promise<void> {

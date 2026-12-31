@@ -12,7 +12,7 @@ import { actions, BENCH, getState } from '../store.ts';
 import { terminals, terms } from '../terminals.ts';
 import { aligned } from './aligned.ts';
 import { daylight, hang, painted } from './hang.ts';
-import { approveAll, box, keyIn, pause, present, press, setField, sizeTo, typeIn, until, whole, type AreaWalk } from './kit.ts';
+import { approveAll, box, keyIn, numbered, pause, present, press, setField, sizeTo, typeIn, until, whole, type AreaWalk } from './kit.ts';
 
 const find = <T extends HTMLElement = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -402,7 +402,11 @@ export const walk: AreaWalk = {
     await sizeTo(1280, 860);
     // Nothing of these stays for the areas after this one. Where there is no sandbox, the session begun by itself has asked for
     // what nobody there could allow, and would wait for the person on the workbench.
-    for (const its of terms.get().all) if (its.on === web) terminals.close(its.id);
+    for (const its of terms.get().all) {
+      if (its.on !== web) continue;
+      if (its.project === project) numbered.last = Math.max(numbered.last, its.n);
+      terminals.close(its.id);
+    }
     if (begun !== undefined) {
       if (getState().summaries.find(({ id }) => id === begun)?.running === true) await actions.stop(begun);
       await actions.ask({ kind: 'keep-session', session: begun, archived: true });

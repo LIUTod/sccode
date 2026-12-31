@@ -202,6 +202,10 @@ export const walk: AreaWalk = {
     await until(() => (getState().sessions[mine]?.lines ?? []).some(({ kind }) => kind === 'undo'), 12_000);
     actions.showTool(mine, 'changes');
     await until(() => /没有未提交|暂无文件改动/.test(text('.panel')), 8000);
+    // How many are not committed is asked of the server once the undoing is there.
+    const from = performance.now();
+    await until(() => !text('.titlebar .where').includes('未提交'), 8000);
+    console.warn(`there-undone: the title said so after ${String(Math.round(performance.now() - from))} ms`);
     await step('there-undone', [['away-back', () => listed], ['undone-back', () => !text('.panel').includes('limits.js')], ['undone-count', () => !text('.titlebar .where').includes('未提交')]]);
     closeSmallWindow();
 

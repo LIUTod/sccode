@@ -10,7 +10,7 @@ import { actions, getState } from '../store.ts';
 import { terminals, terms, type TerminalView } from '../terminals.ts';
 import { TermView } from '../termview.ts';
 import { limit } from './card.ts';
-import { approveAll, pause, present, running, slashed, until, type AreaWalk } from './kit.ts';
+import { approveAll, numbered, pause, present, running, slashed, until, type AreaWalk } from './kit.ts';
 
 const mac = bridge.platform === 'darwin';
 const windows = bridge.platform === 'win32';
@@ -161,12 +161,13 @@ export const walk: AreaWalk = {
     'term-none-said': '有「打開終端」按鈕',
   },
   async run({ step, failed }) {
-    // A session of its own, in the project its programs are in.
+    // A session of its own, in the project its programs are in. A number is given once in a project: the person's own here and the agent's have the next two.
+    const [mine, its] = [numbered.last + 1, numbered.last + 2].map(String) as [string, string];
     await actions.newSession(bridge.selftestProject);
     click('.tools [data-tool="terminal"]');
     const ready = await until(() => TermView.current !== undefined && text().trim() !== '' && inside(), 15_000);
     await step('term-open', [
-      ['term-one', () => here().length === 1 && here()[0]!.n === 1],
+      ['term-one', () => here().length === 1 && String(here()[0]!.n) === mine],
       ['term-inside', () => ready && inside()],
     ]);
     if (!ready) return failed('term-open', 'term-inside');
@@ -228,7 +229,7 @@ export const walk: AreaWalk = {
     await until(() => terms.get().fronts[getState().active]?.front === agents?.id && text().includes('发现 3 个问题'), 15_000);
     const quiet = await until(() => /秒无变化/.test(document.querySelector('.tfacts')?.textContent ?? ''), 6000);
     await step('term-agent', [
-      ['term-front', () => ended && agents?.n === 2 && document.querySelector('.ttab.on .kind')?.textContent === 'Agent'],
+      ['term-front', () => ended && String(agents?.n) === its && document.querySelector('.ttab.on .kind')?.textContent === 'Agent'],
       ['term-agrees', () => agrees(results().at(-1) ?? '')],
       ['term-quiet', () => quiet],
       ['term-steps', () => /已打开 1 个终端、读取 2 次终端并在终端输入 1 次/.test(document.querySelector('.chat')?.textContent ?? '')],
@@ -257,7 +258,7 @@ export const walk: AreaWalk = {
     ]);
 
     // Back to the person's own: words found, selected, handed on.
-    click('.ttab[data-n="1"] [role="tab"]');
+    click(`.ttab[data-n="${mine}"] [role="tab"]`);
     await until(() => text(true).includes('out-42') && inside(), 5000);
     await (mac ? key('F', 'meta') : key('F', 'control', 'shift'));
     await until(() => present('.tfind input'), 2000);
@@ -276,13 +277,13 @@ export const walk: AreaWalk = {
     ]);
     // The other one beside it, in its place, and beside it again where the window is wide.
     click('.tmenu [data-act="beside"]');
-    const two = await until(() => document.querySelectorAll('.tscreens.two .tscreen .xterm-screen').length === 2 && (document.querySelector('.split-bar')?.textContent ?? '').startsWith('2 · '), 5000);
+    const two = await until(() => document.querySelectorAll('.tscreens.two .tscreen .xterm-screen').length === 2 && (document.querySelector('.split-bar')?.textContent ?? '').startsWith(`${its} · `), 5000);
     await pause(400);
-    await step('term-split', [['term-split-two', () => two && document.querySelector('.ttab.on')?.getAttribute('data-n') === '1']]);
+    await step('term-split', [['term-split-two', () => two && document.querySelector('.ttab.on')?.getAttribute('data-n') === mine]]);
     click('.split-bar .lk');
     // The half it is in may be lower than what it shows: the line looked for is its last.
-    const swapped = await until(() => text().includes('只看差异') && (document.querySelector('.split-bar')?.textContent ?? '').startsWith('1 · '), 5000);
-    await step('term-swapped', [['term-swapped-front', () => swapped && document.querySelector('.ttab.on')?.getAttribute('data-n') === '2']]);
+    const swapped = await until(() => text().includes('只看差异') && (document.querySelector('.split-bar')?.textContent ?? '').startsWith(`${mine} · `), 5000);
+    await step('term-swapped', [['term-swapped-front', () => swapped && document.querySelector('.ttab.on')?.getAttribute('data-n') === its]]);
     click('.panel [data-act="full"]');
     await pause(700);
     await step('term-split-wide', [['term-split-beside', () => { const [one, other] = [...document.querySelectorAll('.tscreens .tscreen')].map((each) => each.getBoundingClientRect()); return one !== undefined && other !== undefined && one.right <= other.left; }]]);
@@ -290,7 +291,7 @@ export const walk: AreaWalk = {
     await pause(400);
     document.querySelectorAll<HTMLElement>('.split-bar .lk')[1]?.click();
     await until(() => !present('.split-bar'), 3000);
-    click('.ttab[data-n="1"] [role="tab"]');
+    click(`.ttab[data-n="${mine}"] [role="tab"]`);
     await until(() => text(true).includes('out-42') && inside(), 5000);
     const term = TermView.current?.term;
     const row = Array.from({ length: term?.buffer.active.length ?? 0 }, (_, at) => at).find((at) => term?.buffer.active.getLine(at)?.translateToString(true).startsWith('┌'));
@@ -303,7 +304,7 @@ export const walk: AreaWalk = {
     await step('term-selected', [['term-selected-pop', () => document.querySelectorAll('.sel-pop button').length === 2]]);
     click('.sel-pop button');
     await until(() => present('.capsule .with-file'), 2000);
-    await step('term-handed', [['term-handed-chip', () => (document.querySelector('.capsule .with-file .t')?.textContent ?? '').startsWith('终端 1 · ') && (document.querySelector('.capsule .with-file')?.textContent ?? '').includes(' 3 行')]]);
+    await step('term-handed', [['term-handed-chip', () => (document.querySelector('.capsule .with-file .t')?.textContent ?? '').startsWith(`终端 ${mine} · `) && (document.querySelector('.capsule .with-file')?.textContent ?? '').includes(' 3 行')]]);
     click('.capsule .with-file .off');
 
     // Copied by its button, pasted from the menu (the self-test's own clipboard, not the person's).
@@ -332,16 +333,16 @@ export const walk: AreaWalk = {
     const strip = await until(() => (approveAll(), present('.telsewhere')), 15_000);
     const words = document.querySelector('.telsewhere')?.textContent ?? '';
     await step('term-elsewhere', [
-      ['term-elsewhere-said', () => strip && words.includes('2 号终端')],
-      ['term-elsewhere-stays', () => document.querySelector('.ttab.on')?.getAttribute('data-n') === '1'],
+      ['term-elsewhere-said', () => strip && words.includes(`${its} 号终端`)],
+      ['term-elsewhere-stays', () => document.querySelector('.ttab.on')?.getAttribute('data-n') === mine],
     ]);
     await until(() => (approveAll(), !running()), 30_000);
 
-    const news = await until(() => present('.ttab[data-n="2"] .fresh.printed'), 5000);
+    const news = await until(() => present(`.ttab[data-n="${its}"] .fresh.printed`), 5000);
     await step('term-news', [['term-news-dot', () => news && !present('.ttab.on .fresh')]]);
-    click('.ttab[data-n="2"] [role="tab"]');
+    click(`.ttab[data-n="${its}"] [role="tab"]`);
     await until(() => text().includes('review-bot'), 3000);
-    click('.ttab[data-n="1"] [role="tab"]');
+    click(`.ttab[data-n="${mine}"] [role="tab"]`);
     await until(() => text(true).includes('out-42') && inside(), 3000);
     await pause(2500);
     const seen = !present('.ttab .fresh');
@@ -355,9 +356,9 @@ export const walk: AreaWalk = {
       ['term-many-reach', () => ['new', 'more'].every((act) => (document.querySelector(`.ttabs [data-act="${act}"]`)?.getBoundingClientRect().right ?? Infinity) <= (document.querySelector('.panel')?.getBoundingClientRect().right ?? 0))],
       ['term-many-front', () => { const tab = document.querySelector('.ttab.on')?.getBoundingClientRect(); const list = document.querySelector('.ttab-list')?.getBoundingClientRect(); return tab !== undefined && list !== undefined && tab.left >= list.left - 1 && tab.right <= list.right + 1; }],
     ]);
-    for (const one of here()) if (one.n > 2) terminals.close(one.id);
+    for (const one of here()) if (one.n > Number(its)) terminals.close(one.id);
     await until(() => here().length === 2, 8000);
-    click('.ttab[data-n="1"] [role="tab"]');
+    click(`.ttab[data-n="${mine}"] [role="tab"]`);
     await until(() => text(true).includes('out-42'), 3000);
 
     // The page's whole width, docked, light, narrow.
@@ -375,7 +376,7 @@ export const walk: AreaWalk = {
     await until(() => matchMedia('(prefers-color-scheme: light)').matches, 3000);
     await until(() => text(true).includes('out-42'), 3000);
     await step('term-light', [['light-theme', () => matchMedia('(prefers-color-scheme: light)').matches]]);
-    click('.ttab[data-n="2"] [role="tab"]');
+    click(`.ttab[data-n="${its}"] [role="tab"]`);
     await bridge.call('terminal.selftest-size', 480, 640);
     await until(() => text().includes('review-bot'), 3000);
     await step('term-narrow', [['term-fits', () => fits()]]);
@@ -391,7 +392,7 @@ export const walk: AreaWalk = {
     await step('term-close', [['term-close-asked', () => (document.querySelector('.floating.confirm')?.textContent ?? '').includes('review-bot')]]);
     click('.floating.confirm [data-act="yes"]');
     await until(() => here().length === 1, 5000);
-    await step('term-closed', [['term-gone', () => here().length === 1 && document.querySelector('.ttab.on')?.getAttribute('data-n') === '1']]);
+    await step('term-closed', [['term-gone', () => here().length === 1 && document.querySelector('.ttab.on')?.getAttribute('data-n') === mine]]);
     terminals.close(here()[0]!.id);
     await until(() => present('.term-none .btn'), 5000);
     await step('term-none', [['term-none-said', () => present('.term-none .btn')]]);
