@@ -71,7 +71,9 @@ export interface Surroundings {
   readonly member?: { readonly name: string; readonly others: readonly { readonly name: string; readonly task: string }[] };
   /** Where the person reads the session: the sccode window, which draws the answers (`surfaces/desktop`). */
   readonly face?: 'window';
-  /** The models set up that a member can be given (`member`'s `model`): said when there is more than one. */
+  /** The model that answers in this session, as the record writes it: `small (model-small)`. */
+  readonly speaking?: string;
+  /** The models set up, which a member can be given (`member`'s `model`). */
   readonly models?: readonly { readonly name: string; readonly model: string; readonly window?: number }[];
 }
 
@@ -205,8 +207,8 @@ function where(s: Surroundings): string {
     '- When this conversation nears the model\'s context limit, you are asked for a handoff and the work goes on from it; the record stays whole, and recall finds what was in it.',
     `- sccode's home is ${s.home}; nothing there can be written except your skills folder.`,
   ];
-  if (s.models !== undefined && s.models.length > 1) {
-    lines.push(`- Models a member can be given (member's model): ${s.models.map((one) => `${one.name} (${one.model}${one.window === undefined ? '' : `, ${one.window.toLocaleString('en-US')} tokens`})`).join(', ')}.`);
+  if (s.models !== undefined && s.models.length > 0) {
+    lines.push(`- Models (member's model): ${s.models.map((one) => `${one.name} (${one.model}${one.window === undefined ? '' : `, ${one.window.toLocaleString('en-US')} tokens`}${s.speaking === `${one.name} (${one.model})` ? '; yours now' : ''})`).join(', ')}.`);
   }
   if (s.library !== undefined && s.library.length > 0) {
     lines.push(

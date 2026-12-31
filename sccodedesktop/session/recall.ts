@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { readNote, type Line } from '@sccode/home/format';
 import { ECHOES, matches, readRecord, saying, sessionFolder, snippetOf, wanted, type Home, type Search, type SearchHit, type Wanted } from '@sccode/home/store';
 import type { Hand, HandResult } from '@sccode/kernel';
+import { firstOf, KEEP_HEAD, KEEP_TAIL, lastOf } from '@sccode/hands';
 
 import type { Earlier } from './found.ts';
 import { formerly } from './foldersknown.ts';
@@ -27,6 +28,11 @@ const NOTES = 8;
 const CLOSE_HITS = 5;
 /** How long it waits for records not read yet: the first reading of a large home goes on longer, and that is said. */
 const WAIT_MS = 5000;
+
+/** Of what a call came to, in a turn read again: its first and last lines, each no longer than this. A long turn comes back as a long output does, its start and its end. */
+const HEAD_LINES = 4;
+const TAIL_LINES = 4;
+const LINE = 300;
 
 const CLOSEST = 'Nothing holds all of these words; the closest:\n';
 const MEANT = 'Nothing holds all of these words. Sessions that say it in others, as a model read them:\n';
@@ -134,7 +140,7 @@ export function recallHand(setup: RecallSetup): Hand {
   return {
     name: 'recall',
     description:
-      'Search your notes, the records of earlier sessions, and the parts of this one removed at a handoff. With query: the notes and turns that contain all its words, the person\'s own and the newest first. With session and turn: that turn in full.',
+      'Search your notes, the records of earlier sessions, and the parts of this one removed at a handoff. With query: the notes and turns that contain all its words, the person\'s own and the newest first. With session and turn: that turn, a long one by its start and end.',
     parameters: {
       type: 'object',
       properties: {
@@ -189,10 +195,14 @@ function readTurn(home: Home, session: string, n: number): HandResult {
     else if (item.kind === 'handoff') out.push(`(working memory was set aside here)`);
     else if (item.kind === 'work')
       for (const call of item.calls) {
-        const result = call.result?.text ?? '';
-        const lines = result.split('\n');
-        out.push(`▸ ${call.tool} ${JSON.stringify(call.args).slice(0, 200)}\n  ${call.result === undefined ? (turn.state === 'running' ? '… still running' : '… no result') : call.result.ok ? '✓' : '✗'} ${lines.slice(0, 5).join('\n    ')}${lines.length > 5 ? `\n    (${String(lines.length - 5)} more lines)` : ''}`);
+        const lines = (call.result?.text ?? '').trimEnd().split('\n').map((line) => (line.length > LINE ? `${firstOf(line, LINE)} …` : line));
+        // What went wrong stands at the end of what a command printed.
+        const shown = lines.length <= HEAD_LINES + TAIL_LINES + 1 ? lines : [...lines.slice(0, HEAD_LINES), `(${String(lines.length - HEAD_LINES - TAIL_LINES)} more lines)`, ...lines.slice(-TAIL_LINES)];
+        out.push(`▸ ${call.tool} ${JSON.stringify(call.args).slice(0, 200)}\n  ${call.result === undefined ? (turn.state === 'running' ? '… still running' : '… no result') : call.result.ok ? '✓' : '✗'} ${shown.join('\n    ')}`);
       }
   }
-  return { ok: true, text: out.join('\n') };
+  const text = out.join('\n');
+  if (text.length <= KEEP_HEAD + KEEP_TAIL) return { ok: true, text };
+  const [head, tail] = [firstOf(text, KEEP_HEAD), lastOf(text, KEEP_TAIL)];
+  return { ok: true, text: `${head}\n\n[… ${String(text.length - head.length - tail.length)} characters in between; the whole record is ${sessionFolder(home, session).records} …]\n\n${tail}` };
 }

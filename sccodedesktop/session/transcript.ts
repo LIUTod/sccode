@@ -12,7 +12,7 @@ import { mends, tokensOf, type Change, type FailureKind, type Line, type Part, t
 
 import { isCutWords } from '@sccode/kernel';
 
-import { HANDOFF_SMALLER, handoffRequest } from './handoff.ts';
+import { forSmaller, handoffRequest } from './handoff.ts';
 import { backFrom, restoresOn, together } from './undo.ts';
 
 export { tokensOf };
@@ -205,7 +205,7 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
       case 'said':
         if (open === undefined) break;
         if (line.handoff !== true) letGo();
-        else if (line.who === 'app' && line.text !== HANDOFF_SMALLER) {
+        else if (line.who === 'app' && !forSmaller(line.text ?? '')) {
           const why = handoffRequest(line.text ?? '');
           if (why !== undefined) wanted ??= { line: line.line, ...(why === 'asked' ? { asked: true as const } : {}) };
         }

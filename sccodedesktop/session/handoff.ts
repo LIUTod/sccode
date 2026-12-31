@@ -9,6 +9,7 @@ import type { Line, Message, Part, Source } from '@sccode/home/format';
 import { itemsOf } from './todo.ts';
 import { messageTokens, roughTokens } from './tokens.ts';
 import { chainOf } from './undo.ts';
+import { ASK_SKIPPED } from './words.ts';
 
 /** Before the next question once so much of the window is used: never earlier than at this share of it, never later than at that, and in between so that there is room left to go on in. */
 const [EARLIEST, LATEST, LEFT] = [0.8, 0.9, 32_768];
@@ -16,7 +17,7 @@ const [EARLIEST, LATEST, LEFT] = [0.8, 0.9, 32_768];
 export const roomIn = (window: number): number => Math.round(Math.max(window * EARLIEST, Math.min(window * LATEST, window - LEFT)));
 
 const NEARLY_FULL =
-  'Your working memory is nearly full. Write a handoff for yourself to carry on from: what the person asked, what you have done and found, what is left, and anything you would need to know. Answer with the handoff only, without calling tools. ';
+  'Your working memory is nearly full. Write a handoff for yourself to carry on from: what the person asked, what was decided, what you have done and found, what did not work, what is left, and anything you would need to know. Answer with the handoff only, without calling tools. ';
 /** What the program says to the model when its working memory is nearly full. */
 export const HANDOFF = `${NEARLY_FULL}Everything before it but the last steps, where they are short, will be set aside; the whole record stays on disk, and recall finds anything in it.`;
 /** The same in older records, from when no step was kept. */
@@ -24,19 +25,26 @@ const HANDOFF_BEFORE = `${NEARLY_FULL}Everything before it will be set aside; th
 
 /** What the program says to the model when the person asks for its working memory to be set aside now. */
 export const HANDOFF_ASKED =
-  'The person asked for your working memory to be set aside now. Write a handoff for yourself to carry on from: what the person asked, what you have done and found, what is left, and anything you would need to know. ' +
+  'The person asked for your working memory to be set aside now. Write a handoff for yourself to carry on from: what the person asked, what was decided, what you have done and found, what did not work, what is left, and anything you would need to know. ' +
   'Answer with the handoff only, without calling tools. Everything before it will be set aside; the whole record stays on disk, and recall finds anything in it.';
 
 /** What the program says to the model when the person chose one whose window this conversation does not fit. */
 export const HANDOFF_SMALLER =
-  'The person chose another model to go on from here, and this conversation is too long for it. Write a handoff for it to carry on from: what the person asked, what you have done and found, what is left, and anything it would need to know. ' +
+  'The person chose another model to go on from here, and this conversation is too long for it. Write a handoff for it to carry on from: what the person asked, what was decided, what you have done and found, what did not work, what is left, and anything it would need to know. ' +
   'Answer with the handoff only, without calling tools. Everything before it but the last steps, where they are short, will be set aside; the whole record stays on disk, and recall finds anything in it.';
 
 /** The same, with what the person said to keep: their words, given as theirs. */
 export const handoffAsked = (words?: string): string => (words === undefined || words.trim() === '' ? HANDOFF_ASKED : `${HANDOFF_ASKED}\nThe person said of it: ${words.trim()}`);
 
+/** As older records have it, from when neither what was decided nor what did not work was named. */
+const asBefore = (request: string): string => request.replace('what was decided, ', '').replace('what did not work, ', '');
+/** Whether the program's words are the request made when another model was chosen. */
+export const forSmaller = (text: string): boolean => text === HANDOFF_SMALLER || text === asBefore(HANDOFF_SMALLER);
 /** Whether the program's words are such a request, and why it asked. */
-export const handoffRequest = (text: string): 'full' | 'asked' | undefined => (text === HANDOFF || text === HANDOFF_BEFORE ? 'full' : text === HANDOFF_ASKED || text === HANDOFF_SMALLER || text.startsWith(`${HANDOFF_ASKED}\n`) ? 'asked' : undefined);
+export const handoffRequest = (text: string): 'full' | 'asked' | undefined => {
+  const is = (request: string): boolean => text === request || text === asBefore(request);
+  return is(HANDOFF) || is(HANDOFF_BEFORE) ? 'full' : is(HANDOFF_ASKED) || forSmaller(text) || [HANDOFF_ASKED, asBefore(HANDOFF_ASKED)].some((request) => text.startsWith(`${request}\n`)) ? 'asked' : undefined;
+};
 
 /** What was done last stays word for word beside a handoff, within this many tokens and this part of the window. */
 const KEPT_TOKENS = 20_000;
@@ -136,8 +144,9 @@ export function retold(messages: readonly Message[], most: number, noted = false
   return [`The conversation so far, in short: as it stands it no longer fits. Thinking is left out, arguments and results are cut, pictures and files stand by name.${without}`, ...first, ...rest.slice(from)].join('\n\n');
 }
 
-/** Of the words of a turn, at most this many characters are told again; of longer ones, the start. */
+/** Of the words of a turn, at most this many characters are told again: of what began it the start, and of what came after it the newest, each at most a part of them. */
 const WORDS_CHARACTERS = 4_000;
+const LATER_PART = 4;
 
 /**
  * What the person said in the turns before it is told again within this many tokens, and within this part of the
@@ -156,14 +165,25 @@ interface Words {
   readonly turn: number;
   readonly who: string;
   readonly text: string;
+  /** Said with an answer: to a question of the model's, or with a no to a call. */
+  readonly answer?: true;
 }
 
 /** What was said to the model in these turns, in order. */
 function heardIn(lines: readonly Line[], turns: readonly number[]): Words[] {
   const heard: Words[] = [];
+  const calls = new Map<string, { readonly tool: string; readonly args?: unknown }>();
   let turn: number | undefined;
+  let led = false;
   for (const line of lines) {
-    if (line.kind === 'turn-start') turn = line.n;
+    if (line.kind === 'turn-start') [turn, led] = [line.n, line.by === 'lead'];
+    if (line.kind === 'call') calls.set(line.id, line);
+    // What the person decided on a card is theirs as much as what they typed. In a member's session the words told again are its lead's.
+    if (turn !== undefined && turns.includes(turn) && !led) {
+      const call = line.kind === 'result' || line.kind === 'gate' ? calls.get(line.call) : undefined;
+      if (line.kind === 'result' && call?.tool === 'ask' && line.ok && line.text !== undefined && line.text !== ASK_SKIPPED) heard.push({ turn, who: 'person', text: `(asked: ${String((call.args as { question?: unknown } | undefined)?.question ?? '')}) ${line.text}`, answer: true });
+      if (line.kind === 'gate' && call !== undefined && line.by === 'person' && line.words !== undefined && line.words.trim() !== '') heard.push({ turn, who: 'person', text: `(${line.allow ? 'allowing' : 'refusing'} ${call.tool} ${ends(JSON.stringify(call.args ?? {}), ABOUT_CHARACTERS)}) ${line.words.trim()}`, answer: true });
+    }
     if (line.kind !== 'said' || line.who === 'agent' || turn === undefined || !turns.includes(turn)) continue;
     const text = (line.text ?? (line.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : 'path' in part ? [`[${part.type}: ${part.path}]`] : [])).join('\n')).trim();
     if (text !== '') heard.push({ turn, who: line.who, text });
@@ -173,6 +193,25 @@ function heardIn(lines: readonly Line[], turns: readonly number[]): Words[] {
 
 /** Whose words these are: a member's session has its lead's. */
 const whose = (words: readonly Words[]): string => (words.some((one) => one.who === 'person') ? 'the person' : 'the lead agent');
+
+/** What was said in one turn, in order: whole, or within `WORDS_CHARACTERS` what began it by its start, and the newest of what came after. */
+function toldOfTurn(words: readonly Words[]): string {
+  const whole = words.map((one) => one.text).join('\n\n');
+  const [first, ...later] = words.map((one) => one.text);
+  if (first === undefined || later.length === 0 || whole.length <= WORDS_CHARACTERS) return whole.slice(0, WORDS_CHARACTERS);
+  const part = WORDS_CHARACTERS / LATER_PART;
+  const cut = (text: string, most: number): string => (text.length <= most ? text : `${wholeCharacters(text.slice(0, most))}\n[… ${(text.length - most).toLocaleString('en-US')} more characters; recall finds the rest]`);
+  const kept: string[] = [];
+  let left = WORDS_CHARACTERS - Math.min(first.length, part);
+  for (const text of later.toReversed()) {
+    const its = cut(text, part);
+    if (its.length > left) break;
+    left -= its.length;
+    kept.unshift(its);
+  }
+  const between = later.length - kept.length;
+  return [cut(first, Math.min(first.length, part) + left), ...(between === 0 ? [] : [`[… ${String(between)} more messages; recall finds them]`]), ...kept].join('\n\n');
+}
 
 /** A message whole, or its start when it takes more than `most` tokens, and how much more there is. */
 export function shortened(text: string, most: number): string {
@@ -186,6 +225,11 @@ export function shortened(text: string, most: number): string {
   }
   return `${start}\n[… ${(text.length - start.length).toLocaleString('en-US')} more characters; recall finds the rest]`;
 }
+
+/** Of the call a no was said to, so many characters. */
+const ABOUT_CHARACTERS = 160;
+/** So many of the skills it had read are named after a handoff. */
+const SKILLS_TOLD = 3;
 
 /** The newest of them that fit within `most` tokens, in the order they were said, each with its turn; undefined when none does. */
 function newest(words: readonly Words[], most: number): string | undefined {
@@ -219,17 +263,31 @@ export function carried(lines: readonly Line[], until: number, window = Infinity
   const heard = heardIn(aside, about);
   const theirs = heard.filter((one) => one.who !== 'app');
   // A turn no one spoke in (a schedule, a goal) is about the program's words that began it.
-  const words = (theirs.length > 0 ? theirs : start.by === 'schedule' || start.by === 'app' ? heard.slice(0, 1) : []).map((one) => one.text).join('\n\n');
+  const began = !theirs.some((one) => one.answer !== true) && (start.by === 'schedule' || start.by === 'app') ? heard.filter((one) => one.who === 'app').slice(0, 1) : [];
   const parts: string[] = [];
   const before = heardIn(aside, chainOf(lines, start.n).filter((n) => !about.includes(n))).filter((one) => one.who !== 'app');
   const earlier = newest(before, roomForEarlier(window));
   if (earlier !== undefined) parts.push(earlier);
-  if (words !== '') {
-    const what = theirs.length === 0 ? 'What this turn began with' : `What ${whose(theirs)} said in this turn before that`;
-    parts.push(`${what}, word for word${words.length > WORDS_CHARACTERS ? ` (its first ${WORDS_CHARACTERS.toLocaleString('en-US')} characters; recall finds the rest)` : ''}:\n${words.slice(0, WORDS_CHARACTERS)}`);
+  for (const [what, words] of [['What this turn began with', began], [`What ${whose(theirs)} said in this turn before that`, theirs]] as const) {
+    if (words.length === 0) continue;
+    const cut = words.length === 1 && words[0]!.text.length > WORDS_CHARACTERS;
+    parts.push(`${what}, word for word${cut ? ` (its first ${WORDS_CHARACTERS.toLocaleString('en-US')} characters; recall finds the rest)` : ''}:\n${toldOfTurn(words)}`);
   }
   const shown = lines.findLast((line) => line.kind === 'call' && line.tool === 'todo' && itemsOf(line.args) !== undefined);
   const items = (shown?.kind === 'call' && (shown.line < until || shown.parent !== undefined) ? itemsOf(shown.args) : undefined) ?? [];
   if (items.some((item) => item.state !== 'done')) parts.push(`The steps as you last showed them to the person (todo):\n${items.map((item) => `- ${item.state}: ${item.text}`).join('\n')}`);
+  const skills = skillsReadIn(aside, lines);
+  if (skills.length > 0) parts.push(`Skills you had read: ${skills.join(', ')}`);
   return parts.length === 0 ? undefined : parts.join('\n\n');
+}
+
+/** The skills read lately in what is set aside, and not again after it: their files, which say the rest. */
+function skillsReadIn(aside: readonly Line[], lines: readonly Line[]): readonly string[] {
+  const read = (from: readonly Line[]): string[] =>
+    from.flatMap((line) => {
+      const path = line.kind === 'call' && line.tool === 'read' ? (line.args as { path?: unknown } | undefined)?.path : undefined;
+      return typeof path === 'string' && /[\\/]SKILL\.md$/i.test(path) ? [path] : [];
+    });
+  const still = new Set(read(lines.slice(aside.length)));
+  return [...new Set(read(aside).toReversed())].filter((path) => !still.has(path)).slice(0, SKILLS_TOLD);
 }

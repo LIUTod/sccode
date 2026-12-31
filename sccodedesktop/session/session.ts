@@ -13,7 +13,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, thereIn, type ToolDeclaration, type Read, type SessionFact, type ShownPage, type SnapshotFact } from '@sccode/home/format';
 import { farAt, homeModels, mend, openHistory, openWriter, readRecord, ruleKept, rulesNow, rulesOfRecord, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
-import { badArguments, browserHands, Browsing, carryingHands, defaultShell, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, type SearchSetup, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
+import { badArguments, browserHands, Browsing, carryingHands, commandLineOf, defaultShell, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, type SearchSetup, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
 import { withoutWritten } from '@sccode/model/written';
 
@@ -61,6 +61,7 @@ import { farGround } from './farground.ts';
 import { farPages } from './farpages.ts';
 import { restoring, type Otherwise, type Restoring, type StillRunning, type Undone, type UndoPlan } from './restore.ts';
 import { openServices, type ServiceNow } from './services.ts';
+import { changedBetween, outsideNews, sinceLast, stoppedNews } from './outside.ts';
 import { openSnapshots, shared, takenIn, type Snapshots, type Taken } from './snapshot.ts';
 import { repositories, type Run } from './repository.ts';
 import { openRedo } from './redo.ts';
@@ -1033,7 +1034,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const isHere = (path: string): boolean => holderOf(path, [setup.home.root, real(setup.home.root), ...(setup.user === undefined ? [] : [join(setup.user, '.agents')])]) !== undefined || writer.lines().some((line) => line.kind === 'said' && line.who === 'person' && (line.parts ?? []).some((part) => part.type === 'file' && part.path === path));
   const disk = ((here) => (far === undefined ? here : far.disk(here, isHere)))(ownDisk({ lock, project }));
   if (far !== undefined) libraryHands.push(...carryingHands({ lock, on: far.place.server, disk, own: ownDisk({ lock, project }), files: folder.files, still: spared }));
-  const { read: readHand, write: writeHand, edit } = fileHands({ lock, project, disk, files: folder.files, shown: (text) => inFront(text) });
+  const { read: readHand, write: writeHand, edit, forget: forgetFiles } = fileHands({ lock, project, disk, files: folder.files, shown: (text) => inFront(text) });
   const ask: Hand = {
     name: 'ask',
     description: 'Ask the person one question and wait for the answer; questions asked in one step are put to them together. Says so when no one can answer.',
@@ -1225,11 +1226,19 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   let roomWords: string | undefined;
   /** Words for after the turn at work. */
   const later = openLater(join(folder.dir, 'later.json'), () => emit({ kind: 'later' }));
+  /** What it started that is at work now, beside its turns: with the calls that began it set aside, a handoff alone would have to say so. */
+  const besideNow = (): string | undefined => {
+    const jobs = shell.jobs.list().filter((job) => job.ended === undefined && stands(job.id)).map((job) => `- background command ${job.id}: ${commandLineOf(job.command)} (output: ${job.output})`);
+    const members = (crew?.sessions() ?? []).filter((one) => one.running).map((one) => `- member ${nameOf(one.lines()[0]) ?? one.id}`);
+    const open = terminals.list(project).map((one) => one.view()).filter((view) => view.session === id && view.by === 'agent').map((view) => `- terminal ${String(view.n)}: ${view.name}`);
+    const all = [...jobs, ...members, ...open];
+    return all.length === 0 ? undefined : `Started by you and still there:\n${all.join('\n')}`;
+  };
   /** After memory was set aside: what the person said, and what the turn is about, from the record (`handoff.ts`). */
   const carryOver = (): void => {
     const forgot = writer.lines().findLast((line) => line.kind === 'forgot');
-    const text = carried(writer.lines(), forgot?.kind === 'forgot' ? forgot.keep_from : 0, windowNow());
-    if (text !== undefined) write({ kind: 'said', who: 'app', text });
+    const parts = [carried(writer.lines(), forgot?.kind === 'forgot' ? forgot.keep_from : 0, windowNow()), besideNow()].filter((part) => part !== undefined);
+    if (parts.length > 0) write({ kind: 'said', who: 'app', text: parts.join('\n\n') });
   };
   /** Aborted as the session closes: what was asked beside its turns is not waited for. */
   const ended = new AbortController();
@@ -1787,7 +1796,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         ...(outside.project === undefined ? {} : { services: outside.project }),
         ...(memberOf === undefined ? {} : { member: { name: memberOf.name, others: (others ??= memberOf.others?.() ?? []) } }),
         ...(setup.face === undefined ? {} : { face: setup.face }),
-        ...(memberOf === undefined && setup.modelChoices !== undefined ? { models: setup.modelChoices.list() } : {}),
+        ...(memberOf === undefined && setup.modelChoices !== undefined ? { models: setup.modelChoices.list(), ...((own) => (own === undefined ? {} : { speaking: own }))(relieved === undefined ? speaking : relieved.speaking) } : {}),
       }, setup.user, far?.seen),
     );
   };
@@ -1796,8 +1805,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const inFront = (text: string): boolean => {
     const wanted = text.replaceAll('\r\n', '\n').trimEnd();
     if (wanted === '') return false;
-    // The model's own calls only: what a script was given is not in front of the model.
+    // The model's own calls only: what a script was given is not in front of the model. What it wrote whole is.
     for (const message of rebuildNow().messages) {
+      if (message.role === 'assistant' && message.calls.some(({ tool, args }) => tool === 'write' && typeof (args as { content?: unknown } | undefined)?.content === 'string' && (args as { content: string }).content.replaceAll('\r\n', '\n').trimEnd() === wanted)) return true;
       if (message.role !== 'tool') continue;
       const given = `\n${message.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n').replaceAll('\r\n', '\n')}\n`;
       if (given.includes(`\n${wanted}\n`)) return true;
@@ -2043,6 +2053,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     const kept = step?.from ?? (keeping && keptFrom(...keeping));
     const without = step?.without.map((result) => ({ call: result.call, note: setAsideHere(result, folder.records) })) ?? [];
     write({ kind: 'forgot', keep_from: kept ?? itself, note, by: typeof its === 'string' ? 'agent' : 'app', ...(without.length === 0 ? {} : { without }) });
+    forgetFiles();
     context(true);
     carryOver();
     askAnew();
@@ -2342,6 +2353,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
    * and states only, never what to do about them.
    */
   let budgetShown = 100;
+  /** Files changed between the turns, not told yet (`outside.ts`). */
+  let outside: readonly string[] = [];
   let presenceNews: string | undefined;
   /** What the person did with a terminal of the agent's since the last question: took its keyboard, gave it back, closed it. */
   let terminalNews: string[] = [];
@@ -2367,6 +2380,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       if (mark < budgetShown) told.push(`Budget: ${left.toLocaleString('en-US')} of ${budget.tokens.toLocaleString('en-US')} tokens left.`);
     }
     if (presenceNews !== undefined) told.push(presenceNews);
+    const halted = stoppedNews(writer.lines());
+    if (halted !== undefined) told.push(halted);
     told.push(...terminalNews);
     const ofGoal = goalStandsNews(writer.lines());
     if (ofGoal !== undefined) told.push(ofGoal);
@@ -2374,6 +2389,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     if (putBack !== undefined) told.push(putBack);
     const byHand = byHandNews(writer.lines(), folder.dir);
     if (byHand !== undefined) told.push(byHand);
+    if (outside.length > 0) told.push(outsideNews(outside, project));
     const ofSkills = asideNews(setup.home, writer.lines());
     if (ofSkills !== undefined) told.push(ofSkills);
     const ofCopy = copyNews(writer.lines(), project);
@@ -2383,7 +2399,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     if (told.length > 0) write({ kind: 'said', who: 'app', text: told.join('\n') });
     // Only now: what the record refused is told with the next question.
     changed.told();
-    [budgetShown, presenceNews, terminalNews] = [mark, undefined, []];
+    [budgetShown, presenceNews, terminalNews, outside] = [mark, undefined, [], []];
     // What the person ran themselves meanwhile: a line of its own, which says which they were.
     const own = commandNews(writer.lines(), (id) => ownRuns.printed(id) ?? '');
     if (own !== undefined) write({ kind: 'said', who: 'app', ...own });
@@ -2566,9 +2582,16 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       // The project as it was before this turn, and after it: what the turn changed, whoever changed it. At the same
       // time, what changed in the home meanwhile (a skill the person put there) is kept apart from what the turn will do.
       // The model is asked beside it: what may change something waits for it, at the lock.
+      const left = sinceLast(writer.lines());
       const before = quietly(snapshot(n, 'start'));
+      // What changed since the turn before ended is told with the first question where it is known in that time; else with a later one.
+      const meanwhile = before.then(async () => {
+        const start = writer.lines().findLast((line) => line.kind === 'snapshot');
+        if (snapshots === undefined || left === undefined || start?.kind !== 'snapshot' || start.turn !== n || start.edge !== 'start') return;
+        outside = [...new Set([...outside, ...(await changedBetween(left, takenIn(start), snapshots))])];
+      });
       ready = Promise.all([
-        before,
+        quietly(meanwhile),
         ...[project, ...folders()].map((one) => quietly(setup.before?.(one) ?? Promise.resolve())),
         // A member's turn runs within others: where nothing shuts commands in, what is found then may be their doing.
         quietly(history.keep(`changes found ${shutIn || memberOf === undefined ? 'before' : 'during'} turn ${String(n)} of session ${id}`)),
@@ -2576,6 +2599,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       await Promise.all([
         // Which folders have instructions of their own is told with the first question where it is known in that time; else with a later one.
         snapshots === undefined ? undefined : Promise.race([quietly(snapshots.told(LOOK_BACK_MS)), before]),
+        left === undefined ? undefined : Promise.race([quietly(meanwhile), new Promise<void>((done) => setTimeout(done, LOOK_BACK_MS).unref())]),
         // Of a project on a server nothing is known before it was asked; later, what is different is told once it is there.
         far === undefined ? undefined : quietly(far.look(signal)),
         n === 1 && by === 'person' && only === undefined ? quietly(lookBack(text)) : undefined,
@@ -3094,6 +3118,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         const undone = await back.apply(to, { force, keep });
         // Before the record goes back: what is still at work inside a command in the background is of what was.
         endInside(undefined, true);
+        // Nor is what was read in the turns undone in front of the model.
+        forgetFiles();
+        outside = [];
         // What was found for words now undone is not told of others.
         lookedFor = undefined;
         found = [];

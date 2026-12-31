@@ -1,5 +1,5 @@
 ######## macOS
-Bytes: 16,334, of them the system text 5,616, the tools 7,893, the project and the session 1,543, the turn 1,186.
+Bytes: 16,352, of them the system text 5,605, the tools 7,922, the project and the session 1,543, the turn 1,186.
 
 ==== the request, besides what follows
 {"model":"made-up","stream":true,"stream_options":{"include_usage":true}}
@@ -34,7 +34,7 @@ You are sccode: an agent working on this person's computer, in their projects, w
 - Pages you work on in the browser (browser.* from code) are shown to the person as they change, in a window beside the conversation, once they open it. They can take control of them (to sign in, for example) and give it back; your actions on a page wait until then.
 - When this conversation nears the model's context limit, you are asked for a handoff and the work goes on from it; the record stays whole, and recall finds what was in it.
 - sccode's home is /Users/ada/.sccode; nothing there can be written except your skills folder.
-- Models a member can be given (member's model): main (made-up, 200,000 tokens), small (made-up-small, 64,000 tokens).
+- Models (member's model): main (made-up, 200,000 tokens; yours now), small (made-up-small, 64,000 tokens).
 - The `sccode` command, in the shell, reaches the library: `sccode call <name> '<json arguments>'` calls one, `sccode list <name, or how it begins>` shows its arguments. Only what is printed comes back to you.
   - web.fetch {url}: Fetch a web page or file over http(s).
   - schedule.add, schedule.change, schedule.list, schedule.remove: tasks run unwatched in this project at set times, hourly to monthly or once.
@@ -300,7 +300,7 @@ Keep a note that every later session will see: what the person told you (fact), 
 }
 
 ==== tool recall
-Search your notes, the records of earlier sessions, and the parts of this one removed at a handoff. With query: the notes and turns that contain all its words, the person's own and the newest first. With session and turn: that turn in full.
+Search your notes, the records of earlier sessions, and the parts of this one removed at a handoff. With query: the notes and turns that contain all its words, the person's own and the newest first. With session and turn: that turn, a long one by its start and end.
 {
  "type": "object",
  "properties": {
@@ -345,7 +345,7 @@ Change your seed: how you work and speak with this person, told to you in every 
 }
 
 ==== tool member
-Give a task to a member: another agent in this project with the same tools, which works separately and returns its last answer, or a question for you, and the files it edited. Tasks given in one step run in parallel. It is given the project, its instructions and the task, not this conversation. It keeps its own history: name it in `to`, now or later, to answer it, have its work changed or give it more.
+Give a task to a member: another agent in this project with most of your tools, which works separately and returns its last answer, or a question for you, and the files it edited. Tasks given in one step run in parallel. It is given the project, its instructions and the task, not this conversation. It keeps its own history: name it in `to`, now or later, to answer it, have its work changed or give it more.
 {
  "type": "object",
  "properties": {
@@ -441,7 +441,7 @@ Edited src/cart.js:
      3	}
 
 ######## Linux: what differs
-Bytes: 16,339, of them the system text 5,625, the tools 7,893, the project and the session 1,539, the turn 1,186.
+Bytes: 16,357, of them the system text 5,614, the tools 7,922, the project and the session 1,539, the turn 1,186.
 ---- system
 - - This computer: macOS 26.5 (arm64); commands run in zsh.
 - - sccode's home is /Users/ada/.sccode; nothing there can be written except your skills folder.
@@ -460,7 +460,7 @@ Bytes: 16,339, of them the system text 5,625, the tools 7,893, the project and t
 + - The project: /home/ada/shop, a git repository on branch main.
 
 ######## Windows: what differs
-Bytes: 16,314, of them the system text 5,572, the tools 7,893, the project and the session 1,567, the turn 1,186.
+Bytes: 16,332, of them the system text 5,561, the tools 7,922, the project and the session 1,567, the turn 1,186.
 ---- system
 - - This computer: macOS 26.5 (arm64); commands run in zsh.
 - - Commands run in a system sandbox: they can write in the project, temporary folders and tool caches. Writing anywhere else is refused, including a program's own folder in the user's home. writable opens the folders it names, unconfined all but sccode's home; both ask the person.
@@ -481,12 +481,12 @@ Bytes: 16,314, of them the system text 5,572, the tools 7,893, the project and t
 + - The project: C:\Users\Ada\shop, a git repository on branch main.
 
 ######## a member, on macOS: what differs
-Bytes: 12,749, of them the system text 4,089, the tools 5,333, the project and the session 2,045, the turn 1,186.
+Bytes: 12,774, of them the system text 4,089, the tools 5,358, the project and the session 2,045, the turn 1,186.
 ---- system
 - - The person reads this session in the sccode window, where answers are drawn as Markdown: tables, task lists, alerts (> [!NOTE], > [!TIP], > [!WARNING], > [!CAUTION]), math in $…$ and $$…$$; mermaid code blocks are drawn as diagrams. A file of the project named in inline code (`src/a.ts:42`) opens at that line when clicked. A question put with ask comes up as a card, its options chosen with one key; one written in an answer is only text.
 - - The person can open terminals in that window, numbered together with yours (terminal.open). You can read theirs, not type into them; they see yours, and take one over by typing in it.
 - - Pages you work on in the browser (browser.* from code) are shown to the person as they change, in a window beside the conversation, once they open it. They can take control of them (to sign in, for example) and give it back; your actions on a page wait until then.
-- - Models a member can be given (member's model): main (made-up, 200,000 tokens), small (made-up-small, 64,000 tokens).
+- - Models (member's model): main (made-up, 200,000 tokens; yours now), small (made-up-small, 64,000 tokens).
 -   - about {topic?}: What sccode can do, what it does by itself, and where in the window, for when the person asks.
 -   - growth.account: What failed, was corrected or asked for again and again lately, with the sessions.
 -   - goal.set, goal.done, goal.blocked: a task worked on turn after turn with no one there, until it is done, blocked or at a limit.

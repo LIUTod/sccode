@@ -125,7 +125,7 @@ describe('read', () => {
     writeFileSync(join(project, typed), 'its own\n');
     expect((await read.run({ path: typed }, context().ctx)).text).toBe('     1\tits own');
     renameSync(join(project, typed), join(project, name.replace('\u202f', '\u00a0')));
-    expect((await read.run({ path: typed }, context().ctx)).text).toBe(`There is no file ${join(project, typed)}.`);
+    expect((await read.run({ path: typed }, context().ctx)).text).toContain(`There is no file ${join(project, typed)}. That folder has `);
   });
 
   it.skipIf(process.platform !== 'win32')('a path as Git’s bash prints it is the file it names (a drive as /c is written on Windows alone)', async () => {
@@ -175,6 +175,18 @@ describe('read', () => {
   });
 });
 
+describe('a file that is not there', () => {
+  it('is said with what its folder has under nearly that name, or that there is no such folder', async () => {
+    const { read, edit, project } = setup();
+    mkdirSync(join(project, 'src', 'cart-item'), { recursive: true });
+    for (const name of ['cart.tsx', 'Cart.test.tsx', 'order.ts']) writeFileSync(join(project, 'src', name), 'x\n');
+    const none = `There is no file ${join(project, 'src', 'cart.ts')}. That folder has Cart.test.tsx, cart-item/, cart.tsx.`;
+    expect((await read.run({ path: 'src/cart.ts' }, context().ctx)).text).toBe(none);
+    expect((await edit.run({ path: 'src/cart.ts', old_string: 'x', new_string: 'y' }, context().ctx)).text).toBe(none);
+    expect((await read.run({ path: 'src/shop/cart.ts' }, context().ctx)).text).toBe(`There is no file ${join(project, 'src', 'shop', 'cart.ts')}, nor a folder ${join(project, 'src', 'shop')}.`);
+  });
+});
+
 describe('write', () => {
   it('creates a file and its folders; what was written is kept for an undo', async () => {
     const { write, project, files } = setup();
@@ -182,6 +194,22 @@ describe('write', () => {
     expect(result.text).toBe('Created deep/new/a.ts (1 line).');
     expect(result.changed).toEqual([{ path: join(project, 'deep/new/a.ts'), after: `files/${hashOf('export {};\n')}` }]);
     expect(kept(files, result.changed?.[0]?.after)).toBe('export {};\n');
+  });
+
+  it('one known before memory was set aside is read again before it is replaced whole; a place in it can be changed', async () => {
+    const { write, read, edit, forget, project } = setup();
+    const file = join(project, 'a.ts');
+    writeFileSync(file, 'one\ntwo\nthree\n');
+    await read.run({ path: 'a.ts' }, context().ctx);
+    forget();
+    const blind = await write.run({ path: 'a.ts', content: 'one\n' }, context().ctx);
+    expect(blind.text).toMatch(/^Not written: .*a\.ts exists \(14 bytes, last changed .*\), and what you knew of it was set aside\.$/);
+    expect(readFileSync(file, 'utf8')).toBe('one\ntwo\nthree\n');
+    expect((await edit.run({ path: 'a.ts', old_string: 'two', new_string: 'zwei' }, context().ctx)).ok).toBe(true);
+    // What the edit named is known, the rest is not.
+    expect((await write.run({ path: 'a.ts', content: 'one\n' }, context().ctx)).ok).toBe(false);
+    await read.run({ path: 'a.ts' }, context().ctx);
+    expect((await write.run({ path: 'a.ts', content: 'one\n' }, context().ctx)).text).toBe('Replaced a.ts (1 line).');
   });
 
   it('an existing file is replaced only once this session has seen it as it is now', async () => {

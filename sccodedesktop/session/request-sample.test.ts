@@ -100,7 +100,7 @@ async function requestOn(shape: Shape): Promise<Json> {
   undo.push(() => connections.close());
   session = openSession({
     connections, book: openSkillBook({ home, history: openHistory(home, async () => ({ PATH: '' })), user: root, confined: shape.confinement.working }), home, project, model, window: window ?? 200_000, user: root, confinement: shape.confinement, shell: shape.shell, env: { PATH: '' }, snapshots: false,
-    now: () => new Date(Date.UTC(2026, 0, 5, 9)), timeZone: 'UTC', app: 'sccode', face: 'window', modelChoices: { list: () => models, make: () => ({ model, label: 'main (made-up)' }) }, ...shape.more,
+    now: () => new Date(Date.UTC(2026, 0, 5, 9)), timeZone: 'UTC', app: 'sccode', face: 'window', modelName: 'main (made-up)', modelChoices: { list: () => models, make: () => ({ model, label: 'main (made-up)' }) }, ...shape.more,
   });
   undo.push(() => session!.close());
   expect(await session.send('The cart shows a wrong total when there are two of a thing.')).toEqual({ reason: 'done' });

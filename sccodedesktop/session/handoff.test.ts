@@ -3,8 +3,9 @@
 import type { Line, Message } from '@sccode/home/format';
 import { describe, expect, it } from 'vitest';
 
-import { carried, EARLIER_TOKENS, HANDOFF, handoffRequest, keptFrom, retold, unanswered } from './handoff.ts';
+import { carried, EARLIER_TOKENS, forSmaller, HANDOFF, HANDOFF_ASKED, HANDOFF_SMALLER, handoffRequest, keptFrom, retold, unanswered } from './handoff.ts';
 import { roughTokens } from './tokens.ts';
+import { ASK_SKIPPED } from './words.ts';
 
 const at = '2026-12-23T08:00:00.000Z';
 const lines = (...facts: readonly object[]): Line[] => facts.map((fact, line) => ({ line, at, ...fact }) as Line);
@@ -25,6 +26,46 @@ describe('what goes on beside a handoff', () => {
     expect(carried(lines(start(1, 'person'), said('person', 'Fix it.'), start(2, 'app', { continues: 1 }), said('app', 'sccode stopped')), 99)).toBe('What the person said in this turn before that, word for word:\nFix it.');
     expect(carried(lines(start(1, 'person'), said('person', 'Fix it.'), start(2, 'person', { again: 1 })), 99)).toBe('What the person said in this turn before that, word for word:\nFix it.');
     expect(carried(lines(start(1, 'lead'), said('lead', 'Write the tests.')), 99)).toBe('What the lead agent said in this turn before that, word for word:\nWrite the tests.');
+  });
+
+  it('what came after a long beginning is told too, the newest first; and what was decided on a card', () => {
+    const ask = { kind: 'call', id: 'c1.1', tool: 'ask', args: { question: 'Which database?' } };
+    const run = { kind: 'call', id: 'c1.2', tool: 'shell', args: { command: 'sudo make install' } };
+    const record = lines(
+      start(1, 'person'), said('person', `The log: ${'x'.repeat(5_000)}`),
+      ask, { kind: 'result', call: 'c1.1', ok: true, text: 'SQLite' },
+      run, { kind: 'gate', call: 'c1.2', allow: false, by: 'person', words: 'no sudo here' },
+      said('person', 'Leave the settings alone.'),
+    );
+    const text = carried(record, 99)!;
+    expect(text).toMatch(/^What the person said in this turn before that, word for word:\nThe log: x/);
+    expect(text).toContain('more characters; recall finds the rest]\n\n(asked: Which database?) SQLite\n\n(refusing shell {"command":"sudo make install"}) no sudo here\n\nLeave the settings alone.');
+    expect(text.length).toBeLessThan(4_300);
+    // Too many of them: the newest stay.
+    const many = carried(lines(start(1, 'person'), said('person', 'Begin.'), ...Array.from({ length: 30 }, (_, n) => said('person', `${String(n)} ${'y'.repeat(400)}`))), 99)!;
+    expect(many).toMatch(/:\nBegin\.\n\n\[… \d+ more messages; recall finds them\]\n\n/);
+    expect(many).toContain('\n\n29 y');
+    expect(many).not.toContain('\n\n1 y');
+    // A question passed over decides nothing; what a schedule began with stays beside an answer.
+    expect(carried(lines(start(1, 'schedule'), said('app', 'A scheduled task: check the links.'), ask, { kind: 'result', call: 'c1.1', ok: true, text: ASK_SKIPPED }), 99)).toBe('What this turn began with, word for word:\nA scheduled task: check the links.');
+    expect(carried(lines(start(1, 'schedule'), said('app', 'A scheduled task: check the links.'), ask, { kind: 'result', call: 'c1.1', ok: true, text: 'SQLite' }), 99)).toBe('What this turn began with, word for word:\nA scheduled task: check the links.\n\nWhat the person said in this turn before that, word for word:\n(asked: Which database?) SQLite');
+  });
+
+  it('a request for a handoff in an older record is known as one', () => {
+    for (const request of [HANDOFF, HANDOFF_ASKED, HANDOFF_SMALLER]) {
+      const older = request.replace('what was decided, ', '').replace('what did not work, ', '');
+      expect(older).not.toBe(request);
+      expect(handoffRequest(older)).toBe(handoffRequest(request));
+    }
+    expect(forSmaller(HANDOFF_SMALLER)).toBe(true);
+    expect(forSmaller(HANDOFF_ASKED)).toBe(false);
+  });
+
+  it('names the skills read in what is set aside, the latest first; not one read again since', () => {
+    const read = (path: string): object => ({ kind: 'call', id: 'c1.1', tool: 'read', args: { path } });
+    const record = lines(start(1, 'person'), read('/s/a/SKILL.md'), read('/s/b/SKILL.md'), read('src/a.ts'), read('/s/c/SKILL.md'), read('/s/a/SKILL.md'), read('C:\\s\\d\\SKILL.md'));
+    expect(carried(record, 99)).toBe('Skills you had read: C:\\s\\d\\SKILL.md, /s/a/SKILL.md, /s/c/SKILL.md');
+    expect(carried(record, 5)).toBe('Skills you had read: /s/c/SKILL.md, /s/b/SKILL.md');
   });
 
   it('a turn no one spoke in is about what began it; one the person began to set memory aside, about nothing', () => {

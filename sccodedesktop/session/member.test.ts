@@ -572,7 +572,7 @@ describe('members not waited for', () => {
     await new Promise((wait) => setTimeout(wait, 300));
     expect([leadAsks, session.running]).toEqual([3, false]);
     await session.send('And now?');
-    expect(appSaid(session).at(-1)).toMatch(/^Member w: done, 0 steps\.\n\nAll tests pass\.$/);
+    expect(appSaid(session).slice(-2)).toEqual([expect.stringMatching(/^Member w: done, 0 steps\.\n\nAll tests pass\.$/), 'The person stopped your last turn before it was done.']);
   });
 
   it('what the person asks of one that waits for its command begins no turn of its lead; what comes of the command does', async () => {
@@ -960,7 +960,7 @@ describe('a member\'s model', () => {
     });
     open.push(session);
     await session.send('Count them.');
-    expect(lead[0]!.system).toContain('- Models a member can be given (member\'s model): main (m1, 200,000 tokens), cheap (c1, 64,000 tokens).');
+    expect(lead[0]!.system).toContain('- Models (member\'s model): main (m1, 200,000 tokens; yours now), cheap (c1, 64,000 tokens).');
     expect(cheap).toHaveLength(1);
     expect(taskOf(cheap[0]!)).toBe('Count the files.');
     const results = session.lines().filter((line) => line.kind === 'result');

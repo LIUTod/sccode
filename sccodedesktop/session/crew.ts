@@ -494,7 +494,7 @@ export function openCrew(setup: CrewSetup): Crew {
   const hand: Hand = {
     name: 'member',
     description:
-      'Give a task to a member: another agent in this project with the same tools, which works separately and returns its last answer, or a question for you, and the files it edited. Tasks given in one step run in parallel. ' +
+      'Give a task to a member: another agent in this project with most of your tools, which works separately and returns its last answer, or a question for you, and the files it edited. Tasks given in one step run in parallel. ' +
       'It is given the project, its instructions and the task, not this conversation. It keeps its own history: name it in `to`, now or later, to answer it, have its work changed or give it more.',
     parameters: {
       type: 'object',

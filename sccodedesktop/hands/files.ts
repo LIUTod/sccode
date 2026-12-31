@@ -14,7 +14,7 @@
  */
 
 import { readdirSync, statSync } from 'node:fs';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 import type { Change } from '@sccode/home/format';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
@@ -82,6 +82,10 @@ export const LINE_CHARACTERS = 2000;
 /** Larger files are not loaded whole. */
 export const READ_BYTES = 64 * 1024 * 1024;
 const FOLDER_ENTRIES = 1000;
+/** So many names like one that is not there are said. */
+const NEAR = 5;
+/** A name to tell it by: without its ending, capitals and signs. */
+const stemOf = (name: string): string => name.replace(/\/$/, '').replace(/(?!^)\..*$/, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 /**
  * The largest picture handed to the model: the smallest limit among the model services, 5 MB as base64, a third more
@@ -202,9 +206,19 @@ function together(all: readonly Lines[]): Lines[] {
   return out;
 }
 
-export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: Hand } {
+/**
+ * `forget`: what was read so far is no longer in front of the model (set aside with a handoff, or undone). A file is
+ * replaced whole only once it was read again, or where its text still is (`shown`).
+ */
+export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: Hand; forget(): void } {
   /** What this session last saw of each file it read or wrote: the content's hash, and which lines, when not all. */
   const seen = new Map<string, { readonly hash: string; readonly lines?: readonly Lines[] }>();
+  /** Those it saw before `forget`. */
+  const aside = new Set<string>();
+  const forget = (): void => {
+    for (const path of seen.keys()) aside.add(path);
+    seen.clear();
+  };
   /** Lines read: with those read before, when the file is still the one they are of. */
   const saw = (path: string, hash: string, read: readonly Lines[], of: number): void => {
     const had = seen.get(path);
@@ -217,6 +231,17 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
   const inside = (path: string): string => {
     const from = relative(real(setup.project), path);
     return from === '' || from.startsWith('..') || isAbsolute(from) ? disk.named(path) : from.split(sep).join('/');
+  };
+
+  /** That there is no such file, with what in its folder has nearly its name: another ending, other capitals, a part of it. */
+  const noFile = async (its: string): Promise<string> => {
+    const none = `There is no file ${disk.named(its)}`;
+    const folder = dirname(its);
+    const there = await disk.entries(folder);
+    if (there === undefined || there === 'file') return `${none}, nor a folder ${disk.named(folder)}.`;
+    const wanted = stemOf(basename(its));
+    const near = there.filter((name) => ((stem) => stem === wanted || (Math.min(stem.length, wanted.length) >= 3 && (stem.startsWith(wanted) || wanted.startsWith(stem))))(stemOf(name))).sort().slice(0, NEAR);
+    return near.length === 0 ? `${none}.` : `${none}. That folder has ${near.join(', ')}.`;
   };
 
   /** Asks the lock; stopped while asking means no decision is recorded. */
@@ -271,7 +296,7 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
       if (!decision.allow) return { ok: false, text: `Not read. ${decision.note ?? 'The lock said no.'}` };
 
       const there = await disk.entries(its);
-      if (there === undefined) return { ok: false, text: `There is no file ${path}.` };
+      if (there === undefined) return { ok: false, text: await noFile(its) };
       if (there !== 'file') {
         const entries = [...there].sort();
         const shown = entries.slice(0, FOLDER_ENTRIES);
@@ -280,7 +305,7 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
       }
 
       const opened = await disk.open(its, READ_BYTES);
-      if (opened.kind === 'missing') return { ok: false, text: `There is no file ${path}.` };
+      if (opened.kind === 'missing') return { ok: false, text: await noFile(its) };
       if (opened.kind === 'refused') return { ok: false, text: `Not read: ${path}: ${opened.why}.` };
       const bytes = opened.bytes;
       const hash = hashOf(bytes);
@@ -377,7 +402,7 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
           }
           if (last?.hash !== hashOf(opened.bytes) && !there) {
             const facts = `${String(opened.bytes.length)} bytes, last changed ${opened.changed.toISOString()}`;
-            return { ok: false, text: last === undefined ? `Not written: ${path} exists (${facts}), and you have not read it.` : `Not written: ${path} has changed since you last read or wrote it (${facts}).` };
+            return { ok: false, text: last === undefined ? `Not written: ${path} exists (${facts}), and ${aside.has(its) ? 'what you knew of it was set aside' : 'you have not read it'}.` : `Not written: ${path} has changed since you last read or wrote it (${facts}).` };
           }
           if (was !== undefined && was.encoding !== 'utf-8') kept.push(`${named(was)} encoding`);
           if (was?.crlf === true && !content.includes('\r')) {
@@ -439,7 +464,7 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
       return oneAtATime(its, async () => {
         if (ctx.signal.aborted) return { ok: false, text: 'Not changed: stopped.' };
         const opened = await disk.open(its, READ_BYTES);
-        if (opened.kind === 'missing') return { ok: false, text: `There is no file ${path}.` };
+        if (opened.kind === 'missing') return { ok: false, text: await noFile(its) };
         if (opened.kind === 'refused') return { ok: false, text: `Not changed: ${path}: ${opened.why}.` };
         const will = remade(opened.bytes, path, wanted);
         if (typeof will === 'string') return { ok: false, text: will };
@@ -480,7 +505,7 @@ export function fileHands(setup: FilesSetup): { read: Hand; write: Hand; edit: H
       }
     },
   });
-  return setup.disk === undefined ? { read, write, edit } : { read: reaching(read, 'Not read'), write: reaching(write, 'Not written'), edit: reaching(edit, 'Not changed') };
+  return setup.disk === undefined ? { read, write, edit, forget } : { read: reaching(read, 'Not read'), write: reaching(write, 'Not written'), edit: reaching(edit, 'Not changed'), forget };
 }
 
 /** When the text is not there exactly but is there with other spacing, where and how it reads. */

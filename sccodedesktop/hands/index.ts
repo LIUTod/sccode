@@ -36,8 +36,8 @@ export { printedText, rewritten, textIn } from './encoding.ts';
 export { fenced, unfenced } from './fence.ts';
 export { CACHES, entries, fromHome, inside, openedTo, placesFor, readable, readOnly, real, temporary, unlocked, writeVerdict, type Kind, type Places, type Where } from './lock/places.ts';
 export { identities, oneAtATime, readRegular, writeReplacing, type Identity, type Opened, type Writing } from './disk.ts';
-export { KEEP_HEAD, KEEP_TAIL, Output, said } from './output.ts';
-export { endOf, jobHands, Jobs, waitedFor, type JobView } from './jobs.ts';
+export { firstOf, KEEP_HEAD, KEEP_TAIL, lastOf, Output, said } from './output.ts';
+export { commandLineOf, endOf, jobHands, Jobs, waitedFor, type JobView } from './jobs.ts';
 export {
   addressOf,
   browserHands,

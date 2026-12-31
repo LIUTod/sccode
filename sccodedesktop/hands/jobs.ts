@@ -111,7 +111,7 @@ interface Entry {
 type Kept = Omit<JobView, 'tail' | 'output'> & { readonly pid?: number; readonly since?: string; readonly stopping?: string };
 
 /** What it is known by, in a line. */
-const lineOf = (command: string): string => {
+export const commandLineOf = (command: string): string => {
   const line = tellingLine(command);
   return line.length > 120 ? `${firstOf(line, 119)}…` : line;
 };
@@ -401,10 +401,10 @@ export function endOf(view: JobView): string {
 
 function newsOf(entry: Entry): string {
   const { view } = entry;
-  if (view.moved === 'left') return `Background job ${view.id} (left running by a command that had exited) ${endOf(view)}: ${lineOf(view.command)}\nWhat it printed was not collected.`;
+  if (view.moved === 'left') return `Background job ${view.id} (left running by a command that had exited) ${endOf(view)}: ${commandLineOf(view.command)}\nWhat it printed was not collected.`;
   const kept = `Its output (${String(view.bytes)} bytes${entry.cut ? `, cut at ${String(KEEP_FILE_BYTES / 1024 / 1024)} MiB` : ''}) is in ${view.output}.`;
   const tail = entry.tail.trimEnd();
-  return `Background job ${view.id} ${endOf(view)}: ${lineOf(view.command)}\n${kept}${tail === '' ? ' It printed nothing.' : `\nIt ended with:\n${tail}`}`;
+  return `Background job ${view.id} ${endOf(view)}: ${commandLineOf(view.command)}\n${kept}${tail === '' ? ' It printed nothing.' : `\nIt ended with:\n${tail}`}`;
 }
 
 /** The jobs in the library: `jobs.list` and `jobs.stop`. */
@@ -424,7 +424,7 @@ export function jobHands(jobs: Jobs): Hand[] {
           .map((job) => {
             const state = job.ended === undefined ? `running for ${seconds(job.began, now)} s` : endOf(job).replace(/^was /, '');
             const left = job.moved === 'left' ? ' · left running by a command that had exited: what it prints is not collected' : '';
-            return `${job.id} · ${state} · ${lineOf(job.command)}${left}${left !== '' && job.bytes === 0 ? '' : ` · output: ${job.output} (${String(job.bytes)} bytes)`}`;
+            return `${job.id} · ${state} · ${commandLineOf(job.command)}${left}${left !== '' && job.bytes === 0 ? '' : ` · output: ${job.output} (${String(job.bytes)} bytes)`}`;
           })
           .join('\n'),
       };
