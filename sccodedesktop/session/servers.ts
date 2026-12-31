@@ -13,7 +13,7 @@ import { isIP } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { addressIn, busyBetween, dial, FarError, farMachine, FOR_OURS, knownHosts, mostOf, nameFor, onPath, openAskpass, openPort, ownChannel, shownAs, sshConfig, thereAs, wayTo, type Address, type Askpass, type Dial, type DialEvent, type DialWhy, type Environment, type FarMachine, type HostKey, type KnownHost, type Listening, type OpenedPort, type Place, type Program, type Prompt, type Reached, type ServerLook as Look, type ServiceNow, type Wanted, type Way } from '@sccode/hands';
+import { addressIn, busyBetween, dial, FarError, farMachine, FOR_OURS, knownHosts, mostOf, nameFor, onPath, openAskpass, openPort, ownChannel, shownAs, sshConfig, startsScripts, thereAs, wayTo, type Address, type Askpass, type Dial, type DialEvent, type DialWhy, type Environment, type FarMachine, type HostKey, type KnownHost, type Listening, type OpenedPort, type Place, type Program, type Prompt, type Reached, type ServerLook as Look, type ServiceNow, type Wanted, type Way } from '@sccode/hands';
 import { addServer, changeServer, isServerName, LINES, readServers, removeServer, renameOver, sameServer, type FarServer, type Home, type KeptServer, type ServerPatch, type ServerReading } from '@sccode/home/store';
 
 import { checksOn, dayHere, dayOf, dropLog, NO_LOG, PART_MS, readLog, withNote, withReading, writeLog, type ServerLog, type ServerNote } from './serverlog.ts';
@@ -401,8 +401,8 @@ export function openServers(setup: ServersSetup): Servers {
       const { folder, remove } = ownChannel(join(home.root, 'run'));
       try {
         const env = await setup.environment();
-        const askpass = await openAskpass(join(home.root, 'run'));
         const program = setup.ssh?.program ?? systemSsh(env);
+        const askpass = await openAskpass(join(home.root, 'run'), { script: process.platform !== 'win32' || (setup.ssh === undefined && (await startsScripts(program))), env });
         // The two that go with it, from the same place.
         const besides = setup.ssh === undefined ? ['scp', 'sftp'].map((name) => [name, join(dirname(program), program.endsWith('.exe') ? `${name}.exe` : name)] as const).filter(([, path]) => existsSync(path)) : [];
         const programs = { ssh: { program, first: setup.ssh?.first ?? [] }, ...Object.fromEntries(besides.map(([name, path]) => [name, { program: path }])) };

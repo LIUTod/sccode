@@ -1,12 +1,13 @@
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 
-import { openAskpass, promptOf, UNSAID, type Askpass, type Prompt } from './askpass.ts';
+import { openAskpass, promptOf, startsScripts, UNSAID, type Askpass, type Prompt } from './askpass.ts';
+import { asWindowsReads } from './testing.ts';
 
 let open: Askpass | undefined;
 afterEach(() => {
@@ -36,7 +37,7 @@ test.skipIf(!has('ssh-keygen'))('what a key is locked with is asked of the perso
   const folder = mkdtempSync(join(tmpdir(), 'sccode-key-'));
   const key = join(folder, 'id');
   execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', word, '-C', '', '-f', key]);
-  open = await openAskpass();
+  open = await openAskpass(undefined, { script: await startsScripts('ssh') });
   const asked: Prompt[] = [];
   const answers = [word, 'wrong', undefined];
   const one = open.for(async (prompt) => (asked.push(prompt), answers.shift()));
@@ -54,29 +55,58 @@ test.skipIf(!has('ssh-keygen'))('what a key is locked with is asked of the perso
   expect(asked).toHaveLength(before);
 });
 
-test('on Windows an ssh that does not pass on what it asks is told no at once, and why is told', async () => {
-  open = await openAskpass(undefined, process.execPath, 'win32');
-  const asked: string[] = [];
-  const { env } = open.for(async ({ text }) => (asked.push(text), 'secret'));
-  /** As ssh starts it: what it gets itself stays open meanwhile. */
-  const started = (args: readonly string[]): Promise<{ readonly code: number | null; readonly said: string; readonly told: string }> =>
+describe('the ssh made for Windows, which cannot start a script', () => {
+  /** As it starts what it was given, by a program that hears nothing of NODE_OPTIONS, as the app that goes out: the question comes behind the line, and the system takes the whole apart. */
+  const started = (env: Readonly<Record<string, string>>, question?: string): Promise<{ readonly code: number | null; readonly said: string; readonly told: string }> =>
     new Promise((done) => {
-      const child = spawn(env['SSH_ASKPASS']!, args, { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+      const [program, ...words] = asWindowsReads(env['SSH_ASKPASS']!);
+      const child = spawn(program!, [...words, ...(question === undefined ? [] : [question])], { env: { ...process.env, ...env, NODE_OPTIONS: '' }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
       let [said, told] = ['', ''];
       child.stdout.on('data', (part) => (said += String(part)));
       child.stderr.on('data', (part) => (told += String(part)));
       const late = setTimeout(() => child.kill(), 10_000);
+      child.once('error', (error) => (clearTimeout(late), done({ code: null, said, told: error.message })));
       child.once('close', (code) => (clearTimeout(late), done({ code, said, told })));
     });
-  expect(await started(["me@web-1.example's password: "])).toEqual({ code: 0, said: 'secret\n', told: '' });
-  // Node has made a path of it, which is not what was asked.
-  expect(asked).toEqual(["me@web-1.example's password:"]);
-  expect(await started([])).toEqual({ code: 1, said: '', told: `${UNSAID}\n` });
-  expect(asked).toHaveLength(1);
-}, 30_000);
+
+  test('what it asks comes to the person as it was asked, and is never an option of the program', async () => {
+    open = await openAskpass(undefined, { script: false });
+    const asked: string[] = [];
+    const { env } = open.for(async ({ text }) => (asked.push(text), 'secret'));
+    const questions = [
+      "me@web-1.example's password: ",
+      "The authenticity of host 'web-1 (192.0.2.7)' can't be established.\nED25519 key fingerprint is SHA256:x.\nAre you sure you want to continue connecting (yes/no/[fingerprint])? ",
+      // Before 8.6 a server's own words stand there alone.
+      '--eval=process.stdout.write("run")',
+      '-p 1+1',
+    ];
+    for (const question of questions) expect(await started(env, question)).toEqual({ code: 0, said: 'secret\n', told: '' });
+    expect(asked).toEqual(questions.map((question) => question.trim()));
+  }, 30_000);
+
+  test('one that does not pass on what it asks is told no at once, and why is told', async () => {
+    open = await openAskpass(undefined, { script: false });
+    let asked = 0;
+    const { env } = open.for(async () => ((asked += 1), 'secret'));
+    expect(await started(env)).toEqual({ code: 1, said: '', told: `${UNSAID}\n` });
+    expect(asked).toBe(0);
+  }, 30_000);
+
+  test('a program at a path with other letters than plain ones is found: of its environment that ssh reads only those', async () => {
+    const folder = join(mkdtempSync(join(tmpdir(), 'sccode-ask-')), '張三 的程序');
+    mkdirSync(folder);
+    const node = join(folder, basename(process.execPath));
+    if (process.platform === 'win32') copyFileSync(process.execPath, node);
+    else symlinkSync(process.execPath, node);
+    open = await openAskpass(join(folder, 'run'), { script: false, node });
+    const { env } = open.for(async () => 'secret');
+    expect(env['SSH_ASKPASS']).toMatch(/^[ -~]+$/);
+    expect(await started(env, "me@web-1.example's password: ")).toEqual({ code: 0, said: 'secret\n', told: '' });
+  }, 60_000);
+});
 
 test('one that does not know the word is told nothing, and nothing is left when it closes', async () => {
-  open = await openAskpass();
+  open = await openAskpass(undefined, { script: true });
   let asked = 0;
   const { env } = open.for(async () => ((asked += 1), 'secret'));
   const say = (text: string): Promise<string> =>
@@ -91,17 +121,15 @@ test('one that does not know the word is told nothing, and nothing is left when 
   expect(await say('no json\n')).toBe('');
   expect(asked).toBe(0);
   expect(await say(`${JSON.stringify({ word: env['SCCODE_ASK_WORD'], prompt: 'password:' })}\n`)).toBe('{"value":"secret"}');
-  if (process.platform !== 'win32') {
-    const folder = dirname(env['SSH_ASKPASS']!);
-    expect(existsSync(folder)).toBe(true);
-    open.close();
-    expect(existsSync(folder)).toBe(false);
-  }
+  const folder = dirname(env['SSH_ASKPASS']!);
+  expect(existsSync(folder)).toBe(true);
+  open.close();
+  expect(existsSync(folder)).toBe(false);
 });
 
 test('what is asked is told by how ssh says it', () => {
   expect(promptOf("The authenticity of host 'web (192.0.2.7)' can't be established.\nED25519 key fingerprint is SHA256:x.\nAre you sure you want to continue connecting (yes/no/[fingerprint])? ").kind).toBe('print');
-  expect(promptOf("C:\\Users\\me\\Enter passphrase for key 'C:\\Users\\me\\.ssh\\id_ed25519': ").kind).toBe('phrase');
+  expect(promptOf("Enter passphrase for key 'C:\\Users\\me/.ssh/id_ed25519': ").kind).toBe('phrase');
   expect(promptOf("deploy@web's password: ").kind).toBe('password');
   expect(promptOf('(deploy@web) Password: ').kind).toBe('password');
   expect(promptOf('(deploy@web) Verification code: ')).toEqual({ kind: 'code', text: '(deploy@web) Verification code:' });

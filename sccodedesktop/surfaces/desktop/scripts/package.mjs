@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 
 import { APP_ID } from '../src/main/platform/programs.ts';
 import { PUBLIC_KEY, REPOSITORY } from '../src/main/platform/updates/source.ts';
+import { answersSsh } from './asks.mjs';
 import { named } from './files.mjs';
 import { FUSES, wrongFuses } from './fuses.mjs';
 import { bundleHost, keepMap } from './host.mjs';
@@ -159,6 +160,10 @@ export async function pack({ platform = process.platform, archs, kinds, checks =
   for (const app of apps) {
     const wrong = wrongFuses(app);
     if (wrong.length > 0) throw new Error(`${app} must not go out:\n  ${wrong.join('\n  ')}`);
+    // One for another system or processor does not start here.
+    if (platform !== process.platform || /arm64/.test(app.slice(output.length)) !== (process.arch === 'arm64')) continue;
+    const program = { darwin: 'Contents/MacOS/sccode', win32: 'sccode.exe', linux: 'sccode' }[platform];
+    if (!(await answersSsh(join(app, program)))) throw new Error(`${app} must not go out: what ssh asks does not come through it`);
   }
   if (dir) return apps;
   return made.filter((file) => /\.(dmg|zip|exe|AppImage|deb)$/.test(file));

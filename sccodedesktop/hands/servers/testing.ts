@@ -56,6 +56,11 @@ export interface MadeUpServer {
 /** The ssh service's program for files, where this computer has one. */
 export const FILE_SERVICE = ['/usr/libexec/sftp-server', '/usr/lib/openssh/sftp-server', '/usr/lib/ssh/sftp-server', '/usr/libexec/openssh/sftp-server'].find((path) => existsSync(path));
 
+/** The program ssh starts to ask, and its first words: a path, or for the ssh made for Windows, which hands it on so, a line that begins with a quotation mark and that the system takes apart. */
+export function asWindowsReads(line: string): string[] {
+  return line.startsWith('"') ? [...line.matchAll(/"([^"]*)"|(\S+)/g)].map(([, quoted, plain]) => quoted ?? plain ?? '') : [line];
+}
+
 const PROGRAM = `
 const FILE_SERVICE = ${JSON.stringify(FILE_SERVICE ?? '')};
 import { appendFileSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -80,7 +85,10 @@ const known = config === undefined ? '' : blockOf(config) + blockOf(/Include "?(
 const host = /HostName (\\S+)/.exec(known)?.[1] ?? name.replace(/^.*@/, '');
 const of = () => its()[host] ?? { down: 'ssh: Could not resolve hostname ' + host + ': nodename nor servname provided, or not known' };
 appendFileSync(world + '.log', JSON.stringify({ host, command: port !== undefined ? '-W ' + port : reads ? 'sh' : command }) + '\\n');
-const ask = (prompt) => spawnSync(process.env.SSH_ASKPASS, [prompt], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+const ask = (prompt) => {
+  const [program, ...words] = (${asWindowsReads.toString()})(process.env.SSH_ASKPASS);
+  return spawnSync(program, [...words, prompt], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+};
 const first = of();
 if (first.down !== undefined) { say(first.down); process.exit(255); }
 const print = 'SHA256:p2QmXc7Rk1vT9dLw4ZbNf8sYh3GjUe6AqKo5xMiVtBE';

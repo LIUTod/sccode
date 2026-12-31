@@ -5,11 +5,13 @@
  * it is on a command line, in a file or in the environment.
  */
 
+import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, writeFileSync } from 'node:fs';
 import { createServer, type Socket } from 'node:net';
-import { join } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 
+import { valueOf } from '../gitbash.ts';
 import { ownChannel } from '../library.ts';
 
 /** `print`: whether to go on with a server not known yet; `word`: a secret; `code`: whatever else is wanted, a code sent to a phone, say. */
@@ -38,43 +40,54 @@ export interface Askpass {
 /** What stands among ssh's words when it asked and did not say what. */
 export const UNSAID = 'This version of ssh does not pass on what it asks. Version 8.1 or later does.';
 
-/**
- * The program ssh starts, whose first argument is the question. On Windows ssh cannot start a script: there it starts
- * Node itself, which reads this first (`--require`) and takes the question for the file it is to run. It has made a
- * path of it, in the folder it is started in: without that folder it is the question again. This is then run again, as a
- * program of its own. The
- * ssh of Windows before 8.1 gives no question, and Node would wait for a program to read: that is a no, with the reason.
- */
+/** The program ssh starts, its last words the question. The ssh of Windows before 8.1 gives none: that is a no, with the reason. */
 const HELPER = `'use strict';
 const { SCCODE_ASK: at, SCCODE_ASK_WORD: word } = process.env;
-if (require.main === module) {
-  let said = '';
-  const channel = require('node:net').connect(at, () => channel.write(JSON.stringify({ word, prompt: process.argv.slice(2).join(' ') }) + '\\n'));
-  channel.setEncoding('utf8');
-  channel.on('data', (text) => { said += text; });
-  channel.on('error', () => process.exit(1));
-  channel.on('end', () => {
-    let value;
-    try { value = JSON.parse(said).value; } catch {}
-    if (typeof value === 'string') process.stdout.write(value + '\\n', () => process.exit(0));
-    else process.exit(1);
-  });
-} else if (at !== undefined && process.argv.length > 1 && !require('node:fs').existsSync(process.argv[1])) {
-  const { join, sep } = require('node:path');
-  const [, path, ...more] = process.argv;
-  const folder = join(process.cwd(), sep);
-  const { status } = require('node:child_process').spawnSync(process.execPath, [__filename, path.startsWith(folder) ? path.slice(folder.length) : path, ...more], { env: { ...process.env, NODE_OPTIONS: '' }, stdio: 'inherit', windowsHide: true });
-  process.exit(status ?? 1);
-} else if (at !== undefined && process.argv.length === 1 && process.execArgv.length === 0) {
+const asked = process.argv.slice(require.main === module ? 2 : 1);
+if (asked.length === 0) {
   try { require('node:fs').writeSync(2, '${UNSAID}\\n'); } catch {}
   process.exit(1);
 }
+let said = '';
+const channel = require('node:net').connect(at, () => channel.write(JSON.stringify({ word, prompt: asked.join(' ') }) + '\\n'));
+channel.setEncoding('utf8');
+channel.on('data', (text) => { said += text; });
+channel.on('error', () => process.exit(1));
+channel.on('end', () => {
+  let value;
+  try { value = JSON.parse(said).value; } catch {}
+  if (typeof value === 'string') process.stdout.write(value + '\\n', () => process.exit(0));
+  else process.exit(1);
+});
 `;
+
+/**
+ * What the ssh made for Windows is given, which cannot start a script: the beginning of a command line, behind which it
+ * puts the question. `--`: what a server asks may look like an option, and is none. NODE_OPTIONS is no way there: the app
+ * that goes out does not hear it (`fuses.mjs`). Of its environment this ssh understands plain letters only, so the script
+ * is named by a variable, which Node reads itself, and a program at a path with others by its name alone.
+ */
+const lineFor = (node: string): string => `"${isPlain(node) ? node : basename(node)}" -e "require(process.env.SCCODE_ASK_BY)" --`;
+const isPlain = (path: string): boolean => /^[ -~]*$/.test(path);
+
+/** Whether this ssh starts a script: any but the one made for Windows; there are others there, of Git and of Cygwin. */
+export const startsScripts = (ssh: string): Promise<boolean> =>
+  process.platform !== 'win32'
+    ? Promise.resolve(true)
+    : new Promise((done) => execFile(ssh, ['-V'], { timeout: 10_000, windowsHide: true }, (_error, stdout, stderr) => done(/^OpenSSH_\d/m.test(stdout + stderr))));
+
+export interface AskpassSetup {
+  readonly node?: string;
+  /** ssh starts a script (`startsScripts`). */
+  readonly script?: boolean;
+  /** What ssh is started with. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
+}
 
 const MOST = 65_536;
 
 /** `place`: where its folder is made. */
-export async function openAskpass(place?: string, node = process.execPath, platform: NodeJS.Platform = process.platform): Promise<Askpass> {
+export async function openAskpass(place?: string, { node = process.execPath, script = process.platform !== 'win32', env: its = process.env }: AskpassSetup = {}): Promise<Askpass> {
   const asking = new Map<string, Answering>();
   const open = new Set<Socket>();
   const server = createServer((socket) => {
@@ -118,24 +131,34 @@ export async function openAskpass(place?: string, node = process.execPath, platf
   const helper = join(folder, 'ask.cjs');
   writeFileSync(helper, HELPER, { mode: 0o600 });
   const program = join(folder, 'ask');
-  if (platform !== 'win32') {
+  if (script) {
     const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
-    writeFileSync(program, `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec ${quoted(node)} ${quoted(helper)} "$@"\n`);
+    // On Windows it is Git's shell that runs it: what looks like a path in the question is not to be written as a Windows one.
+    const asGiven = process.platform === 'win32' ? "export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'\n" : '';
+    writeFileSync(program, `#!/bin/sh\n${asGiven}ELECTRON_RUN_AS_NODE=1 exec ${quoted(node)} ${quoted(helper)} "$@"\n`);
     chmodSync(program, 0o700);
   }
+  const started: Readonly<Record<string, string>> = script
+    ? { SSH_ASKPASS: process.platform === 'win32' ? program.replaceAll('\\', '/') : program }
+    : {
+        SSH_ASKPASS: lineFor(node),
+        SCCODE_ASK_BY: helper,
+        ELECTRON_RUN_AS_NODE: '1',
+        // It is found in its folder, and not in whatever folder ssh runs in.
+        ...(isPlain(node) ? {} : { PATH: `${valueOf(its, 'PATH') ?? ''}${delimiter}${dirname(node)}`, NoDefaultCurrentDirectoryInExePath: '1' }),
+      };
   return {
     for(answer) {
       const word = randomBytes(24).toString('hex');
       asking.set(word, answer);
       return {
         env: {
-          SSH_ASKPASS: platform === 'win32' ? node : program,
+          ...started,
           SSH_ASKPASS_REQUIRE: 'force',
           // An ssh from before that was there asks this way when it has a display and no terminal.
           DISPLAY: process.env['DISPLAY'] ?? ':0',
           SCCODE_ASK: address,
           SCCODE_ASK_WORD: word,
-          ...(platform === 'win32' ? { ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: `--require ${JSON.stringify(helper)}` } : {}),
         },
         done: () => void asking.delete(word),
       };
