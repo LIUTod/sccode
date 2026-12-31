@@ -51,8 +51,8 @@ const said = (request: Asked): object | undefined => {
   if (kind === 'learn-stop') learning = (({ running: _, ...rest }) => rest)(learning!);
   if (kind === 'found-answer') {
     const its = grown!.found.find((one) => one.id === (request as unknown as { found: string }).found)!;
-    grown = { ...grown!, found: grown!.found.filter((one) => one !== its), limbs: yes ? [...grown!.limbs, limb('taken', { name: its.name })] : grown!.limbs };
-    return { tree: grown };
+    grown = { ...grown!, found: grown!.found.filter((one) => one !== its), limbs: yes ? [...grown!.limbs, limb('taken', { name: 'shot-after-release' })] : grown!.limbs };
+    return { tree: grown, ...(yes ? { became: 'taken' } : {}) };
   }
   if (kind.startsWith('learn') || kind === 'watch-drop') return learning === undefined ? undefined : { learning };
   return {};
@@ -314,11 +314,11 @@ describe('the page of learning', () => {
   it('what could not be done is told by what it was, with why in the window’s words', async () => {
     const [{ getState }, { answerFound, backLimb, cutLimb, dropWatch, learnNow, setLearning, stopLearning }] = await Promise.all([import('./store.ts'), import('./evolve.ts')]);
     await open('keep');
-    const told = async (kind: string, why: string, does: () => Promise<boolean>): Promise<unknown> => {
+    const told = async (kind: string, why: string, does: () => Promise<unknown>): Promise<unknown> => {
       refuses = { [kind]: why };
       const done = does();
       await settle();
-      expect(await done).toBe(false);
+      expect([false, undefined]).toContain(await done);
       const { problem } = getState();
       return [problem?.what, problem?.why, problem?.raw];
     };
@@ -366,6 +366,11 @@ describe('a way found, on the workbench', () => {
     expect([all('h3').map((one) => one.textContent), place.querySelector('.ev-pages button')!.textContent, all('.ev-sum dt').map((one) => one.textContent)]).toEqual([['建议'], '页面截图', ['来源']]);
     await press(button('采用'));
     expect([kinds('found-answer'), all('.g-offer').map((one) => one.textContent)]).toEqual([['found-answer'], ['已采用：发布后自动截图查看']]);
+    // The skill it became has a name of its own.
+    const { grove } = await import('./evolve.ts');
+    grove.set({ wanted: undefined });
+    await press(button('查看'));
+    expect(grove.get().wanted).toBe('taken');
   });
 
   it('is nothing where nothing was found, or the service knows of none', async () => {

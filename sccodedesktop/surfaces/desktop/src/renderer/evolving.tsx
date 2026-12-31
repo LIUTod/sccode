@@ -49,11 +49,11 @@ export function UsedLimbs({ id }: { readonly id: string }) {
   ));
 }
 
-function Found({ found, onAnswer }: { readonly found: FoundView; readonly onAnswer: (yes: boolean) => void }) {
+function Found({ found, onAnswer }: { readonly found: FoundView; readonly onAnswer: (yes: boolean, became?: string) => void }) {
   const busy = evolve.use((now) => now.busy);
   const { id, name, why, project, from, session } = found;
   const sides = beforeAfter(found);
-  const answer = (yes: boolean): void => void answerFound(id, yes).then((done) => done && onAnswer(yes));
+  const answer = (yes: boolean): void => void answerFound(id, yes).then((done) => done !== undefined && onAnswer(yes, done.became));
   return (
     <li className="g-offer" data-found={id}>
       <p className="g-task" title={bare(name)}>
@@ -102,8 +102,7 @@ export function useFound(): { readonly any: boolean; readonly rows: ReactNode } 
   const connected = useStore((state) => state.connected);
   useEvolving('tree', connected);
   const found = evolve.use((now) => now.tree?.found);
-  const limbs = evolve.use((now) => now.tree?.limbs);
-  const [answered, setAnswered] = useState<{ readonly found: FoundView; readonly yes: boolean } | undefined>();
+  const [answered, setAnswered] = useState<{ readonly found: FoundView; readonly yes: boolean; readonly became: string | undefined } | undefined>();
   const open = (found ?? []).filter((one) => one.id !== answered?.found.id);
   return {
     any: open.length > 0 || answered !== undefined,
@@ -113,14 +112,14 @@ export function useFound(): { readonly any: boolean; readonly rows: ReactNode } 
           <li className="g-offer taken" role="status">
             <span>{answered.yes ? t('已采用：{name}', { name: bare(answered.found.name) }) : t('已忽略：{name}', { name: bare(answered.found.name) })}</span>
             {answered.yes ? (
-              <button type="button" className="link" onClick={() => showLimb(limbs?.find((one) => one.id === answered.found.id || one.name === answered.found.name)?.id)}>
+              <button type="button" className="link" onClick={() => showLimb(answered.became)}>
                 {t('查看')}
               </button>
             ) : null}
           </li>
         )}
         {open.map((one) => (
-          <Found key={one.id} found={one} onAnswer={(yes) => setAnswered({ found: one, yes })} />
+          <Found key={one.id} found={one} onAnswer={(yes, became) => setAnswered({ found: one, yes, became })} />
         ))}
       </>
     ),

@@ -98,9 +98,9 @@ export function useEvolving(part: Part, connected: boolean): void {
   }, [part, connected]);
 }
 
-/** Asks the host to do something, its button waiting; `undone`: what is said at the top when it could not. */
-async function doing(what: string, request: Asking, undone: string): Promise<boolean> {
-  if (evolve.get().busy !== undefined) return false;
+/** Asks the host to do something, its button waiting: what it answered, once it is done. `undone`: what is said at the top when it could not. */
+async function asking(what: string, request: Asking, undone: string): Promise<Response | undefined> {
+  if (evolve.get().busy !== undefined) return undefined;
   evolve.set({ busy: what });
   const answer = await actions.ask(request);
   const problem = failure(answer);
@@ -108,8 +108,10 @@ async function doing(what: string, request: Asking, undone: string): Promise<boo
   take(answer);
   await fetchAll();
   evolve.set({ busy: undefined });
-  return problem === undefined;
+  return problem === undefined ? answer : undefined;
 }
+/** Whether it was done. */
+const doing = async (what: string, request: Asking, undone: string): Promise<boolean> => (await asking(what, request, undone)) !== undefined;
 
 export const cutLimb = (limb: string): Promise<boolean> => doing(limb, { kind: 'limb-cut', limb }, t('未能裁剪'));
 export const backLimb = (limb: string): Promise<boolean> => doing(limb, { kind: 'limb-back', limb }, t('未能恢复'));
@@ -117,7 +119,11 @@ export const setLearning = (change: { readonly on?: boolean; readonly web?: bool
 export const learnNow = (): Promise<boolean> => doing('learn', { kind: 'learn-now' }, t('未能开始学习'));
 export const stopLearning = (): Promise<boolean> => doing('learn', { kind: 'learn-stop' }, t('未能停止学习'));
 export const dropWatch = (watch: string): Promise<boolean> => doing(watch, { kind: 'watch-drop', watch }, t('未能移除'));
-export const answerFound = (found: string, yes: boolean): Promise<boolean> => doing(found, { kind: 'found-answer', found, yes }, yes ? t('未能采用') : t('未能忽略'));
+/** Undefined: it could not be. `became`: the branch a way taken is now. */
+export async function answerFound(found: string, yes: boolean): Promise<{ readonly became?: string | undefined } | undefined> {
+  const answer = await asking(found, { kind: 'found-answer', found, yes }, yes ? t('未能采用') : t('未能忽略'));
+  return answer === undefined ? undefined : 'became' in answer ? { became: answer.became } : {};
+}
 
 /** The tokens it may use in a day; answers why it could not be changed. */
 export async function setDayCap(cap: number): Promise<string | undefined> {

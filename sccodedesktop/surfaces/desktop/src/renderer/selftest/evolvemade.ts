@@ -152,7 +152,7 @@ function answer(request: Asked): object | undefined {
     case 'found-answer': {
       const its = tree!.found.find((one) => one.id === request.found)!;
       made.tree = { ...tree!, found: tree!.found.filter((one) => one !== its), limbs: request.yes ? [limb(its.id, 'skill', its.name, 0, { state: 'trying', uses: { count: 0 }, ...(its.project === undefined ? {} : { project: its.project }) }), ...tree!.limbs] : tree!.limbs };
-      return { tree: made.tree };
+      return { tree: made.tree, ...(request.yes ? { became: its.id } : {}) };
     }
     case 'learning':
       return learning === undefined ? refused(request.kind) : { learning };
