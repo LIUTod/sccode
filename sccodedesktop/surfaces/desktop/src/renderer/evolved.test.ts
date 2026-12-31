@@ -33,6 +33,7 @@ const said = (request: Asked): object | undefined => {
   if (kind === 'growth-steps') return { steps: [], more: false };
   if (kind === 'notes-kept') return { noted: [] };
   if (kind === 'sessions' || kind === 'projects') return { [kind]: [] };
+  if (kind === 'open') return { session: request.session, lines: [], running: false, mode: 'ask', model: 'main (m)', window: 1000 };
   if (kind === 'tree') return grown === undefined ? undefined : { tree: grown };
   if (kind === 'limb') return grown === undefined ? undefined : { limb: details[of] ?? { id: of, from: [] } };
   if (kind === 'limb-cut' || kind === 'limb-back') {
@@ -233,6 +234,24 @@ describe('the page of learning', () => {
     expect(place.querySelector('.ev-now')!.textContent).toBe('正在使用电池，接通电源后开始。');
     await press(button('移除'));
     expect([kinds('watch-drop'), all('.part-none').map((one) => one.textContent)]).toEqual([['watch-drop'], ['暂无。反复出错的步骤和重复提出的要求会列在此处。']]);
+  });
+
+  it('today’s did not come to its end: the way to its session, and no word of the models', async () => {
+    const [night] = learning!.runs;
+    learning = { ...learning!, waits: 'failed', runs: [{ ...night!, session: 'S-broke', made: [], ended: 'failed' }, night!] };
+    await open('keep');
+    expect(place.querySelector('.ev-now')!.textContent).toBe('今天的学习未完成，明天自动重试。打开会话');
+    await press(place.querySelector('.ev-now button'));
+    expect(asked.filter((one) => one.kind === 'open').map((one) => one.session)).toEqual(['S-broke']);
+  });
+
+  it('no model it could learn with: the way to the one that new sessions, and so its own, go by', async () => {
+    learning = { ...learning!, waits: 'model' };
+    await open('keep');
+    expect(place.querySelector('.ev-now')!.textContent).toBe('没有可用的模型。更换模型');
+    await press(place.querySelector('.ev-now button'));
+    const { nav } = await import('./settings/nav.ts');
+    expect(nav.get()).toMatchObject({ section: 'models', row: 'defaultModel' });
   });
 
   it('a service that does not learn: the notes are looked after as before', async () => {

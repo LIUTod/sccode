@@ -2,6 +2,7 @@
 
 import type { FoundView, LearningView, LearntView, LimbDetail, LimbKind, LimbProof, LimbSource, LimbState, LimbView, RedoneTask, RunCount, WatchView } from '@sccode/session/protocol';
 
+import { amountIn, amountOf } from './amounts.ts';
 import { projectName } from './foldername.ts';
 import { phrase, sentences, t } from './i18n.ts';
 import { tokens } from './meters.ts';
@@ -121,15 +122,20 @@ export function learntWords({ made, dropped, tokens: spent, ended }: LearntView)
 const WAITS: Readonly<Record<NonNullable<LearningView['waits']>, string>> = {
   battery: phrase('正在使用电池，接通电源后开始。'),
   power: phrase('无法确定是否接通电源，不会自动开始。'),
-  busy: phrase('有会话正在进行，空闲后开始。'),
+  busy: phrase('有会话正在运行或等待处理，结束 20 分钟后开始。'),
   recent: phrase('距上次使用不足 20 分钟，满 20 分钟后开始。'),
-  nothing: phrase('暂无需要学习的内容。'),
-  spent: phrase('今天的用量已达到上限，明天继续。'),
+  nothing: phrase('暂无新增内容，有新增时开始。'),
+  spent: phrase('今天剩余的用量不足一次学习所需的 {n} token，明天继续。'),
   failed: phrase('今天的学习未完成，明天自动重试。'),
   model: phrase('没有可用的模型。'),
 };
 /** Why it does not begin by itself now. */
-export const waitsWords = (waits: LearningView['waits']): string | undefined => (waits === undefined ? undefined : t(WAITS[waits]));
+export const waitsWords = (waits: LearningView['waits'], least: number): string | undefined => (waits === undefined ? undefined : t(WAITS[waits], { n: amountIn(least) }));
+/** Why what is typed cannot be what it may use in a day: it is no number, or too few for it ever to begin. */
+export function capRefused(typed: string, least: number): string | undefined {
+  const cap = amountOf(typed);
+  return cap === undefined ? t('填写 token 数，例如 1,000,000') : cap < least ? t('每日上限至少为 {n} token，即一次学习所需的用量', { n: amountIn(least) }) : undefined;
+}
 
 const listed = (names: readonly string[]): string => names.map((name) => t('「{said}」', { said: name })).join('');
 /** Under an answer: what it used of what was learnt, and what it added; a note says so where it is kept. */

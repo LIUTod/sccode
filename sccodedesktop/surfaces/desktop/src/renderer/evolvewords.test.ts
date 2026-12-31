@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { LearntView, LimbProof, LimbView, RunCount, WatchView } from '@sccode/session/protocol';
+import type { LearningView, LearntView, LimbProof, LimbView, RunCount, WatchView } from '@sccode/session/protocol';
 
-import { beforeAfter, cutWords, kindsIn, learntWords, lineWords, lowOf, placeWords, proofRows, proofWords, usesWords, waitsWords, watchWords } from './evolvewords.ts';
+import { beforeAfter, capRefused, cutWords, kindsIn, learntWords, lineWords, lowOf, placeWords, proofRows, proofWords, usesWords, waitsWords, watchWords } from './evolvewords.ts';
 import { setPrefs } from './prefs.ts';
 
 afterEach(() => setPrefs({ language: 'zh' }));
@@ -104,8 +104,23 @@ describe('learning', () => {
     ]);
   });
 
-  it('why it waits, in a sentence; nothing while it does not', () => {
-    expect([waitsWords('battery'), waitsWords(undefined)]).toEqual(['正在使用电池，接通电源后开始。', undefined]);
+  it('why it waits, in a sentence that says what is so; nothing while it does not', () => {
+    const said = (waits: LearningView['waits']): string | undefined => waitsWords(waits, 60_000);
+    expect([said('battery'), said(undefined)]).toEqual(['正在使用电池，接通电源后开始。', undefined]);
+    expect((['busy', 'recent', 'nothing', 'spent', 'failed', 'model'] as const).map(said)).toEqual([
+      '有会话正在运行或等待处理，结束 20 分钟后开始。',
+      '距上次使用不足 20 分钟，满 20 分钟后开始。',
+      '暂无新增内容，有新增时开始。',
+      '今天剩余的用量不足一次学习所需的 6 万 token，明天继续。',
+      '今天的学习未完成，明天自动重试。',
+      '没有可用的模型。',
+    ]);
+    setPrefs({ language: 'en' });
+    expect(said('spent')).toBe('What is left of today’s limit is less than the 60K tokens one run needs; continues tomorrow.');
+  });
+
+  it('a limit with which it would never begin is not taken, and the least there can be is said', () => {
+    expect([capRefused('5 万', 60_000), capRefused('0', 60_000), capRefused('60,000', 60_000), capRefused('100 万', 60_000)]).toEqual(['每日上限至少为 6 万 token，即一次学习所需的用量', '填写 token 数，例如 1,000,000', undefined, undefined]);
   });
 });
 

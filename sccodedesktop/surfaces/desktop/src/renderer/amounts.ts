@@ -22,5 +22,7 @@ export function amountOf(typed: string): number | undefined {
 export const grouped = (n: number): string => n.toLocaleString('en-US');
 /** Whether an amount is the same number when it is shortened: 200,000 is, 200,400 is not. */
 export const isRound = (n: number): boolean => amountOf(tokens(n)) === n;
+/** Shortened, where that is the same number. */
+export const amountIn = (n: number): string => (isRound(n) ? tokens(n) : grouped(n));
 /** An amount somebody set, as it was set: it is no reading, and two of them are never said alike. */
-export const budgetWords = (budget: number): string => t('{n} token', { n: isRound(budget) ? tokens(budget) : grouped(budget) });
+export const budgetWords = (budget: number): string => t('{n} token', { n: amountIn(budget) });

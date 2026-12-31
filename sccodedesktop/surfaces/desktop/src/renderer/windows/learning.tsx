@@ -11,7 +11,7 @@ import type { LearningView } from '@sccode/session/protocol';
 import { amountOf, budgetWords, grouped, isRound } from '../amounts.ts';
 import { Switch } from '../controls.tsx';
 import { dropWatch, evolve, learnNow, setDayCap, setLearning, stopLearning } from '../evolve.ts';
-import { learntWords, waitsWords, watchWords } from '../evolvewords.ts';
+import { capRefused, learntWords, waitsWords, watchWords } from '../evolvewords.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { NEARLY, tokens } from '../meters.ts';
@@ -37,7 +37,7 @@ export function Switched({ act, name, note, under = false, off = false, children
 
 /** What it used today, and what it may in a day: that word is changed where it stands. */
 function DayCap({ learning }: { readonly learning: LearningView }) {
-  const { cap, spent } = learning;
+  const { cap, spent, least } = learning;
   const changes = useChanges();
   const over = spent >= cap;
   const set = (to: number): void => void changes.change({ word: 'cap', label: t('每日上限'), was: budgetWords(cap), now: budgetWords(to), back: () => setDayCap(cap) }, () => setDayCap(to));
@@ -52,7 +52,7 @@ function DayCap({ learning }: { readonly learning: LearningView }) {
             label: t('自行学习每天最多使用的 token'),
             shown: budgetWords(cap),
             typed: grouped(cap),
-            refuse: (typed) => (amountOf(typed) === undefined ? t('填写 token 数，例如 1,000,000') : undefined),
+            refuse: (typed) => capRefused(typed, least),
             onChange: (typed) => {
               const to = amountOf(typed);
               if (to !== undefined && to !== cap) set(to);
@@ -86,9 +86,9 @@ export function LearnKey() {
   ) : null;
 }
 
-/** How it stands: at work, with its session; or why it does not begin. */
+/** How it stands: at work, with its session; or why it does not begin, with the way to what that is about. */
 function Standing({ learning }: { readonly learning: LearningView }) {
-  const { running, waits } = learning;
+  const { running, waits, runs } = learning;
   if (running !== undefined)
     return (
       <div className="ev-now" role="status">
@@ -99,17 +99,23 @@ function Standing({ learning }: { readonly learning: LearningView }) {
         </button>
       </div>
     );
-  const why = waitsWords(waits);
+  const why = waitsWords(waits, learning.least);
   if (why === undefined) return null;
+  const broke = waits === 'failed' ? runs.find((one) => one.ended === 'failed') : undefined;
   return (
     <div className="ev-now" role="status">
       <i className={waits === 'model' ? 'dot hold' : 'dot unread'} aria-hidden="true" />
       <span>{why}</span>
       {waits === 'model' ? (
-        <button type="button" className="btn quiet small" onClick={() => openSettings('models', 'backgroundModel')}>
+        // Its sessions go by the default, as every new one does.
+        <button type="button" className="btn quiet small" onClick={() => openSettings('models', 'defaultModel')}>
           {t('更换模型')}
         </button>
-      ) : null}
+      ) : broke === undefined ? null : (
+        <button type="button" className="btn quiet small" onClick={() => void actions.open(broke.session)}>
+          {t('打开会话')}
+        </button>
+      )}
     </div>
   );
 }
