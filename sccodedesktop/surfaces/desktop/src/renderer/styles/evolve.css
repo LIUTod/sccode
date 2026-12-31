@@ -1,7 +1,7 @@
 /* what grew here as a tree, what it used under an answer, how it learns by itself */
 
 /* ---------- The tree: a trunk in the middle, a name at the end of every branch ---------- */
-.ev-page { display: grid; gap: 16px; width: 100%; max-width: 760px; }
+.ev-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: 100%; max-width: 760px; }
 .ev-head { display: grid; gap: 12px; }
 .ev-head > p { margin: 0; font-size: 13px; line-height: 20px; color: var(--fg-2); text-wrap: pretty; }
 .ev-sift { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }

@@ -62,7 +62,7 @@ export const walk: AreaWalk = {
     'evolve-empty': '第一天：只有樹根，說明會長出什麼', 'empty-said': '沒有篩選，沒有搜索', 'evolve-failed': '讀不到時說明，變化記錄照常打開', 'failed-record': '每次修改的記錄還在，可以撤銷',
     'evolve-light': '淺色', 'evolve-light-many': '淺色：大枝', 'evolve-light-learning': '淺色：自行學習', 'evolve-wall': '壁紙（深）上：同一張圖，沒有色塊', 'evolve-wall-learning': '壁紙（深）上：自行學習', 'evolve-wall-day': '壁紙（亮）上', 'evolve-wall-line': '壁紙（亮）上：回答下面的一行',
     'wall-one': '沒有卡片，沒有實色的塊', 'wall-readable': '字不低於 4.5 : 1',
-    'evolve-narrow': '480 寬', 'evolve-narrow-open': '480 寬：點開一條', 'evolve-narrow-learning': '480 寬：自行學習', 'narrow-fits': '沒有東西超出窗口',
+    'evolve-narrow': '480 寬', 'evolve-narrow-open': '480 寬：點開一條', 'evolve-narrow-learning': '480 寬：自行學習', 'evolve-least': '365 寬、英文', 'narrow-fits': '沒有東西超出窗口',
     'evolve-english': '英文', 'evolve-english-many': '英文：大枝和長的名字', 'evolve-english-learning': '英文：自行學習', 'evolve-windows': 'Windows 的樣子', 'evolve-still': '減少動態效果：直接出現', 'still-none': '樹上沒有動畫',
   },
   async run({ step, failed }) {
@@ -193,6 +193,11 @@ export const walk: AreaWalk = {
       await step('evolve-english', [['narrow-fits', fits], ['tree-stands', standing], look('tree-aligned')]);
       await learning();
       await step('evolve-english-learning', [['narrow-fits', fits], look('tree-aligned')]);
+      // The least width there is, in the language with the longest words.
+      await sizeTo(365);
+      await tree('tests');
+      await step('evolve-least', [['narrow-fits', fits], ['tree-stands', standing]]);
+      await sizeTo();
       setPrefs({ language });
       const platform = document.documentElement.dataset['platform'] ?? '';
       document.documentElement.dataset['platform'] = 'win32';
