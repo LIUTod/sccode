@@ -195,6 +195,23 @@ const THERE: Readonly<Record<string, Program>> = {
   },
 };
 
+/** Programs about the machine itself, whatever is asked of them that does not only look. */
+export const MACHINE: ReadonlySet<string> = new Set([
+  // As someone else.
+  'su', 'runuser', 'pkexec', 'visudo',
+  // Services, processes, containers.
+  'systemctl', 'service', 'invoke-rc.d', 'update-rc.d', 'initctl', 'rc-service', 'rc-update', 'chkconfig', 'supervisorctl', 'launchctl', 'monit', 'pm2', 'forever', 'kill', 'pkill', 'killall', 'fuser', 'reboot', 'shutdown', 'halt', 'poweroff', 'init', 'telinit',
+  'docker', 'docker-compose', 'podman', 'podman-compose', 'nerdctl', 'ctr', 'crictl', 'kubectl', 'helm', 'k3s', 'microk8s', 'minikube', 'lxc', 'virsh',
+  'nginx', 'apachectl', 'apache2ctl', 'httpd', 'a2ensite', 'a2dissite', 'a2enmod', 'a2dismod', 'phpenmod', 'phpdismod', 'caddy', 'haproxy', 'certbot', 'bt', 'mysqld', 'redis-server', 'rabbitmqctl', 'mongod', 'pg_ctl', 'pg_ctlcluster',
+  // Packages of the system.
+  'apt', 'apt-get', 'aptitude', 'dpkg', 'add-apt-repository', 'yum', 'dnf', 'rpm', 'zypper', 'apk', 'pacman', 'snap', 'flatpak', 'brew', 'port', 'softwareupdate', 'installer',
+  // What runs by itself, accounts, the network, disks, the kernel.
+  'crontab', 'at', 'batch', 'useradd', 'userdel', 'usermod', 'adduser', 'deluser', 'groupadd', 'groupdel', 'passwd', 'gpasswd', 'chpasswd', 'chsh', 'dscl',
+  'iptables', 'ip6tables', 'iptables-restore', 'nft', 'ufw', 'firewall-cmd', 'ip', 'ifconfig', 'route', 'nmcli', 'netplan', 'networksetup', 'pfctl', 'hostnamectl', 'timedatectl', 'localectl', 'sysctl', 'modprobe', 'insmod', 'rmmod', 'setenforce', 'semanage', 'update-alternatives', 'ldconfig',
+  'mount', 'umount', 'swapon', 'swapoff', 'mkswap', 'fdisk', 'parted', 'lvextend', 'lvremove', 'lvcreate', 'vgextend', 'resize2fs', 'fsck', 'diskutil',
+]);
+/** What works on a database: more than one project may keep theirs in it, and nothing brings a changed row back. */
+export const DATABASE: ReadonlySet<string> = new Set(['mysql', 'mariadb', 'mysqladmin', 'mysqlimport', 'psql', 'pg_restore', 'createdb', 'createuser', 'dropuser', 'mongosh', 'mongo', 'mongorestore', 'redis-cli', 'sqlcmd', 'clickhouse-client', 'cqlsh']);
 /** No option of a program takes the next word. */
 const NONE = /(?!)/;
 const INSPECT_TAKES = /^(?:-n|-f|--(?:tail|since|until|filter|format|type))$/;
@@ -221,6 +238,7 @@ const ON_ITS_SERVER: Readonly<Record<string, Program>> = {
   ...Object.fromEntries(['apachectl', 'apache2ctl', 'httpd'].map((program): [string, Program] => [program, { flags: /^-[tSvVlLM]$/, only: (words) => words.length === 1 && /^(?:-|configtest$)/.test(words[0]!.text) }])),
   pm2: { flags: /^--(?:nostream|raw|err|out|json|timestamp|lines=\d+)$/, takes: /^--lines$/, only: (words) => /^(?:list|ls|status|show|describe|jlist|prettylist|logs)$/.test(said(words, /^--lines$/)[0] ?? '') },
   supervisorctl: { takes: /^-c$/, only: (words) => said(words, /^-c$/)[0] === 'status' },
+  rabbitmqctl: { flags: /^-(?:[qs]|-(?:quiet|silent|longnames|no-table-headers|(?:node|timeout|vhost|formatter)=.*))$/, takes: /^(?:-[nptN]|--(?:node|timeout|vhost|formatter))$/, only: (words) => /^(?:list_\w+|status|cluster_status|version)$/.test(said(words, /^(?:-[nptN]|--(?:node|timeout|vhost|formatter))$/)[0] ?? '') },
   ufw: { only: ([does, ...more]) => does?.text === 'status' && more.every(({ text }) => /^(?:verbose|numbered)$/.test(text)) },
   ...Object.fromEntries(['iptables', 'ip6tables'].map((program): [string, Program] => [program, { flags: /^(?:-[LSnvx]+|--(?:list|list-rules|numeric|verbose|exact|line-numbers))$/, takes: /^(?:-t|--table)$/, only: (words) => words.some(({ text }) => /^(?:-[nvx]*[LS]|--list)/.test(text)) }])),
   // Its words may be cut short (`ip r a` adds one): only what is written out is known.

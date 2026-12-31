@@ -18,7 +18,7 @@ import { asWindows } from '../gitbash.ts';
 import { fedBy, HANDED, HANDED_NAME, lineOf, looksFor, NO_ONES, runsHanded, startsForEach, textFor, workedOut, type Line } from './handed.ts';
 import { hostAt, reachesOut, runThere } from './outward.ts';
 import { inside, real, writeVerdict, type Places } from './places.ts';
-import { commandsIn, programOf, startedIn, STARTERS, type Command, type Dialect, type Word } from './reading.ts';
+import { commandsIn, programOf, startedIn, STARTERS, STARTERS_THERE, type Command, type Dialect, type Word } from './reading.ts';
 import { takenAwayInWindows } from './windows.ts';
 
 export type DangerKind =
@@ -894,7 +894,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       const program = programOf(name);
       // `pnpm exec x`, `yarn dlx x`, `npm exec -- x`: x is what runs.
       const through = ['npm', 'pnpm', 'yarn', 'bun', 'uv', 'poetry', 'bundle', 'pipenv', 'rye', 'hatch'].includes(program) && words[1] !== undefined && ['exec', 'dlx', 'x', 'run'].includes(words[1].text) && (['exec', 'dlx', 'x'].includes(words[1].text) || ['uv', 'poetry', 'pipenv', 'rye', 'hatch'].includes(program));
-      const valued = STARTERS[program];
+      const valued = (ground.there === undefined ? STARTERS : STARTERS_THERE)[program];
       if (valued === undefined && !through) break;
       let next = through ? 2 : 1;
       while (next < words.length) {

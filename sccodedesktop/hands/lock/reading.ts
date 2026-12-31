@@ -562,15 +562,17 @@ export const STARTERS: Readonly<Record<string, ReadonlySet<string>>> = {
   uvx: new Set(['--from', '--with']),
   dotenv: new Set(['-e', '-c']),
 };
+/** On a server, one that only takes it out of the terminal as well. */
+export const STARTERS_THERE: typeof STARTERS = { ...STARTERS, setsid: new Set() };
 const SETS = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 /** A command as it is written, without the assignments before it and the programs that only start it; from one that is `until`, where one of them is. */
-export function startedIn(all: readonly Word[], until?: RegExp): readonly Word[] {
+export function startedIn(all: readonly Word[], until?: RegExp, starters = STARTERS): readonly Word[] {
   let words = all;
   while (words.length > 0 && SETS.test(words[0]!.text)) words = words.slice(1);
   for (;;) {
     const program = programOf(words[0]?.text ?? '');
-    const valued = STARTERS[program];
+    const valued = starters[program];
     if (valued === undefined || until?.test(program) === true) return words;
     let next = 1;
     while (next < words.length && (words[next]!.text.startsWith('-') || SETS.test(words[next]!.text))) next += valued.has(words[next]!.text) ? 2 : 1;

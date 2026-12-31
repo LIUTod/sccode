@@ -7,8 +7,8 @@
 
 import { assigned, MADE_THERE, valueOf } from './danger.ts';
 import { fedBy, lineOf, looksFor, NO_ONES, runsFetched, runsHanded, startsForEach, textFor, workedOut } from './handed.ts';
-import { asService, KEEPS_LOG, looksOnly, UNTOLD } from './looks.ts';
-import { commandsIn, programOf, startedIn, type Command, type Word } from './reading.ts';
+import { asService, DATABASE, KEEPS_LOG, looksOnly, MACHINE, UNTOLD } from './looks.ts';
+import { commandsIn, programOf, startedIn as begunIn, STARTERS_THERE, type Command, type Word } from './reading.ts';
 import { holdsKeys, keysNamed, pathOf, THEIR_KEYS, type KeysNamed } from './secrets.ts';
 
 export interface FarGround {
@@ -27,23 +27,6 @@ interface Mark {
   readonly fetched?: true;
 }
 
-/** Programs about the machine itself, whatever is asked of them that does not only look. */
-export const MACHINE: ReadonlySet<string> = new Set([
-  // As someone else.
-  'su', 'runuser', 'pkexec', 'visudo',
-  // Services, processes, containers.
-  'systemctl', 'service', 'initctl', 'rc-service', 'rc-update', 'chkconfig', 'supervisorctl', 'launchctl', 'monit', 'pm2', 'forever', 'kill', 'pkill', 'killall', 'fuser', 'reboot', 'shutdown', 'halt', 'poweroff', 'init', 'telinit',
-  'docker', 'docker-compose', 'podman', 'podman-compose', 'nerdctl', 'ctr', 'crictl', 'kubectl', 'helm', 'k3s', 'microk8s', 'minikube', 'lxc', 'virsh',
-  'nginx', 'apachectl', 'apache2ctl', 'httpd', 'a2ensite', 'a2dissite', 'a2enmod', 'a2dismod', 'caddy', 'haproxy', 'certbot', 'bt', 'mysqld', 'redis-server', 'mongod', 'pg_ctl', 'pg_ctlcluster',
-  // Packages of the system.
-  'apt', 'apt-get', 'aptitude', 'dpkg', 'add-apt-repository', 'yum', 'dnf', 'rpm', 'zypper', 'apk', 'pacman', 'snap', 'flatpak', 'brew', 'port', 'softwareupdate', 'installer',
-  // What runs by itself, accounts, the network, disks, the kernel.
-  'crontab', 'at', 'batch', 'useradd', 'userdel', 'usermod', 'adduser', 'deluser', 'groupadd', 'groupdel', 'passwd', 'chpasswd', 'chsh', 'dscl',
-  'iptables', 'ip6tables', 'iptables-restore', 'nft', 'ufw', 'firewall-cmd', 'ip', 'ifconfig', 'route', 'nmcli', 'netplan', 'networksetup', 'pfctl', 'hostnamectl', 'timedatectl', 'localectl', 'sysctl', 'modprobe', 'insmod', 'rmmod', 'setenforce', 'semanage', 'update-alternatives', 'ldconfig',
-  'mount', 'umount', 'swapon', 'swapoff', 'mkswap', 'fdisk', 'parted', 'lvextend', 'lvremove', 'lvcreate', 'vgextend', 'resize2fs', 'fsck', 'diskutil',
-]);
-/** What works on a database: more than one project may keep theirs in it, and nothing brings a changed row back. */
-const DATABASE: ReadonlySet<string> = new Set(['mysql', 'mariadb', 'mysqladmin', 'mysqlimport', 'psql', 'pg_restore', 'createdb', 'createuser', 'dropuser', 'mongosh', 'mongo', 'mongorestore', 'redis-cli', 'sqlcmd', 'clickhouse-client', 'cqlsh']);
 /** Statements that only ask. */
 const ASKS = /^\s*(?:select|show|describe|desc|explain|\\[dl]\S*|info|get|ping|keys|ttl|dbsize)\b/i;
 const CHANGES = /;\s*(?!\s*(?:select|show|describe|desc|explain)\b)\S|\binto\s+(?:out|dump)file\b/i;
@@ -83,6 +66,7 @@ const MOST_WAYS = 1_000;
 /** What a package manager installs for everyone on the machine. */
 const FOR_ALL = /^(?:-g|--global|--location=global)$/;
 
+const startedIn = (words: readonly Word[], until?: RegExp): readonly Word[] => begunIn(words, until, STARTERS_THERE);
 /** Whether a path there lies in another folder, or is it. */
 const isIn = (path: string, folder: string): boolean => path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`);
 
@@ -362,12 +346,46 @@ const onlyAsks = (program: string, texts: readonly string[], input: string | und
   const said = [...texts.filter((text, at) => !text.startsWith('-') && /^-(?:e|c|Q|q)$|^--(?:execute|command|query|eval)$/.test(texts[at - 1] ?? '')), ...texts.flatMap((text) => /^--(?:execute|command|query)=(.*)$/s.exec(text)?.[1] ?? []), ...(input === undefined ? [] : [input])];
   return said.length > 0 && said.every((one) => ASKS.test(one) && !CHANGES.test(one));
 };
-/** Package managers of a language, where they install for the whole machine. */
+/** What of a package manager only tells of what is there. */
+const TELLS = /^(?:ls|list|la|ll|root|bin|dir|prefix|outdated|view|info|show|why|explain|search|help)$/;
+type Does = (words: readonly string[], has: (option: RegExp) => boolean) => boolean;
+const KEEPS_VERSIONS: Does = ([does = '', what], has) => (/^(?:install|uninstall|update|upgrade)$/.test(does) && !has(/^(?:-l|-L|--list)$/)) || (/^(?:default|global|alias|self|toolchain|component|target)$/.test(does) && what !== undefined && !TELLS.test(what));
+/** What installs or sets something for the whole account or machine, by program: told by its words without its options, and by those. */
+const FOR_ACCOUNT: Readonly<Record<string, Does>> = {
+  git: (words, has) => {
+    const at = words.indexOf('config');
+    const [does = '', ...more] = words.slice(at + 1);
+    if (at < 0 || at > 1 || !has(/^--(?:global|system)$/) || has(/^(?:-l|--(?:get|list|show).*)$/) || /^(?:get|list)$/.test(does)) return false;
+    // A name alone is asked for.
+    return more.length > 0 || has(/^(?:-e|--(?:unset|remove|rename|edit).*)$/) || does === 'edit';
+  },
+  composer: (words, has) => (words[0] === 'global' && words[1] !== undefined && !/^(?:licenses|depends|about|status|diagnose|validate)$/.test(words[1]) && !TELLS.test(words[1])) || (words[0] === 'config' && has(/^(?:-g|--global)$/) && !has(/^(?:-l|--list)$/) && (words.length > 2 || has(/^--unset$/))) || /^self-?update$/.test(words[0] ?? ''),
+  cargo: ([does = ''], has) => /^(?:install|uninstall)$/.test(does) && !has(/^--(?:list|root)(?:=|$)/),
+  go: ([does, ...what], has) => (does === 'install' && what.some((one) => one.includes('@'))) || (does === 'env' && has(/^-[wu]$/)),
+  gem: ([does = '']) => /^(?:install|uninstall|update)$/.test(does),
+  pipx: ([does = '']) => /^(?:(?:re|un)?install|upgrade|(?:un)?inject|ensurepath)/.test(does),
+  uv: ([does = '', what = ''], has) => (/^(?:tool|python)$/.test(does) && /^(?:install|uninstall|upgrade)$/.test(what)) || (does === 'self' && what === 'update') || (does === 'pip' && has(/^--system$/)),
+  corepack: ([does = ''], has) => /^(?:enable|disable)$/.test(does) || has(/^--activate$/),
+  ...Object.fromEntries(['nvm', 'fnm', 'volta', 'asdf', 'sdk', 'rbenv', 'pyenv', 'rustup'].map((program) => [program, KEEPS_VERSIONS])),
+  hostname: ([name], has) => name !== undefined || has(/^(?:-[Fb]|--(?:file|boot))/),
+  // `MMDDhhmm…` sets the clock, unless it is a moment to be written out.
+  date: ([first = ''], has) => has(/^(?:-u?s|--set)(?:=|$)/) || (/^\d{8,12}(?:\.\d\d)?$/.test(first) && !has(/^-[rdfjv]/)),
+  tmux: (words) => words.slice(0, 2).some((word) => word.startsWith('kill-')),
+  screen: (_, has) => has(/^-X$/),
+};
+/** Package managers of a language and the like, where what they do is for the whole account or machine. */
 function programs(program: string, texts: readonly string[], line: string): boolean {
-  if (['npm', 'pnpm', 'bun', 'yarn'].includes(program)) return texts.some((text) => FOR_ALL.test(text)) || (program === 'yarn' && texts[0] === 'global');
+  const words = texts.filter((text) => !text.startsWith('-'));
+  const has = (option: RegExp): boolean => texts.some((text) => option.test(text));
+  const sets = (from: readonly string[]): boolean => from[0] === 'config' && /^(?:set|unset|delete|rm|edit)$/.test(from[1] ?? '');
   const pip = /^pip[\d.]*$/.test(program) ? texts : /^python[\d.]*$/.test(program) && texts[0] === '-m' && /^pip$/.test(texts[1] ?? '') ? texts.slice(2) : undefined;
-  if (pip !== undefined) return /^(?:install|uninstall)$/.test(pip[0] ?? '') && !/(?:^|[/\s.])(?:\.?venv|env)\/bin\/|\bactivate\b/.test(line);
-  return program === 'gem' && texts[0] === 'install';
+  if (pip !== undefined) return (/^(?:install|uninstall)$/.test(pip[0] ?? '') || sets(pip)) && !/(?:^|[/\s.])(?:\.?venv|env)\/bin\/|\bactivate\b/.test(line);
+  if (['npm', 'pnpm', 'bun', 'yarn'].includes(program)) {
+    const its = program === 'yarn' && words[0] === 'global' ? words.slice(1) : words;
+    if (has(FOR_ALL) || its !== words) return !TELLS.test(its[0] ?? '') && !(its[0] === 'config' && /^(?:get|list|ls)$/.test(its[1] ?? ''));
+    return (sets(words) || (program === 'npm' && words[0] === 'set')) ? !/--location[= ]project\b/.test(texts.join(' ')) : program === 'npm' && /^(?:link|ln)$/.test(words[0] ?? '');
+  }
+  return Object.hasOwn(FOR_ACCOUNT, program) && FOR_ACCOUNT[program]!(words, has);
 }
 
 /** One word as it is written, with the quotes and what is worked out in it. */

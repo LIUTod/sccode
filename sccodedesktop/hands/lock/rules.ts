@@ -10,9 +10,9 @@ import { dirname, relative, isAbsolute } from 'node:path';
 
 import type { Rule } from '@sccode/home/store';
 
-import { MACHINE } from './farrun.ts';
 import type { Action } from './lock.ts';
 import { isOwn } from './opened.ts';
+import { MACHINE } from './looks.ts';
 import { inside, real } from './places.ts';
 import { commandsIn, plainly, programOf, type Command, type Dialect } from './reading.ts';
 import { holding, holdsKeys } from './secrets.ts';
@@ -313,7 +313,7 @@ function headOf(command: string): string | undefined {
 const DOES_ITSELF = /^(?:su|runuser|pkexec|visudo|pkill|killall|reboot|shutdown|halt|poweroff|mysqld|redis-server|mongod|haproxy|a2(?:en|dis)(?:site|mod)|add-apt-repository|installer|at|batch|(?:user|group)(?:add|del|mod)|(?:add|del)user|passwd|chpasswd|chsh|iptables-restore|modprobe|insmod|rmmod|setenforce|ldconfig|mount|umount|swapon|swapoff|mkswap|lv(?:extend|remove|create)|vgextend|resize2fs|fsck)$/;
 /** Those that are told it by an option, or by a word behind something else: what they are given, as far as that. */
 const DOES_BY: Readonly<Record<string, RegExp>> = {
-  ...Object.fromEntries(['service', 'rc-service', 'chkconfig'].map((program) => [program, /^(?:--(?:status-all|list)|[\w@.:-]+ [a-z][\w-]*)(?= |$)/])),
+  ...Object.fromEntries(['service', 'rc-service', 'invoke-rc.d', 'update-rc.d', 'chkconfig'].map((program) => [program, /^(?:--(?:status-all|list)|[\w@.:-]+ [a-z][\w-]*)(?= |$)/])),
   ...Object.fromEntries(['iptables', 'ip6tables'].map((program) => [program, /^(?:-t \S+ |-w (?:\d+ )?|-[46] )*(?:-[ADIRLFZNXPESC]|--(?:append|delete|insert|replace|list|flush|zero|new-chain|delete-chain|policy|rename-chain|list-rules|check))(?= |$)/])),
   ...Object.fromEntries(['apachectl', 'apache2ctl', 'httpd'].map((program) => [program, /^(?:-k \w+|-[tSvVlLM]|[a-z][\w-]*)(?= |$)/])),
   ...Object.fromEntries(['dpkg', 'rpm', 'pacman', 'fuser', 'pfctl', 'networksetup', 'softwareupdate', 'update-alternatives'].map((program) => [program, /^--?[A-Za-z][\w-]*(?= |$)/])),
@@ -344,7 +344,7 @@ const TAKES_NEXT = /^(?:-[cfpHDMn]|--(?:file|project-name|project-directory|prof
 function headThere(command: string): string | undefined {
   const words = command.trim().split(/\s+/);
   let at = 0;
-  if (/^(?:sudo|doas)$/.test(words[0]!)) for (at = 1; words[at]?.startsWith('-') === true; ) at += /^-[ugUhpCrtTD]$/.test(words[at]!) ? 2 : 1;
+  if (/^(?:sudo|doas|setsid)$/.test(words[0]!)) for (at = 1; words[at]?.startsWith('-') === true; ) at += /^-[ugUhpCrtTD]$/.test(words[at]!) ? 2 : 1;
   const program = programOf(words[at] ?? '');
   const script = /\/(?:init|rc)\.d\//.test(words[at] ?? '');
   if (script) return /^[a-z][\w-]*$/.test(words[at + 1] ?? '') ? words.slice(0, at + 2).join(' ') : undefined;
