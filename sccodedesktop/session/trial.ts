@@ -29,7 +29,7 @@ import type { Hand, HandResult } from '@sccode/kernel';
 import { readNotes } from '@sccode/ruler/memory';
 
 import { FLOOR } from './floor.ts';
-import { holdsKey, saidByThem } from './notes.ts';
+import { holdsKey, lineMark, saidByThem } from './notes.ts';
 import { against, countOf, judged, marksOf, ofTheirOwn, personTurns, readTurns, timesIn, type PersonTurn, type TurnMark } from './turns.ts';
 
 /**
@@ -329,6 +329,15 @@ function changed(seed: string, { at, was, now }: LineChange): string | undefined
   return withRows(seed, rows.toSpliced(at, was === undefined ? 0 : 1, ...(now === undefined ? [] : [now])));
 }
 
+/** What the person did to a line, so that it is known as the same one with other words, and can be put back once it is out. */
+function keepChanged(home: Home, { at: row, was, now }: LineChange, at: string): void {
+  if (was !== undefined && now !== undefined) keepGrowth(home, { kind: 'reworded', at, of: 'rule', was: lineMark(was), now: lineMark(now) });
+  else if (was !== undefined && !holdsKey(was)) {
+    const before = rowsIn(seedNow(home))[row];
+    keepGrowth(home, { kind: 'cut', at, of: 'rule', by: 'person', line: was, ...(before === undefined || before.trim() === '' || holdsKey(before) ? {} : { before }) });
+  } else if (now !== undefined && !holdsKey(now) && readGrowth(home).some((line) => line.kind === 'cut' && line.of === 'rule' && line.line === now)) keepGrowth(home, { kind: 'cut-back', at, of: 'rule', line: now });
+}
+
 /**
  * The person changes one line of the seed: in use at once. Why not, when it cannot be; nothing is changed then. A trial
  * compares turns under one seed with those before it; with one more line they differ by more than what is on trial, and
@@ -348,6 +357,7 @@ export async function changeLine({ home, history, now }: SeedSetup, { at, was, n
   };
   const { made: not, change } = await ownChange(history, 'changes found before the person changed a line of the seed', make, (no) => (no === undefined ? 'the person changed the seed' : undefined));
   if (not !== undefined) return not;
+  keepChanged(home, { at, ...(was === undefined ? {} : { was }), ...(words === undefined ? {} : { now: words }) }, now().toISOString());
   if ((await judgeTrial(home, history, now)).kind !== 'none') return undefined;
   const when = now().toISOString();
   keepGrowth(home, { kind: 'seed', at: when, by: 'person', hash: seedHash(seedNow(home)), changed: when, ...(change === undefined ? {} : { change }) });

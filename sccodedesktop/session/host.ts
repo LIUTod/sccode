@@ -41,7 +41,7 @@ import { knowFolder } from './moved.ts';
 import { repositoriesThere } from './farrepository.ts';
 import { programsOf } from './programs.ts';
 import { goalFileIn, goalSaidIn } from './nextgoal.ts';
-import { setAside } from './notes.ts';
+import { openNotebook } from './notebook.ts';
 import { LONG, Openings } from './opening.ts';
 import { foldersTo, pathsOf, projectNotesFile } from './prompt.ts';
 import type { RepositoriesSetup } from './repository.ts';
@@ -578,6 +578,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     };
   };
 
+  const notebook = openNotebook(home, history, () => setup.now?.() ?? new Date());
   /** What the repositories sessions work in name, and what of it the person knows. */
   const ground = groundHere(setup.env === undefined ? {} : { env: async () => setup.env! });
   const repositoryThere = repositoriesThere(home, servers.forSessions.machine);
@@ -1656,18 +1657,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
           }
           case 'forget': {
             if (request.about === 'project' && request.project === undefined) throw new Error('say which project the note is about');
-            const path = request.about === 'project' ? projectNotesFile(home, request.project!) : join(home.notes, request.about === 'person' ? 'person.md' : 'self.md');
-            const take = (): void => {
-              const lines = existsSync(path) ? readFileSync(path, 'utf8').split('\n') : [];
-              const at = lines.findIndex((line) => line.trim() === request.line.trim() && line.trim() !== '');
-              if (at < 0) throw new Error('that note is not there any more');
-              lines.splice(at, 1);
-              writeFileSync(path, lines.join('\n'));
-              setAside(home, request.line, dayIn(setup.timeZone ?? localZone(), setup.now?.() ?? new Date()));
-            };
-            // The history keeps it: forgetting can be taken back.
-            const content = request.line.replace(/^- /, '').split(' · ')[2] ?? request.line;
-            await history.own('changes found before a note was taken out', take, `the person forgot (${request.about}): ${content}`);
+            await notebook.takeOut(request.about, request.project, request.line, dayIn(setup.timeZone ?? localZone(), setup.now?.() ?? new Date()));
             tell({ notice: 'notes' });
             return { id, ok: true };
           }

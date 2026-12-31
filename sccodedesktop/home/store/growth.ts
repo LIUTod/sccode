@@ -96,8 +96,8 @@ export interface AsideLine {
   readonly used: TurnCount;
   readonly others: TurnCount;
   readonly against?: readonly Against[];
-  /** Its scripts did not work, turn after turn; without it, the turns that used it went clearly worse. */
-  readonly why?: 'broke';
+  /** Its scripts did not work, turn after turn; or earlier tasks, done again with it, went worse. Without it, the turns that used it went clearly worse. */
+  readonly why?: 'broke' | 'redone';
   /** The version that did harm, by the history's change that left it. */
   readonly version?: string;
   /** The version in use again instead of it, and the change that put it back. */
@@ -127,12 +127,52 @@ export interface LearningLine {
   readonly by: 'app' | 'person';
 }
 
+/** A note, or a line of the standing instructions (`rule`), taken out: kept here as it stood, so that it can be put back there. */
+export interface CutLine {
+  readonly kind: 'cut';
+  readonly at: string;
+  readonly of: 'note' | 'rule';
+  readonly by: 'person' | 'agent';
+  readonly line: string;
+  /** For a note: which notes it stood in, and of which project. */
+  readonly about?: 'person' | 'self' | 'project';
+  readonly project?: string;
+  /** The line it stood before. */
+  readonly before?: string;
+  readonly why?: string;
+}
+
+/** A skill written by a learning session that had read pages, once that session ended: this version is in the history, the folder is as it was before, and the person is asked whether it is to be used. */
+export interface FoundLine {
+  readonly kind: 'found';
+  readonly at: string;
+  readonly id: string;
+  readonly session: string;
+  /** Its folder in the home's skills; its name and what it says it is for. */
+  readonly skill: string;
+  readonly name: string;
+  readonly why: string;
+  readonly version: string;
+  /** What it holds, as one mark (`session/proof.ts`): how it did in a redo is asked by that. */
+  readonly mark?: string;
+  readonly project?: string;
+  readonly pages: readonly { readonly title: string; readonly url: string }[];
+}
+
 export type GrowthLine =
   | TrialLine
   | VerdictLine
   | AsideLine
   | OfferLine
   | LearningLine
+  | CutLine
+  /** Written after pages were read: not in use while that session runs. */
+  | { readonly kind: 'held'; readonly at: string; readonly session: string; readonly skill: string }
+  | FoundLine
+  | { readonly kind: 'found-answer'; readonly at: string; readonly found: string; readonly yes: boolean }
+  | { readonly kind: 'cut-back'; readonly at: string; readonly of: CutLine['of']; readonly line: string }
+  /** Other words for a note or a line of the standing instructions: it is the same one (`session/tree.ts`, by the digests of its lines). */
+  | { readonly kind: 'reworded'; readonly at: string; readonly of: CutLine['of']; readonly was: string; readonly now: string }
   /** The person wants this thing of the account looked at no more (`session/friction.ts`), unless it happens anew. */
   | { readonly kind: 'watch-dropped'; readonly at: string; readonly watch: string }
   /** The seed found other than the program left it: the person changed it (`changed`: when the file says); `app`: as it came; `unknown`: `found` so after a turn. */
@@ -160,9 +200,11 @@ export interface Growth {
   readonly settled: string;
   /** By skill, what was set aside and still is, or is back as it was before (`former`). */
   readonly aside: ReadonlyMap<string, AsideLine>;
+  /** Skills written after pages were read, by a session that has not ended: not in use. */
+  readonly held: ReadonlySet<string>;
 }
 
-const KINDS: ReadonlySet<string> = new Set(['trial', 'verdict', 'aside', 'offer', 'seed', 'refused', 'paused', 'going', 'answer', 'put-back', 'learning', 'watch-dropped']);
+const KINDS: ReadonlySet<string> = new Set(['trial', 'verdict', 'aside', 'offer', 'seed', 'refused', 'paused', 'going', 'answer', 'put-back', 'learning', 'watch-dropped', 'cut', 'cut-back', 'reworded', 'held', 'found', 'found-answer']);
 
 /** Where it stands, from its lines in order. */
 export function growthOf(lines: readonly GrowthLine[]): Growth {
@@ -172,6 +214,7 @@ export function growthOf(lines: readonly GrowthLine[]): Growth {
   let seed: string | undefined;
   let settled = '';
   const aside = new Map<string, AsideLine>();
+  const held = new Set<string>();
   const began = new Map<string, string>();
   for (const line of lines) {
     switch (line.kind) {
@@ -214,11 +257,17 @@ export function growthOf(lines: readonly GrowthLine[]): Growth {
       case 'put-back':
         aside.delete(line.skill);
         break;
+      case 'held':
+        held.add(line.skill);
+        break;
+      case 'found':
+        held.delete(line.skill);
+        break;
       default:
         break;
     }
   }
-  return { drafting, ...(since === undefined ? {} : { since }), back, ...(seed === undefined ? {} : { seed }), settled, aside };
+  return { drafting, ...(since === undefined ? {} : { since }), back, ...(seed === undefined ? {} : { seed }), settled, aside, held };
 }
 
 export const growthFile = (home: Home): string => join(home.root, 'growth.jsonl');

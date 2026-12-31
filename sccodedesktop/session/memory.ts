@@ -4,11 +4,12 @@
  */
 
 import { NOTE_KINDS, readNote, type Line } from '@sccode/home/format';
-import { ownChange, type History, type Home } from '@sccode/home/store';
+import { keepGrowth, ownChange, type History, type Home } from '@sccode/home/store';
 import { toGate, type Disk, type Lock, type Opened, type Places } from '@sccode/hands';
 import type { Hand, HandResult } from '@sccode/kernel';
 
-import { checkNote, keepNote, letGo, linesOfNote, NOTE_CHARACTERS, notesFileOf, squash, type About } from './notes.ts';
+import { copyAt } from './copies.ts';
+import { aboutOf, checkNote, holdsKey, keepNote, letGo, linesOfNote, NOTE_CHARACTERS, notesFileOf, squash, type About } from './notes.ts';
 
 export interface MemorySetup {
   readonly home: Home;
@@ -19,6 +20,7 @@ export interface MemorySetup {
   /** Today's date as the person's calendar has it: `2026-12-17`. */
   readonly today: () => string;
   readonly history?: History;
+  readonly now?: () => Date;
   /** The lock's places: the files a fact about the project rests on are read as the read hand would read them. */
   readonly places?: Places;
   /** Where they are read, when the project is not on this computer. */
@@ -89,7 +91,7 @@ export function rememberHand(setup: MemorySetup): Hand {
  * wrote, or corrected it in, is theirs: they are asked. Nothing is lost by it: the line goes where tidying puts those it
  * retires, and the history takes the change back.
  */
-export function dropHand(setup: Pick<MemorySetup, 'home' | 'project' | 'history' | 'ready'> & { readonly lock: Lock }): Hand {
+export function dropHand(setup: Pick<MemorySetup, 'home' | 'project' | 'history' | 'now' | 'ready'> & { readonly lock: Lock }): Hand {
   return {
     name: 'note.drop',
     description: 'Take out a note that no longer holds. The person sees it and can put it back; one they wrote, or a correction of theirs, goes only with their yes.',
@@ -114,6 +116,8 @@ export function dropHand(setup: Pick<MemorySetup, 'home' | 'project' | 'history'
       if (ctx.signal.aborted) return { ok: false, text: 'Not dropped: stopped before it began.' };
       // What changed by hand and was not kept yet is a change of its own: taking this one back leaves it.
       const { made } = await ownChange(setup.history, 'changes found before a note was let go', () => letGo(setup.home, found), (went) => (went ? `note.drop (${readNote(found[0]!.row)?.kind ?? 'note'}): ${text} (${squash(why)})` : undefined));
+      const at = (setup.now?.() ?? new Date()).toISOString();
+      if (made) for (const { file, row } of found) if (!holdsKey(row)) keepGrowth(setup.home, { kind: 'cut', at, of: 'note', by: 'agent', line: row.trim(), ...aboutOf(setup.home, file, copyAt(setup.home, setup.project)?.of ?? setup.project), ...(holdsKey(why) ? {} : { why: squash(why) }) });
       return made ? { ok: true, text: `Let go: no later session is told it.\n${found.map(({ row }) => row.trimEnd()).join('\n')}` } : { ok: false, text: 'Not dropped: it was changed meanwhile.' };
     },
   };

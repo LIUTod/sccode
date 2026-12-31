@@ -48,6 +48,8 @@ interface Told {
   readonly failed: readonly FailedStep[];
   /** For a member's: the turn of the lead's it worked in. */
   readonly within?: { readonly session: string; readonly turn: number };
+  /** The last turn there is, whoever began it, and the skills it used. */
+  readonly lastTurn?: { readonly turn: number; readonly used: readonly string[] };
   /** The record's last moment. */
   readonly last: string;
 }
@@ -89,7 +91,7 @@ function toldBy(lines: readonly Line[], id: string, marker: string): Told {
             return { ...one, session: id, project: belongsTo(head), at: its?.began ?? '', endedAt: its?.ended ?? '', words: its?.words ?? '', plain: its?.plain ?? false, opening: one.after === 0 && head.from === null, used: usedIn(one.turn) };
           });
   const within = head?.parent === undefined || head.parent === null ? undefined : { session: head.parent.session, turn: Number(/^c(\d+)\./.exec(head.parent.call)?.[1] ?? 0) };
-  return { project: head === undefined ? '' : belongsTo(head), turns, wrote, ran, failed: failedSteps(lines), ...(within === undefined ? {} : { within }), last: lines.at(-1)?.at ?? '' };
+  return { project: head === undefined ? '' : belongsTo(head), turns, wrote, ran, failed: failedSteps(lines), ...(at.size === 0 ? {} : { lastTurn: { turn: [...at.keys()].at(-1)!, used: usedIn([...at.keys()].at(-1)!) } }), ...(within === undefined ? {} : { within }), last: lines.at(-1)?.at ?? '' };
 }
 
 const kept = new Map<string, { readonly mark: string; readonly told: Told }>();
@@ -219,6 +221,8 @@ export function stepsFailed(home: Home, since: string, except: ReadonlySet<strin
     .sort((a, b) => a.at.localeCompare(b.at));
 }
 
+/** The last turn of a session, whoever began it, and the skills it used. */
+export const lastTurnIn = (home: Home, session: string): { readonly turn: number; readonly used: readonly string[] } | undefined => told(home, session).lastTurn;
 /** One of the person's turns, by its session and number. */
 export const turnOf = (home: Home, session: string, turn: number): PersonTurn | undefined => told(home, session).turns.find((one) => one.turn === turn);
 

@@ -4,7 +4,15 @@
  * learning sccode does by itself, which the person switches on and off, sees and stops.
  */
 
+import { readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { growthFile, localZone } from '@sccode/home/store';
 import type { RedoneTask, RunCount } from '@sccode/ruler/redo';
+
+import { skillFolders } from '../skills.ts';
+import { branchesOf, limbsIn, treeView, type Branch, type TreeSetup } from '../tree.ts';
+import type { HostArea, HostParts } from './kit.ts';
 
 export type { RedoneTask, RunCount };
 
@@ -131,3 +139,94 @@ export type Answers =
 export type Notices =
   /** A branch came, changed or went; learning began, ended or was switched. Ask again. */
   { readonly notice: 'learning' };
+
+/** What of the host it goes by. */
+export type LearningParts = Pick<HostParts, 'home' | 'history' | 'book' | 'now' | 'tell' | 'summary'> & { readonly setup: Pick<HostParts['setup'], 'timeZone'> };
+
+export function learning(parts: LearningParts): HostArea<Requests, Answers> {
+  const { home, history, now } = parts;
+  const titles = new Map<string, string | undefined>();
+  const titleOf = (session: string): string | undefined => {
+    if (!titles.has(session)) {
+      try {
+        titles.set(session, parts.summary(session).title);
+      } catch {
+        titles.set(session, undefined);
+      }
+    }
+    return titles.get(session);
+  };
+  const tree: TreeSetup = { home, history, book: parts.book, now, zone: parts.setup.timeZone ?? localZone(), titleOf };
+  const branches = (): Promise<Branch[]> => {
+    titles.clear();
+    return branchesOf(tree);
+  };
+  const branch = async (limb: string): Promise<Branch> => {
+    const found = (await branches()).find((one) => one.view.id === limb);
+    if (found === undefined) throw new Error('that is not there any more');
+    return found;
+  };
+
+  /** What the tree is read from, by when each file was last written: another mark, and it may be another tree. */
+  const markOf = (): string => {
+    const notes = (folder: string): string[] => {
+      try {
+        return readdirSync(folder).filter((name) => name.endsWith('.md')).map((name) => join(folder, name));
+      } catch {
+        return [];
+      }
+    };
+    const files = [growthFile(home), home.seed, ...notes(home.notes), ...notes(join(home.notes, 'projects')), join(home.root, 'schedules.json'), join(home.root, 'skill-settings'), home.skills, ...skillFolders(home.skills).map((folder) => join(folder, 'SKILL.md'))];
+    return files.map((file) => ((stat) => (stat === undefined ? '-' : `${String(stat.size)} ${String(stat.mtimeMs)}`))(statSync(file, { throwIfNoEntry: false }))).join(',');
+  };
+  /** The tree as the last face that asked saw it: only then is it told that it changed. */
+  let shown: string | undefined;
+  const tellIfChanged = (): void => {
+    if (shown === undefined) return;
+    const mark = markOf();
+    if (mark === shown) return;
+    shown = mark;
+    parts.tell({ notice: 'learning' });
+  };
+
+  return {
+    kinds: ['tree', 'limb', 'limb-cut', 'limb-back', 'limbs-of'],
+
+    async handle(request) {
+      switch (request.kind) {
+        case 'tree': {
+          const all = await branches();
+          shown = markOf();
+          return { tree: treeView(home, all) };
+        }
+        case 'limb': {
+          const one = await branch(request.limb);
+          return { limb: { id: request.limb, ...one.more() } };
+        }
+        case 'limb-cut':
+        case 'limb-back': {
+          const { view, cut, back } = await branch(request.limb);
+          const act = request.kind === 'limb-cut' ? cut : back;
+          if (act === undefined) throw new Error(request.kind === 'limb-back' ? 'it cannot be put back here' : view.state === 'cut' ? 'it is not in use already' : 'it cannot be taken out here');
+          await act();
+          // What shows the notes, the seed, the skills or the schedules shows this too.
+          parts.tell(view.kind === 'note' ? { notice: 'notes' } : view.kind === 'schedule' ? { notice: 'schedules-changed' } : { notice: 'growth' });
+          const all = await branches();
+          shown = markOf();
+          parts.tell({ notice: 'learning' });
+          return { tree: treeView(home, all) };
+        }
+        case 'limbs-of':
+          return { limbs: limbsIn(home, await branches(), request.session) };
+        default:
+          throw new Error(`there is no request ${request.kind}`);
+      }
+    },
+
+    beat: () => tellIfChanged(),
+
+    heard(_session, event) {
+      if (event.kind === 'turn' && !event.running) tellIfChanged();
+    },
+  };
+}

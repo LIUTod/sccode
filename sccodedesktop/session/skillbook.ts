@@ -65,6 +65,8 @@ export interface SkillGone extends SkillVersionView {
   readonly skill: string;
 }
 
+/** The words what a learning session wrote from pages is put by with, until the person says yes: its folder is as it was before. */
+export const waitsForYes = (skill: string): string => `the skill ${skill} waits for the person's yes`;
 /** Who made a change to a skill, from the words it was kept with (`home/store/history.ts`). */
 function madeBy(message: string): VersionBy | undefined {
   if (message.startsWith('the person installed the skill ')) return 'installed';
@@ -154,7 +156,7 @@ export function openSkillBook({ home, history, user, confined }: SkillBookSetup)
       kept: problem === undefined,
       ...(problem === undefined ? {} : { problem }),
       confined,
-      gone: [...versions].flatMap(([folder, all]) => (all[0]?.gone === true && all[1] !== undefined && all[1].gone !== true ? [{ ...versionView(all[0]), skill: folder.slice('skills/'.length), id: all[1].id }] : [])).sort((a, b) => b.at.localeCompare(a.at)).slice(0, LISTED),
+      gone: [...versions].flatMap(([folder, all]) => (all[0]?.gone === true && madeBy(all[0].message) !== 'app' && all[1] !== undefined && all[1].gone !== true ? [{ ...versionView(all[0]), skill: folder.slice('skills/'.length), id: all[1].id }] : [])).sort((a, b) => b.at.localeCompare(a.at)).slice(0, LISTED),
       skillList: skills.map((one): SkillView => {
         const own = one.place === 'home' ? skillKey(home, one.folder) : undefined;
         const all = versions.get(own ?? '') ?? [];

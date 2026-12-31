@@ -37,7 +37,7 @@ export const asideTitle = ({ skill, former }: Pick<AsideView, 'skill' | 'former'
 
 /** What was held against a skill of the agent's when it was taken out of use. */
 export const harmWords = ({ why, used, against }: Pick<AsideView, 'why' | 'used' | 'against'>): string =>
-  why === 'broke' ? t('脚本连续 {n} 轮出错', { n: against.length }) : t('使用该技能的 {n} 轮中，撤销、停止或纠正 {bad} 次', { n: used.turns, bad: used.bad });
+  why === 'broke' ? t('脚本连续 {n} 轮出错', { n: against.length }) : why === 'redone' ? t('重做之前的任务时，使用该技能的结果更差') : t('使用该技能的 {n} 轮中，撤销、停止或纠正 {bad} 次', { n: used.turns, bad: used.bad });
 
 /** Where a skill of the agent's stands; undefined once it was used often enough and nothing is wrong. */
 export function trialWords({ used, of, broke }: Pick<SkillTrialView, 'used' | 'of' | 'broke'>): string | undefined {

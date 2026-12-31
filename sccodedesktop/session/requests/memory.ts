@@ -77,7 +77,7 @@ export function memory(parts: HostParts): HostArea<Requests, Answers> {
     isMember: (id) => parts.leadOf(id) !== undefined,
     kept: () => parts.tell({ notice: 'notes' }),
   });
-  const notebook = openNotebook(parts.home, parts.history);
+  const notebook = openNotebook(parts.home, parts.history, parts.now);
   const today = (): string => dayIn(timeZone, parts.now());
   /** A session's name; undefined when it is gone. */
   const nameOf = (id: string): string | undefined => {

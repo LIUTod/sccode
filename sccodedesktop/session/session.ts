@@ -1044,7 +1044,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const history = setup.history ?? openHistory(setup.home, environment);
   const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
   const remember = rememberHand({ home: setup.home, project, session: id, lines: () => writer.lines(), today, history, places: lock.places, ...(far === undefined ? {} : { disk }), ready: untilReady });
-  if (memberOf === undefined) libraryHands.push(dropHand({ home: setup.home, project, history, lock, ready: untilReady }));
+  if (memberOf === undefined) libraryHands.push(dropHand({ home: setup.home, project, history, now, lock, ready: untilReady }));
   // It opens nothing until it is asked (`home/store/search.ts`).
   const search = setup.search ?? openSearch(setup.home, { now: clock });
   const recall = recallHand({ home: setup.home, project: belongs, session: id, lines: () => writer.lines(), search, ...(setup.meant === undefined ? {} : { meant: setup.meant }) });

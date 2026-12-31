@@ -43,7 +43,7 @@ describe('the log', () => {
 
 describe('what it says by now', () => {
   it('nothing yet: drafting goes on, nothing settled', () => {
-    expect(growthOf([])).toEqual({ drafting: 'going', back: 0, settled: '', aside: new Map() });
+    expect(growthOf([])).toEqual({ drafting: 'going', back: 0, settled: '', aside: new Map(), held: new Set() });
     expect(growthNow(setup())).toMatchObject({ drafting: 'going' });
   });
 

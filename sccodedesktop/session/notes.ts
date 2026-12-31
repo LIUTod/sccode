@@ -296,11 +296,26 @@ export function letGo(home: Home, lines: readonly { readonly file: string; reado
   return true;
 }
 
-/** Takes a line the person put back off those let go. */
+/** A line of the notes as it stood in use: without what is written on it once it is let go. */
+export function asItStood(line: string): string {
+  const note = readNote(line);
+  if (note === undefined) return line.trim();
+  const { deleted: _deleted, replaced: _replaced, ...stood } = note;
+  return writeNote(stood);
+}
+
+/** Which notes a file of them holds, and of which project when it is one's. */
+export const aboutOf = (home: Home, file: string, project: string | undefined): { readonly about: 'person' | 'self' | 'project'; readonly project?: string } =>
+  file === join(home.notes, 'person.md') ? { about: 'person' } : file === join(home.notes, 'self.md') ? { about: 'self' } : { about: 'project', ...(project === undefined ? {} : { project }) };
+
+/** A line's own digest: what a branch of the tree goes by (`tree.ts`). */
+export const lineMark = (line: string): string => createHash('sha256').update(line.trim()).digest('hex').slice(0, 12);
+
+/** Takes a line put back off those let go. */
 export function takeOffAside(home: Home, line: string): void {
   const file = join(home.notes, RETIRED);
-  const [rows, note] = [linesIn(file), readNote(line)];
-  const at = rows.findLastIndex((row) => ((deleted) => note !== undefined && deleted !== undefined && row.trim() === writeNote({ ...note, deleted }))(readNote(row)?.deleted));
+  const [rows, stood] = [linesIn(file), asItStood(line)];
+  const at = rows.findLastIndex((row) => row.trim() !== '' && asItStood(row) === stood);
   if (at >= 0) writeFileSync(file, rows.toSpliced(at, 1).join('\n'));
 }
 

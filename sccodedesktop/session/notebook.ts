@@ -8,11 +8,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 import { readNote, writeNote, type NoteKind } from '@sccode/home/format';
-import type { History, Home } from '@sccode/home/store';
+import { keepGrowth, type History, type Home } from '@sccode/home/store';
 import { notesIn, repeatedCorrections } from '@sccode/ruler/memory';
 
 import { fileState } from './known.ts';
-import { holdsKey, NOTE_CHARACTERS, RETIRED, squash, takeOffAside } from './notes.ts';
+import { holdsKey, lineMark, NOTE_CHARACTERS, RETIRED, setAside, squash, takeOffAside } from './notes.ts';
 import { projectNotesFile } from './prompt.ts';
 import { failingOf, keptSince, reviewsIn, type ReviewFailing } from './reflect.ts';
 import { keepsByItself } from './reviews.ts';
@@ -143,12 +143,14 @@ export interface Notebook {
   add(about: NoteAbout, project: string | undefined, kind: NoteKind, text: string, today: string): Promise<string>;
   /** Other words for a note; what it rests on, and since when, stays. */
   edit(about: NoteAbout, project: string | undefined, line: string, text: string): Promise<string>;
+  /** A line taken out: kept among those let go when something was said or read for it, and in `growth.jsonl` as it stood. */
+  takeOut(about: NoteAbout, project: string | undefined, line: string, today: string): Promise<void>;
   /** A line taken out, put back before the one it stood before; at the end when that one is gone. */
   putBack(about: NoteAbout, project: string | undefined, line: string, before: string | undefined): Promise<void>;
 }
 
 /** The person's changes. What cannot be done throws, saying why. */
-export function openNotebook(home: Home, history: History): Notebook {
+export function openNotebook(home: Home, history: History, now: () => Date = () => new Date()): Notebook {
   /** One line of words, as a note holds them. */
   const worded = (text: string): string => {
     const words = squash(text);
@@ -189,7 +191,23 @@ export function openNotebook(home: Home, history: History): Notebook {
       };
       find(linesIn(path));
       await change(path, `the person changed a note: ${words}`, (lines) => lines.with(find(lines), next));
+      if (next !== line) keepGrowth(home, { kind: 'reworded', at: now().toISOString(), of: 'note', was: lineMark(line), now: lineMark(next) });
       return next;
+    },
+    async takeOut(about, project, line, today) {
+      const path = fileOf(home, about, project);
+      let before: string | undefined;
+      const take = (): void => {
+        const lines = linesIn(path);
+        const at = lines.findIndex((one) => one.trim() === line.trim() && one.trim() !== '');
+        if (at < 0) throw new Error('that note is not there any more');
+        before = lines[at + 1];
+        writeFileSync(path, lines.toSpliced(at, 1).join('\n'));
+        setAside(home, line, today);
+      };
+      await history.own('changes found before a note was taken out', take, `the person forgot (${about}): ${readNote(line)?.text ?? line}`);
+      // Words that hold a key are not kept a second time: the history alone has them.
+      if (!holdsKey(line)) keepGrowth(home, { kind: 'cut', at: now().toISOString(), of: 'note', by: 'person', line: line.trim(), about, ...(about === 'project' && project !== undefined ? { project } : {}), ...(before === undefined || before.trim() === '' || holdsKey(before) ? {} : { before }) });
     },
     async putBack(about, project, line, before) {
       const path = fileOf(home, about, project);
@@ -199,6 +217,7 @@ export function openNotebook(home: Home, history: History): Notebook {
         const at = before === undefined ? -1 : lines.indexOf(before);
         return at < 0 ? [...lines, line] : lines.toSpliced(at, 0, line);
       });
+      if (!holdsKey(line)) keepGrowth(home, { kind: 'cut-back', at: now().toISOString(), of: 'note', line: line.trim() });
     },
   };
 }

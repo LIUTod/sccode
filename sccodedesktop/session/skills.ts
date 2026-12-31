@@ -49,6 +49,8 @@ export interface FoundSkill {
   readonly elsewhere?: true;
   /** Turned off by the person, and since when. */
   readonly off?: string;
+  /** Written from pages by a session still at it: not in use before the person's yes (`learning.ts`). */
+  readonly held?: true;
   /** Set aside since then: it did harm (`aside.ts`). */
   readonly aside?: string;
   /** The SKILL.md of the one with the same name that is used instead. */
@@ -153,7 +155,7 @@ export function findSkills(where: SkillsWhere): FoundSkill[] {
     ...(where.user === undefined ? [] : SHARED.map((name) => ({ place: 'shared' as const, root: join(where.user!, name) }))),
   ];
   const settings = readSkillSettings(where.home);
-  const { aside } = growthNow(where.home);
+  const { aside, held } = growthNow(where.home);
   const projects = [...where.folders, ...(where.project ?? [])];
   const found: FoundSkill[] = [];
   /** The file itself, whatever links lead to it: the same skill in two places is one, where it is nearest. */
@@ -178,14 +180,14 @@ export function findSkills(where: SkillsWhere): FoundSkill[] {
       const since = its?.former === undefined ? its?.at : undefined;
       const { project, ...skill } = readSkill(path);
       const bound = place !== 'home' || project === undefined ? {} : { project, ...(isOf(project, projects) ? {} : { elsewhere: true as const }) };
-      here.push({ ...skill, ...bound, path, folder, place, root, ...(since === undefined ? {} : { aside: since }), ...(set?.off === undefined ? {} : { off: set.off }), ...(set?.from === undefined ? {} : { from: set.from }), ...(set?.at === undefined ? {} : { at: set.at }) });
+      here.push({ ...skill, ...bound, path, folder, place, root, ...(place === 'home' && held.has(relative(root, folder)) ? { held: true as const } : {}), ...(since === undefined ? {} : { aside: since }), ...(set?.off === undefined ? {} : { off: set.off }), ...(set?.from === undefined ? {} : { from: set.from }), ...(set?.at === undefined ? {} : { at: set.at }) });
     }
     // One for this project is nearer than one for all; those of others come last.
     const near = ({ project, elsewhere }: FoundSkill): number => (elsewhere === true ? 2 : project === undefined ? 1 : 0);
     here.sort((a, b) => near(a) - near(b) || a.name.localeCompare(b.name));
     for (const skill of here) {
       const by = skill.elsewhere === true ? undefined : used.get(skill.name);
-      if (skill.elsewhere === undefined && skill.off === undefined && skill.aside === undefined && skill.problem === undefined && by === undefined) used.set(skill.name, skill.path);
+      if (skill.elsewhere === undefined && skill.held === undefined && skill.off === undefined && skill.aside === undefined && skill.problem === undefined && by === undefined) used.set(skill.name, skill.path);
       found.push(by === undefined ? skill : { ...skill, coveredBy: by });
     }
   }
@@ -193,7 +195,7 @@ export function findSkills(where: SkillsWhere): FoundSkill[] {
 }
 
 /** Those in use: for this project, not turned off, not set aside, not covered by a nearer one, and readable. */
-export const usable = (skills: readonly FoundSkill[]): FoundSkill[] => skills.filter((one) => one.elsewhere === undefined && one.off === undefined && one.aside === undefined && one.coveredBy === undefined && one.problem === undefined);
+export const usable = (skills: readonly FoundSkill[]): FoundSkill[] => skills.filter((one) => one.elsewhere === undefined && one.held === undefined && one.off === undefined && one.aside === undefined && one.coveredBy === undefined && one.problem === undefined);
 
 /**
  * How much of the skills the model is told. A description may be 1,024 characters by the format; many people have a

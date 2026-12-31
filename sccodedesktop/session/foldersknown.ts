@@ -3,7 +3,7 @@
  * this says which paths one folder had (`moved.ts` takes along what is kept by the old one).
  */
 
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Home } from '@sccode/home/store';
@@ -42,3 +42,5 @@ export function identity(path: string): string | undefined {
 
 /** The paths a project's folder had before the one it has. */
 export const formerly = (home: Home, project: string): readonly string[] => known(home)[project]?.was ?? [];
+/** Where the folder that had this path is now; the path itself while it is there, or when nothing else is known. */
+export const nowAt = (home: Home, path: string): string => (existsSync(path) ? path : (Object.entries(known(home)).find(([, folder]) => folder.was?.includes(path) === true)?.[0] ?? path));

@@ -23,6 +23,7 @@ import type { Line } from '@sccode/home/format';
 import { growthNow, keepGrowth, localZone, readGrowth, type Against, type AsideLine, type History, type Home, type TurnCount, type Version } from '@sccode/home/store';
 import { brokenSince, clearlyWorse, LEAST_USES, MOST_OTHERS, noLongerWorks } from '@sccode/ruler/skills';
 
+import { proofOf, type ProofOf } from './proof.ts';
 import { programSaid, standingTurns } from './undo.ts';
 import { dayIn } from './clock.ts';
 import { holdsKey } from './notes.ts';
@@ -117,11 +118,11 @@ interface Counted extends SkillTrial {
   readonly own: Own;
   /** Every run of its scripts, those of other versions too. */
   readonly runs: readonly Ran[];
-  readonly why?: 'broke' | 'worse';
+  readonly why?: 'broke' | 'redone' | 'worse';
 }
 
 /** The skills on trial, how the turns that used each went and how its scripts ran, and which are to go. */
-async function counted(home: Home, history: History | undefined): Promise<Counted[]> {
+async function counted(home: Home, history: History | undefined, proof: ProofOf): Promise<Counted[]> {
   const { aside, drafting } = growthNow(home);
   // Paused by the person: nothing about how it works is judged.
   if (drafting === 'paused') return [];
@@ -129,6 +130,12 @@ async function counted(home: Home, history: History | undefined): Promise<Counte
   if (own.length === 0) return [];
   const turns = personTurns(home).filter(judged);
   const ran = skillsRan(home);
+  const lines = readGrowth(home);
+  /** Earlier tasks went worse with exactly this version. One the person put back since is theirs to keep. */
+  const worseRedone = (skill: string): boolean => {
+    const its = proof(home, join(home.skills, skill));
+    return its?.came === 'worse' && !lines.some((line) => line.kind === 'put-back' && line.skill === skill && line.at > its.at);
+  };
   return own
     .sort((a, b) => a.skill.localeCompare(b.skill))
     .map((one): Counted => {
@@ -141,15 +148,18 @@ async function counted(home: Home, history: History | undefined): Promise<Counte
       const runs = [...tried, ...byTurn(its.filter(counts))];
       const broken = brokenSince(runs);
       const [count, rest] = [countOf(used), countOf(others)];
-      const why = noLongerWorks(runs) ? 'broke' : clearlyWorse(count, rest) ? 'worse' : undefined;
+      const why = noLongerWorks(runs) ? 'broke' : worseRedone(skill) ? 'redone' : clearlyWorse(count, rest) ? 'worse' : undefined;
       const badly = against(used);
       const errors = broken.map((run): Against => ({ ...run.under, why: ['broke'], ...(run.said === undefined || holdsKey(run.said) ? {} : { said: run.said }) }));
       return { skill, of: LEAST_USES, used: count, others: rest, broke: broken.length, against: why === 'broke' ? errors : why === 'worse' ? badly : [...badly, ...errors], own: one, runs: its, ...(why === undefined ? {} : { why }) };
     });
 }
 
+/** The skills whose version now is the agent's, whether they are judged now or not. */
+export const agentsOwn = async (home: Home, history: History | undefined): Promise<ReadonlySet<string>> => new Set((await ownSkills(home, history)).map((one) => one.skill));
+
 /** The skills on trial, as a face shows them. */
-export const skillsOnTrial = async (home: Home, history?: History): Promise<SkillTrial[]> => (await counted(home, history)).map(({ own: _own, runs: _runs, why: _why, ...trial }) => trial);
+export const skillsOnTrial = async (home: Home, history?: History, proof: ProofOf = proofOf): Promise<SkillTrial[]> => (await counted(home, history, proof)).map(({ own: _own, runs: _runs, why: _why, ...trial }) => trial);
 
 /**
  * The version to put back in place of the one that did harm: the nearest before it that did none itself, and whose
@@ -176,6 +186,7 @@ export function whyOf({ used, against: turns, why }: Pick<AsideLine, 'used' | 'a
     const said = turns?.findLast((turn) => turn.said !== undefined)?.said;
     return `its scripts did not work in ${String(turns?.length ?? 0)} turns in a row${said === undefined ? '' : ` (${said})`}`;
   }
+  if (why === 'redone') return 'earlier tasks done again with it went worse than without it';
   return `of ${String(used.turns)} turns that used it, ${String(used.bad)} were undone, stopped or corrected`;
 }
 
@@ -204,13 +215,13 @@ async function noticeChanged(home: Home, history: History | undefined, now: () =
 export const noticeSkills = (home: Home, history: History | undefined, now: () => Date): Promise<void> => alone(home, () => noticeChanged(home, history, now));
 
 /** Takes the skills that did harm out of use; which. */
-export function judgeSkills(home: Home, history: History | undefined, now: () => Date): Promise<string[]> {
+export function judgeSkills(home: Home, history: History | undefined, now: () => Date, proof: ProofOf = proofOf): Promise<string[]> {
   return alone(home, async () => {
     await noticeChanged(home, history, now);
-    const worse = (await counted(home, history)).filter((one) => one.why !== undefined);
+    const worse = (await counted(home, history, proof)).filter((one) => one.why !== undefined);
     const harmful = new Set(readGrowth(home).flatMap((line) => (line.kind === 'aside' && line.version !== undefined ? [line.version] : [])));
     for (const { skill, used, others, against: turns, why, own, runs } of worse) {
-      const line = { kind: 'aside' as const, id: `a-${randomBytes(4).toString('hex')}`, skill, used, others, against: turns, ...(why === 'broke' ? { why } : {}), ...(own.versions[0] === undefined ? {} : { version: own.versions[0].id }) };
+      const line = { kind: 'aside' as const, id: `a-${randomBytes(4).toString('hex')}`, skill, used, others, against: turns, ...(why === 'worse' || why === undefined ? {} : { why }), ...(own.versions[0] === undefined ? {} : { version: own.versions[0].id }) };
       const former = own.versions.length === 0 ? undefined : formerOf(own, runs, harmful);
       const brought = former === undefined ? undefined : await history!.bring(`skills/${skill}`, former.id, `the skill ${skill} is back as it was before: ${whyOf(line)}`);
       keepGrowth(home, { ...line, at: now().toISOString(), ...(brought !== undefined && 'id' in brought ? { former: former!.id, change: brought.id } : {}) });

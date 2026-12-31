@@ -4,7 +4,7 @@ import type { HostArea, HostParts } from './kit.ts';
 
 import { memory, type Answers as MemoryAnswers, type Notices as MemoryNotices, type Requests as MemoryRequests } from './memory.ts';
 import { growth, type Answers as GrowthAnswers, type Notices as GrowthNotices, type Requests as GrowthRequests } from './growth.ts';
-import type { Answers as LearningAnswers, Notices as LearningNotices, Requests as LearningRequests } from './learning.ts';
+import { learning, type Answers as LearningAnswers, type Notices as LearningNotices, type Requests as LearningRequests } from './learning.ts';
 import { extend, type Answers as ExtendAnswers, type Notices as ExtendNotices, type Requests as ExtendRequests } from './extend.ts';
 import { terminal, type Answers as TerminalAnswers, type Notices as TerminalNotices, type Requests as TerminalRequests } from './terminal.ts';
 import { browser, type Answers as BrowserAnswers, type Notices as BrowserNotices, type Requests as BrowserRequests } from './browser.ts';
@@ -27,4 +27,4 @@ export type AreaRequest = MemoryRequests | GrowthRequests | LearningRequests | E
 export type AreaAnswer = MemoryAnswers | GrowthAnswers | LearningAnswers | ExtendAnswers | TerminalAnswers | BrowserAnswers | SettingsAnswers | ChangesAnswers | CopiesAnswers | FoldersAnswers | ServersAnswers | FarAnswers | SessionsAnswers | SideAnswers | WorkAnswers | PlatformAnswers | MovingAnswers | ImportAnswers | BalanceAnswers | PlanAnswers;
 export type AreaNotice = MemoryNotices | GrowthNotices | LearningNotices | ExtendNotices | TerminalNotices | BrowserNotices | SettingsNotices | ChangesNotices | CopiesNotices | FoldersNotices | ServersNotices | SessionsNotices | SideNotices | WorkNotices | PlatformNotices | MovingNotices | ImportNotices | BalanceNotices | PlanNotices;
 
-export const openAreas = (parts: HostParts): HostArea<{ readonly kind: string }, object>[] => [memory, growth, extend, terminal, browser, settings, changes, copies, folders, servers, far, sessions, side, work, platform, moving, importing, balance, plan].map((open) => open(parts) as unknown as HostArea<{ readonly kind: string }, object>);
+export const openAreas = (parts: HostParts): HostArea<{ readonly kind: string }, object>[] => [memory, growth, learning, extend, terminal, browser, settings, changes, copies, folders, servers, far, sessions, side, work, platform, moving, importing, balance, plan].map((open) => open(parts) as unknown as HostArea<{ readonly kind: string }, object>);

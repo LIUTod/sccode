@@ -75,6 +75,7 @@ export const words: Readonly<Record<string, string>> = {
   // The skills the agent wrote: on trial, set aside, back as they were.
   '试行中 · 已使用 {n} / {of} 轮': 'On trial · used in {n} of {of} turns',
   '试行中 · 脚本最近 {n} 轮出错': 'On trial · scripts failed in the last {n} {n|turn|turns}',
+  '重做之前的任务时，使用该技能的结果更差': 'Earlier tasks done again with it came out worse',
   '脚本连续 {n} 轮出错': 'Its scripts failed in {n} {n|turn|turns} in a row',
   '脚本出错': 'Script failed',
   '恢复使用新版本': 'Use the new version',
