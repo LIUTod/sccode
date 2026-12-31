@@ -73,7 +73,7 @@ const VERBS: Readonly<Record<Language, Readonly<Record<Verb, { readonly doing: s
     ask: { doing: '提问', did: '提出', unit: '个问题' },
     remember: { doing: '新增 Agent 笔记', did: '新增', unit: '条 Agent 笔记' },
     recall: { doing: '查找记录', did: '查找', unit: '次记录' },
-    seed: { doing: '更新长期要求', did: '更新', unit: '次长期要求' },
+    seed: { doing: '更新行为准则', did: '更新', unit: '次行为准则' },
     fetch: { doing: '打开网页', did: '打开', unit: '个网页' },
     search: { doing: '搜索网页', did: '搜索', unit: '次网页' },
     member: { doing: '派给成员', did: '派出', unit: '个成员' },

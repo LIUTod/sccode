@@ -48,7 +48,7 @@ const zh = {
   switched: (from: string, to: string) => `模型由 ${spaced(from)}改为 ${to}`,
   stoodIn: (of: string, why: string, by: string) => `${spaced(of)}无法使用（${why}），本轮由备用模型 ${spaced(by)}继续`,
   neither: (of: string, why: string, by: string) => `${spaced(of)}无法使用（${why}），备用模型 ${spaced(by)}也未能回复`,
-  tools: { shell: '运行命令', python: '运行 Python', read: '读取', write: '写入', edit: '修改', ask: '向用户提问', todo: '更新待办', remember: '新增 Agent 笔记', recall: '查找以前的会话', seed: '更新长期要求', member: '派给成员' } as Readonly<Record<string, string>>,
+  tools: { shell: '运行命令', python: '运行 Python', read: '读取', write: '写入', edit: '修改', ask: '向用户提问', todo: '更新待办', remember: '新增 Agent 笔记', recall: '查找以前的会话', seed: '更新行为准则', member: '派给成员' } as Readonly<Record<string, string>>,
   cleared: '已清空', skipped: '已跳过', noOne: '无人回答',
 
   done: '已完成', going: '进行中', failed: '失败', refused: '未批准', stopped: '已停止', cut: '中断', short: '未完成', nothing: '没有结果',

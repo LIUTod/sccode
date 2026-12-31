@@ -4,8 +4,8 @@ import type { Script } from './kit.ts';
 
 /** What the person says of how it works, and what the agent does of it: a line put in the seed, a note kept. */
 const TOLD: readonly { readonly when: string; readonly line?: string; readonly note?: string; readonly said: string }[] = [
-  { when: '以后先说结论，再说依据', line: '- 先说结论，再说依据。', said: '已写入长期要求，试行中。' },
-  { when: '依据要写明文件和行号', line: '- 依据写明文件和行号。', note: '依据写明文件和行号。', said: '已写入长期要求，试行中。' },
+  { when: '以后先说结论，再说依据', line: '- 先说结论，再说依据。', said: '已写入行为准则，试行中。' },
+  { when: '依据要写明文件和行号', line: '- 依据写明文件和行号。', note: '依据写明文件和行号。', said: '已写入行为准则，试行中。' },
   { when: '依据里还是没有行号', note: '依据必须写明文件和行号。', said: '已补上行号。' },
 ];
 /** Tasks asked for in between; the last takes long enough for the person to stop it. */

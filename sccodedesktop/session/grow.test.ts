@@ -254,6 +254,17 @@ describe('the person edits the seed', () => {
   });
 });
 
+describe('a home from a version whose seed was explained in other words', () => {
+  it('is as the app gave it: what stands between the comment marks is no change of the person\'s', async () => {
+    const s = setup('<!--\nFormer words.\n-->\n');
+    await noticeSeed(s, '<!--\nWords of now.\n-->\n');
+    expect(readGrowth(s.home)).toMatchObject([{ kind: 'seed', by: 'app' }]);
+    const other = setup('<!--\nFormer words.\n-->\n- Mine.\n');
+    await noticeSeed(other, '<!--\nWords of now.\n-->\n');
+    expect(readGrowth(other.home)).toMatchObject([{ kind: 'seed', by: 'person' }]);
+  });
+});
+
 describe('a look at the seed in the moment a trial ends', () => {
   it('the old seed put back by the judgement is not taken for the person\'s edit: it counts as one taken back, and settles nothing', async () => {
     const s = setup('- Mine.\n');

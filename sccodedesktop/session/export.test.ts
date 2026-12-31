@@ -657,7 +657,7 @@ describe('how each step came out', () => {
 
   it('the names of what each does, as the window has them', () => {
     const lines = turn(did('c1.1', 2, 'seed', { text: 'Tests first.' }, { text: 'Noted.' }), did('c1.2', 3, 'member', { task: 'Write the tests.' }, { text: 'Done.' }), did('c1.3', 4, 'terminal.type', { terminal: 1, text: 'ls' }, { text: 'a.ts' }));
-    expect(steps(exportMarkdown(lines, '', 'zh')).map((line) => line.split(' ').slice(3).join(' '))).toEqual(['更新长期要求 `{"text":"Tests first."}` — Noted.', '派给成员 `Write the tests.` — Done.', '`terminal.type` `{"terminal":1,"text":"ls"}` — a.ts']);
+    expect(steps(exportMarkdown(lines, '', 'zh')).map((line) => line.split(' ').slice(3).join(' '))).toEqual(['更新行为准则 `{"text":"Tests first."}` — Noted.', '派给成员 `Write the tests.` — Done.', '`terminal.type` `{"terminal":1,"text":"ls"}` — a.ts']);
     expect(steps(exportMarkdown(lines))[0]).toContain('Update the standing instructions');
   });
 

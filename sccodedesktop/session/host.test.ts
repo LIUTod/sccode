@@ -221,7 +221,7 @@ describe('what a face may read', () => {
     const memory = await ask<Extract<Response, { memory: unknown }>>({ kind: 'memory', project });
     expect(memory.memory.skills).toEqual([{ name: 'review', description: 'Review a change.', path: join(host.home.skills, 'review', 'SKILL.md') }]);
     expect(memory.memory.seed.path).toBe(host.home.seed);
-    expect(memory.memory.seed.text).toContain('长期要求');
+    expect(memory.memory.seed.text).toContain('行为准则');
     expect(memory.memory).not.toHaveProperty('person');
     expect(memory.memory.corrections).toEqual({ total: 0, share: 0, repeated: [] });
     // The memory's ruler: a correction said again shows, with the one it repeats.

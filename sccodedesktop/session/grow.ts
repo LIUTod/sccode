@@ -23,6 +23,7 @@ import { readNotes, repeatedCorrections, type Note } from '@sccode/ruler/memory'
 
 import { dayIn } from './clock.ts';
 import { askForDraft } from './draft.ts';
+import { stripComments } from './prompt.ts';
 import { apart, foundWords, judgeTrial, personLines, seedHash, seedLines, seedNow, tooLong, TRIAL_TURNS, trialOf } from './trial.ts';
 import { judged, personTurns, timesIn, turnOf } from './turns.ts';
 
@@ -236,7 +237,8 @@ export async function draftSeed(setup: GrowSetup, evidence: Evidence, model: Mod
 /**
  * Looks whether the seed is as the program left it. It is not: the person changed it, and theirs stands. Kept in the
  * history and noted, so what was said before it counts as settled and trials taken back are counted from the start
- * again. The first time ever it is looked at, `came` is the seed as the app gives it. `found`: a turn just ended whose
+ * again. The first time ever it is looked at, `came` is the seed as the app gives it: what that explains between
+ * comment marks is worded differently from version to version, and is no difference. `found`: a turn just ended whose
  * commands nothing shut in, and which may have changed it: that is what is noted then, and nothing is settled by it.
  */
 export async function noticeSeed(setup: Pick<GrowSetup, 'home' | 'history' | 'now'>, came: string, found?: FoundAfter): Promise<boolean> {
@@ -251,7 +253,7 @@ export async function noticeSeed(setup: Pick<GrowSetup, 'home' | 'history' | 'no
     return false;
   }
   const changed = existsSync(home.seed) ? statSync(home.seed).mtime.toISOString() : setup.now().toISOString();
-  const by = known === undefined && seed === came ? 'app' : found === undefined ? 'person' : 'unknown';
+  const by = known === undefined && stripComments(seed) === stripComments(came) ? 'app' : found === undefined ? 'person' : 'unknown';
   // Looked at for the first time: what is there now is kept as it is, so what comes after can be told from it.
   const kept = await setup.history?.keep(known === undefined ? 'changes found at the first look' : by === 'unknown' ? `the seed was ${foundWords(found!)}` : 'the person changed the seed');
   // Put there by a trial that was just ending, which has said so by now.
