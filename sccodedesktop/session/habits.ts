@@ -52,10 +52,13 @@ const NAMES = ['', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
 const start = (words: string): string => words.replace(/\s+/g, ' ').trim().slice(0, FIRST);
 /** How much of their words two tasks share when they are the same one, given another day. */
 const ALIKE = 0.6;
-const same = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => shared(a, b) >= ALIKE;
-const saysSomething = (words: string): boolean => (words.match(/[㐀-鿿豈-﫿぀-ヿ가-힣]/g) ?? []).length >= LEAST_CJK || (words.match(/[A-Za-z0-9]+/g) ?? []).length >= LEAST_WORDS;
+/** Whether two tasks are the same kind, by what they begin with (`taskWords`). */
+export const same = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => shared(a, b) >= ALIKE;
+/** Whether words say a task at all: 「继续」 asks for nothing by itself. */
+export const saysSomething = (words: string): boolean => (words.match(/[㐀-鿿豈-﫿぀-ヿ가-힣]/g) ?? []).length >= LEAST_CJK || (words.match(/[A-Za-z0-9]+/g) ?? []).length >= LEAST_WORDS;
+export const taskWords = (words: string): ReadonlySet<string> => wordsIn(start(words));
 /** Whether two tasks are the same kind: what they begin with is mostly the same words. */
-export const sameTask = (a: string, b: string): boolean => same(wordsIn(start(a)), wordsIn(start(b)));
+export const sameTask = (a: string, b: string): boolean => same(taskWords(a), taskWords(b));
 
 interface Day {
   readonly ask: Ask;

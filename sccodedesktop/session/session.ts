@@ -32,6 +32,7 @@ import { earlier, MOST_EARLIER } from './earlier.ts';
 import type { ServersForSessions, SessionServer, SessionWay } from './servers.ts';
 import { cannotAdd, stands as isThere, together, usable, type FolderNow, type FolderWhy } from './folders.ts';
 import { foundNews, type Earlier } from './found.ts';
+import { accountHand } from './friction.ts';
 import { carried, HANDOFF, HANDOFF_ASKED, handoffAsked, HANDOFF_SMALLER, keptFrom, NO_HANDOFF, retold, roomIn, setAsideHere, unanswered } from './handoff.ts';
 import { openLater, type LaterWords } from './later.ts';
 import { openLimits, type Limits } from './limits.ts';
@@ -917,6 +918,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       return { project, folders: folders(), lost: (paths: readonly string[]) => lost(paths) };
     },
   });
+  const timeZone = setup.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const env = setup.env === undefined ? {} : { env: setup.env };
   /** The browser's folders: closed to commands, left out of copies, and cleared with all that is within them. */
   const clean = setup.cleanBrowser === undefined ? [] : ['clean'];
@@ -931,7 +933,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     ...scheduleHands({ home: setup.home, project: belongs, lock, now, ...(setup.timeZone === undefined ? {} : { timeZone: setup.timeZone }) }),
     // A goal is the person's, on the session they work with: a member's turns are part of its lead's.
     // The person asks the session they work with what sccode can do, not a member.
-    ...(memberOf === undefined ? [aboutHand({ home: setup.home, mode: () => mode })] : []),
+    ...(memberOf === undefined ? [aboutHand({ home: setup.home, mode: () => mode }), accountHand({ home: setup.home, project: belongs, now, zone: timeZone })] : []),
     ...(memberOf !== undefined
       ? []
       : goalHands({
@@ -1040,7 +1042,6 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const environment = async (): Promise<Environment> => setup.env ?? (await personsEnvironment());
   if (setup.draws !== undefined) libraryHands.push(pictureHand({ draws: setup.draws, lock, disk, files: folder.files, environment, still: spared }));
   const history = setup.history ?? openHistory(setup.home, environment);
-  const timeZone = setup.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
   const remember = rememberHand({ home: setup.home, project, session: id, lines: () => writer.lines(), today, history, places: lock.places, ...(far === undefined ? {} : { disk }), ready: untilReady });
   if (memberOf === undefined) libraryHands.push(dropHand({ home: setup.home, project, history, lock, ready: untilReady }));
@@ -1692,7 +1693,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         home: setup.home.root,
         library: [
           ...doorsOf(libraryHands.map(declaration)),
-          `${fromCode().map((hand) => hand.name).join(', ')}: your own tools, from code, with the same permissions and records; what they return goes to the script.`,
+          `${fromCode().map((hand) => hand.name).join(', ')}: your own tools, from code: same permissions, same records; what they return goes to the script.`,
           ...(outside.own === undefined ? [] : [outside.own]),
         ],
         ...(outside.project === undefined ? {} : { services: outside.project }),

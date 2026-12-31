@@ -111,9 +111,9 @@ const COULD_NOT_START = /can't open file|cannot open|could not open|cannot find 
 /** Another program's failure handed on. */
 const HANDED_ON = /CalledProcessError|Command failed|exited with (?:code|status)|returned non-zero/i;
 /** What a check prints about what it checked: that is its work done. */
-const REPORTS = /\b\d+\s+(?:\w+\s+)?(?:failed|failing|failures?|errors?|problems?|warnings?|issues?)\b|\b(?:FAIL|FAILED|AssertionError)\b|[✗✖✘]/;
+export const REPORTS = /\b\d+\s+(?:\w+\s+)?(?:failed|failing|failures?|errors?|problems?|warnings?|issues?)\b|\b(?:FAIL|FAILED|AssertionError)\b|[✗✖✘]/;
 /** Another file named with a line. */
-const ELSEWHERE = /[\w./-]+\.\w{1,5}[:(]\d+/;
+export const ELSEWHERE = /[\w./-]+\.\w{1,5}[:(]\d+/;
 const SAID = 200;
 
 /** How the run of a skill's script ended, by what the call gave back; undefined when that says nothing about the script. */

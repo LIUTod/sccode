@@ -208,7 +208,7 @@ function where(s: Surroundings): string {
   if (s.library !== undefined && s.library.length > 0) {
     lines.push(
       s.on === undefined
-        ? "- The `sccode` command, in the shell, reaches the library: `sccode call <name> '<json arguments>'` calls one, `sccode list <name, or how it begins>` shows its arguments. In Python: sccode.call(name, args). Only what is printed comes back to you."
+        ? "- The `sccode` command, in the shell, reaches the library: `sccode call <name> '<json arguments>'` calls one, `sccode list <name, or how it begins>` shows its arguments. Only what is printed comes back to you."
         : '- In Python, sccode.call(name, args) reaches the library, and sccode.list(name, or how it begins) shows the arguments of one. Only what is printed comes back to you.',
     );
     for (const entry of s.library) lines.push(`  - ${entry}`);

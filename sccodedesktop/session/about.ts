@@ -13,6 +13,7 @@ import type { Hand } from '@sccode/kernel';
 import { FRONT_MS, type Mode } from '@sccode/hands';
 import { LEAST_USES } from '@sccode/ruler/skills';
 
+import { BACK_DAYS } from './friction.ts';
 import { MOST_REST_MS, restBeside } from './goal.ts';
 import { FRESH_NOTES } from './grow.ts';
 import { NOTES_CHARACTERS } from './known.ts';
@@ -112,6 +113,13 @@ export const TOPICS: readonly Topic[] = [
         'A task the person asked for on several days at about the same time is offered as a schedule on 「工作台 / Workbench」; it is set up only when they accept.',
       ];
     },
+  },
+  {
+    name: 'learning',
+    says: 'what fails, is corrected or asked for again and again, and learning from it',
+    lines: () => [
+      `growth.account has it from the records and the notes of the last ${String(BACK_DAYS)} days, each with its sessions and turns: a step that failed the same way in several turns, what the person corrected, undid or stopped, and what they asked for on several days. It counts, and judges nothing.`,
+    ],
   },
   {
     name: 'modes',

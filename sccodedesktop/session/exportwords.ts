@@ -193,9 +193,9 @@ const BESIDE: readonly Noted[] = [
   [/^\((?:stopped(?::[^\n]*|;[^\n]*)?|the shell exited; |it did not stop when interrupted, |Python (?:started again|ended) |the session and its variables are kept|a figure (?:could not be kept: |it left open is in )|no output)[^\n]*\)$/, () => ''],
 ];
 /** What a line has that says what went wrong. */
-const TELLS = /error|fail|denied|not permitted|timed? ?out|refused|not found|no such|cannot|can't|无法|失败|错误|拒绝/i;
+export const TELLS = /error|fail|denied|not permitted|timed? ?out|refused|not found|no such|cannot|can't|无法|失败|错误|拒绝/i;
 /** What runs a script says of it that the script itself has said better. */
-const RUNNER = /^\W*(?:npm (?:ERR!|error)\s*(?:$|A complete log|Lifecycle script|code|errno|syscall|path|workspace|location|command)|ELIFECYCLE|(?:error )?Command failed with exit code|error: script "|make(?:\[\d+\])?: \*\*\*)/i;
+export const RUNNER = /^\W*(?:npm (?:ERR!|error)\s*(?:$|A complete log|Lifecycle script|code|errno|syscall|path|workspace|location|command)|ELIFECYCLE|(?:error )?Command failed with exit code|error: script "|make(?:\[\d+\])?: \*\*\*)/i;
 
 /** Why a step failed, by its result: how the command ended, and the last line that says what went wrong; of any other step, its first. */
 function whyFailed(tool: string, text: string, words: Words): string {

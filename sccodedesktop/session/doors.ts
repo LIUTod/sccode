@@ -23,12 +23,12 @@ interface Door {
 const DOORS: Readonly<Record<string, Door>> = {
   browser: {
     entries: ['browser.open', 'browser.screenshot'],
-    says: 'browser: a real browser, shown to the person as you work in it, with sign-ins of its own that stay. For a page whose scripts must run, for clicking and filling, for a look at a page you made (browser.screenshot gives you its picture). `sccode call browser.open \'{"url":"https://…"}\'` (or file://…) opens a page, and answers with what is on it and all that can be done there.',
+    says: 'browser: a real browser, with sign-ins of its own that stay. For a page whose scripts must run, for clicking and filling, for a look at a page you made (browser.screenshot). `sccode call browser.open \'{"url":"https://…"}\'` (or file://…) opens a page, and answers with what is on it and all that can be done there.',
     tells: true,
   },
   terminal: {
     entries: ['terminal.open', 'terminal.list'],
-    says: 'terminal: an interactive terminal, seen by the person too. For programs that prompt for input, full-screen programs and servers to watch. `sccode call terminal.open \'{"command":"…"}\'` opens one, and answers with its screen and all that can be done there; terminal.list has the person\'s and yours.',
+    says: 'terminal: an interactive terminal. For programs that prompt for input, full-screen programs and servers to watch. `sccode call terminal.open \'{"command":"…"}\'` opens one, and answers with its screen and all that can be done there; terminal.list has the person\'s and yours.',
     tells: true,
   },
   schedule: {
@@ -42,7 +42,7 @@ const DOORS: Readonly<Record<string, Door>> = {
   skill: { entries: ['skill.list', 'skill.restore'], says: 'skill.list, skill.restore: every skill and why one is not in use, its earlier versions, and restoring one.' },
   goal: {
     entries: ['goal.set', 'goal.done', 'goal.blocked'],
-    says: 'goal.set, goal.done, goal.blocked: a task of this session worked on turn after turn with no one there, until it is done, needs the person, or reaches a limit it was given.',
+    says: 'goal.set, goal.done, goal.blocked: a task worked on turn after turn with no one there, until it is done, blocked or at a limit.',
   },
   jobs: { entries: ['jobs.list', 'jobs.stop'], says: 'jobs.list, jobs.stop {id}: your commands and Python in the background.' },
   member: { entries: ['member.list', 'member.stop'], says: 'member.list: how far each is, in the background too, and where recall reads its work; member.stop {member}.' },

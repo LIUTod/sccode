@@ -92,7 +92,7 @@ export function rememberHand(setup: MemorySetup): Hand {
 export function dropHand(setup: Pick<MemorySetup, 'home' | 'project' | 'history' | 'ready'> & { readonly lock: Lock }): Hand {
   return {
     name: 'note.drop',
-    description: 'Take out a note that no longer holds, so that no later session is told it. The person sees it and can put it back; one they wrote, or a correction of theirs, goes only with their yes.',
+    description: 'Take out a note that no longer holds. The person sees it and can put it back; one they wrote, or a correction of theirs, goes only with their yes.',
     parameters: {
       type: 'object',
       properties: { note: { type: 'string', description: 'What it says, word for word.' }, why: { type: 'string', description: 'What shows that it no longer holds, in a line.' } },

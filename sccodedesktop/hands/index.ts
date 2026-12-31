@@ -30,6 +30,7 @@ export { toGate } from './gate.ts';
 export { describeRule, offersFor, ruling } from './lock/rules.ts';
 export { HERE, type Danger, type DangerKind, type Lookup, type Lost, type LostIn } from './lock/danger.ts';
 export { holdsKeys, keysUnder } from './lock/secrets.ts';
+export { looksOnly } from './lock/looks.ts';
 export { commandsIn, type Command } from './lock/reading.ts';
 export { printedText, rewritten, textIn } from './encoding.ts';
 export { fenced, unfenced } from './fence.ts';

@@ -118,11 +118,23 @@ export interface OfferLine {
   readonly seen: readonly { readonly session: string; readonly turn: number; readonly at: string }[];
 }
 
+/** A session begun to learn in: by itself (`app`), or because the person asked for it then. `web`: it could look at pages. */
+export interface LearningLine {
+  readonly kind: 'learning';
+  readonly at: string;
+  readonly session: string;
+  readonly web: boolean;
+  readonly by: 'app' | 'person';
+}
+
 export type GrowthLine =
   | TrialLine
   | VerdictLine
   | AsideLine
   | OfferLine
+  | LearningLine
+  /** The person wants this thing of the account looked at no more (`session/friction.ts`), unless it happens anew. */
+  | { readonly kind: 'watch-dropped'; readonly at: string; readonly watch: string }
   /** The seed found other than the program left it: the person changed it (`changed`: when the file says); `app`: as it came; `unknown`: `found` so after a turn. */
   | { readonly kind: 'seed'; readonly at: string; readonly by: 'person' | 'app' | 'unknown'; readonly found?: FoundAfter; readonly hash: string; readonly changed: string; readonly change?: string }
   /** A draft that never went on trial, and why; `answered`: false when the model gave none. */
@@ -150,7 +162,7 @@ export interface Growth {
   readonly aside: ReadonlyMap<string, AsideLine>;
 }
 
-const KINDS: ReadonlySet<string> = new Set(['trial', 'verdict', 'aside', 'offer', 'seed', 'refused', 'paused', 'going', 'answer', 'put-back']);
+const KINDS: ReadonlySet<string> = new Set(['trial', 'verdict', 'aside', 'offer', 'seed', 'refused', 'paused', 'going', 'answer', 'put-back', 'learning', 'watch-dropped']);
 
 /** Where it stands, from its lines in order. */
 export function growthOf(lines: readonly GrowthLine[]): Growth {

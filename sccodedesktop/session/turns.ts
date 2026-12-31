@@ -18,6 +18,7 @@ import { badly, badThings, outcomes, type Outcome } from '@sccode/ruler/outcomes
 import { skillTouches } from '@sccode/ruler/skills';
 
 import { dayIn } from './digest.ts';
+import { failedSteps, type FailedStep } from './failedsteps.ts';
 import { skillRuns, type SkillRun } from './skillruns.ts';
 
 export interface PersonTurn extends Outcome {
@@ -38,11 +39,13 @@ export interface PersonTurn extends Outcome {
   readonly thing?: number;
 }
 
-/** What one record gives: the person's turns in it, when the turns began that wrote each skill, and how its scripts ran there. */
+/** What one record gives: the person's turns in it, when the turns began that wrote each skill, how its scripts ran there, and the steps that failed. */
 interface Told {
+  readonly project: string;
   readonly turns: readonly PersonTurn[];
   readonly wrote: ReadonlyMap<string, readonly { readonly turn: number; readonly at: string }[]>;
   readonly ran: readonly SkillRun[];
+  readonly failed: readonly FailedStep[];
   /** For a member's: the turn of the lead's it worked in. */
   readonly within?: { readonly session: string; readonly turn: number };
   /** The record's last moment. */
@@ -86,11 +89,11 @@ function toldBy(lines: readonly Line[], id: string, marker: string): Told {
             return { ...one, session: id, project: belongsTo(head), at: its?.began ?? '', endedAt: its?.ended ?? '', words: its?.words ?? '', plain: its?.plain ?? false, opening: one.after === 0 && head.from === null, used: usedIn(one.turn) };
           });
   const within = head?.parent === undefined || head.parent === null ? undefined : { session: head.parent.session, turn: Number(/^c(\d+)\./.exec(head.parent.call)?.[1] ?? 0) };
-  return { turns, wrote, ran, ...(within === undefined ? {} : { within }), last: lines.at(-1)?.at ?? '' };
+  return { project: head === undefined ? '' : belongsTo(head), turns, wrote, ran, failed: failedSteps(lines), ...(within === undefined ? {} : { within }), last: lines.at(-1)?.at ?? '' };
 }
 
 const kept = new Map<string, { readonly mark: string; readonly told: Told }>();
-const NOTHING: Told = { turns: [], wrote: new Map(), ran: [], last: '' };
+const NOTHING: Told = { project: '', turns: [], wrote: new Map(), ran: [], failed: [], last: '' };
 
 /** A record as it stands: another mark, and it has grown. Undefined: there is none. */
 function markOf(records: string): string | undefined {
@@ -195,6 +198,23 @@ export function skillsRan(home: Home): Ran[] {
       let lead = within;
       for (let up = lead; up !== undefined && up.session !== session; up = told(home, up.session).within) lead = up;
       return ran.map((run) => ({ ...run, session, under: lead ?? { session, turn: run.turn } }));
+    })
+    .sort((a, b) => a.at.localeCompare(b.at));
+}
+
+export interface Failed extends FailedStep {
+  readonly session: string;
+  readonly project: string;
+}
+
+/** Every step that failed since a moment, in order; not those of these sessions, nor of a member at work in one of them. */
+export function stepsFailed(home: Home, since: string, except: ReadonlySet<string>): Failed[] {
+  return listSessions(home)
+    .flatMap((session) => {
+      const { failed, project, within, last } = told(home, session);
+      if (last < since || failed.length === 0) return [];
+      for (let up: string | undefined = session, over = within; up !== undefined; up = over?.session, over = up === undefined ? undefined : told(home, up).within) if (except.has(up)) return [];
+      return failed.flatMap((step) => (step.at < since ? [] : [{ ...step, session, project }]));
     })
     .sort((a, b) => a.at.localeCompare(b.at));
 }

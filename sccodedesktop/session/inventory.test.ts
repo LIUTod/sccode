@@ -60,6 +60,8 @@ const LIBRARY = [
   'goal.set',
   // Whether a skill is any good had been told from how turns went after it, which takes weeks; an earlier task done again with it and without tells the same day (12-31).
   'growth.redo',
+  // What fails, is corrected or asked for again and again: it was in the records, and no one was shown it (12-31).
+  'growth.account',
   'jobs.list',
   'jobs.stop',
   'member',
@@ -155,6 +157,8 @@ const REQUESTS = [
   'folders',
   'forget',
   'fork',
+  // What a session that learnt read about outside is used once the person says yes (`requests/learning.ts`).
+  'found-answer',
   'goal',
   'growth',
   'growth-going',
@@ -178,6 +182,16 @@ const REQUESTS = [
   'keep-session',
   'kept',
   'later',
+  // Learning by itself: now, stopped, how it stands, and its switches.
+  'learn-now',
+  'learn-stop',
+  'learning',
+  'learning-set',
+  // What grew here, one by one: where from, how proved; cut and put back.
+  'limb',
+  'limb-back',
+  'limb-cut',
+  'limbs-of',
   'members',
   'memory',
   'memory-settings',
@@ -296,6 +310,7 @@ const REQUESTS = [
   'told',
   // When a session did what, for the workbench (`track.ts`).
   'track',
+  'tree',
   'trial-back',
   'try-connection',
   'undo',
@@ -303,6 +318,7 @@ const REQUESTS = [
   // Words said to the turn at work, taken back while the model has not read them.
   'unsay',
   'usage',
+  'watch-drop',
   // How the last turn of a session went, for the workbench: open or not (`went.ts`).
   'went',
   'when-next',
@@ -310,7 +326,7 @@ const REQUESTS = [
 /** What the host tells faces (`protocol.ts`, `Notice`). */
 const NOTICES = ['aside', 'background', 'browser', 'browser-picture', 'doing', 'fact', 'folders',
   // A goal set while a turn runs: seen, and ended or held, before it begins.
-  'goal-next', 'growth', 'job', 'jobs', 'later', 'listed', 'live', 'members',
+  'goal-next', 'growth', 'job', 'jobs', 'later', 'learning', 'listed', 'live', 'members',
   // What came of a model chosen for a conversation too long for it: its handoff is written after the answer.
   'model', 'notes', 'plan', 'question',
   // What of the person's rules cannot be used: found while a session works, not only when their page is opened.

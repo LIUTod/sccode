@@ -108,7 +108,8 @@ export type Requests =
   | { readonly kind: 'tree' }
   | { readonly kind: 'limb'; readonly limb: string }
   /** The person cuts a branch, or puts one back. */
-  | { readonly kind: 'limb-cut' | 'limb-back'; readonly limb: string }
+  | { readonly kind: 'limb-cut'; readonly limb: string }
+  | { readonly kind: 'limb-back'; readonly limb: string }
   | { readonly kind: 'learning' }
   | { readonly kind: 'learning-set'; readonly on?: boolean; readonly web?: boolean; readonly cap?: number }
   /** Learns now, the person asking for it; its session is in the answer's `running`. */
