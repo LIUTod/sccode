@@ -15,7 +15,7 @@ import { useLeft, useOnPlan } from '../settings/plan.tsx';
 import { soon } from '../when.ts';
 import { bench } from '../bench.ts';
 import { Segmented, Waiting } from '../controls.tsx';
-import { beganBy, folderNames, stateOf } from '../historyrows.ts';
+import { folderNames, stateOf } from '../historyrows.ts';
 import { phrase, sentences, t } from '../i18n.ts';
 import { live, type Live } from '../live.ts';
 import { percent, tokens } from '../meters.ts';
@@ -284,8 +284,8 @@ function Made({ total }: { readonly total: UsageView['total'] }) {
   );
 }
 
-/** How a session stands now, as the lists of sessions say it; and what began it, if the person did not. */
-function useStanding(): (id: string) => { readonly dot: ReturnType<typeof stateOf>; readonly by: string | undefined } {
+/** How a session stands now, as the lists of sessions say it; and whether a scheduled task began it. */
+function useStanding(): (id: string) => { readonly dot: ReturnType<typeof stateOf>; readonly scheduled: boolean } {
   const summaries = useStore((state) => state.summaries);
   const questions = useStore((state) => state.questions);
   return useMemo(() => {
@@ -293,7 +293,7 @@ function useStanding(): (id: string) => { readonly dot: ReturnType<typeof stateO
     const waiting = new Map([...questions].reverse().flatMap((one) => (one.member === undefined ? [[one.session, one.kind] as const] : [])));
     return (id) => {
       const summary = known.get(id);
-      return { dot: summary === undefined ? undefined : stateOf(summary, waiting, new Set()), by: beganBy(summary) };
+      return { dot: summary === undefined ? undefined : stateOf(summary, waiting, new Set()), scheduled: summary?.titleBy === 'schedule' };
     };
   }, [summaries, questions]);
 }
@@ -341,8 +341,8 @@ function Went({ all, day, name }: { readonly all: UsageView; readonly day: Usage
   const rows: Readonly<Record<By, () => readonly Row[]>> = {
     session: () =>
       usage.sessions.map((row) => {
-        const { dot, by } = standing(row.id);
-        return { key: row.id, name: row.title === '' ? t('新会话') : row.title, title: row.title, dot, note: [names.get(row.project) ?? projectName(row.project), ...(by === undefined ? [] : [by])].join(' · '), tokens: row.tokens, open: () => void actions.open(row.id) };
+        const { dot, scheduled } = standing(row.id);
+        return { key: row.id, name: row.title === '' ? t('新会话') : row.title, title: row.title, dot, note: [names.get(row.project) ?? projectName(row.project), ...(scheduled ? [t('定时|usage')] : [])].join(' · '), tokens: row.tokens, open: () => void actions.open(row.id) };
       }),
     project: () => usage.projects.map((row) => ({ key: row.project, name: names.get(row.project)!, title: row.project, tokens: row.tokens, ...(row.project === '' ? {} : { open: () => openSessions({ project: row.project }) }) })),
     model: () => usage.models.map((row) => ({ key: row.model, name: modelTitle(row.model, models), title: models?.[row.model]?.model ?? row.model, tokens: row.tokens })),

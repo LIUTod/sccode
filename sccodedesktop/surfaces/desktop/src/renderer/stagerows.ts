@@ -392,9 +392,9 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
         ? goalPill({ text: goal.text, budget: goal.budget, state: goal.state, from: 0 }, goal.used)
         : live && todo !== undefined
           ? t('待办 {done}/{all}', { done: todo.done, all: todo.all })
-          : doing?.learns !== undefined
+          : doing?.learns !== undefined && summary?.titleBy !== 'learning'
             ? t('自行学习')
-            : doing?.turn?.by === 'schedule'
+            : doing?.turn?.by === 'schedule' && doing.learns === undefined
               ? t('定时任务')
               : !live && doing?.behind !== undefined
                 ? doing.jobs! > 1 ? t('{n} 条后台命令', { n: doing.jobs! }) : t('后台命令')

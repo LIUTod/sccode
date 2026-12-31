@@ -2,7 +2,7 @@ import type { SessionSummary } from '@sccode/session/protocol';
 import { describe, expect, it } from 'vitest';
 
 import type { WaitingRow } from './benchrows.ts';
-import { askingOf, beganBy, countsOf, folderNames, folderPieces, historyOf, lineOf, outcomeOf, projectsOf, projectsStand, rowsOf, runsIn, runsStand, stateOf, waitsOf, within, type HistoryAsked, type HistoryItem } from './historyrows.ts';
+import { askingOf, countsOf, folderNames, folderPieces, historyOf, lineOf, outcomeOf, projectsOf, projectsStand, rowsOf, runsIn, runsStand, stateOf, waitsOf, within, type HistoryAsked, type HistoryItem } from './historyrows.ts';
 
 const now = new Date(2026, 11, 23, 10, 0);
 const at = (month: number, day: number, hour = 9): string => new Date(2026, month - 1, day, hour).toISOString();
@@ -102,14 +102,13 @@ describe('the sessions, as rows', () => {
     // Found by words, it is one row as well.
     expect(said(rowsOf(nights, runsIn(nights), {}, false))).toEqual(['= nightly n1+n2+n3 >', 'a', 'w', 'o']);
   });
-  it('those sccode learned in are one row as well, and are not among the scheduled ones; each is told by what it is', () => {
+  it('those sccode learned in are one row as well, and are not among the scheduled ones', () => {
     const learnt = (id: string, day: number, more: Partial<SessionSummary> = {}): SessionSummary => night(id, day, { title: '自行学习', titleBy: 'learning', ...more });
     const all = [...nights, learnt('l1', 23), learnt('l2', 22, bad)];
     expect(rows(historyOf(asked({ summaries: all })))).toContain('= 自行学习 l1+l2 >');
     expect(rows(historyOf(asked({ summaries: all, filter: 'schedule' })))).toEqual(['= nightly n1+n2+n3 >', 'w', 'o']);
     expect(rows(historyOf(asked({ summaries: all, filter: 'failed' })))).toEqual(['l2', 'n3']);
     expect(countsOf({ summaries: all, waiting: [], unread: new Set(), deleted: [] }).schedule).toBe(5);
-    expect([beganBy(learnt('l1', 23)), beganBy(night('n1', 23)), beganBy(one('a', at(12, 22))), beganBy(undefined)]).toEqual(['自行学习', '定时', undefined, undefined]);
   });
   it('one named by the person, pinned or archived stands by itself', () => {
     const own = [night('n1', 23), night('n2', 22, { titleBy: 'person' }), night('n3', 21, { pinned: at(12, 21) }), night('n4', 20, { archived: at(12, 21) }), night('n5', 19)];

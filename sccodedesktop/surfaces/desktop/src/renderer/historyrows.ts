@@ -256,9 +256,6 @@ export function runsIn(its: readonly SessionSummary[]): Runs {
   return runs;
 }
 
-/** What a session is that the person did not begin. */
-export const beganBy = (summary: SessionSummary | undefined): string | undefined => (summary?.titleBy === 'learning' ? t('自行学习') : summary?.titleBy === 'schedule' ? t('定时|usage') : undefined);
-
 /** These sessions as rows, in their order; the runs of one task are one row, where its latest stands. */
 export function rowsOf(its: readonly SessionSummary[], runs: Runs, open: Folds, today: boolean, found?: (summary: SessionSummary) => Marked): HistoryItem[] {
   const items: HistoryItem[] = [];
