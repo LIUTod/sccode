@@ -4,6 +4,10 @@
  * learning sccode does by itself, which the person switches on and off, sees and stops.
  */
 
+import type { RedoneTask, RunCount } from '@sccode/ruler/redo';
+
+export type { RedoneTask, RunCount };
+
 /** `on`: in use. `trying`: in use, and not proved yet. `cut`: not in use; it can be put back. */
 export type LimbState = 'on' | 'trying' | 'cut';
 export type LimbKind = 'note' | 'rule' | 'skill' | 'schedule';
@@ -34,25 +38,6 @@ export interface LimbSource {
   readonly url?: string;
 }
 
-/** One way a task went, as the ruler counted it. */
-export interface RunCount {
-  readonly steps: number;
-  readonly failed: number;
-  readonly tokens: number;
-  readonly ms: number;
-  readonly tests: 'passed' | 'failed' | 'none';
-}
-/** An earlier task done again in a copy of its project, without the branch and with it. */
-export interface RedoneTask {
-  readonly words: string;
-  readonly session: string;
-  readonly turn: number;
-  /** A task the branch is not about: it is to be no worse. */
-  readonly other?: true;
-  readonly without: readonly RunCount[];
-  readonly with: readonly RunCount[];
-  readonly came: 'better' | 'same' | 'worse';
-}
 export type LimbProof =
   | { readonly how: 'redone'; readonly at: string; readonly tasks: readonly RedoneTask[]; readonly came: 'better' | 'same' | 'worse' }
   /** What cannot be done again (it sends, it deploys) shows in the work itself: the turns that used it, and those that went badly. */

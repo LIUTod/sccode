@@ -6,6 +6,7 @@
   "exports": {
     "./outcomes": "./outcomes/outcomes.ts",
     "./memory": "./memory.ts",
+    "./redo": "./redo.ts",
     "./skills": "./skills.ts"
   },
   "dependencies": {
