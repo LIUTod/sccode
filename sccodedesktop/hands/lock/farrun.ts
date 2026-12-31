@@ -188,8 +188,11 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
         }
         const { at: named, names } = looksFor(words, (line.handed.get(one.start)?.by.length ?? 0) > 0);
         const paths = names && named.length === 0 ? [at] : named.map((word) => leads(word, known, at));
+        // A file that holds keys is one by its name, whatever is handed on beside it.
+        const kept = names || any ? paths.find((path) => outside(path) && isKeys(path!)) : undefined;
+        if (kept !== undefined) return kept;
         const away = names || any ? paths.find(outside) : undefined;
-        if (away !== undefined) return `${away}/${UNTOLD}`;
+        if (away !== undefined) return `${away}/${keysSought(words) ?? UNTOLD}`;
         if (names && paths.includes(undefined)) return undefined;
         if (names) its ??= `${paths[0]!}/${UNTOLD}`;
       }
@@ -275,7 +278,16 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
           const says = program === 'eval' || rest.some(({ text: one }) => /^-[a-z]*c$/.test(one));
           const handed = says || !runsHanded(program, rest) ? undefined : textFor(line, command);
           const inner = says ? (given.some(({ open }) => open) ? undefined : given.map(({ text: one }) => one).join(' ')) : handed === undefined ? command.input : handed.open ? undefined : handed.text;
-          if (inner !== undefined && depth < 3 && run(inner, cwd, mark, depth + 1)) continue;
+          if (inner !== undefined && depth < 3 && run(inner, cwd, mark, depth + 1)) {
+            // Its `$0`, `$1` and `$@` are the words behind it.
+            const behind = !says || program === 'eval' ? [] : rest.slice(rest.findIndex(({ text: one }) => /^-[a-z]*c$/.test(one)) + 2).filter((word, n) => n > 0 || !SHELLS.has(programOf(word.text)));
+            for (const word of behind) {
+              const path = leads(word, known, cwd);
+              // Where the line only looks at it, it may still print keys.
+              if (outside(path)) found.push(...(looked(inner.replace(/\$(?:[\d@*]|\{[\d@*]\})/g, () => path!), cwd, mark) ?? [mark]));
+            }
+            continue;
+          }
           // What it is handed and does not stand on the line is not known.
           if (says || (runsHanded(program, rest) && (handed !== undefined || fedBy(line, command).length > 0))) {
             found.push(mark);
@@ -296,7 +308,9 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
           const searches = /^g?find$/.test(program) && !texts.some((one) => /^-(?:delete|fprint0?|fprintf|fls)$/.test(one));
           const name = program === 'xargs' ? handedIn(command, known, cwd, true) : searches ? foundIn([command], known, cwd) : undefined;
           const started = startsForEach(program, rest, name === undefined ? undefined : { ...head, text: name, open: false, only: false, names: [], tilde: false, pattern: false, bare: false });
-          for (const one of started) run(written(one, source, false), cwd, mark, depth + 1);
+          // `-execdir` starts it in the folder of each.
+          const where = searches && texts.some((one) => /^-(?:exec|ok)dir$/.test(one)) ? (name === undefined ? SOMEWHERE : posix.dirname(name)) : cwd;
+          for (const one of started) run(written(one, source, false), where, mark, depth + 1);
           // Of its own words none is written to: what it starts does that.
           if (started.length > 0 && (program === 'xargs' || searches)) continue;
         }
@@ -328,6 +342,12 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
   const weight = ({ keys, fetched }: Mark): number => (fetched === true ? 2 : keys === true ? 0 : 1);
   return found.filter((one, n) => !found.some((other, m) => other.start === one.start && other.end === one.end && (weight(one) === weight(other) ? m < n : weight(one) < weight(other))));
 }
+
+const plain = (text: string): string => text.replace(/[*?[\]]/g, '');
+/** Whether a path is that of a file that holds keys, a pattern in it or not. */
+const isKeys = (path: string): boolean => [path, plain(path)].some((one) => holdsKeys(one) || THEIR_KEYS.test(one));
+/** The name of such a file, where a search is for one: of all others it finds the names are not known. */
+const keysSought = (words: readonly Word[]): string | undefined => words.flatMap(({ text }, n) => (/^-i?name$/.test(words[n - 1]?.text ?? '') ? [plain(text)] : [])).find((name) => isKeys(`/${name}`));
 
 /** What the options of a command say it writes to, or works in. */
 const intoOf = (program: string, rest: readonly Word[], source: string): readonly Word[] =>

@@ -99,6 +99,20 @@ export interface Looked {
 const SAYS_FIRST = /^(?:[efz]?grep|rg|ag|ack|fd|fdfind|sed|[gm]?awk|perl|jq|yq|tr)$/;
 /** Those that say where on the whole machine something is. */
 const ANYWHERE = /^(?:which|whereis|locate|plocate|mdfind|dpkg|rpm)$/;
+/** The names in what `echo` and `printf` say. A word may hold several; of one that a form puts together (`/etc/%s`) the beginning is known. */
+function namesSaid(program: string, says: readonly Word[]): Looked {
+  const apart = (word: Word): readonly Word[] => (word.open ? [word] : word.text.split(/(?:\s|\\[nrt0])+/).flatMap((text) => (text === '' ? [] : [{ ...word, text }])));
+  const form = program === 'printf' ? says[0] : undefined;
+  const given = program === 'printf' ? says.slice(1) : says;
+  const parts = form === undefined ? [] : apart(form);
+  const begins = parts.filter(({ text }) => !text.startsWith('%')).map((word) => (word.open ? word : { ...word, text: word.text.replace(/%[^]*$/, UNTOLD) }));
+  const words = parts.length === 0 || parts.some(({ open, text }) => open || text.startsWith('%')) ? given : [];
+  const at = [...begins, ...words.flatMap(apart)];
+  const away = ({ open, text }: Word): boolean => !open && /^[/~]|(?:^|\/)\.\.(?:\/|$)/.test(text);
+  // One with a blank in it may as well be a text that comes to speak of a place: where names lie is not told then.
+  const isText = [...(form === undefined ? [] : [form]), ...words].some(({ text }) => /\S(?:\s|\\[nrt0])+[^\s\\]/.test(text)) && at[0] !== undefined && !away(at[0]) && at.some((one) => one.open || away(one));
+  return { at, names: !isText };
+}
 /** `handed`: something comes on its input. */
 export function looksFor(words: readonly Word[], handed: boolean): Looked {
   const [head, ...rest] = words;
@@ -107,8 +121,7 @@ export function looksFor(words: readonly Word[], handed: boolean): Looked {
   const has = (option: RegExp): boolean => rest.some(({ text }) => option.test(text));
   if (program === 'xargs') return startsForEach(program, rest).map((its) => looksFor(its, true))[0] ?? { at: [], names: false };
   if (ANYWHERE.test(program)) return { at: [{ ...head, text: '/', open: false, tilde: false }], names: true };
-  if (program === 'echo') return { at: rest.filter(({ text }) => !/^-[neE]+$/.test(text)), names: true };
-  if (program === 'printf') return { at: rest.slice(rest.length > 1 ? 1 : 0), names: true };
+  if (program === 'echo' || program === 'printf') return namesSaid(program, rest.filter(({ text }) => !/^-[neE]+$/.test(text)));
   if (program === 'find' || program === 'gfind') {
     const its = rest.filter(({ text }, n) => !(/^-(?:[HLP]|O\d)$/.test(text) && rest.slice(0, n).every((one) => one.text.startsWith('-'))));
     const to = its.findIndex(({ text }) => /^[-(!]/.test(text));
