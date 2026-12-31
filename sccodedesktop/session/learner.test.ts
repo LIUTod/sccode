@@ -10,14 +10,17 @@ import type { Confinement, Places } from '@sccode/hands';
 import { growthNow, keepGrowth, openHistory, openHome, readGrowth, readRecord, readSchedules, readShelf, sessionFolder, type LearntLine } from '@sccode/home/store';
 import type { Answer, Request as ModelRequest } from '@sccode/kernel';
 
-import { atLeast, until } from '../limits.ts';
+import { atLeast } from '../limits.ts';
 import { openHost, type Host, type HostSetup } from './host.ts';
 import { IDLE_MS, LEAST_TOKENS } from './learner.ts';
 import type { Notice, Request, Response as Given } from './protocol.ts';
 import type { FoundView, LearningView, LimbView } from './requests/learning.ts';
-import { asCrashed, pastSession, posixShell } from './testing.ts';
+import { asCrashed, LONG_MS, pastSession, posixShell, until as came } from './testing.ts';
 
 vi.setConfig({ testTimeout: atLeast(60_000) });
+
+/** A run starts some fifty programs one after another (git, the shell, `sccode`): a second or two here, several beside other files. */
+const until = (is: () => boolean | Promise<boolean>): Promise<unknown> => came(is, LONG_MS);
 
 const made: string[] = [];
 const hosts: Host[] = [];
@@ -473,6 +476,15 @@ describe('with the web open to it', () => {
     expect(readFileSync(join(home.skills, 'notes', 'SKILL.md'), 'utf8')).toBe(skill('notes'));
     expect(await found()).toEqual([]);
     expect(growthNow(home).held.size).toBe(0);
+  });
+
+  it('one in use before is so again as it was: what came of the run is the way it offers, and that once', async () => {
+    const { found, learnt, ask, sessionsBegun } = await online((at, home) => [page(at), read(home, 'notes'), write(home, 'notes', skill('notes', '', 'Other steps.')), said('One.')], before);
+    expect(learnt()[0]).toMatchObject({ made: [{ name: 'notes' }], dropped: 0 });
+    expect(learnt()[0]!.made[0]).not.toHaveProperty('id');
+    expect(await found()).toHaveLength(1);
+    const { limbs } = await ask<{ limbs: { readonly made: readonly LimbView[] } }>({ kind: 'limbs-of', session: sessionsBegun()[0]! });
+    expect(limbs.made).toEqual([]);
   });
 
   it('one the person changed meanwhile is theirs', async () => {

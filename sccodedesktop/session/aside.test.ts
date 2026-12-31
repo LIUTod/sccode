@@ -83,6 +83,39 @@ describe('a version held back, of a skill that was out of use', () => {
   });
 });
 
+describe('a skill set aside while nothing could be kept', () => {
+  it('stays so when the history first has it, which is no writing anew; written again, it is in use', async () => {
+    const home = setup();
+    record(home, 'a', '2026-12-01T09:00:00Z', times('plain', 20));
+    record(home, 'b', '2026-12-02T09:00:00Z', ['write', ...times('use', 8)], () => 'stopped');
+    expect(await judgeSkills(home, undefined, now)).toEqual(['notes']);
+    expect(readGrowth(home).findLast((line) => line.kind === 'aside')).not.toHaveProperty('version');
+    // Kept days later, by the clock of this computer: long after it was set aside.
+    const history = openHistory(home);
+    await history.keep('changes found at the first look');
+    expect((await history.versions()).get('skills/notes')).toHaveLength(1);
+    await noticeSkills(home, history, now);
+    expect(await judgeSkills(home, history, now)).toEqual([]);
+    expect(inUse(home)).toEqual(['mine']);
+    writeFileSync(join(home.skills, 'notes', 'SKILL.md'), '---\nname: notes\ndescription: Does notes otherwise.\n---\n');
+    await history.keep(writtenIn(1, 'c'));
+    await noticeSkills(home, history, now);
+    expect(inUse(home).sort()).toEqual(['mine', 'notes']);
+  });
+
+  it('written again before the history first has it, it is in use', async () => {
+    const home = setup();
+    record(home, 'a', '2026-12-01T09:00:00Z', times('plain', 20));
+    record(home, 'b', '2026-12-02T09:00:00Z', ['write', ...times('use', 8)], () => 'stopped');
+    expect(await judgeSkills(home, undefined, now)).toEqual(['notes']);
+    record(home, 'c', '2026-12-21T09:00:00Z', ['write']);
+    const history = openHistory(home);
+    await history.keep('changes found at the first look');
+    await noticeSkills(home, history, now);
+    expect(inUse(home).sort()).toEqual(['mine', 'notes']);
+  });
+});
+
 describe('a skill the agent wrote', () => {
   it('its uses counted since it was last written; too few say nothing', async () => {
     const home = setup();

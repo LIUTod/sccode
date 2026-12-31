@@ -198,7 +198,11 @@ function alone<T>(home: Home, work: () => Promise<T>): Promise<T> {
   return done;
 }
 
-/** A skill set aside that is no longer what was set aside was written anew: it is in use again, as what it is now. */
+/**
+ * A skill set aside that is no longer what was set aside was written anew: it is in use again, as what it is now. Set
+ * aside while nothing could be kept of it, its line names no version: then a turn that wrote it since tells, or a version
+ * after another. The first one there is says only when the history came to have it, which may be long after it was written.
+ */
 async function noticeChanged(home: Home, history: History | undefined, now: () => Date): Promise<void> {
   const { aside } = growthNow(home);
   if (aside.size === 0) return;
@@ -206,10 +210,11 @@ async function noticeChanged(home: Home, history: History | undefined, now: () =
   await readTurns(home);
   const wrote = skillsWritten(home);
   for (const [skill, line] of aside) {
-    const last = versions?.get(`skills/${skill}`)?.[0];
+    const [last, earlier] = versions?.get(`skills/${skill}`) ?? [];
     if (last?.gone === true) continue;
     const was = line.former === undefined ? line.version : line.change;
-    if (last !== undefined && was !== undefined ? last.id !== was : (last?.at ?? wrote.get(skill)?.at(-1)?.at ?? '') > line.at) keepGrowth(home, { kind: 'put-back', at: now().toISOString(), skill, changed: true });
+    const written = (wrote.get(skill)?.at(-1)?.at ?? '') > line.at || (last !== undefined && earlier !== undefined && last.at > line.at);
+    if (last !== undefined && was !== undefined ? last.id !== was : written) keepGrowth(home, { kind: 'put-back', at: now().toISOString(), skill, changed: true });
   }
 }
 export const noticeSkills = (home: Home, history: History | undefined, now: () => Date): Promise<void> => alone(home, () => noticeChanged(home, history, now));

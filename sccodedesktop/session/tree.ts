@@ -265,7 +265,9 @@ async function skills(setup: TreeSetup, lines: readonly GrowthLine[]): Promise<B
     return [...some.map((one) => said(setup, one.session, one.turn)), ...[...new Map(pages.map((page) => [page.url, page])).values()].map((page) => ({ words: page.title, url: page.url }))];
   };
   const madeIn = (key: string): Pick<Branch, 'made'> => {
-    const its = turnIn(versions.get(`skills/${key}`)?.[0]?.message ?? '') ?? wrote.get(key)?.at(-1);
+    const [last, ...before] = versions.get(`skills/${key}`) ?? [];
+    // Put back, it is of whoever made the version it is again, and not of the one that wrote it last.
+    const its = last?.brings === undefined ? (turnIn(last?.message ?? '') ?? wrote.get(key)?.at(-1)) : turnIn(before.find((one) => one.id === last.brings)?.message ?? '');
     return its === undefined ? {} : { made: { session: its.session, turn: its.turn } };
   };
   const set = (folder: string, name: string, off: string | undefined): Promise<unknown> =>
