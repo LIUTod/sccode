@@ -74,7 +74,7 @@ export function seatbeltProfile(places: Places): string {
     ...(places.stays === undefined ? [] : [`(deny file-write-unlink ${places.stays.map((folder) => `(literal ${quoted(folder)})`).join(' ')})`]),
     ...(places.unreadable.length === 0 ? [] : [`(deny file-read* ${places.unreadable.map((path) => `(subpath ${quoted(path)})`).join(' ')})`]),
     ...held(places),
-    ...(places.offline === true ? ['(deny network*)'] : []),
+    ...(places.offline === true ? ['(deny network*)'] : places.offline === 'here' ? ['(deny network* (remote ip))'] : []),
     ...places.closed.flatMap((path) => [`(deny network-outbound (literal ${quoted(path)}))`, `(deny file-write* (literal ${quoted(path)}))`]),
     '(deny appleevent-send)',
     '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))',
@@ -112,7 +112,8 @@ export function bwrapArguments(places: Places, leaves = false, runtime = process
     ...places.unreadable.filter((path) => existsSync(path)).flatMap((path) => (statSync(path).isDirectory() ? ['--tmpfs', path] : ['--ro-bind', '/dev/null', path])),
     ...places.closed.filter((path) => existsSync(path)).flatMap((path) => ['--ro-bind', '/dev/null', path]),
     ...(runtime !== undefined && runtime !== '' && existsSync(runtime) ? ['--tmpfs', runtime] : []),
-    ...(places.offline === true ? ['--unshare-net'] : []),
+    // A socket reached by its path is reached all the same: `here` needs no more.
+    ...(places.offline === undefined ? [] : ['--unshare-net']),
     '--unshare-pid',
     '--unshare-ipc',
     ...(leaves ? [] : ['--die-with-parent']),

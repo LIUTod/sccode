@@ -34,13 +34,18 @@ export function holding(platform: NodeJS.Platform, pid: number, mainsOnly: boole
       // ES_CONTINUOUS with ES_SYSTEM_REQUIRED, or alone: nothing asked for. It ends with this program.
       `do{$on=${mainsOnly ? "[System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -ne 'Offline'" : '$true'};if($on){[void]$k::SetThreadExecutionState([uint32]2147483649)}else{[void]$k::SetThreadExecutionState([uint32]2147483648)}}while(-not $p.WaitForExit(15000))`,
     ].join(';');
-    return { command: win32.join(env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], pipe: false };
+    return { ...powershell(script, env), pipe: false };
   }
   return undefined;
 }
 
-/** Linux: on battery only when the computer has one of its own (a mouse has too) and nothing feeds it. */
-export function linuxOnMains(root = '/sys/class/power_supply'): boolean {
+const powershell = (script: string, env: Readonly<Record<string, string | undefined>>): { readonly command: string; readonly args: readonly string[] } => ({
+  command: win32.join(env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+  args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
+});
+
+/** Linux: on battery only when the computer has one of its own (a mouse has too) and nothing feeds it; undefined where the system does not list what feeds it. */
+export function linuxOnMains(root = '/sys/class/power_supply'): boolean | undefined {
   const read = (name: string, file: string): string => {
     try {
       return readFileSync(join(root, name, file), 'utf8').trim();
@@ -52,18 +57,32 @@ export function linuxOnMains(root = '/sys/class/power_supply'): boolean {
   try {
     names = readdirSync(root);
   } catch {
-    return true;
+    return undefined;
   }
   const own = names.filter((name) => read(name, 'scope') !== 'Device');
   return !own.some((name) => read(name, 'type') === 'Battery') || own.some((name) => ['Mains', 'USB'].includes(read(name, 'type')) && read(name, 'online') === '1');
 }
 
-/** Whether the computer is on mains power now; taken to be when it cannot be told. */
-export async function onMains(platform: NodeJS.Platform = process.platform): Promise<boolean> {
+/** How a system is asked, where a program says it, and what its answers mean. On a battery beside it (`UPS Power`) is neither. */
+const ASKED: Readonly<Partial<Record<NodeJS.Platform, { readonly ask: (env: Readonly<Record<string, string | undefined>>) => { readonly command: string; readonly args: readonly string[] }; readonly on: RegExp; readonly off: RegExp }>>> = {
+  darwin: { ask: () => ({ command: '/usr/bin/pmset', args: ['-g', 'batt'] }), on: /'AC Power'/, off: /'Battery Power'/ },
+  win32: { ask: (env) => powershell('Add-Type -AssemblyName System.Windows.Forms;[string][System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus', env), on: /^\s*Online\s*$/, off: /^\s*Offline\s*$/ },
+};
+/** What the program for it printed; undefined when it could not be asked. */
+const printed = (command: string, args: readonly string[]): Promise<string | undefined> =>
+  new Promise((done) => execFile(command, [...args], { timeout: 15_000, windowsHide: true }, (error, out) => done(error === null ? out : undefined)));
+
+/** Whether the computer is on mains power now; undefined when it cannot be told. */
+export async function mainsNow(platform: NodeJS.Platform = process.platform, env: Readonly<Record<string, string | undefined>> = process.env, ask = printed): Promise<boolean | undefined> {
   if (platform === 'linux') return linuxOnMains();
-  if (platform !== 'darwin') return true;
-  return new Promise((done) => execFile('/usr/bin/pmset', ['-g', 'batt'], { timeout: 5000 }, (error, out) => done(error !== null || !out.includes("'Battery Power'"))));
+  const how = ASKED[platform];
+  if (how === undefined) return undefined;
+  const { command, args } = how.ask(env);
+  const said = (await ask(command, args)) ?? '';
+  return how.on.test(said) ? true : how.off.test(said) ? false : undefined;
 }
+/** The same for keeping it awake: taken to be on the mains when it cannot be told, as on Windows, where the keeper itself looks. */
+export const onMains = async (platform: NodeJS.Platform = process.platform): Promise<boolean> => (platform === 'win32' ? true : ((await mainsNow(platform)) ?? true));
 
 export interface KeeperSetup {
   /** What the person chose, when there is work now; undefined when there is none. */

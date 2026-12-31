@@ -48,8 +48,10 @@ export interface Places {
   readonly unreadable: readonly string[];
   /** Sockets nothing shut in may connect to. */
   readonly closed: readonly string[];
-  /** The network is out of reach altogether. */
-  readonly offline?: true;
+  /** Of those written: what stays open while read-only. A session that learns only reads the project, and writes the agent's own skills. */
+  readonly grows?: readonly string[];
+  /** The network is out of reach altogether; `here`: but for what is reached by a path on this computer (the library, `library.ts`). */
+  readonly offline?: true | 'here';
 }
 
 export interface Where {
@@ -63,6 +65,8 @@ export interface Where {
   readonly alsoWritable?: readonly string[];
   /** The home this one lies in, where a task is done again with a home of its own (`session/redo.ts`): shut as this one is. */
   readonly outer?: string;
+  /** It learns (`session/learning.ts`): the agent's own skills are written while read-only, too. */
+  readonly learns?: true;
   /** The project lies on a server: what stands here for that one's root (`home/store/far.ts`), the project in it. */
   readonly far?: string;
 }
@@ -183,6 +187,7 @@ export function placesFor(where: Where): Places {
   const far = where.far === undefined ? undefined : real(where.far);
   return {
     writable: [project, join(home, OWN), ...CACHES.flatMap((cache) => ownFolder(join(user, cache))), ...systemCaches().flatMap(ownFolder), ...(repository?.writable ?? []), ...(where.alsoWritable ?? []).map(real)],
+    ...(where.learns === undefined ? {} : { grows: [join(home, OWN)] }),
     ...(repository === undefined ? {} : { kept: repository.kept }),
     // The rest of the server is no wall for lying in the home here: it is asked about, like all outside a project.
     ...(far === undefined ? {} : { kept: [far] }),
@@ -255,15 +260,17 @@ export function openedTo(places: Places, folders: readonly string[]): Places {
   return opened.length === 0 ? places : { ...places, opened: [...(places.opened ?? []), ...opened], stays: [...(places.stays ?? []), ...opened] };
 }
 
-/** The table while read-only: scratch only; the work joins the walls. */
+/** The table while read-only: scratch, and what grows; the work joins the walls. */
 export function readOnly(places: Places): Places {
   const { opened = [], ...rest } = places;
-  return { ...rest, writable: [], walls: [...places.walls, ...places.writable, ...opened] };
+  const { grows = [] } = places;
+  return { ...rest, writable: grows, walls: [...places.walls, ...places.writable.filter((path) => !grows.includes(path)), ...opened] };
 }
 
 /** The table for a command that only looks: read-only, without the network, and `hidden` (files holding keys it did not name) out of its sight. */
 export function looking(places: Places, hidden: readonly string[] = []): Places {
-  return { ...readOnly(places), unreadable: [...places.unreadable, ...hidden], offline: true };
+  const { grows: _grows, ...rest } = places;
+  return { ...readOnly(rest), unreadable: [...places.unreadable, ...hidden], offline: true };
 }
 
 /**

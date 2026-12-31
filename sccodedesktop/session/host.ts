@@ -24,6 +24,7 @@ import { exportInSlices, othersGoOn, type ExportAbout } from './export.ts';
 import { lastSaid } from './folders.ts';
 import { catalogueOf, keepCatalogue, keptCatalogue } from './catalogue.ts';
 import { openLevels } from './levels.ts';
+import { learntTurns, type LearnOpened, type LearnOpening } from './learner.ts';
 import { openLimits } from './limits.ts';
 import { lastTidy, notesHash, tidyDue, tidyNotes } from './tidy.ts';
 import { counting } from './tokens.ts';
@@ -98,6 +99,8 @@ export interface HostSetup {
   readonly oldHome?: string;
   /** Another catalogue of other agents than ours (`import/catalog.ts`). */
   readonly agents?: string;
+  /** Whether this computer is on mains power, undefined when that cannot be told: learning by itself waits for it (`learner.ts`). Without one it cannot be told. */
+  readonly onMains?: () => Promise<boolean | undefined>;
   /** Where the person reads the sessions this host opens: the sccode window (said to the model, `prompt.ts`). */
   readonly face?: 'window';
   /** For trying the app: what stands for the system's ssh, the folder of the person's its settings are in, and how often is looked. */
@@ -707,7 +710,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   };
 
   /** Opens a session (or gives the one open). `unattended`: no one is asked anything (a schedule's run). `along`: what a new one takes from the session it begins from. */
-  const openOne = (id: string | undefined, project: string | undefined, unattended = false, from?: { session: string; turn: number }, along?: Along, joins?: readonly string[]): Entry => {
+  const openOne = (id: string | undefined, project: string | undefined, unattended = false, from?: { session: string; turn: number }, along?: Along, joins?: readonly string[], learning?: NonNullable<SessionSetup['learning']>): Entry => {
     if (id !== undefined) {
       const already = open.get(id);
       if (already !== undefined) {
@@ -782,6 +785,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       ...(membersAtOnce === undefined ? {} : { places: membersAtOnce }),
       isWatched: () => entry.watched,
       ...(joins === undefined ? {} : { joins }),
+      ...(learning === undefined ? {} : { learning, cleanBrowser: true as const }),
       book,
       meant: lookFor,
       hostedSearch: hostedSearch({ home, model: () => entry.name, project: projectPath, day: () => dayIn(setup.timeZone ?? localZone(), setup.now?.() ?? new Date()) }),
@@ -999,6 +1003,21 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     }
   };
 
+  /** A session to learn in: unwatched and read-only, in the list as a schedule's run is. */
+  const learn = ({ project, title, budget, web, wrote }: LearnOpening): LearnOpened | undefined => {
+    if (resting) return undefined;
+    const entry = openOne(undefined, project, true, undefined, undefined, undefined, { web, wrote });
+    const { session } = entry;
+    try {
+      keepSession(home, session.id, { title, titleBy: 'schedule' });
+    } catch {
+      // The names cannot be written now: it learns all the same.
+    }
+    session.setBudget(budget);
+    session.setMode('read-only');
+    return { session, begin: (words) => session.run(words, 'schedule'), done: () => void closeWhenDone(entry)() };
+  };
+
   /** The schedules due now: each noted first (never twice), then a session of its own, unwatched, with its purse. */
   const tick = async (now: Date = setup.now?.() ?? new Date()): Promise<void> => {
     if (resting) return;
@@ -1065,6 +1084,8 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   const carryOn = (now: Date = setup.now?.() ?? new Date()): string[] => {
     const carried: string[] = [];
     const going = noted();
+    // One that learnt is not gone on with: what came of it is kept as it was when the program stopped (`learner.ts`).
+    const learnt = learntTurns(home);
     for (const id of listSessions(home)) {
       if (open.has(id)) continue;
       const folder = sessionFolder(home, id);
@@ -1083,7 +1104,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
         // Cannot be read now: left for the person to see.
         continue;
       }
-      if (turn === undefined) continue;
+      if (turn === undefined || learnt(id, turn.stopped)) continue;
       const goal = said?.goal ?? { state: turn.goal, resumeAt: turn.goalResumeAt };
       const goes = said?.next === undefined ? goal.state === 'active' : said.next.held !== true;
       const waits = said?.next === undefined && goal.state === 'paused' && goal.resumeAt !== undefined;
@@ -1280,6 +1301,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     attach: (session, attachments) => attachments.map((attachment) => attach(session.folder.files, attachment)),
     digests,
     runSchedule,
+    learn,
     allowance,
     async close(id) {
       await putAway(id, async () => {
@@ -1532,11 +1554,16 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             }
           case 'report': {
             await digests.sweep();
+            const learnt = learntTurns(home);
             const report = ownDigests()
               .filter((digest) => digest.updated >= request.since)
               .flatMap(({ id: session }) => {
                 try {
-                  return [{ ...summary(session), ...whileAway(readRecord(sessionFolder(home, session)).lines, request.since) }];
+                  const away = whileAway(readRecord(sessionFolder(home, session)).lines, request.since);
+                  // What came of learning is told where that is (`learner.ts`): in the tree, or nowhere when nothing did.
+                  const turns = away.turns.filter((turn) => !learnt(session, turn.started));
+                  const told = new Set(turns.map((turn) => turn.n));
+                  return [{ ...summary(session), ...away, turns, refused: away.refused.filter((one) => told.has(one.turn)) }];
                 } catch {
                   // Cannot be read now: it says nothing here, and the others do.
                   return [];

@@ -1,0 +1,472 @@
+/**
+ * Learning by itself: when it begins, and what is kept of it. An ordinary unwatched session, read-only but for the
+ * agent's own skills and notes, with what is left of the day's tokens as its budget. What is worth learning, and
+ * whether anything is, the model decides; the program only gives it the account and the time (`learnwords.ts`).
+ *
+ * It begins by itself while nothing runs, some time after the person's last turn, when the account (`friction.ts`)
+ * holds something that came since it was last looked at, on mains power, and with enough of the day's tokens left. It
+ * makes way: a turn of the person's anywhere ends it, and the same account is begun with again then. Asked for by the
+ * person it begins at once, and goes on beside their work until they stop it.
+ *
+ * One mechanism, one product, so that nothing is done twice: a correction a draft of the standing instructions was made
+ * from is not new here (`Friction.drafted`), a task a schedule does or is offered for is not in the account, and a
+ * session that learns can change neither the instructions nor the schedules: the lock refuses both while read-only.
+ *
+ * With the web open to it, a skill written once a page was read is not in use while the session runs (`held`). At its end
+ * that version stays in the history, the folder is as it was before, and the person is asked (`found`).
+ */
+
+import { randomBytes } from 'node:crypto';
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { tokensOf, type Line } from '@sccode/home/format';
+import { farAt, growthNow, keepGrowth, readGrowth, readRecord, sessionFolder, type AsideLine, type FoundLine, type History, type Home, type LearningLine, type LearntLine } from '@sccode/home/store';
+import type { TurnEnd } from '@sccode/kernel';
+
+import { turnIn } from './aside.ts';
+import { dayIn } from './clock.ts';
+import { commandsIn, goesOn } from './doing.ts';
+import { friction, newSince, type Friction } from './friction.ts';
+import { learningSettings } from './learning.ts';
+import { learnWords, writesChinese } from './learnwords.ts';
+import { markOf } from './proof.ts';
+import type { LearningView, LearntView, WatchView } from './requests/learning.ts';
+import type { Session, SessionEvent } from './session.ts';
+import { waitsForYes } from './skillbook.ts';
+import { readSkill } from './skills.ts';
+import { openFound, type Branch } from './tree.ts';
+import { personTurns, readTurns, turnOf } from './turns.ts';
+
+/** So long after the last turn it takes the person to be away. The look back over a session comes after ten minutes (`reviews.ts`), so its notes are in the account by then. */
+export const IDLE_MS = 20 * 60_000;
+/** With less than this left of the day's tokens it does not begin: reading the account and one session it names takes as much. */
+export const LEAST_TOKENS = 60_000;
+/** How long an answer about the power holds: on Windows each takes a program of its own. */
+const POWER_MS = 120_000;
+/** While nothing is heard, the account is looked at again after so long: the notes in it can change by themselves. */
+const AGAIN_MS = 10 * 60_000;
+/** The most of what was learnt a face is given: the latest. */
+const RUNS = 50;
+
+/** What a session to learn in is opened with. */
+export interface LearnOpening {
+  readonly project: string;
+  readonly title: string;
+  readonly budget: number;
+  readonly web: boolean;
+  /** A call of its, or of a member's, changed skills. */
+  readonly wrote: () => void | Promise<void>;
+}
+export interface LearnOpened {
+  readonly session: Session;
+  /** Begins its turn with these words of the program's. */
+  begin(words: string): Promise<TurnEnd>;
+  /** It is over: closed, unless a face has it open. */
+  done(): void;
+}
+
+export interface LearnerSetup {
+  readonly home: Home;
+  readonly history: History;
+  readonly now: () => Date;
+  readonly zone: string;
+  /** The sessions open now. */
+  readonly sessions: () => readonly Session[];
+  /** Whether there is a model to ask. */
+  readonly model: () => boolean;
+  /** What grew here (`tree.ts`). */
+  readonly branches: () => Promise<readonly Branch[]>;
+  /** Whether the computer is on mains power; undefined when that cannot be told. */
+  readonly onMains: () => Promise<boolean | undefined>;
+  /** Opens a session to learn in; undefined while nothing is to begin by itself. */
+  readonly open: (its: LearnOpening) => LearnOpened | undefined;
+  /** It began, ended, or was let go of. */
+  readonly changed: () => void;
+}
+
+export interface Learner {
+  view(): Promise<LearningView>;
+  /** Begins now, the person asking for it; throws, saying why, when it cannot. */
+  begin(): Promise<void>;
+  /** The person stops it. */
+  stop(): void;
+  /** The switches or the day's measure were changed. */
+  set(): void;
+  beat(now: Date): Promise<void>;
+  heard(session: Session, event: SessionEvent): void;
+  /** The program ends: what came of a run at work is kept when it is there again. */
+  close(): Promise<void>;
+}
+
+interface Run {
+  readonly opened: LearnOpened;
+  readonly at: string;
+  readonly by: LearningLine['by'];
+  readonly web: boolean;
+  /** The skills' folders as they were after the last call that changed them. */
+  marks: ReadonlyMap<string, string>;
+  /** Those its calls changed. */
+  readonly wrote: Set<string>;
+  /** Spent before its budget was last set. */
+  before: number;
+  stopped?: NonNullable<LearntLine['stopped']>;
+  end?: TurnEnd;
+  settling?: Promise<void>;
+}
+
+/** Whether what a session was at until then was learning: with no turn of its after that kept as learnt, or cut off before it was kept. */
+export function learntTurns(home: Home): (session: string, until: string) => boolean {
+  const over = new Map<string, string>();
+  for (const line of readGrowth(home)) {
+    if (line.kind === 'learning') over.set(line.session, '\uffff');
+    else if (line.kind === 'learnt') over.set(line.session, line.at);
+  }
+  return (session, until) => until <= (over.get(session) ?? '');
+}
+
+/** What it does on the web, and what of that gives it a page. */
+const ONLINE = /^(?:web|browser)\./;
+const PAGES: ReadonlySet<string> = new Set(['web.fetch', 'browser.open']);
+
+/** The pages read, in order, each once, with the name the page has when it says one. */
+export function pagesIn(lines: readonly Line[]): { readonly title: string; readonly url: string }[] {
+  const asked = new Map<string, string>();
+  const pages = new Map<string, string>();
+  for (const line of lines) {
+    if (line.kind === 'call' && PAGES.has(line.tool)) {
+      const { url } = (line.args ?? {}) as { readonly url?: unknown };
+      if (typeof url === 'string') asked.set(line.id, url);
+    } else if (line.kind === 'result' && line.ok && asked.has(line.call)) {
+      const url = asked.get(line.call)!;
+      const text = line.text ?? (line.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
+      const title = /^# (.+)$/m.exec(text)?.[1]?.trim().slice(0, 200) ?? '';
+      pages.set(url, pages.get(url) || title || url);
+    }
+  }
+  return [...pages].map(([url, title]) => ({ title, url }));
+}
+
+export function openLearner(setup: LearnerSetup): Learner {
+  const { home, history, now, zone, sessions } = setup;
+  let run: Run | undefined;
+  let beginning = false;
+  let closed = false;
+  let power: { readonly at: number; readonly on: Promise<boolean | undefined> } | undefined;
+  /** When a turn of any session was last heard to begin or end; as it starts, someone has just come. */
+  let heardAt = now().getTime();
+  /** When there was last nothing new to learn from. */
+  let nothingAt = 0;
+
+  const day = (at: string): string => dayIn(at, zone);
+  const learnt = (): LearntLine[] => readGrowth(home).filter((line): line is LearntLine => line.kind === 'learnt');
+  const spentIn = (its: Run): number => its.before + its.opened.session.spent().all;
+  /** By the day each began. */
+  const spent = (): number => {
+    const today = day(now().toISOString());
+    return learnt().reduce((all, line) => (day(line.began) === today ? all + line.tokens : all), 0) + (run !== undefined && day(run.at) === today ? spentIn(run) : 0);
+  };
+  /** The last time that is done with: what was new then is not begun with again. */
+  const last = (): LearntLine | undefined => learnt().findLast((line) => line.ended === 'finished' || line.ended === 'budget' || line.stopped === 'person');
+  const mains = (): Promise<boolean | undefined> => {
+    const at = now().getTime();
+    if (power === undefined || Math.abs(at - power.at) >= POWER_MS) power = { at, on: setup.onMains().catch(() => undefined) };
+    return power.on;
+  };
+
+  /** Once for each home it was cut off in: a run the program stopped in is closed, its skills with it. */
+  let whole: Promise<void> | undefined;
+  const settled = (): Promise<void> =>
+    (whole ??= (async () => {
+      const lines = readGrowth(home);
+      const over = new Set(lines.flatMap((line) => (line.kind === 'learnt' ? [line.session] : [])));
+      for (const line of lines) if (line.kind === 'learning' && !over.has(line.session)) await close(line, { ended: 'stopped', stopped: 'lost' });
+    })());
+
+  /** A session's lines and its members', and what they spent, as the records have them. */
+  const recorded = (id: string): { readonly ids: ReadonlySet<string>; readonly lines: readonly Line[]; readonly tokens: number } => {
+    const read = (one: string): readonly Line[] => {
+      try {
+        return readRecord(sessionFolder(home, one)).lines;
+      } catch {
+        return [];
+      }
+    };
+    const own = read(id);
+    const members = new Set([...own.flatMap((line) => (line.kind === 'result' && line.session !== undefined ? [line.session] : [])), ...(run?.opened.session.id === id ? run.opened.session.members().map((one) => one.session) : [])]);
+    const lines = [...own, ...[...members].flatMap(read)];
+    return { ids: new Set([id, ...members]), lines, tokens: lines.reduce((all, line) => (line.kind === 'model' ? all + tokensOf(line) : all), 0) };
+  };
+
+  /** The skills' folders, each by what of it was last written. */
+  const marksNow = (): Map<string, string> => {
+    const mark = (folder: string): string =>
+      readdirSync(folder, { recursive: true, withFileTypes: true })
+        .filter((entry) => !entry.isDirectory())
+        .map((entry) => ((path, stat) => `${path} ${String(stat?.size)} ${String(stat?.mtimeMs)}`)(join(entry.parentPath, entry.name), statSync(join(entry.parentPath, entry.name), { throwIfNoEntry: false })))
+        .sort()
+        .join('\n');
+    try {
+      return new Map(readdirSync(home.skills, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => [entry.name, mark(join(home.skills, entry.name))]));
+    } catch {
+      return new Map();
+    }
+  };
+  /** Of the skills changed since it was last looked, those its own calls wrote; once it has read a page they are held back. */
+  const wrote = async (its: Run): Promise<void> => {
+    const marks = marksNow();
+    const changed = [...new Set([...marks.keys(), ...its.marks.keys()])].filter((skill) => marks.get(skill) !== its.marks.get(skill));
+    its.marks = marks;
+    if (changed.length === 0) return;
+    const { ids, lines } = recorded(its.opened.session.id);
+    const versions = await history.versions();
+    const online = its.web && lines.some((line) => line.kind === 'call' && ONLINE.test(line.tool));
+    for (const skill of changed) {
+      if (!ids.has(turnIn(versions.get(`skills/${skill}`)?.[0]?.message ?? '')?.session ?? '')) continue;
+      its.wrote.add(skill);
+      if (online && !growthNow(home).held.has(skill)) keepGrowth(home, { kind: 'held', at: now().toISOString(), session: its.opened.session.id, skill });
+    }
+  };
+
+  /** What it wrote after reading pages: kept as a version and offered, the folder as it was before. */
+  const offer = async (session: string, ids: ReadonlySet<string>, pages: FoundLine['pages']): Promise<FoundLine[]> => {
+    const held = [...growthNow(home).held].flatMap(([skill, by]) => (by === session ? [skill] : []));
+    const offered: FoundLine[] = [];
+    for (const skill of held) {
+      const versions = (await history.versions()).get(`skills/${skill}`) ?? [];
+      const mine = (message: string): boolean => ids.has(turnIn(message)?.session ?? '');
+      const [its] = versions;
+      const folder = join(home.skills, skill);
+      // Removed again, or changed by the person meanwhile: theirs stands.
+      if (its === undefined || its.gone === true || !mine(its.message) || !existsSync(folder)) continue;
+      const { name, description, problem, project } = readSkill(join(folder, 'SKILL.md'));
+      const mark = markOf(folder);
+      const line: FoundLine = { kind: 'found', at: now().toISOString(), id: `f-${randomBytes(4).toString('hex')}`, session, skill, name, why: description, version: its.id, ...(mark === undefined ? {} : { mark }), ...(project === undefined ? {} : { project }), pages };
+      const before = versions.find((one) => !mine(one.message));
+      const words = waitsForYes(skill);
+      const change = before === undefined || before.gone === true ? (await history.own('changes found before a skill was held back', () => rmSync(folder, { recursive: true, force: true }), words)).change : ((brought) => ('id' in brought ? brought.id : undefined))(await history.bring(`skills/${skill}`, before.id, words));
+      if (change !== undefined) asideAgain(skill, session, change);
+      if (problem !== undefined) continue;
+      keepGrowth(home, line);
+      offered.push(line);
+    }
+    return offered;
+  };
+  /** Set aside before it was written anew there: what is back is that version, and it is out of use as it was. */
+  const asideAgain = (skill: string, session: string, change: string): void => {
+    const lines = readGrowth(home);
+    const began = lines.findIndex((line) => line.kind === 'learning' && line.session === session);
+    const was = lines.slice(0, Math.max(0, began)).findLast((line) => (line.kind === 'aside' || line.kind === 'put-back') && line.skill === skill);
+    if (was?.kind !== 'aside' || growthNow(home).aside.has(skill)) return;
+    const line: AsideLine = was.former === undefined ? { ...was, version: change } : { ...was, change };
+    keepGrowth(home, { ...line, at: now().toISOString() });
+  };
+
+  /** Keeps what came of a run. */
+  const close = async (began: LearningLine, how: Pick<LearntLine, 'ended' | 'stopped'>, its?: Run): Promise<void> => {
+    const { session } = began;
+    const { ids, lines, tokens } = recorded(session);
+    if (its !== undefined) await history.keep(`changes found after turn ${String(its.opened.session.lines().findLast((line) => line.kind === 'turn-start')?.n ?? 1)} of session ${session}`);
+    if (its !== undefined) await wrote(its);
+    const pages = began.web ? pagesIn(lines) : [];
+    const offered = await offer(session, ids, pages);
+    const made = (await setup.branches()).filter((one) => one.view.state !== 'cut' && one.made !== undefined && ids.has(one.made.session)).map((one) => ({ id: one.view.id, name: one.view.name }));
+    const versions = await history.versions();
+    const written = new Set([...(its?.wrote ?? []), ...[...versions].flatMap(([folder, all]) => (all.some((one) => ids.has(turnIn(one.message)?.session ?? '')) ? [folder.slice('skills/'.length)] : []))]);
+    const stands = new Set([...made.flatMap((one) => (one.id.startsWith('skill:') ? [one.id.slice('skill:'.length)] : [])), ...offered.map((one) => one.skill)]);
+    keepGrowth(home, {
+      kind: 'learnt',
+      at: now().toISOString(),
+      session,
+      began: began.at,
+      by: began.by,
+      web: began.web,
+      tokens: its === undefined ? tokens : Math.max(tokens, spentIn(its)),
+      ...how,
+      made: [...made, ...offered.map((one) => ({ name: one.name }))],
+      dropped: [...written].filter((skill) => !stands.has(skill)).length,
+      ...(began.web ? { pages: pages.length } : {}),
+    });
+  };
+
+  /** Whether the run is over: its turn ended, and nothing it left goes on or begins another. */
+  const look = (): void => {
+    const its = run;
+    if (closed || its?.end === undefined || its.settling !== undefined || goesOn(its.opened.session, new Set())) return;
+    const { session } = its.opened;
+    const { end, stopped } = its;
+    // Ended by the program's closing: by the app, as the record has it.
+    const last = session.lines().findLast((line) => line.kind === 'turn-end');
+    const cutBy = last?.kind === 'turn-end' ? last.by : undefined;
+    its.settling = (async () => {
+      try {
+        for (const one of [session, ...session.members().flatMap((member) => session.at(member.session) ?? [])]) for (const job of commandsIn(one, [])) one.stopJob(job.id);
+        const ended = stopped !== undefined || end.reason === 'stopped' ? 'stopped' : end.reason === 'done' ? 'finished' : end.reason === 'budget' ? 'budget' : 'failed';
+        await close({ kind: 'learning', at: its.at, session: session.id, web: its.web, by: its.by }, { ended, ...(ended === 'stopped' ? { stopped: stopped ?? (cutBy === 'app' ? 'lost' : 'person') } : {}) }, its);
+      } finally {
+        run = undefined;
+        its.opened.done();
+        setup.changed();
+      }
+    })();
+    its.settling.catch(() => undefined);
+  };
+  const stop = (why: NonNullable<LearntLine['stopped']>): void => {
+    if (run === undefined || run.settling !== undefined) return;
+    run.stopped ??= why;
+    run.opened.session.stop();
+  };
+
+  /** Where it learns: the project the newest thing in the account is of, else the last one worked in; one that is there, on this computer. */
+  const projectFor = (account: readonly Friction[]): string | undefined => {
+    const near = (project: string): boolean => project !== '' && existsSync(project) && farAt(home, project) === undefined;
+    const of = account.toSorted((a, b) => b.last.localeCompare(a.last)).map((one) => one.project ?? ((seen) => turnOf(home, seen.session, seen.turn)?.project ?? '')(one.seen.at(-1)!));
+    return [...of, ...personTurns(home).toSorted((a, b) => b.at.localeCompare(a.at)).map((turn) => turn.project)].find(near);
+  };
+
+  const begin = async (by: LearningLine['by']): Promise<void> => {
+    if (run !== undefined || beginning) return;
+    beginning = true;
+    try {
+      await settled();
+      await readTurns(home);
+      const { web: wants, cap } = learningSettings(home);
+      const web = wants && history.why() === undefined;
+      const left = cap - spent();
+      if (left < LEAST_TOKENS) throw new Error('what learning may use today is spent');
+      const account = friction(home, now(), zone);
+      const project = projectFor(account);
+      if (project === undefined) throw new Error('there is no project to learn from');
+      const before = last();
+      const since = before?.began ?? '';
+      const turns = personTurns(home);
+      const back = turns.filter((turn) => turn.at > (before?.began ?? new Date(now().getTime() - 30 * 86_400_000).toISOString()));
+      const branches = await setup.branches();
+      const refused = new Set(readGrowth(home).flatMap((line) => (line.kind === 'found-answer' && !line.yes ? [line.found] : [])));
+      const waiting = new Set(openFound(home).map((line) => line.id));
+      const words = learnWords({
+        by,
+        now: now(),
+        zone,
+        ...(before === undefined ? {} : { last: before }),
+        turns: back,
+        account,
+        since,
+        grown: branches.filter(({ view }) => view.state !== 'cut' && (view.kind === 'skill' || view.kind === 'schedule')).map(({ view }) => view),
+        cut: branches.flatMap((one) => ((cut) => (one.view.kind !== 'skill' || cut === undefined ? [] : [{ view: one.view, cut }]))(one.view.state === 'cut' ? one.more().cut : undefined)),
+        found: readGrowth(home).flatMap((line) => (line.kind === 'found' && (refused.has(line.id) || waiting.has(line.id)) ? [{ line, refused: refused.has(line.id) }] : [])),
+        project,
+        skills: home.skills,
+        web,
+        left,
+      });
+      // Begun by the person meanwhile, or by them asked for: that goes first.
+      if (closed || (by === 'app' && busy())) return;
+      const its: { run?: Run } = {};
+      const opened = setup.open({ project, title: writesChinese(turns) ? '自行学习' : 'Automatic learning', budget: left, web, wrote: async () => void (its.run !== undefined && (await wrote(its.run))) });
+      if (opened === undefined) {
+        if (by === 'person') throw new Error('sccode is closing');
+        return;
+      }
+      const at = now().toISOString();
+      const mine: Run = { opened, at, by, web, marks: marksNow(), wrote: new Set(), before: 0 };
+      its.run = mine;
+      run = mine;
+      keepGrowth(home, { kind: 'learning', at, session: opened.session.id, web, by });
+      setup.changed();
+      void opened.begin(words).then(
+        (end) => ((mine.end = end), look()),
+        (error: unknown) => ((mine.end = { reason: 'failed', error: String(error) }), look()),
+      );
+    } finally {
+      beginning = false;
+    }
+  };
+
+  const busy = (): boolean => sessions().some((session) => session !== run?.opened.session && goesOn(session, new Set()));
+  /** Whether the person was at work a moment ago. */
+  const near = (at: Date): boolean => {
+    const ended = personTurns(home).reduce((latest, turn) => (turn.endedAt > latest ? turn.endedAt : latest), '');
+    return at.getTime() - Math.max(heardAt, ended === '' ? 0 : Date.parse(ended)) < IDLE_MS;
+  };
+  /** Why it does not begin by itself now; the turns are read (`readTurns`). */
+  const waits = async (at: Date): Promise<LearningView['waits']> => {
+    if (!setup.model()) return 'model';
+    if (learningSettings(home).cap - spent() < LEAST_TOKENS) return 'spent';
+    const before = learnt().at(-1);
+    // What broke it off then, a model service that does not answer say, is given until tomorrow.
+    if (before?.ended === 'failed' && day(before.began) === day(at.toISOString())) return 'model';
+    const account = friction(home, at, zone);
+    if (newSince(account, last()?.began ?? '').length === 0 || projectFor(account) === undefined) return 'nothing';
+    if (busy() || near(at)) return 'busy';
+    const on = await mains();
+    return on === true ? undefined : on === false ? 'battery' : 'power';
+  };
+
+  return {
+    async view() {
+      await settled();
+      await readTurns(home);
+      const { on, web, cap } = learningSettings(home);
+      const why = run !== undefined || beginning || !on ? undefined : await waits(now());
+      return {
+        on,
+        web,
+        cap,
+        spent: spent(),
+        watch: newSince(friction(home, now(), zone), '').map(({ id, why: how, words, times, seen, project }): WatchView => ({ id, why: how, words, times, sessions: [...new Set(seen.map((one) => one.session))], ...(project === undefined ? {} : { project }) })),
+        runs: learnt()
+          .toReversed()
+          .slice(0, RUNS)
+          .map(({ began, session, tokens, made, dropped, ended, pages }): LearntView => ({ at: began, session, tokens, made, dropped, ended, ...(pages === undefined ? {} : { pages }) })),
+        ...(run === undefined ? {} : { running: run.opened.session.id }),
+        ...(why === undefined ? {} : { waits: why }),
+      };
+    },
+    begin: () => begin('person'),
+    stop: () => stop('person'),
+    set() {
+      if (run === undefined || run.settling !== undefined) return;
+      const { on, web, cap } = learningSettings(home);
+      // Turned off, it ends; so does one that is on the web when that is closed to it, and begins again without.
+      if (!on && run.by === 'app') return stop('person');
+      if (!web && run.web) return stop('way');
+      const { session } = run.opened;
+      const left = cap - spent();
+      if (left <= 0) return stop('person');
+      run.before = spentIn(run);
+      session.setBudget(left);
+    },
+    async beat(at) {
+      if (closed) return;
+      await settled();
+      if (run !== undefined) {
+        look();
+        if (run?.by === 'app' && (await mains()) === false) stop('battery');
+        return;
+      }
+      if (beginning || !learningSettings(home).on || busy()) return;
+      if (at.getTime() - heardAt < IDLE_MS || (heardAt <= nothingAt && at.getTime() - nothingAt < AGAIN_MS)) return;
+      await readTurns(home);
+      if (near(at)) return;
+      const why = await waits(at);
+      if (why === 'nothing') nothingAt = at.getTime();
+      if (why !== undefined) return;
+      // Why it did not begin is seen where it is asked for (`waits`).
+      await begin('app').catch(() => undefined);
+    },
+    heard(session, event) {
+      const its = run?.opened.session.id === session.id ? run : undefined;
+      if (event.kind === 'turn') {
+        if (its === undefined) heardAt = now().getTime();
+        else if (!event.running && its.end !== undefined && event.end !== undefined) its.end = event.end;
+      }
+      if (its !== undefined) return void setImmediate(look);
+      if (run?.by === 'app' && event.kind === 'fact' && event.line.kind === 'turn-start' && event.line.by === 'person') stop('way');
+    },
+    async close() {
+      closed = true;
+      await run?.settling?.catch(() => undefined);
+    },
+  };
+}

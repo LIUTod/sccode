@@ -16,6 +16,7 @@ import type { Digests } from '../digest.ts';
 
 import type { HostSetup } from '../host.ts';
 import type { Installer } from '../install.ts';
+import type { LearnOpened, LearnOpening } from '../learner.ts';
 import type { RepositoryThere } from '../farrepository.ts';
 import type { Programs } from '../programs.ts';
 import type { Attachment, Notice, SessionSummary, SettingsView } from '../protocol.ts';
@@ -70,6 +71,8 @@ export interface HostParts {
   close(id: string): Promise<void>;
   /** Runs a schedule now in a session of its own, unwatched, with its purse; `due`: the time it is for. Noted either way. */
   runSchedule(schedule: Schedule, due?: Date): Session;
+  /** Opens a session to learn in, unwatched and read-only but for the agent's own skills and notes (`learner.ts`); undefined while nothing is to begin by itself. */
+  learn(its: LearnOpening): LearnOpened | undefined;
   /** What holds for the schedules together: all paused, the day's limit and what was spent of it (`allowance.ts`). */
   readonly allowance: Allowance;
   /** A model the person set up, ready to ask (the default without a name); undefined when there is none. */

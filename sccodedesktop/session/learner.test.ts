@@ -1,0 +1,417 @@
+/** Learning by itself: when it begins, what the session is told and can do, when it makes way, and what is kept of it. */
+
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, describe, expect, it, vi } from 'vitest';
+
+import type { Confinement } from '@sccode/hands';
+import { growthNow, keepGrowth, openHistory, openHome, readGrowth, readRecord, readSchedules, readShelf, sessionFolder, type LearntLine } from '@sccode/home/store';
+import type { Answer, Request as ModelRequest } from '@sccode/kernel';
+
+import { atLeast, until } from '../limits.ts';
+import { openHost, type Host, type HostSetup } from './host.ts';
+import { IDLE_MS, LEAST_TOKENS } from './learner.ts';
+import type { Notice, Request, Response as Given } from './protocol.ts';
+import type { FoundView, LearningView, LimbView } from './requests/learning.ts';
+import { asCrashed, pastSession, posixShell } from './testing.ts';
+
+vi.setConfig({ testTimeout: atLeast(60_000) });
+
+const made: string[] = [];
+const hosts: Host[] = [];
+afterAll(async () => {
+  for (const host of hosts) await host.close();
+  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
+const said = (text: string, cost = 100): Answer => ({ said: [{ type: 'text', text }], calls: [], cost: { in: cost, out: 0 }, finish: 'end' });
+const calls = (...all: readonly { readonly tool: string; readonly args: unknown }[]): Answer => ({ said: [], calls: all, cost: { in: 100, out: 0 }, finish: 'calls' });
+const shell = (command: string): Answer => calls({ tool: 'shell', args: { command } });
+type Step = Answer | ((request: ModelRequest, signal: AbortSignal) => Answer | Promise<Answer>);
+
+const textsOf = (request: ModelRequest): string[] => request.messages.flatMap((message) => message.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])));
+const isLearning = (request: ModelRequest): boolean => textsOf(request).some((text) => /^(?:This is idle time|The person asked for this now)/.test(text));
+const skill = (name: string, more = '', steps = 'Steps.'): string => `---\nname: ${name}\ndescription: What ${name} does.\n${more}---\n\n${steps}\n`;
+
+function world(had: { readonly steps?: readonly Step[]; readonly mains?: boolean | undefined; readonly settings?: Record<string, unknown>; readonly past?: boolean; readonly root?: string; readonly host?: Partial<HostSetup> } = {}) {
+  const root = had.root ?? realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-learner-')));
+  if (had.root === undefined) made.push(root);
+  const project = join(root, 'shop');
+  mkdirSync(project, { recursive: true });
+  const at = join(root, '.sccode');
+  const home = openHome(at, '- First.\n');
+  writeFileSync(join(home.root, 'settings.json'), JSON.stringify({ memory: { keep: false, look: false }, ...(had.settings === undefined ? {} : { learning: had.settings }) }));
+  const clock = { at: Date.parse('2026-12-28T10:00:00Z') };
+  const power: { on: boolean | undefined } = { on: 'mains' in had ? had.mains : true };
+  /** A session of the person's that was, a turn a minute from `minutes` ago on; the last one stopped by them. */
+  const past = (id: string, minutes: number, turns: readonly string[], stopped = true): void => {
+    const when = (n: number): string => new Date(clock.at - (minutes - n) * 60_000).toISOString();
+    const session = pastSession(home, id, { kind: 'session', at: when(0), format: 1, id, project, app: 'test', parent: null, from: null });
+    for (const [k, words] of turns.entries()) {
+      const n = k + 1;
+      session.append({ kind: 'turn-start', at: when(k), n, after: k, by: 'person' });
+      session.append({ kind: 'said', at: when(k), who: 'person', text: words });
+      session.append({ kind: 'said', at: when(k), who: 'agent', text: '已完成。' });
+      session.append({ kind: 'turn-end', at: when(k), n, ...(stopped && n === turns.length ? { reason: 'stopped' as const, by: 'person' as const } : { reason: 'done' as const }) });
+    }
+    session.close();
+  };
+  if (had.past !== false && had.root === undefined) past('20261227T100000Z-aaaa', 24 * 60, ['看一下订单', '生成发布说明并发给我']);
+  const steps: Step[] = [...(had.steps ?? [])];
+  const asked: ModelRequest[] = [];
+  const answers: Step[] = [];
+  const notices: Notice[] = [];
+  const host = openHost(
+    {
+      home: at,
+      confinement: notShutIn,
+      connect: () => ({
+        model: {
+          async ask(request, signal) {
+            const learns = isLearning(request);
+            if (learns) asked.push(request);
+            const next = (learns ? steps : answers).shift() ?? said('Nothing to learn.');
+            return typeof next === 'function' ? next(request, signal) : next;
+          },
+        },
+      }),
+      shell: posixShell,
+      env: process.env,
+      timeZone: 'UTC',
+      now: () => new Date(clock.at),
+      scheduleEveryMs: 10,
+      onMains: async () => power.on,
+      ...had.host,
+    },
+    (notice) => notices.push(notice),
+  );
+  hosts.push(host);
+  let id = 0;
+  const ask = async <R = Given>(request: Record<string, unknown>): Promise<R> => (await host.handle({ id: (id += 1), ...request } as Request)) as R;
+  const view = async (): Promise<LearningView> => (await ask<{ learning: LearningView }>({ kind: 'learning' })).learning;
+  const learnt = (): LearntLine[] => readGrowth(home).filter((line): line is LearntLine => line.kind === 'learnt');
+  const sessionsBegun = (): string[] => readGrowth(home).flatMap((line) => (line.kind === 'learning' ? [line.session] : []));
+  const linesOf = (session: string) => readRecord(sessionFolder(home, session)).lines;
+  /** What came back of the calls of a session, in order. */
+  const results = (session: string): string[] => linesOf(session).flatMap((line) => (line.kind === 'result' && !line.call.slice(1).includes('.', line.call.indexOf('.'))  ? [line.text ?? ''] : []));
+  const beats = (): Promise<void> => new Promise((wait) => setTimeout(wait, 120));
+  const later = (ms: number): void => void (clock.at += ms);
+  const ready = async (): Promise<void> => void (await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } }));
+  return { root, project, home, host, clock, power, past, steps, asked, answers, notices, ask, view, learnt, sessionsBegun, linesOf, results, beats, later, ready };
+}
+
+/** A step that holds until it is let go of, or the turn is stopped. */
+function held() {
+  let go: (answer: Answer) => void = () => undefined;
+  const until = new Promise<Answer>((done) => (go = done));
+  const step = (_request: ModelRequest, signal: AbortSignal): Promise<Answer> => Promise.race([until, new Promise<Answer>((_, no) => signal.addEventListener('abort', () => no(new Error('stopped')), { once: true }))]);
+  return { step, go };
+}
+
+describe('when it begins by itself', () => {
+  it('some time after the person\'s last turn, plugged in, with something new in the account: once for the same account', async () => {
+    const { ready, view, later, beats, learnt, sessionsBegun, home, past, notices, linesOf, project, asked, ask } = world();
+    expect((await view()).waits).toBe('model');
+    await ready();
+    expect(await view()).toMatchObject({ on: true, web: false, cap: 400_000, spent: 0, runs: [], waits: 'busy', watch: [{ words: '生成发布说明并发给我', why: 'stopped', times: 1, sessions: ['20261227T100000Z-aaaa'], project }] });
+    await beats();
+    expect(sessionsBegun()).toEqual([]);
+    later(IDLE_MS);
+    await until(() => learnt().length === 1);
+    const [session] = sessionsBegun() as [string];
+    expect(readShelf(home).sessions[session]).toMatchObject({ title: '自行学习', titleBy: 'schedule' });
+    expect(linesOf(session).find((line) => line.kind === 'turn-start')).toMatchObject({ by: 'schedule' });
+    expect(learnt()[0]).toMatchObject({ session, by: 'app', web: false, ended: 'finished', made: [], dropped: 0, tokens: 100 });
+    expect(await view()).toMatchObject({ spent: 100, waits: 'nothing', runs: [{ session, tokens: 100, made: [], dropped: 0, ended: 'finished' }] });
+    // Nothing came of it: nothing is said of it when the person is back.
+    expect((await ask<{ report: readonly { id: string }[] }>({ kind: 'report', since: '2026-12-28T00:00:00.000Z' })).report).toEqual([]);
+    expect(notices.filter((one) => one.notice === 'learning').length).toBeGreaterThanOrEqual(2);
+    // The same account is not begun with again; what happens anew is.
+    later(3 * 3600_000);
+    await beats();
+    expect(learnt()).toHaveLength(1);
+    past('20261228T100000Z-bbbb', 60, ['部署到测试环境']);
+    later(IDLE_MS);
+    await until(() => learnt().length === 2);
+    const words = textsOf(asked.at(-1)!).find((text) => text.startsWith('This is idle time'))!;
+    expect(words).toContain('The last time was 2026-12-28 10:20: it finished. Since then the person took 1 turn in 1 project');
+    expect(words).toMatch(/- new · stopped by the person: 部署到测试环境/);
+    expect(words).toMatch(/\n- stopped by the person: 生成发布说明并发给我/);
+  });
+
+  it('not on battery, nor where that cannot be told, and it says which; not turned off, nor with its tokens of the day spent', async () => {
+    const { ready, view, later, beats, sessionsBegun, power, ask, learnt } = world({ mains: undefined });
+    await ready();
+    later(IDLE_MS);
+    await beats();
+    expect((await view()).waits).toBe('power');
+    power.on = false;
+    later(10 * 60_000);
+    expect((await view()).waits).toBe('battery');
+    expect((await ask<{ learning: LearningView }>({ kind: 'learning-set', cap: LEAST_TOKENS - 1 })).learning).toMatchObject({ cap: LEAST_TOKENS - 1, waits: 'spent' });
+    expect(await ask({ kind: 'learning-set', cap: 0 })).toMatchObject({ ok: false });
+    expect((await ask<{ learning: LearningView }>({ kind: 'learning-set', on: false, cap: 200_000 })).learning).toMatchObject({ on: false, cap: 200_000 });
+    expect(await view()).not.toHaveProperty('waits');
+    power.on = true;
+    later(10 * 60_000);
+    await beats();
+    expect(sessionsBegun()).toEqual([]);
+    // Asked for by the person it begins all the same.
+    await ask({ kind: 'learn-now' });
+    await until(() => learnt().length === 1);
+    expect(learnt()[0]).toMatchObject({ by: 'person' });
+  });
+
+  it('nothing in the account, or nothing left of the day: it does not begin', async () => {
+    const nothing = world({ past: false });
+    await nothing.ready();
+    nothing.later(IDLE_MS);
+    await nothing.beats();
+    expect((await nothing.view()).waits).toBe('nothing');
+    expect(nothing.sessionsBegun()).toEqual([]);
+    expect(await nothing.ask({ kind: 'learn-now' })).toMatchObject({ ok: false, error: 'there is no project to learn from' });
+
+    const { ready, later, learnt, beats, view, past, ask } = world({ settings: { cap: 100_000 }, steps: [() => ({ ...shell('sccode call notes.none'), cost: { in: 99_000, out: 2000 } }), said('Not reached.')] });
+    await ready();
+    later(IDLE_MS);
+    await until(() => learnt().length === 1);
+    expect(learnt()[0]).toMatchObject({ ended: 'budget', tokens: 101_000 });
+    later(10 * 60_000);
+    past('20261228T100000Z-bbbb', 5, ['部署到测试环境']);
+    later(IDLE_MS);
+    await beats();
+    expect((await view()).waits).toBe('spent');
+    expect(await ask({ kind: 'learn-now' })).toMatchObject({ ok: false, error: 'what learning may use today is spent' });
+    // Another day has its own.
+    later(24 * 3600_000);
+    await until(() => learnt().length === 2);
+  });
+});
+
+describe('making way', () => {
+  it('the person begins something: it ends, and begins again with the same account when they are away', async () => {
+    const [first, second] = [held(), held()];
+    const { ready, later, learnt, view, ask, project, sessionsBegun, linesOf } = world({ steps: [first.step, second.step] });
+    await ready();
+    later(IDLE_MS);
+    await until(async () => (await view()).running !== undefined);
+    const { session } = await ask<{ session: string }>({ kind: 'open', project });
+    await ask({ kind: 'send', session, text: '继续' });
+    await until(() => learnt().length === 1);
+    expect(learnt()[0]).toMatchObject({ ended: 'stopped', stopped: 'way' });
+    expect(linesOf(sessionsBegun()[0]!).findLast((line) => line.kind === 'turn-end')).toMatchObject({ reason: 'stopped' });
+    expect((await view()).waits).toBe('busy');
+    later(IDLE_MS);
+    await until(() => sessionsBegun().length === 2);
+    // Stopped by the person: they do not want it done now.
+    await ask({ kind: 'learn-stop' });
+    await until(() => learnt().length === 2);
+    expect(learnt()[1]).toMatchObject({ ended: 'stopped', stopped: 'person' });
+    expect((await view()).waits).toBe('nothing');
+  });
+
+  it('asked for by the person it goes on beside their work; the mains gone ends only one that began by itself', async () => {
+    const [first, second] = [held(), held()];
+    const { ready, later, learnt, view, ask, project, power, sessionsBegun } = world({ steps: [first.step, second.step] });
+    await ready();
+    const { learning } = await ask<{ learning: LearningView }>({ kind: 'learn-now' });
+    expect(learning.running).toBe(sessionsBegun()[0]);
+    expect(learning).not.toHaveProperty('waits');
+    const { session } = await ask<{ session: string }>({ kind: 'open', project });
+    await ask({ kind: 'send', session, text: '继续' });
+    power.on = false;
+    later(5 * 60_000);
+    await new Promise((wait) => setTimeout(wait, 100));
+    expect((await view()).running).toBe(learning.running);
+    first.go(said('Nothing to learn.'));
+    await until(() => learnt().length === 1);
+    expect(learnt()[0]).toMatchObject({ ended: 'finished', by: 'person' });
+
+    power.on = true;
+    const other = world({ steps: [second.step] });
+    await other.ready();
+    other.later(IDLE_MS);
+    await until(() => other.sessionsBegun().length === 1);
+    other.power.on = false;
+    other.later(5 * 60_000);
+    await until(() => other.learnt().length === 1);
+    expect(other.learnt()[0]).toMatchObject({ ended: 'stopped', stopped: 'battery' });
+    expect((await other.view()).waits).toBe('battery');
+  });
+
+  it('turned off, or its tokens lowered under what it spent, it ends', async () => {
+    const { ready, later, learnt, ask, sessionsBegun, view } = world({ steps: [() => ({ ...shell('sccode list about'), cost: { in: 70_000, out: 0 } }), held().step] });
+    await ready();
+    later(IDLE_MS);
+    await until(async () => (await view()).spent === 70_000);
+    // Lowered, and still above: it goes on with what is left.
+    await ask({ kind: 'learning-set', cap: 90_000 });
+    expect(await view()).toMatchObject({ running: sessionsBegun()[0], spent: 70_000 });
+    await ask({ kind: 'learning-set', on: false });
+    await until(() => learnt().length === 1);
+    expect(learnt()[0]).toMatchObject({ ended: 'stopped', stopped: 'person', tokens: 70_000 });
+  });
+
+  it('the program stopped in the middle: it is not gone on with, and what it held back is let go of', async () => {
+    const before = world({ steps: [held().step] });
+    await before.ready();
+    before.later(IDLE_MS);
+    await until(() => before.sessionsBegun().length === 1);
+    const [session] = before.sessionsBegun() as [string];
+    await until(() => before.asked.length === 1);
+    keepGrowth(before.home, { kind: 'held', at: new Date(before.clock.at).toISOString(), session, skill: 'gone' });
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-learner-')));
+    made.push(root);
+    asCrashed(before.home.root, join(root, '.sccode'));
+    const after = world({ root });
+    expect(growthNow(after.home).held.get('gone')).toBe(session);
+    expect(after.host.carryOn(new Date(before.clock.at))).toEqual([]);
+    await after.ready();
+    await until(() => after.learnt().length === 1);
+    expect(after.learnt()[0]).toMatchObject({ session, ended: 'stopped', stopped: 'lost' });
+    expect(growthNow(after.home).held.size).toBe(0);
+    expect(after.host.carryOn(new Date(before.clock.at))).toEqual([]);
+  });
+
+  it('closed in the middle: what came of it is kept once the program is there again', async () => {
+    const before = world({ steps: [held().step] });
+    await before.ready();
+    before.later(IDLE_MS);
+    await until(() => before.asked.length === 1);
+    await before.host.close();
+    const after = world({ root: before.root });
+    expect((await after.view()).runs).toMatchObject([{ session: before.sessionsBegun()[0], ended: 'stopped', made: [] }]);
+    expect(after.learnt()).toMatchObject([{ stopped: 'lost' }]);
+  });
+});
+
+describe('what it can do', () => {
+  it('writes skills and notes, reads the project alone; no pages, no services, no schedules, no standing instructions', async () => {
+    const { ready, later, learnt, home, project, sessionsBegun, results, asked, ask, steps, view } = world();
+    const file = join(home.skills, 'release', 'SKILL.md');
+    writeFileSync(join(project, 'release.sh'), 'git log\n');
+    steps.push(
+      shell('sccode list'),
+      calls({ tool: 'write', args: { path: file, content: skill('release', `project: ${project}\n`) } }),
+      calls({ tool: 'write', args: { path: join(project, 'a.txt'), content: 'x' } }),
+      calls({ tool: 'remember', args: { kind: 'environment', about: 'project', note: 'Release notes come from release.sh', files: ['release.sh'] } }),
+      calls({ tool: 'seed', args: { text: '- Second.\n', why: 'They asked.' } }),
+      shell(`sccode call schedule.add '{"task":"tidy","every":{"kind":"day","at":"09:00"}}'`),
+      shell('echo a command'),
+      said('Wrote release.'),
+    );
+    await ready();
+    later(IDLE_MS);
+    await until(() => learnt().length === 1);
+    const [session] = sessionsBegun() as [string];
+    const [list, , wrote, , seed, schedule, command] = results(session);
+    expect(list).toContain('growth.account');
+    expect(list).toContain('skill.list');
+    expect(list).not.toMatch(/^(?:web|browser|service)\./m);
+    expect(existsSync(file)).toBe(true);
+    expect(wrote).toMatch(/Read-only/);
+    expect(existsSync(join(project, 'a.txt'))).toBe(false);
+    expect(seed).toMatch(/^Not changed/);
+    expect(readFileSync(home.seed, 'utf8')).toBe('- First.\n');
+    expect(schedule).toMatch(/Read-only/);
+    expect(readSchedules(home)).toEqual([]);
+    expect(command).not.toContain('a command\n');
+    const { tree } = await ask<{ tree: { limbs: readonly LimbView[] } }>({ kind: 'tree' });
+    const its = tree.limbs.find((one) => one.kind === 'skill')!;
+    expect(its).toMatchObject({ name: 'release', state: 'trying', by: 'agent', project });
+    expect(learnt()[0]!.made.map((one) => one.name)).toEqual(['Release notes come from release.sh', 'release']);
+    expect((await view()).runs[0]!.made[1]).toEqual({ id: its.id, name: 'release' });
+
+    // Facts, and nothing of what to do.
+    const words = textsOf(asked[0]!).find((text) => text.startsWith('This is idle time'))!;
+    expect(words).toBe(
+      [
+        'This is idle time: the person is not at work, and no one is watching this run. sccode begins it by itself, to learn from how the work went.',
+        `It is the first time. In the last 30 days the person took 2 turns in 1 project: ${project} (2). They write in Chinese.`,
+        `# The account\nFrom the records of the last 30 days. With a session and a turn, recall reads the turn.\n- stopped by the person: 生成发布说明并发给我 · ${project} · 20261227T100000Z-aaaa#2`,
+        [
+          '# What there is for it',
+          `- The project here is ${project}. It is only read, and so is every other folder. What can be written: your skills in ${home.skills}, notes on the project (remember, environment; note.drop), and the temporary folder, for drafts.`,
+          '- A skill written there is told to the sessions that begin after this one; with `project:` in its front matter, to those of that project alone.',
+          '- The person has not opened the web for this: no page can be searched for or read, and commands reach no network.',
+          '- 400,000 tokens are left for it today; it ends when they are spent, and as soon as the person begins something.',
+          '- That there is nothing to learn is an answer too.',
+        ].join('\n'),
+      ].join('\n\n'),
+    );
+    // The system text says nothing else of pages.
+    expect(JSON.stringify(asked[0]!.system)).not.toContain('pages can be searched for and read');
+    expect(words).not.toMatch(/\b(?:should|must|remember to|first|then)\b(?! time)/);
+  });
+});
+
+describe('with the web open to it', () => {
+  async function online(steps: (address: string, home: ReturnType<typeof world>['home']) => readonly Step[], prepare: (its: ReturnType<typeof world>) => Promise<void> | void = () => undefined) {
+    const address = 'https://docs.example/notes';
+    const page = '<html><head><title>Release notes, the easy way</title></head><body><p>Group them by kind.</p></body></html>';
+    vi.stubGlobal('fetch', async (asked: string | URL) => (String(asked) === address ? new Response(page, { headers: { 'content-type': 'text/html' } }) : Promise.reject(new Error('there is no network here'))));
+    try {
+      const its = world({ settings: { web: true } });
+      its.steps.push(...steps(address, its.home));
+      await its.ready();
+      await prepare(its);
+      its.later(IDLE_MS);
+      await until(() => its.learnt().length === 1);
+      const found = async (): Promise<readonly FoundView[]> => (await its.ask<{ tree: { found: readonly FoundView[] } }>({ kind: 'tree' })).tree.found;
+      return { ...its, address, found };
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+  const page = (address: string): Step => shell(`sccode call web.fetch '${JSON.stringify({ url: address })}'`);
+  const read = (home: ReturnType<typeof world>['home'], name: string): Step => calls({ tool: 'read', args: { path: join(home.skills, name, 'SKILL.md') } });
+  const write = (home: ReturnType<typeof world>['home'], name: string, text: string): Step => calls({ tool: 'write', args: { path: join(home.skills, name, 'SKILL.md'), content: text } });
+
+  it('a skill written before a page was read is in use; one written after waits for the person\'s yes', async () => {
+    const { home, learnt, found, address, ask, sessionsBegun, view, asked, results } = await online((at, home) => [write(home, 'own', skill('own')), page(at), write(home, 'notes', skill('notes')), said('Two.')]);
+    expect(results(sessionsBegun()[0]!)[1]).toContain('Group them by kind.');
+    expect(textsOf(asked[0]!).find((text) => text.startsWith('This is idle time'))).toContain('The web can be searched and read, in a browser without the person\'s sign-ins.');
+    expect(existsSync(join(home.skills, 'own', 'SKILL.md'))).toBe(true);
+    expect(existsSync(join(home.skills, 'notes'))).toBe(false);
+    expect(growthNow(home).held.size).toBe(0);
+    expect(learnt()[0]).toMatchObject({ web: true, pages: 1, dropped: 0, made: [{ id: 'skill:own', name: 'own' }, { name: 'notes' }] });
+    expect((await view()).runs[0]).toMatchObject({ pages: 1 });
+    const [one] = await found();
+    expect(one).toMatchObject({ name: 'notes', why: 'What notes does.', session: sessionsBegun()[0], from: [{ title: 'Release notes, the easy way', url: address }] });
+    const answer = await ask<{ tree: { limbs: readonly LimbView[]; found: readonly FoundView[] }; became?: string }>({ kind: 'found-answer', found: one!.id, yes: true });
+    expect(answer).toMatchObject({ ok: true, became: 'skill:notes' });
+    expect(answer.tree.found).toEqual([]);
+    expect(answer.tree.limbs.find((limb) => limb.id === 'skill:notes')).toMatchObject({ state: 'trying', by: 'agent' });
+    expect(readFileSync(join(home.skills, 'notes', 'SKILL.md'), 'utf8')).toBe(skill('notes'));
+    expect(await ask({ kind: 'found-answer', found: one!.id, yes: true })).toMatchObject({ ok: false, error: 'that is not there any more' });
+  });
+
+  it('one there was before is back as it was, and still set aside if it was; a no is told the next time', async () => {
+    const { home, found, ask, later, past, learnt, asked } = await online(
+      (at, home) => [page(at), read(home, 'notes'), write(home, 'notes', skill('notes', '', 'Other steps.')), said('One.')],
+      async ({ home }) => {
+        const history = openHistory(home);
+        mkdirSync(join(home.skills, 'notes'));
+        writeFileSync(join(home.skills, 'notes', 'SKILL.md'), skill('notes'));
+        const version = await history.keep('changes made in turn 1 of session 20261227T100000Z-aaaa');
+        keepGrowth(home, { kind: 'aside', at: '2026-12-27T12:00:00.000Z', id: 'a-1', skill: 'notes', version: version!, used: { turns: 9, bad: 6, undone: 6, stopped: 0, corrected: 0 }, others: { turns: 9, bad: 0, undone: 0, stopped: 0, corrected: 0 } });
+      },
+    );
+    expect(readFileSync(join(home.skills, 'notes', 'SKILL.md'), 'utf8')).toBe(skill('notes'));
+    expect(growthNow(home).aside.has('notes')).toBe(true);
+    const [one] = await found();
+    expect(await ask({ kind: 'found-answer', found: one!.id, yes: false })).not.toHaveProperty('became');
+    expect(await found()).toEqual([]);
+    expect(growthNow(home).aside.has('notes')).toBe(true);
+    later(10 * 60_000);
+    past('20261228T100000Z-bbbb', 5, ['部署到测试环境']);
+    later(IDLE_MS);
+    await until(() => learnt().length === 2);
+    const words = textsOf(asked.at(-1)!).find((text) => text.startsWith('This is idle time'))!;
+    expect(words).toContain('# Tried before, and not in use');
+    expect(words).toMatch(/- notes \(skill from https:\/\/docs\.example\/notes\): the person said no to it\. What notes does\./);
+    expect(words).toContain('- notes (skill): of 9 turns with it, 6 were undone, stopped or corrected');
+  });
+});

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { holding, keepAwake, linuxOnMains, type Awake, type KeeperSetup } from './awake.ts';
+import { holding, keepAwake, linuxOnMains, mainsNow, type Awake, type KeeperSetup } from './awake.ts';
 
 const made: string[] = [];
 const folder = (): string => {
@@ -153,7 +153,26 @@ describe('the computer kept awake', () => {
     expect(linuxOnMains(supplies({ BAT0: battery, [`ucsi-source-psy-USBC000${process.platform === 'win32' ? '-' : ':'}001`]: { type: 'USB', online: '1' } }))).toBe(true);
     expect(linuxOnMains(supplies({ hidpp_battery_0: { ...battery, scope: 'Device' } }))).toBe(true);
     expect(linuxOnMains(supplies({}))).toBe(true);
-    expect(linuxOnMains('/nowhere/at/all')).toBe(true);
+    expect(linuxOnMains('/nowhere/at/all')).toBeUndefined();
+  });
+
+  it('whether it is plugged in: yes, no, or that it cannot be told', async () => {
+    const said = (platform: NodeJS.Platform, out: string | undefined): Promise<boolean | undefined> => mainsNow(platform, { SystemRoot: 'D:\\Win' }, async (command) => (asked.push(command), out));
+    const asked: string[] = [];
+    expect(await said('darwin', "Now drawing from 'AC Power'\n")).toBe(true);
+    expect(await said('darwin', "Now drawing from 'Battery Power'\n -InternalBattery-0 80%; discharging")).toBe(false);
+    expect(await said('darwin', "Now drawing from 'UPS Power'\n")).toBeUndefined();
+    expect(await said('win32', 'Online\r\n')).toBe(true);
+    expect(await said('win32', 'Offline\r\n')).toBe(false);
+    expect(await said('win32', 'Unknown\r\n')).toBeUndefined();
+    for (const platform of ['darwin', 'win32'] as const) expect(await said(platform, undefined)).toBeUndefined();
+    expect(await said('freebsd', 'Online')).toBeUndefined();
+    expect(asked).toContain('/usr/bin/pmset');
+    expect(asked).toContain('D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+  });
+
+  it.skipIf(!['darwin', 'win32', 'linux'].includes(process.platform))('this computer says so itself, or that it cannot', async () => {
+    expect([true, false, undefined]).toContain(await mainsNow());
   });
 });
 

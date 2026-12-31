@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { servicePlace } from '@sccode/session/place';
 import { guardIn, holderGone, letGo, nameThisProcess, openHost, readSettings, takeLock, thisProcess, type HostSetup, type Network, type Notice, type Request } from '@sccode/session';
 
-import type { Awake, Keeper, KeeperSetup } from './awake.ts';
+import { mainsNow, type Awake, type Keeper, type KeeperSetup } from './awake.ts';
 import { codeStamp } from './stamp.ts';
 import { watchStrain, type Strain } from './strain.ts';
 import { readLines, writeLine } from './wire.ts';
@@ -157,7 +157,7 @@ export async function startService(setup: ServiceSetup): Promise<Service> {
     if (['turn', 'jobs', 'members', 'question', 'settled', 'background'].includes(notice.notice) || (notice.notice === 'fact' && notice.line.kind === 'set')) keeper?.look();
     for (const face of known) writeLine(face, notice);
   };
-  const host = openHost({ ...setup.host, home: setup.home }, tell);
+  const host = openHost({ onMains: () => mainsNow(), ...setup.host, home: setup.home }, tell);
   /** As the person set it; settings that cannot be read are as if none were set. */
   const chosen = (): Awake => {
     try {

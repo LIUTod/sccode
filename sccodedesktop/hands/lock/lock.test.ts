@@ -435,6 +435,29 @@ describe('the lock\'s decisions', () => {
     expect(await loose.lock.check(run('ls'), signal)).toMatchObject({ allow: false, by: 'person' });
   });
 
+  it('read-only in a session that learns: the agent\'s own skills are written, and nothing else is', async () => {
+    const { project, home, user } = world();
+    const places: Places = { ...placesFor({ project, home, user, learns: true }), scratch: [] };
+    const make = (confinement: Confinement) => lockOf({ places, confinement, mode: () => 'read-only', ask: async () => undefined });
+    const reading = make(working);
+    const skill = join(home, 'skills', 'deploy', 'SKILL.md');
+    expect(await reading.check({ kind: 'write', path: skill }, signal)).toEqual({ allow: true, by: 'rule', rule: 'writable', within: readOnly(places) });
+    for (const path of [join(project, 'a.ts'), join(user, '.npm', 'x'), join(home, 'seed.md'), join(home, 'notes', 'person.md'), join(home, 'skills', 'deploy', '.env')]) expect(await reading.check({ kind: 'write', path }, signal)).toMatchObject({ allow: false });
+    const within = readOnly(places);
+    expect([skill, join(project, 'a.ts'), join(home, 'seed.md')].map((path) => writeVerdict(path, within))).toEqual(['writable', 'wall', 'wall']);
+    expect(await reading.check(run('node try.js'), signal)).toEqual({ allow: true, by: 'rule', rule: 'read-only', within });
+    // A command that only looks writes nowhere, here either.
+    expect(writeVerdict(skill, looking(places))).toBe('wall');
+    // Its own notes it lets go of; the person's, their seed, schedules, pages and services are not for it.
+    expect(await reading.check({ kind: 'note', text: 'x', theirs: false }, signal)).toMatchObject({ allow: true });
+    expect(await reading.check({ kind: 'note', text: 'x', theirs: true }, signal)).toMatchObject({ allow: false, rule: 'no-one-to-ask' });
+    for (const asked of [{ kind: 'seed', path: 'seed.md', theirs: false }, { kind: 'unattended', what: 'x' }, { kind: 'browse', what: 'click e1' }, { kind: 'service', what: 'mail.send' }] as Action[]) expect(await reading.check(asked, signal)).toMatchObject({ allow: false });
+    // Where nothing shuts a command in, no one is there to say yes: calls of the library run all the same.
+    const loose = make(broken);
+    expect(await loose.check(run('ls'), signal)).toMatchObject({ allow: false, rule: 'no-one-to-ask' });
+    expect(await loose.check({ ...run("sccode call growth.account '{}'"), shell: { cwd: '/', dialect: 'posix' }, library: true }, signal)).toEqual({ allow: true, by: 'rule', rule: 'library', within });
+  });
+
   it('careful (the window\'s first tier): every change, command and page action asks; reading does not; a rule answers', async () => {
     const careful = lock('careful', true);
     expect(await careful.lock.check({ kind: 'write', path: join(careful.project, 'a.ts') }, signal)).toMatchObject({ allow: true, by: 'person', within: careful.places });
@@ -810,10 +833,36 @@ describe('shutting commands in', () => {
 
   it.skipIf(process.platform !== 'darwin')('Seatbelt accepts the profiles it is given (the system compiles them before applying)', () => {
     const real = placesFor({ project: folder('profile'), home: join(folder('profile-home'), '.sccode') });
-    for (const table of [real, readOnly(real), unlocked(real), looking(real, [join(real.writable[0]!, '.env')]), { ...real, unreadable: [...real.unreadable, join(real.writable[0]!, 'diary')], forbidden: [join(real.writable[0]!, 'db')] }]) {
+    for (const table of [real, readOnly(real), { ...readOnly(real), offline: 'here' as const }, unlocked(real), looking(real, [join(real.writable[0]!, '.env')]), { ...real, unreadable: [...real.unreadable, join(real.writable[0]!, 'diary')], forbidden: [join(real.writable[0]!, 'db')] }]) {
       const ran = spawnSync('/usr/bin/sandbox-exec', ['-p', seatbeltProfile(table), '/usr/bin/true'], { encoding: 'utf8' });
       // Either it ran, or (inside another sandbox) only applying it was refused: never a syntax error.
       expect([ran.status, ran.stderr]).toSatisfy(([status, stderr]: [number, string]) => status === 0 || stderr.includes('sandbox_apply'));
+    }
+  });
+
+  it.skipIf(!findConfinement().working)('the network out of reach but for this computer\'s own sockets', async () => {
+    const root = folder('here');
+    const socket = join(root, 's.sock');
+    const [near, web] = [createServer((one) => one.end('near')), createServer((one) => one.end('web'))];
+    await new Promise<void>((done) => near.listen(socket, done));
+    await new Promise<void>((done) => web.listen(0, '127.0.0.1', done));
+    try {
+      const { port } = web.address() as { port: number };
+      const ask = (to: string): string => `const c=require('net').connect(${to});let s='';c.on('data',d=>s+=d);c.on('error',e=>console.log('no'));c.on('close',()=>console.log(s))`;
+      const said = (to: string, offline?: 'here'): Promise<string> =>
+        new Promise((done) => {
+          const [program, ...args] = findConfinement().wrap([process.execPath, '-e', ask(to)], { writable: [root], scratch: [], walls: [], fixed: [], unreadable: [], closed: [], ...(offline === undefined ? {} : { offline }) });
+          const child = spawn(program!, args);
+          let out = '';
+          child.stdout.on('data', (bytes: Buffer) => (out += bytes.toString()));
+          child.on('close', () => done(out.trim()));
+        });
+      expect(await said(JSON.stringify(socket), 'here')).toBe('near');
+      expect(await said(`${String(port)},'127.0.0.1'`)).toBe('web');
+      expect(await said(`${String(port)},'127.0.0.1'`, 'here')).toBe('no');
+    } finally {
+      near.close();
+      web.close();
     }
   });
 

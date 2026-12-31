@@ -158,6 +158,12 @@ export interface SessionSetup {
   readonly browsing?: Browsing;
   /** Its pages are opened in a browser apart, which has none of the person's sign-ins: for work no one asked for (its members' too). */
   readonly cleanBrowser?: true;
+  /**
+   * It learns (`learning.ts`), its members with it: the agent's own skills are written though it is read-only, and no
+   * outside service is there. Without `web`, no page is either, and its commands reach no network. `wrote`: a call
+   * changed skills, kept in the history as this change.
+   */
+  readonly learning?: { readonly web: boolean; readonly wrote?: (change: string) => void | Promise<void> };
   /** The outside services as the person's window has them: what it can do with one, the agent can (`servicehands.ts`). */
   readonly connections?: Connections;
   /** Who on this computer draws pictures (`drawing.ts`); none, and nothing is said of pictures. */
@@ -879,7 +885,11 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const way = (): Way | undefined => (serversNow().length === 0 ? undefined : route?.way());
   /** Those worked in now: one that is not there, or that something has taken the place of, waits until it is back. */
   const folders = (): readonly string[] => (memberOf === undefined ? added.filter(isThere) : usable(setup.leadFolders?.() ?? [], ground));
-  const table = placesFor({ project, home: setup.home.root, ...(setup.again === undefined ? {} : { outer: setup.again.outer }), ...(far === undefined ? {} : { far: far.place.root }), ...(copy === undefined ? {} : { alsoWritable: gitsPlaces(copy) }) });
+  const { learning } = setup;
+  const table = {
+    ...(learning?.web === false && confinement.offline === true ? { offline: 'here' as const } : {}),
+    ...placesFor({ project, home: setup.home.root, ...(setup.again === undefined ? {} : { outer: setup.again.outer }), ...(learning === undefined ? {} : { learns: true as const }), ...(far === undefined ? {} : { far: far.place.root }), ...(copy === undefined ? {} : { alsoWritable: gitsPlaces(copy) }) }),
+  };
   /** What is kept of how things were before the turn at work: its snapshot, and what the person changed in the home. Begun with the turn; it never fails. */
   let ready: Promise<unknown> = Promise.resolve();
   const untilReady = async (signal: AbortSignal): Promise<void> => {
@@ -1343,7 +1353,11 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       return await hand.run(args, ctx);
     } finally {
       writingSkills.delete(ctx.call);
-      await quietly(history.keep(writtenIn(turn, id), true).then(async (change) => (change === undefined ? undefined : noticeSkills(setup.home, history, now))));
+      await quietly(history.keep(writtenIn(turn, id), true).then(async (change) => {
+        if (change === undefined) return;
+        await noticeSkills(setup.home, history, now);
+        await learning?.wrote?.(change);
+      }));
     }
   };
   const stoppable = hands.map((hand) => steps.under(checked(hand)));
@@ -1395,6 +1409,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
    * gives twenty tasks to members and gathers the answers). Not shell and python (code is what runs them), nor
    * seed (it changes the model itself).
    */
+  // Of what was put together above, what a session that learns has not.
+  if (learning !== undefined) libraryHands.splice(0, libraryHands.length, ...libraryHands.filter(({ name }) => !/^service\./.test(name) && (learning.web || !/^(?:web|browser)\./.test(name))));
   const fromCode = (): readonly Hand[] => hands.filter((hand) => !NOT_FROM_CODE.has(hand.name));
   const ownLibrary = (): readonly Hand[] => [...libraryHands, ...fromCode()];
   /**
@@ -1689,7 +1705,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         ...(far === undefined ? {} : { on: onNow() }),
         ...((all) => (all.length === 0 ? {} : { servers: all }))(serversNow().filter((one) => !holdsIt(one))),
         ...((its) => (its.length === 0 ? {} : { serversNear: its }))(serversNear()),
-        lock: { confined: confinement.working, ...(confinement.why === undefined ? {} : { why: confinement.why }), mode },
+        lock: { confined: confinement.working, ...(confinement.why === undefined ? {} : { why: confinement.why }), mode, ...(learning?.web === false ? { pages: false as const } : {}) },
         home: setup.home.root,
         library: [
           ...doorsOf(libraryHands.map(declaration)),

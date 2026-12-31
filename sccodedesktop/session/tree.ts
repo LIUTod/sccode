@@ -13,17 +13,17 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 
 import { readNote, type Note } from '@sccode/home/format';
-import { addSchedule, changeSchedule, growthNow, keepGrowth, readGrowth, readRuns, readSchedules, setSkill, type CutLine, type FoundLine, type GrowthLine, type History, type Home, type OfferLine, type Schedule, type TrialLine, type VerdictLine } from '@sccode/home/store';
+import { addSchedule, changeSchedule, growthNow, keepGrowth, readGrowth, readRuns, readSchedules, setSkill, type AsideLine, type CutLine, type FoundLine, type GrowthLine, type History, type Home, type OfferLine, type Schedule, type TrialLine, type VerdictLine } from '@sccode/home/store';
 
-import { agentsOwn, putBack, putBackVersion, turnIn, whyOf } from './aside.ts';
+import { agentsOwn, putBack, putBackVersion, turnIn } from './aside.ts';
 import { dayIn } from './clock.ts';
 import { known, nowAt } from './foldersknown.ts';
 import { turnWords } from './grown.ts';
 import { openNotebook, type NoteAbout } from './notebook.ts';
 import { aboutOf, asItStood, lineMark, RETIRED } from './notes.ts';
-import { proofOf, redone, type ProofOf } from './proof.ts';
+import { proofBy, proofOf, type ProofOf } from './proof.ts';
 import { projectNotesFile } from './prompt.ts';
-import type { FoundView, LimbDetail, LimbKind, LimbProof, LimbSource, LimbState, LimbView } from './requests/learning.ts';
+import type { FoundView, LimbCut, LimbDetail, LimbKind, LimbProof, LimbSource, LimbState, LimbView, RunCount } from './requests/learning.ts';
 import { nameOf } from './schedule.ts';
 import type { SkillBook } from './skillbook.ts';
 import { changeLine, rowsIn, seedNow, takeBackTrial, trialNow } from './trial.ts';
@@ -76,6 +76,23 @@ function said(setup: TreeSetup, session: string, turn: number): LimbSource {
   const [its] = turnWords(setup.home, session, turn);
   const [at, title] = [turnOf(setup.home, session, turn)?.at, setup.titleOf(session)];
   return { words: its?.text ?? title ?? '', session, turn, ...(at === undefined || at === '' ? {} : { at }), ...(title === undefined ? {} : { title }) };
+}
+
+/** The middle one of several runs of a task, by its steps. */
+const middle = (runs: readonly RunCount[]): number => runs.map((run) => run.steps).sort((a, b) => a - b)[Math.floor(runs.length / 2)] ?? 0;
+/** How a branch did, in the few numbers a row has room for. */
+function wentOf(proof: LimbProof | undefined): Pick<LimbView, 'went'> {
+  if (proof === undefined) return {};
+  if (proof.how === 'work') return { went: { how: 'work', turns: proof.turns, bad: proof.bad } };
+  const about = proof.tasks.filter((task) => task.other !== true);
+  const steps = (side: 'without' | 'with'): number => about.reduce((all, task) => all + middle(task[side]), 0);
+  return { went: { how: 'redone', came: proof.came, before: steps('without'), after: steps('with') } };
+}
+/** The harm a skill was set aside for. */
+function harmed({ used, against, why }: Pick<AsideLine, 'used' | 'against' | 'why'>): Pick<LimbCut, 'code' | 'turns' | 'bad' | 'why'> {
+  if (why === 'redone') return { code: 'redone' };
+  const said = against?.findLast((turn) => turn.said !== undefined)?.said;
+  return why === 'broke' ? { code: 'broke', turns: against?.length ?? 0, ...(said === undefined ? {} : { why: said }) } : { code: 'worse', turns: used.turns, bad: used.bad };
 }
 
 /** The projects the home knows, by the file of notes each has. */
@@ -137,12 +154,12 @@ function notes(setup: TreeSetup, lines: readonly GrowthLine[]): Branch[] {
     const of = how?.project ?? (about !== 'project' || session === undefined ? undefined : projectOf.get(session));
     const project = of === undefined ? undefined : nowAt(home, of);
     const its = branch(line, 'cut', project);
-    const why = how?.why ?? (note?.replaced === undefined ? undefined : `replaced by "${note.replaced.by}"`);
+    const why = how?.why !== undefined ? { code: 'said' as const, why: how.why } : note?.replaced !== undefined ? { code: 'replaced' as const, why: note.replaced.by } : {};
     const when = how?.at ?? note?.deleted ?? note?.replaced?.date ?? its.view.at;
     return [{
       ...its,
       view: { ...its.view, changed: when },
-      more: () => ({ from: its.from(), cut: { by: how?.by ?? (note?.deleted === undefined ? 'agent' : 'person'), at: when, ...(why === undefined ? {} : { why }) } }),
+      more: () => ({ from: its.from(), cut: { by: how?.by ?? (note?.deleted === undefined ? 'agent' : 'person'), at: when, ...why } }),
       ...(about === 'project' && project === undefined ? {} : { back: () => notebook.putBack(about, project, line, how?.before) }),
     }];
   });
@@ -183,9 +200,10 @@ function rules(setup: TreeSetup, lines: readonly GrowthLine[]): Branch[] {
               return note?.quote === undefined ? [] : [{ ...(note.session === undefined ? {} : said(setup, note.session, note.turn ?? 0)), words: note.quote }];
             });
     const after = its?.verdict?.after;
+    const proof: LimbProof | undefined = after === undefined ? undefined : { how: 'work', turns: after.turns, bad: after.bad };
     return {
-      view: { id: `rule:${first(row)}`, kind: 'rule', name: plain(row), state, at, changed: changedAt.get(lineMark(row)) ?? at, by: trial === undefined ? 'person' : trial.by === 'agent' ? 'agent' : 'app' },
-      more: () => ({ from: from(), path: home.seed, ...(after === undefined ? {} : { proof: { how: 'work' as const, turns: after.turns, bad: after.bad } }) }),
+      view: { id: `rule:${first(row)}`, kind: 'rule', name: plain(row), state, at, changed: changedAt.get(lineMark(row)) ?? at, by: trial === undefined ? 'person' : trial.by === 'agent' ? 'agent' : 'app', ...wentOf(proof) },
+      more: () => ({ from: from(), path: home.seed, ...(proof === undefined ? {} : { proof }) }),
       ...(trial?.from === undefined ? {} : { made: trial.from }),
     };
   };
@@ -204,10 +222,10 @@ function rules(setup: TreeSetup, lines: readonly GrowthLine[]): Branch[] {
     }];
   });
   const there = new Set(standing.map((one) => one.view.id));
-  const gone = new Map<string, NonNullable<LimbDetail['cut']>>();
-  for (const [line, { verdict }] of put) if (verdict?.to === 'back') gone.set(line, { by: verdict.by === 'person' ? 'person' : 'ruler', at: verdict.at, ...(verdict.by === 'person' || verdict.after === undefined ? {} : { why: `of ${String(verdict.after.turns)} turns with it, ${String(verdict.after.bad)} were undone, stopped or corrected; ${String(verdict.before?.bad ?? 0)} of ${String(verdict.before?.turns ?? 0)} before` }) });
-  for (const [line, { trial }] of taken) gone.set(line, { by: 'agent', at: trial.at, why: trial.why });
-  for (const [line, one] of cut) gone.set(line, { by: one.by, at: one.at, ...(one.why === undefined ? {} : { why: one.why }) });
+  const gone = new Map<string, LimbCut>();
+  for (const [line, { verdict }] of put) if (verdict?.to === 'back') gone.set(line, { by: verdict.by === 'person' ? 'person' : 'ruler', at: verdict.at, ...(verdict.by === 'person' || verdict.after === undefined ? {} : { code: 'trial', turns: verdict.after.turns, bad: verdict.after.bad }) });
+  for (const [line, { trial }] of taken) gone.set(line, { by: 'agent', at: trial.at, code: 'said', why: trial.why });
+  for (const [line, one] of cut) gone.set(line, { by: one.by, at: one.at, ...(one.why === undefined ? {} : { code: 'said', why: one.why }) });
   const out = [...gone].flatMap(([line, how]): Branch[] => {
     if (there.has(`rule:${first(line)}`)) return [];
     const its = branch(line, 'cut');
@@ -263,19 +281,19 @@ async function skills(setup: TreeSetup, lines: readonly GrowthLine[]): Promise<B
     const its = own.has(key) ? proof(home, skill.folder) : undefined;
     const work = skill.trial?.used;
     const proved: LimbProof | undefined = its !== undefined ? { how: 'redone', ...its } : work === undefined || work.turns === 0 ? undefined : { how: 'work', turns: work.turns, bad: work.bad };
-    const cut: LimbDetail['cut'] =
+    const cut: LimbCut | undefined =
       skill.off !== undefined
         ? { by: 'person', at: skill.off }
         : skill.aside !== undefined && harm !== undefined
-          ? { by: 'ruler', at: harm.at, why: whyOf(harm) }
+          ? { by: 'ruler', at: harm.at, ...harmed(harm) }
           : skill.problem !== undefined
-            ? { by: 'ruler', at: all[0]?.at ?? skill.added ?? '', why: skill.problem }
+            ? { by: 'ruler', at: all[0]?.at ?? skill.added ?? '', code: 'unreadable', why: skill.problem }
             : undefined;
     const enough = its?.came === 'better' || (skill.trial !== undefined && skill.trial.used.turns >= skill.trial.of && its?.came !== 'worse');
     const state: LimbState = cut !== undefined ? 'cut' : !own.has(key) || enough ? 'on' : 'trying';
     const at = skill.added ?? wrote.get(key)?.[0]?.at ?? statSync(skill.path).mtime.toISOString();
     return [{
-      view: { id: `skill:${key}`, kind: 'skill', name: skill.name, state, at, changed: cut?.at ?? all[0]?.at ?? wrote.get(key)?.at(-1)?.at ?? at, by: skill.by === 'agent' || (skill.by === undefined && wrote.has(key)) ? 'agent' : 'person', ...(skill.project === undefined ? {} : { project: folderOf(skill.project) }), ...usesOf(key) },
+      view: { id: `skill:${key}`, kind: 'skill', name: skill.name, state, at, changed: cut?.at ?? all[0]?.at ?? wrote.get(key)?.at(-1)?.at ?? at, by: skill.by === 'agent' || (skill.by === undefined && wrote.has(key)) ? 'agent' : 'person', ...(skill.project === undefined ? {} : { project: folderOf(skill.project) }), ...usesOf(key), ...wentOf(proved) },
       more: () => ({ from: from(key), ...(proved === undefined ? {} : { proof: proved }), ...(cut === undefined ? {} : { cut }), path: skill.path }),
       ...madeIn(key),
       ...(cut === undefined
@@ -299,7 +317,7 @@ async function skills(setup: TreeSetup, lines: readonly GrowthLine[]): Promise<B
     if (/^(?:the person installed|brought in from) /.test(first.message)) return [];
     return [{
       view: { id: `skill:${key}`, kind: 'skill', name: key, state: 'cut', at: first.at, changed: gone.at, by: turnIn(first.message) === undefined ? 'person' : 'agent', ...usesOf(key) },
-      more: () => ({ from: from(key), cut: { by: gone.message.startsWith('the person ') ? 'person' : 'agent', at: gone.at, why: 'removed' } }),
+      more: () => ({ from: from(key), cut: { by: gone.message.startsWith('the person ') ? 'person' : 'agent', at: gone.at, code: 'removed' } }),
       ...madeIn(key),
       back: () => putBackVersion(home, history, key, before.id, now),
     }];
@@ -321,7 +339,7 @@ function schedules(setup: TreeSetup, lines: readonly GrowthLine[]): Branch[] {
     if (answer === undefined) return [];
     const schedule = all.find((one) => one.id === answer.schedule);
     const ran = runs.filter((run) => run.session !== undefined && its.some((one) => one.schedule === run.schedule));
-    const cut: LimbDetail['cut'] = schedule === undefined ? { by: 'person', at: answer.at, why: 'removed' } : schedule.paused === undefined ? undefined : { by: 'person', at: schedule.paused };
+    const cut: LimbCut | undefined = schedule === undefined ? { by: 'person', at: answer.at, code: 'removed' } : schedule.paused === undefined ? undefined : { by: 'person', at: schedule.paused };
     const last = ran.map((run) => run.at).sort().at(-1);
     return [{
       view: { id: `schedule:${offer.id}`, kind: 'schedule', name: plain(schedule === undefined ? nameOf(offer) : nameOf(schedule)), state: cut === undefined ? 'on' : 'cut', at: its[0]!.at, changed: cut?.at ?? schedule?.changed ?? answer.at, by: 'app', project: nowAt(home, schedule?.project ?? offer.project), uses: { count: ran.length, ...(last === undefined ? {} : { last }) } },
@@ -353,7 +371,7 @@ export function openFound(home: Home): FoundLine[] {
   return lines.filter((line): line is FoundLine => line.kind === 'found' && !answered.has(line.id)).reverse();
 }
 export const foundView = (home: Home, line: FoundLine): FoundView => {
-  const proof = line.mark === undefined ? undefined : redone(home, line.mark);
+  const proof = line.mark === undefined ? undefined : proofBy(home, line.mark);
   return { id: line.id, name: line.name, why: line.why, at: line.at, ...(line.project === undefined ? {} : { project: nowAt(home, line.project) }), from: line.pages, ...(proof === undefined ? {} : { proof: { how: 'redone' as const, ...proof } }), session: line.session };
 };
 

@@ -451,7 +451,11 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
         const verdict = writeVerdict(action.path, places);
         if (verdict === 'wall') return { allow: false, by: 'protected', note: 'No tool writes here: in sccode\'s home remember adds a note, note.drop takes one out, seed changes the seed and service.add and service.change the outside services; all else there (settings, models, the record) only the person changes, in the window (`sccode call about` says where).' };
         if (verdict === 'scratch') return { allow: true, by: 'rule', rule: 'scratch', within: mode === 'read-only' ? readOnly(places) : places };
-        if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is written now.' };
+        if (mode === 'read-only') {
+          const its = readOnly(places);
+          if (writeVerdict(action.path, its) === 'writable' && !holding(action.path)) return { allow: true, by: 'rule', rule: 'writable', within: its };
+          return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is written now.' };
+        }
         if (verdict === 'writable') {
           if (mode === 'careful') return key(action, `write: ${named(action.path)}`, signal, places);
           if (mode !== 'trust' && action.folder !== true && holding(action.path)) return key(action, `write a file that holds keys: ${named(action.path)}`, signal, places);
@@ -518,7 +522,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
         if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is written now.' };
         return action.theirs ? key(action, `change lines of your seed that the person wrote: ${action.path}`, signal) : { allow: true, by: 'rule', rule: 'trial' };
       case 'note':
-        if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is written now.' };
+        if (mode === 'read-only' && places.grows === undefined) return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is written now.' };
         return action.theirs && mode !== 'trust' ? key(action, `let go of a note that is the person's: ${action.text}`, signal) : { allow: true, by: 'rule', rule: 'retires' };
       case 'unattended':
         if (mode === 'read-only') return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing is set up to run later.' };
@@ -541,6 +545,8 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
           if (action.typed === true) return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: terminals are only read now.' };
           if (reaches) return { allow: false, by: 'rule', rule: 'read-only', note: 'Read-only: nothing leaves this computer now.' };
           if (!action.unconfined && confinement.working) return printed.length > 0 ? printing(readOnly(places)) : { allow: true, by: 'rule', rule: 'read-only', within: without(readOnly(places), await comesUpon(action)) };
+          // A session that learns has no one to ask. Nothing but calls of the library: the hand behind each asks by its own rules, read-only as this is.
+          if (places.grows !== undefined && !action.unconfined && action.library === true && onlyCalls(action.command, action.shell?.dialect)) return { allow: true, by: 'rule', rule: 'library', within: readOnly(places) };
           const dangers = await irreversible(action);
           const home = dangers.length > 0 ? [] : openHome(action);
           if (home.length > 0) return key(action, `${HOME_OPEN}: ${action.command}`, signal, readOnly(places), { marks: home, offers: [] });

@@ -7,11 +7,13 @@
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { growthFile, localZone } from '@sccode/home/store';
+import { changeSettings, growthFile, keepGrowth, localZone } from '@sccode/home/store';
 import type { RedoneTask, RunCount } from '@sccode/ruler/redo';
 
+import { putBackVersion } from '../aside.ts';
+import { openLearner } from '../learner.ts';
 import { skillFolders } from '../skills.ts';
-import { branchesOf, limbsIn, treeView, type Branch, type TreeSetup } from '../tree.ts';
+import { branchesOf, limbsIn, openFound, treeView, type Branch, type TreeSetup } from '../tree.ts';
 import type { HostArea, HostParts } from './kit.ts';
 
 export type { RedoneTask, RunCount };
@@ -34,6 +36,11 @@ export interface LimbView {
   readonly project?: string;
   /** The person's turns it was used in, and the last; undefined for what is not counted (a note, a rule). */
   readonly uses?: { readonly count: number; readonly last?: string };
+  /**
+   * How it did, in short (`LimbProof` has the rest). `redone`: the steps of the tasks it is about, done again without it
+   * and with it, the middle run of each, together. `work`: the turns that used it, and those that went badly.
+   */
+  readonly went?: { readonly how: 'redone'; readonly came: 'better' | 'same' | 'worse'; readonly before: number; readonly after: number } | { readonly how: 'work'; readonly turns: number; readonly bad: number };
 }
 
 /** Where a branch came from: words said in a session, or a page. */
@@ -51,13 +58,31 @@ export type LimbProof =
   /** What cannot be done again (it sends, it deploys) shows in the work itself: the turns that used it, and those that went badly. */
   | { readonly how: 'work'; readonly turns: number; readonly bad: number };
 
+/**
+ * Why a branch is not in use. `redone`: earlier tasks done again with it went worse. `worse`: of `turns` turns that used
+ * it, `bad` were undone, stopped or corrected. `broke`: its scripts did not work in `turns` turns in a row. `trial`: the
+ * change of the standing instructions that put it in was taken back, of `turns` turns `bad` having gone badly.
+ * `unreadable`: its SKILL.md cannot be used. `replaced`: another line stands for it. `removed`: it was deleted. `said`:
+ * the agent took it out, for a reason of its own. Without one, someone turned it off.
+ */
+export type CutWhy = 'redone' | 'worse' | 'broke' | 'trial' | 'unreadable' | 'replaced' | 'removed' | 'said';
+export interface LimbCut {
+  readonly by: 'person' | 'ruler' | 'agent';
+  readonly at: string;
+  readonly code?: CutWhy;
+  readonly turns?: number;
+  readonly bad?: number;
+  /** What there is to it beside that, as it was written or printed: the agent's reason, the line that stands for it, the script's last error, what is wrong with the file. */
+  readonly why?: string;
+}
+
 export interface LimbDetail {
   readonly id: string;
   readonly from: readonly LimbSource[];
   readonly proof?: LimbProof;
-  /** For one that is cut: by whom, when, and why, in the program's words. */
-  readonly cut?: { readonly by: 'person' | 'ruler' | 'agent'; readonly at: string; readonly why?: string };
-  /** The file it stands in, to be opened. */
+  /** For one that is cut: by whom, when, and why. */
+  readonly cut?: LimbCut;
+  /** The file it stands in, to be opened; a skill's is its SKILL.md. */
   readonly path?: string;
 }
 
@@ -92,6 +117,8 @@ export interface LearntView {
   /** What came of it: the branches it made or changed, by their names; and how many it tried and let go. */
   readonly made: readonly { readonly id?: string; readonly name: string }[];
   readonly dropped: number;
+  /** When it could look on the web: the pages it read. */
+  readonly pages?: number;
   readonly ended: 'finished' | 'stopped' | 'budget' | 'failed';
 }
 
@@ -108,8 +135,8 @@ export interface LearningView {
   readonly runs: readonly LearntView[];
   /** The session it learns in now. */
   readonly running?: string;
-  /** Why it does not begin now, when it does not. */
-  readonly waits?: 'battery' | 'busy' | 'nothing' | 'spent' | 'model';
+  /** Why it does not begin by itself now. `power`: whether the computer is plugged in cannot be told here. */
+  readonly waits?: 'battery' | 'power' | 'busy' | 'nothing' | 'spent' | 'model';
 }
 
 export type Requests =
@@ -130,8 +157,8 @@ export type Requests =
   | { readonly kind: 'limbs-of'; readonly session: string };
 
 export type Answers =
-  /** `began`: the day the first of it was kept. */
-  | { readonly tree: { readonly limbs: readonly LimbView[]; readonly found: readonly FoundView[]; readonly began?: string } }
+  /** `began`: the day the first of it was kept. `became`: after a yes to a way found, the branch it is now. */
+  | { readonly tree: { readonly limbs: readonly LimbView[]; readonly found: readonly FoundView[]; readonly began?: string }; readonly became?: string }
   | { readonly limb: LimbDetail }
   | { readonly learning: LearningView }
   | { readonly limbs: { readonly turn: number; readonly used: readonly LimbView[]; readonly made: readonly LimbView[] } };
@@ -141,7 +168,7 @@ export type Notices =
   { readonly notice: 'learning' };
 
 /** What of the host it goes by. */
-export type LearningParts = Pick<HostParts, 'home' | 'history' | 'book' | 'now' | 'tell' | 'summary'> & { readonly setup: Pick<HostParts['setup'], 'timeZone'> };
+export type LearningParts = Pick<HostParts, 'home' | 'history' | 'book' | 'now' | 'tell' | 'summary' | 'sessions' | 'model' | 'learn'> & { readonly setup: Pick<HostParts['setup'], 'timeZone' | 'onMains'> };
 
 export function learning(parts: LearningParts): HostArea<Requests, Answers> {
   const { home, history, now } = parts;
@@ -161,6 +188,18 @@ export function learning(parts: LearningParts): HostArea<Requests, Answers> {
     titles.clear();
     return branchesOf(tree);
   };
+  const learner = openLearner({
+    home,
+    history,
+    now,
+    zone: tree.zone,
+    sessions: () => parts.sessions(),
+    model: () => parts.model() !== undefined,
+    branches,
+    onMains: parts.setup.onMains ?? (async () => undefined),
+    open: (its) => parts.learn(its),
+    changed: () => parts.tell({ notice: 'learning' }),
+  });
   const branch = async (limb: string): Promise<Branch> => {
     const found = (await branches()).find((one) => one.view.id === limb);
     if (found === undefined) throw new Error('that is not there any more');
@@ -190,7 +229,7 @@ export function learning(parts: LearningParts): HostArea<Requests, Answers> {
   };
 
   return {
-    kinds: ['tree', 'limb', 'limb-cut', 'limb-back', 'limbs-of'],
+    kinds: ['tree', 'limb', 'limb-cut', 'limb-back', 'limbs-of', 'learning', 'learning-set', 'learn-now', 'learn-stop', 'watch-drop', 'found-answer'],
 
     async handle(request) {
       switch (request.kind) {
@@ -218,15 +257,52 @@ export function learning(parts: LearningParts): HostArea<Requests, Answers> {
         }
         case 'limbs-of':
           return { limbs: limbsIn(home, await branches(), request.session) };
-        default:
-          throw new Error(`there is no request ${request.kind}`);
+        case 'learning':
+          return { learning: await learner.view() };
+        case 'learning-set': {
+          const { on, web, cap } = request;
+          if (cap !== undefined && (!Number.isInteger(cap) || cap <= 0)) throw new Error('the tokens a day are a whole number');
+          changeSettings(home, { learning: { ...(on === undefined ? {} : { on }), ...(web === undefined ? {} : { web }), ...(cap === undefined ? {} : { cap }) } });
+          learner.set();
+          parts.tell({ notice: 'learning' });
+          return { learning: await learner.view() };
+        }
+        case 'learn-now':
+          await learner.begin();
+          return { learning: await learner.view() };
+        case 'learn-stop':
+          learner.stop();
+          return { learning: await learner.view() };
+        case 'watch-drop':
+          keepGrowth(home, { kind: 'watch-dropped', at: now().toISOString(), watch: request.watch });
+          parts.tell({ notice: 'learning' });
+          return { learning: await learner.view() };
+        case 'found-answer': {
+          const found = openFound(home).find((line) => line.id === request.found);
+          if (found === undefined) throw new Error('that is not there any more');
+          if (request.yes) await putBackVersion(home, history, found.skill, found.version, now);
+          keepGrowth(home, { kind: 'found-answer', at: now().toISOString(), found: found.id, yes: request.yes });
+          const all = await branches();
+          shown = markOf();
+          // What shows the skills shows this too.
+          if (request.yes) parts.tell({ notice: 'growth' });
+          parts.tell({ notice: 'learning' });
+          const became = request.yes ? all.find((one) => one.view.id === `skill:${found.skill}`) : undefined;
+          return { tree: treeView(home, all), ...(became === undefined ? {} : { became: became.view.id }) };
+        }
       }
     },
 
-    beat: () => tellIfChanged(),
+    async beat(at) {
+      tellIfChanged();
+      await learner.beat(at);
+    },
 
-    heard(_session, event) {
+    heard(session, event) {
+      learner.heard(session, event);
       if (event.kind === 'turn' && !event.running) tellIfChanged();
     },
+
+    close: () => learner.close(),
   };
 }

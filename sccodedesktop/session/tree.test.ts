@@ -141,7 +141,7 @@ describe('how a skill stands is read from facts', () => {
     redone.set(textOf(join(home.skills, 'release')), { at: at(3, 5).toISOString(), tasks: [], came: 'worse' });
     expect(await judgeSkills(home, history, now, proof)).toEqual(['release']);
     expect((await one('release')).view.state).toBe('cut');
-    expect((await detail('release')).cut).toEqual({ by: 'ruler', at: at(28).toISOString(), why: 'earlier tasks done again with it went worse than without it' });
+    expect((await detail('release')).cut).toEqual({ by: 'ruler', at: at(28).toISOString(), code: 'redone' });
     await (await one('release')).back!();
     expect((await one('release')).view.state).toBe('trying');
     expect(await judgeSkills(home, history, now, proof)).toEqual([]);
@@ -187,8 +187,8 @@ describe('cut and put back, nothing lost', () => {
     const line = '- 2026-12-02 · decision · Deploys from main only · said "always from the main branch" · from s1#1';
     writeFileSync(join(home.notes, RETIRED), `${line} · replaced 2026-12-03 by "Deploys from release"\n- 2026-12-02 · fact · Uses npm · said "with npm" · from s1#1\n`);
     keepGrowth(home, { kind: 'cut', at: at(4).toISOString(), of: 'note', by: 'agent', line: '- 2026-12-02 · fact · Uses npm · said "with npm" · from s1#1', about: 'person', why: 'the lock file is of pnpm' });
-    expect((await detail('Deploys from main only')).cut).toEqual({ by: 'agent', at: '2026-12-03', why: 'replaced by "Deploys from release"' });
-    expect((await detail('Uses npm')).cut).toEqual({ by: 'agent', at: at(4).toISOString(), why: 'the lock file is of pnpm' });
+    expect((await detail('Deploys from main only')).cut).toEqual({ by: 'agent', at: '2026-12-03', code: 'replaced', why: 'Deploys from release' });
+    expect((await detail('Uses npm')).cut).toEqual({ by: 'agent', at: at(4).toISOString(), code: 'said', why: 'the lock file is of pnpm' });
     await (await one('Deploys from main only')).back!();
     expect(readFileSync(join(home.notes, 'person.md'), 'utf8')).toBe(`${line}\n`);
     expect(readFileSync(join(home.notes, RETIRED), 'utf8')).not.toContain('Deploys from main only');
@@ -206,7 +206,7 @@ describe('cut and put back, nothing lost', () => {
     // On trial: cut, the change is over and what it took out is back.
     expect(await beginTrial({ home, history, now }, '- First.\n- Fourth.\n- Third.\n', { by: 'agent', began: 'asked', why: 'They asked.', from: { session: 's1', turn: 1 } })).toBeUndefined();
     expect((await one('Second.')).view.state).toBe('cut');
-    expect((await detail('Second.')).cut).toMatchObject({ by: 'agent', why: 'They asked.' });
+    expect((await detail('Second.')).cut).toMatchObject({ by: 'agent', code: 'said', why: 'They asked.' });
     await (await one('Fourth.')).cut!();
     expect(rowsIn(seedNow(home))).toEqual(['- First.', '- Second.', '- Third.']);
     expect((await limbs()).map(({ name, state }) => [name, state])).toEqual([['First.', 'on'], ['Second.', 'on'], ['Third.', 'on'], ['Fourth.', 'cut']]);
@@ -225,7 +225,7 @@ describe('cut and put back, nothing lost', () => {
     expect((await one('release')).view.state).toBe('trying');
     await life.skill(at(4), 'release', null, 's1#2');
     expect((await one('release')).view).toMatchObject({ id: 'skill:release', state: 'cut' });
-    expect((await detail('release')).cut).toMatchObject({ by: 'agent', why: 'removed' });
+    expect((await detail('release')).cut).toMatchObject({ by: 'agent', code: 'removed' });
     await (await one('release')).back!();
     expect(readFileSync(join(home.skills, 'release', 'run.sh'), 'utf8')).toBe('echo run\n');
     expect((await one('release')).view.state).toBe('trying');
@@ -244,7 +244,7 @@ describe('cut and put back, nothing lost', () => {
     await (await one('Summarise the log')).back!();
     expect(readSchedules(home)[0]!.paused).toBeUndefined();
     removeSchedule(home, schedule.id);
-    expect((await detail('Summarise the log')).cut).toMatchObject({ by: 'person', why: 'removed' });
+    expect((await detail('Summarise the log')).cut).toMatchObject({ by: 'person', code: 'removed' });
     await (await one('Summarise the log')).back!();
     expect(readSchedules(home)).toMatchObject([{ task: 'Summarise the log', budget: 300_000, project: shop }]);
     expect((await one('Summarise the log')).view).toMatchObject({ id: 'schedule:h-1', state: 'on' });

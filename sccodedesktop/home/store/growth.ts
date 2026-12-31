@@ -127,6 +127,24 @@ export interface LearningLine {
   readonly by: 'app' | 'person';
 }
 
+/** What came of learning once: written when that session has ended, however it did. One without it was cut off with the program. */
+export interface LearntLine {
+  readonly kind: 'learnt';
+  readonly at: string;
+  readonly session: string;
+  readonly began: string;
+  readonly by: LearningLine['by'];
+  readonly web: boolean;
+  /** Spent by it and its members: what the day's measure is counted from. */
+  readonly tokens: number;
+  readonly ended: 'finished' | 'stopped' | 'budget' | 'failed';
+  /** What stopped it: the person, their work beginning, the mains gone, or the program ending. Only what the person stopped is not begun anew for the same account. */
+  readonly stopped?: 'person' | 'way' | 'battery' | 'lost';
+  readonly made: readonly { readonly id?: string; readonly name: string }[];
+  readonly dropped: number;
+  readonly pages?: number;
+}
+
 /** A note, or a line of the standing instructions (`rule`), taken out: kept here as it stood, so that it can be put back there. */
 export interface CutLine {
   readonly kind: 'cut';
@@ -165,6 +183,7 @@ export type GrowthLine =
   | AsideLine
   | OfferLine
   | LearningLine
+  | LearntLine
   | CutLine
   /** Written after pages were read: not in use while that session runs. */
   | { readonly kind: 'held'; readonly at: string; readonly session: string; readonly skill: string }
@@ -200,11 +219,11 @@ export interface Growth {
   readonly settled: string;
   /** By skill, what was set aside and still is, or is back as it was before (`former`). */
   readonly aside: ReadonlyMap<string, AsideLine>;
-  /** Skills written after pages were read, by a session that has not ended: not in use. */
-  readonly held: ReadonlySet<string>;
+  /** Skills written after pages were read, each with the session that wrote it, which has not ended: not in use. */
+  readonly held: ReadonlyMap<string, string>;
 }
 
-const KINDS: ReadonlySet<string> = new Set(['trial', 'verdict', 'aside', 'offer', 'seed', 'refused', 'paused', 'going', 'answer', 'put-back', 'learning', 'watch-dropped', 'cut', 'cut-back', 'reworded', 'held', 'found', 'found-answer']);
+const KINDS: ReadonlySet<string> = new Set(['trial', 'verdict', 'aside', 'offer', 'seed', 'refused', 'paused', 'going', 'answer', 'put-back', 'learning', 'learnt', 'watch-dropped', 'cut', 'cut-back', 'reworded', 'held', 'found', 'found-answer']);
 
 /** Where it stands, from its lines in order. */
 export function growthOf(lines: readonly GrowthLine[]): Growth {
@@ -214,7 +233,7 @@ export function growthOf(lines: readonly GrowthLine[]): Growth {
   let seed: string | undefined;
   let settled = '';
   const aside = new Map<string, AsideLine>();
-  const held = new Set<string>();
+  const held = new Map<string, string>();
   const began = new Map<string, string>();
   for (const line of lines) {
     switch (line.kind) {
@@ -258,10 +277,10 @@ export function growthOf(lines: readonly GrowthLine[]): Growth {
         aside.delete(line.skill);
         break;
       case 'held':
-        held.add(line.skill);
+        held.set(line.skill, line.session);
         break;
-      case 'found':
-        held.delete(line.skill);
+      case 'learnt':
+        for (const [skill, session] of held) if (session === line.session) held.delete(skill);
         break;
       default:
         break;

@@ -29,7 +29,7 @@ describe('the tree, asked for', () => {
     const history = openHistory(home);
     const notices: Notice[] = [];
     const now = (): Date => new Date('2026-12-28T02:00:00Z');
-    const parts: LearningParts = { home, history, now, book: openSkillBook({ home, history, confined: true }), tell: (notice) => void notices.push(notice), summary: () => { throw new Error('gone'); }, setup: { timeZone: 'UTC' } };
+    const parts: LearningParts = { home, history, now, book: openSkillBook({ home, history, confined: true }), tell: (notice) => void notices.push(notice), summary: () => { throw new Error('gone'); }, sessions: () => [], model: () => undefined, learn: () => undefined, setup: { timeZone: 'UTC' } };
     const area = learning(parts);
     const ask = async <T extends Answers>(request: Requests): Promise<T> => (await area.handle(request)) as T;
     return { home, area, ask, notices, now };

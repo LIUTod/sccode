@@ -884,7 +884,7 @@ const NEEDS_OPEN: Readonly<Record<Named, object | 'no'>> = {
   'browser-drawn': 'no',
   'browser-do': 'no',
   'browser-input': 'no',
-  'limbs-of': {},
+  'limbs-of': 'no',
   'browser-point': 'no',
 };
 
