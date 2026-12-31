@@ -2,7 +2,7 @@
 
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
@@ -122,8 +122,18 @@ describe('web.fetch', () => {
   it('JSON and plain text as they are; what is not text is said; an error status says so', async () => {
     const json = await webFetchHand({ files: files(), fetch: page('{"a":1}', 'application/json') }).run({ url: 'https://x.example/a.json' }, context().ctx);
     expect(json.text).toBe(`https://x.example/a.json\n\n${fenced('the page https://x.example/a.json', '{"a":1}')}`);
-    const zip = await webFetchHand({ files: files(), fetch: page('PK\u0003\u0004', 'application/zip') }).run({ url: 'https://x.example/a.zip' }, context().ctx);
-    expect(zip.text).toBe('https://x.example/a.zip: application/zip, 4 bytes — not text.');
+    for (const type of ['application/rss+xml; charset=utf-8', 'application/x-yaml', 'application/octet-stream', 'image/svg+xml']) {
+      const its = await webFetchHand({ files: files(), fetch: page('title: 店', type) }).run({ url: 'https://x.example/a' }, context().ctx);
+      expect(its.text, type).toBe(`https://x.example/a\n\n${fenced('the page https://x.example/a', 'title: 店')}`);
+    }
+    // Of what is not, the file is there to be worked on.
+    for (const [body, type, name] of [['PK\u0003\u0004', 'application/zip', 'a.zip'], ['%PDF-1.7 all of it in letters', 'application/pdf', 'a.pdf']] as const) {
+      const folder = files();
+      const its = await webFetchHand({ files: folder, fetch: page(body, type) }).run({ url: `https://x.example/${name}?v=1` }, context().ctx);
+      expect(its.text).toMatch(new RegExp(`^https://x\\.example/${name}\\?v=1: ${type}, ${String(body.length)} bytes, not text; it is kept in .+\\.${name.slice(2)}$`));
+      expect(readFileSync(join(folder, basename(its.file!)), 'utf8')).toBe(body);
+    }
+    expect((await webFetchHand({ files: files(), fetch: page('PK\u0003\u0004', 'application/zip', 404) }).run({ url: 'https://x.example/a.zip' }, context().ctx)).text).toBe('https://x.example/a.zip: application/zip, 4 bytes, not text (the server answered 404).');
     const missing = await webFetchHand({ files: files(), fetch: page('no such page', 'text/plain', 404) }).run({ url: 'https://x.example/nope' }, context().ctx);
     expect(missing).toMatchObject({ ok: false, text: `https://x.example/nope (the server answered 404)\n\n${fenced('the page https://x.example/nope', 'no such page')}` });
   });

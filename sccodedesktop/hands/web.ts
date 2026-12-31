@@ -303,6 +303,18 @@ async function readIn(page: Page, address: string, had: number): Promise<Read> {
   }
 }
 
+/** Kinds that are text by their name. */
+const TEXTS = /^(text\/|application\/(json|xml|javascript|(x-)?yaml|(x-)?ndjson|x-sh)|[^;]*\+(json|xml))/i;
+/** Whether what came under another name is text all the same (`application/octet-stream` is what many servers call a file they do not know). */
+function reads(bytes: Uint8Array): boolean {
+  if (bytes.length === 0 || Buffer.from(bytes.subarray(0, 5)).toString('latin1') === '%PDF-') return false;
+  try {
+    return !/[\0-\x08\x0e-\x1a\x1c-\x1f]/.test(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    return false;
+  }
+}
+
 export function webFetchHand(setup: WebSetup): Hand {
   const get = setup.fetch ?? fetch;
   const inTurn = atMost(AT_ONCE);
@@ -350,8 +362,11 @@ export function webFetchHand(setup: WebSetup): Hand {
       const answered = `${String(response.status)} ${response.statusText}`.trim();
       const status = response.ok ? '' : ` (the server answered ${answered})`;
       const where = response.url !== '' && response.url !== address.href ? `${response.url} (from ${address.href})` : address.href;
-      if (!/^(text\/|application\/(json|xml|xhtml\+xml|javascript)|[^;]*\+json)/i.test(type) && type !== '') {
-        return { ok: response.ok, text: `${where}: ${type}, ${String(bytes.length)} bytes — not text${status}.` };
+      if (type !== '' && !TEXTS.test(type) && !reads(bytes)) {
+        const said = `${where}: ${type}, ${String(bytes.length)} bytes, not text${status}`;
+        if (!response.ok || bytes.length === 0) return { ok: response.ok, text: `${said}.` };
+        const kept = keep(setup.files, bytes, /\.\w{1,8}$/.exec(new URL(response.url || address.href).pathname)?.[0] ?? '');
+        return { ok: true, text: `${said}; it is kept in ${kept.absolute}`, file: kept.path };
       }
       // A page: the server says so, or it begins like one.
       const begins = (start: string): boolean => /^\s*<(!doctype html|html)/i.test(start);
