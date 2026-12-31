@@ -1,0 +1,105 @@
+/* what grew here as a tree, what it used under an answer, how it learns by itself */
+
+/* ---------- The tree: a trunk in the middle, a name at the end of every branch ---------- */
+.ev-page { display: grid; gap: 16px; width: 100%; max-width: 760px; }
+.ev-head { display: grid; gap: 12px; }
+.ev-head > p { margin: 0; font-size: 13px; line-height: 20px; color: var(--fg-2); text-wrap: pretty; }
+.ev-sift { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.ev-sift button[role="radio"] { padding: 0 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ev-find { flex: 0 1 220px; min-width: 140px; }
+.ev-tree { display: grid; min-width: 0; }
+.ev-sides, .ev-row { display: grid; grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1fr); align-items: center; }
+.ev-sides { height: 28px; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.ev-sides > span { padding: 0 8px; }
+.ev-sides > span:first-child { text-align: right; }
+.ev-sides > i { justify-self: center; font-style: normal; color: var(--fg-2); }
+.ev-row { height: 48px; }
+.ev-row > svg { width: 100%; height: 48px; overflow: visible; fill: none; stroke: var(--fg-3); stroke-linecap: round; }
+.ev-trunk { fill: var(--fg-3); stroke: none; }
+.ev-branch { stroke-width: 1.5; }
+.ev-branch > path { vector-effect: non-scaling-stroke; }
+.ev-branch > circle { fill: var(--fg-2); stroke: none; }
+.ev-branch[data-state="trying"] { stroke: var(--accent-mark); }
+.ev-branch[data-state="trying"] > circle { fill: var(--accent-mark); }
+.ev-branch[data-state="cut"] { opacity: 0.55; }
+.ev-thick { stroke-width: 3; }
+.ev-root { display: grid; justify-items: center; gap: 4px; min-height: 28px; font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.ev-root > i { width: 28px; height: 5px; border-radius: var(--r-chip) var(--r-chip) 0 0; background: var(--fg-3); }
+
+.ev-tip { display: grid; gap: 1px; width: 100%; margin-top: -8px; padding: 2px 8px; border: 0; border-radius: var(--r-row); background: transparent; text-align: left; transition: background var(--t-press) linear; }
+.ev-tip[data-side="left"] { text-align: right; }
+.ev-tip:hover { background: var(--hover); }
+.ev-tip:active { transform: none; background: var(--hover-strong); }
+.ev-tip[aria-expanded="true"] { background: var(--hover-strong); }
+.ev-tip:focus-visible { outline-offset: -2px; }
+.ev-tip > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-tip > b { font-size: 13px; line-height: 20px; font-weight: 500; color: var(--fg); }
+.ev-tip > small { font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.ev-tip[data-state="trying"] > small { color: var(--accent); }
+.ev-tip[data-state="cut"] > b { font-weight: 400; color: var(--fg-3); }
+.ev-bough > b { font-weight: 600; }
+.ev-bough > b > i { margin-left: 8px; font-style: normal; font-weight: 400; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.ev-more { margin: -8px 0 0 8px; font-size: 13px; }
+.ev-none { padding: 0; }
+
+/* What stands behind a branch, under it */
+.ev-detail { display: grid; justify-items: start; gap: 12px; min-width: 0; margin: 4px 0 12px; padding: 12px 16px 16px; border-radius: var(--r-well); background: var(--sunk); font-size: 13px; line-height: 20px; user-select: text; }
+.ev-detail > dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 16px; width: 100%; margin: 0; }
+.ev-detail dt { color: var(--fg-3); }
+.ev-detail dd { display: grid; justify-items: start; gap: 4px; min-width: 0; margin: 0; }
+.ev-detail p { margin: 0; color: var(--fg); overflow-wrap: anywhere; }
+.ev-detail p > small, .ev-from > small { margin-left: 8px; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.ev-from { max-width: 100%; padding: 0; border: 0; border-radius: var(--r-chip); background: transparent; font-size: 13px; line-height: 20px; color: var(--fg); text-align: left; overflow-wrap: anywhere; }
+button.ev-from:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--fg-3); }
+.ev-runs { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 24px; font-variant-numeric: tabular-nums; color: var(--fg-3); }
+.ev-runs :is(td, th) { padding: 0; font-weight: 400; text-align: right; vertical-align: baseline; }
+.ev-runs :is(td, th) + :is(td, th) { padding-left: 16px; white-space: nowrap; }
+.ev-runs :is(td, th):first-child { text-align: left; overflow-wrap: anywhere; }
+.ev-runs td > b { font-weight: 600; color: var(--fg); }
+.ev-keys { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- On the workbench, a way found: as it goes now, and with it ---------- */
+.ev-sum { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 8px 0 4px; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.ev-sum dt { color: var(--fg-3); }
+.ev-sum dd { min-width: 0; margin: 0; color: var(--fg); }
+.ev-pages { display: flex; flex-wrap: wrap; gap: 0 12px; }
+
+/* ---------- Learning by itself ---------- */
+.ev-under { margin-left: 20px; }
+.ev-idle > :first-child { opacity: 0.55; }
+.ev-stands { display: grid; gap: 12px; }
+.ev-now { display: flex; align-items: center; gap: 8px; min-height: var(--h-s); font-size: 13px; line-height: 20px; color: var(--fg-2); }
+.ev-now > .btn { flex: none; margin-left: auto; }
+.ev-list { list-style: none; margin: 0; padding: 0; }
+.ev-list > li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 0; }
+.ev-list > li > span { flex: 1; display: grid; min-width: 0; }
+.ev-list > li > .btn { flex: none; }
+.ev-list b { font-size: 13px; line-height: 20px; font-weight: 400; color: var(--fg); overflow-wrap: anywhere; }
+.ev-list small { font-size: 12px; line-height: 16px; color: var(--fg-3); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ev-off svg { flex: none; width: 16px; height: 16px; color: var(--fg-3); }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* It grows once, from the root up; an opened bough unfolds. */
+  .ev-row:not([data-row="late"]) { animation: ev-up var(--t-slide) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 36ms); }
+  .ev-row:not([data-row="late"]) .ev-branch > * { animation: ev-out var(--t-slide) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 36ms + 60ms); transform-origin: 56px 45px; }
+  .ev-row[data-row="in"] { animation: none; }
+  .ev-row[data-row="in"] > span { animation: ev-up var(--t-slide) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 24ms); }
+  .ev-row[data-row="in"] .ev-branch > * { animation-delay: calc(var(--i, 0) * 24ms); }
+  .ev-detail { animation: ev-open var(--t-open) var(--ease-out); }
+}
+@keyframes ev-up { from { opacity: 0; transform: translateY(8px); } }
+@keyframes ev-out { from { transform: scale(0.2); } }
+@keyframes ev-open { from { opacity: 0; transform: translateY(-4px); } }
+
+/* No room for long branches: they are short, and end at the name without a knot */
+@container set (max-width: 519px) {
+  .ev-sides, .ev-row { grid-template-columns: minmax(0, 1fr) 48px minmax(0, 1fr); }
+  .ev-branch > circle { display: none; }
+  .ev-tip { padding-inline: 4px; }
+  .ev-sides > span { padding-inline: 4px; }
+  .ev-more { margin-left: 4px; }
+  .ev-detail { padding-inline: 12px; }
+  .ev-detail > dl { gap: 12px; }
+  .ev-find { flex: 1 1 100%; }
+  .ev-under { margin-left: 12px; }
+}

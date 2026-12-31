@@ -1,9 +1,9 @@
 /**
  * What it knows of the person and the projects. The notes, a page for each place they apply to, this project's first,
  * and one for those no longer in use; those kept since the window was last open are marked. The way of working
- * (`ways.tsx`); every change to any of it (`grown.tsx`). At the foot, what is kept and tidied by itself, with its
- * switches (the same as in the settings). That nothing can be kept is said over the notes. The skills have a window of
- * their own.
+ * (`ways.tsx`); all that grew here as a tree, with every change to it (`evolved.tsx`). At the foot, what sccode learns
+ * by itself (`learning.tsx`), and what is kept and tidied by itself, with its switches (the same as in the settings).
+ * That nothing can be kept is said over the notes. The skills have a window of their own.
  */
 
 import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -12,6 +12,7 @@ import type { NoteAbout, NotesView } from '@sccode/session/protocol';
 
 import { Choose } from '../choose.tsx';
 import { Empty, Waiting } from '../controls.tsx';
+import { evolve, useEvolving } from '../evolve.ts';
 import { projectNow } from '../extending.ts';
 import { projectName, shownPath } from '../foldername.ts';
 import { wordsOf } from '../found.ts';
@@ -31,7 +32,8 @@ import { useStore } from '../store.ts';
 import { Told } from '../told.tsx';
 import { dayAndTime } from '../when.ts';
 import { folderName } from '../workbench.tsx';
-import { Grown } from './grown.tsx';
+import { Evolved } from './evolved.tsx';
+import { Learning, LearnKey, Switched } from './learning.tsx';
 import { nameOfKind, NoteForm, NoteList } from './notelist.tsx';
 import { Lost, Unsaved } from './noteunsaved.tsx';
 import { Ways } from './ways.tsx';
@@ -123,31 +125,37 @@ function Failing({ failing, file }: { readonly failing: NonNullable<NotesView['f
   );
 }
 
-/** Something done by itself, with its switch. */
-const Kept = ({ id, note }: { readonly id: 'keep' | 'lookBack'; readonly note?: string | undefined }) => (
-  <div className="mem-rate" data-act={id}>
-    <span className="set-name">
-      <span>{t(entryOf(id).name)}</span>
-      {note === undefined ? null : <small>{note}</small>}
-    </span>
-    <UpkeepSwitch id={id} />
-  </div>
-);
-
 /** A file of notes there is. */
 const keptIn = (view: NotesView): string | undefined => [view.person, view.self, view.project].find((page) => page !== undefined && page.entries.length > 0)?.path;
 
-/** What is done by itself and how it stands; where all the notes are kept. */
+/** What is learnt by itself; and how the notes are: kept, tidied, looked through for a new session, and where they are kept. */
 function Upkeep({ view }: { readonly view: NotesView }) {
   const { tidy, week, corrections } = view;
+  const busy = notes.use((state) => state.busy);
   const share = corrections.total === 0 ? 0 : Math.round((corrections.repeated / corrections.total) * 100);
   const kept = keptIn(view);
   return (
-    <div className="page-parts">
-      {view.failing === undefined ? null : <Failing failing={view.failing} file={kept} />}
-      <div className="mem-upkeep">
-        <Kept id="keep" note={week.sessions === 0 ? undefined : t('近 7 天记录 {kept} 条，用量 {n} token', { kept: week.kept, n: tokens(week.tokens) })} />
-        <Kept id="lookBack" note={t(entryOf('lookBack').note ?? '')} />
+    <Learning
+      failing={view.failing === undefined ? null : <Failing failing={view.failing} file={kept} />}
+      keeps={view.keep}
+      keep={
+        <Switched act="keep" name={t(entryOf('keep').name)} note={t(entryOf('keep').note ?? '')}>
+          <UpkeepSwitch id="keep" />
+        </Switched>
+      }
+    >
+      <Part
+        name={t('Agent 笔记')}
+        note={week.sessions === 0 ? undefined : t('近 7 天记录 {kept} 条，用量 {n} token', { kept: week.kept, n: tokens(week.tokens) })}
+        side={
+          <button type="button" className="btn quiet small" data-act="tidy" disabled={busy !== undefined} onClick={() => void tidyNow()}>
+            {busy === 'tidy' ? t('正在整理…') : t('立即整理')}
+          </button>
+        }
+      >
+        <Switched act="lookBack" name={t(entryOf('lookBack').name)} note={t(entryOf('lookBack').note ?? '')}>
+          <UpkeepSwitch id="lookBack" />
+        </Switched>
         {tidy === undefined ? null : <Way act="tidied" name={t('上次整理')} note={dayAndTime(tidy.at)} value={tidyLine(tidy)} onPress={() => place.set({ tidied: true })} />}
         {corrections.total === 0 ? null : (
           <div className="mem-rate">
@@ -159,8 +167,8 @@ function Upkeep({ view }: { readonly view: NotesView }) {
           </div>
         )}
         {kept === undefined ? null : <Way act="files" name={t('笔记文件')} note={t('可直接编辑')} value={showWords()} onPress={() => void showPlace(kept)} />}
-      </div>
-    </div>
+      </Part>
+    </Learning>
   );
 }
 
@@ -281,9 +289,11 @@ export function Memory() {
   const project = other !== undefined && other.beside === front ? other.path : front;
   useNotes(project, connected);
   useGrowth('view', connected);
+  useEvolving('learning', connected);
   const view = notes.use((state) => state.view);
   const busy = notes.use((state) => state.busy);
   const trial = growth.use((state) => state.view?.trial !== undefined);
+  const learning = evolve.use((state) => state.learning);
   const part = place.use((state) => state.part);
   const asked = place.use((state) => state.section);
   // Without a project there are no notes of one; nor does the page of those out of use stay once it is empty.
@@ -341,14 +351,13 @@ export function Memory() {
   const undo = view?.tidy?.applied === true && !view.tidy.takenBack ? view.tidy.change : undefined;
   const called = (one: Section): string => (one === 'project' && project !== front ? t('项目|memory') : nameOf(one));
   const count = (one: Section): Pick<SectionOf<At>, 'count' | 'fresh'> => ({ count: there?.[one]?.entries.length, fresh: section !== one && !been.has(one) && there?.[one]?.entries.some((entry) => fresh.has(entry.line)) === true });
-  const week = there === undefined || there.week.sessions === 0 ? [] : [t('近 7 天 {kept} 条 · {n} token', { kept: there.week.kept, n: tokens(there.week.tokens) })];
   const options: readonly SectionOf<At>[] = [
     ...PLACES.filter((one) => (one === 'project' ? project !== undefined : one !== 'retired' || (there?.retired.entries.length ?? 0) > 0)).map((one, at) => ({ value: one, name: called(one), ...count(one), ...(at === 0 ? { cap: t('Agent 笔记') } : {}) })),
-    { value: 'ways', name: t('行为准则'), cap: t('自进化'), said: trial ? t('试行中|nav') : undefined },
-    { value: 'grown', name: t('进化清单') },
-    { value: 'keep', name: t('记录和整理'), low: there === undefined ? [] : [there.keep ? t('自动记录已开启') : t('自动记录已关闭'), ...week] },
+    { value: 'grown', name: t('进化清单'), cap: t('自进化') },
+    { value: 'ways', name: t('行为准则'), said: trial ? t('试行中|nav') : undefined },
+    { value: 'keep', name: t('自行学习'), low: learning === undefined || learning === null ? [] : [learning.running !== undefined ? t('正在学习') : learning.on ? t('已开启|learning') : t('已关闭|learning')] },
   ];
-  const names = { ways: t('行为准则'), grown: t('进化清单'), keep: tidied ? t('整理结果') : t('记录和整理') } as const;
+  const names = { ways: t('行为准则'), grown: t('进化清单'), keep: tidied ? t('整理结果') : t('自行学习') } as const;
 
   return (
     <Sectioned
@@ -367,7 +376,7 @@ export function Memory() {
           </>
         )
       }
-      back={tidied ? { name: t('记录和整理'), run: () => place.set({ tidied: false }) } : undefined}
+      back={tidied ? { name: t('自行学习'), run: () => place.set({ tidied: false }) } : undefined}
       side={
         tidied ? (
           undo === undefined ? null : (
@@ -375,17 +384,15 @@ export function Memory() {
               {busy === 'tidy-back' ? t('正在撤销…') : t('撤销本次整理')}
             </button>
           )
-        ) : part === 'keep' && there !== undefined ? (
-          <button type="button" className="btn quiet small" data-act="tidy" disabled={busy !== undefined} onClick={() => void tidyNow()}>
-            {busy === 'tidy' ? t('正在整理…') : t('立即整理')}
-          </button>
+        ) : part === 'keep' ? (
+          <LearnKey />
         ) : null
       }
     >
       {part === 'ways' ? (
         <Ways adding={adding} onAdded={() => place.set({ adding: false })} />
       ) : part === 'grown' ? (
-        <Grown />
+        <Evolved />
       ) : view === undefined ? (
         <div className="late">
           <Waiting />
