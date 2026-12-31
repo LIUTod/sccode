@@ -97,7 +97,8 @@ export function farDisk(machine: FarMachine, place: Pick<FarPlace, 'root' | 'fol
         return undefined;
       } catch (error) {
         if (!(error instanceof FarError)) throw error;
-        return error.why === 'gone' ? `the connection to ${machine.name} broke meanwhile (${error.message}); whether it is there now is not known` : error.message;
+        const failed = error.why === 'gone' ? `the connection to ${machine.name} broke meanwhile (${error.message}); whether it is there now is not known` : error.message;
+        return error.left === undefined ? failed : `${failed}; a temporary file of it may be left there: ${error.left}`;
       }
     },
   };

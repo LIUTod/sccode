@@ -54,6 +54,8 @@ export function farMachine(name: string, reach: Reach, idle = IDLE_MS): FarMachi
   let resting: ReturnType<typeof setTimeout> | undefined;
   let account: { readonly its: Promise<FarAccount>; readonly at: number; missed: boolean } | undefined;
   let closed = false;
+  /** Temporary files a write of this machine's left there: their whole paths. The next channel for files takes them away first. */
+  const left = new Set<string>();
 
   const open = async (): Promise<Sftp> => {
     const reached = await reach(['-s'], ['sftp']);
@@ -70,7 +72,10 @@ export function farMachine(name: string, reach: Reach, idle = IDLE_MS): FarMachi
       child.once('error', (error) => over(error.message));
       child.once('close', () => over());
     });
-    return openSftp({ input: child.stdin, output: child.stdout, ended, end: () => void child.kill() });
+    const sftp = await openSftp({ input: child.stdin, output: child.stdout, ended, end: () => void child.kill() });
+    // One that is answered is done with: it is away, or it may not be taken away, now or later.
+    await Promise.all([...left].map((path) => sftp.remove(path).then(() => left.delete(path), (error: unknown) => isGone(error) || left.delete(path))));
+    return sftp;
   };
   const drop = (): void => {
     clearTimeout(resting);
@@ -99,6 +104,7 @@ export function farMachine(name: string, reach: Reach, idle = IDLE_MS): FarMachi
         try {
           return await work(await mine);
         } catch (error) {
+          if (error instanceof FarError && error.left !== undefined) left.add(error.left);
           if (!isGone(error)) throw error;
           if (channel === mine) drop();
           if (again || !stood || looks !== true) throw error;

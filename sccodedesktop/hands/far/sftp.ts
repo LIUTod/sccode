@@ -12,9 +12,12 @@ import type { Readable, Writable } from 'node:stream';
 export type FarWhy = 'missing' | 'rights' | 'gone' | 'unsupported' | 'other';
 export class FarError extends Error {
   readonly why: FarWhy;
-  constructor(why: FarWhy, message: string) {
+  /** The temporary file of a `replace` that may still be there, where it could not be taken away: its whole path. */
+  readonly left?: string;
+  constructor(why: FarWhy, message: string, left?: string) {
     super(message);
     this.why = why;
+    if (left !== undefined) this.left = left;
   }
 }
 
@@ -36,7 +39,7 @@ export interface Sftp {
   entries(path: string): Promise<readonly { readonly name: string; readonly stat: FarStat }[]>;
   /** A regular file, whole; its size when that is more than `limit`. */
   read(path: string, limit: number): Promise<{ readonly bytes: Buffer; readonly stat: FarStat } | { readonly tooBig: number } | { readonly not: FarStat['kind'] }>;
-  /** Puts `contents` there as a whole: whose the file is and its permissions stay. The folders it lies in are made. */
+  /** Puts `contents` there as a whole: whose the file is and its permissions stay. The folders it lies in are made. Where it fails, its error says what is `left`. */
   replace(path: string, contents: Buffer, temporary: string): Promise<void>;
   makeFolder(path: string): Promise<void>;
   remove(path: string): Promise<void>;
@@ -406,7 +409,8 @@ export async function openSftp(channel: { readonly input: Writable; readonly out
         handle = await open(beside, FOR_WRITING | CREATES | ONLY_NEW, was?.mode ?? 0o666);
       } catch (error) {
         if (was !== undefined && error instanceof FarError && error.why === 'rights') return within();
-        throw error;
+        // It may have been made, and only the answer lost.
+        throw error instanceof FarError && error.why === 'gone' ? new FarError('gone', error.message, beside) : error;
       }
       try {
         try {
@@ -435,8 +439,8 @@ export async function openSftp(channel: { readonly input: Writable; readonly out
         await close(handle);
         await renameOver(beside, path, `${beside}-was`);
       } catch (error) {
-        await remove(beside).catch(() => undefined);
-        throw error;
+        const away = await remove(beside).then(() => true, (still: unknown) => still instanceof FarError && still.why === 'missing');
+        throw away || !(error instanceof FarError) ? error : new FarError(error.why, error.message, beside);
       }
     },
     makeFolder,

@@ -105,6 +105,33 @@ describe.skipIf(!canBeFar)('files of a project on a server', () => {
     expect((await read.run({ path: join(home.root, 'keys.json') }, context())).ok).toBe(false);
   });
 
+  test('when the connection breaks while one is written, what was begun beside it is named, and is gone once the files there are looked at again', async () => {
+    const { read, write, far } = setup();
+    writeFileSync(join(far.folder, 'a.txt'), 'old\n');
+    // Not of this write, whatever it is called.
+    writeFileSync(join(far.folder, '.sccode-000000000000'), 'stays\n');
+    await read.run({ path: 'a.txt' }, context());
+    const begun = (): string[] => readdirSync(far.folder).filter((name) => /^\.sccode-(?!0{12}$)/.test(name));
+    let done = false;
+    const writing = write.run({ path: 'a.txt', content: 'a new line\n'.repeat(1_000_000) }, context()).finally(() => (done = true));
+    while (!done && begun().length === 0) await new Promise(setImmediate);
+    const [name] = begun();
+    far.cut();
+    expect(name).toMatch(/^\.sccode-[0-9a-f]{12}$/);
+    const { ok, text } = await writing;
+    expect(ok).toBe(false);
+    expect(text?.replace(/\(.*\)/, '(…)')).toBe(`Not written: ${join(far.folder, 'a.txt')}: the connection to web-1 broke meanwhile (…); whether it is there now is not known; a temporary file of it may be left there: ${join(far.folder, name!)}.`);
+    expect(begun()).toEqual([name]);
+    // Out of reach, and then reached again.
+    far.down('ssh: connect to host 192.0.2.9 port 22: Connection refused');
+    expect((await read.run({ path: 'a.txt' }, context())).ok).toBe(false);
+    far.down(undefined);
+    expect((await read.run({ path: '.' }, context())).text).toBe(`${far.folder} is a folder with 2 entries:\n.sccode-000000000000\na.txt`);
+    expect(begun()).toEqual([]);
+    expect(readFileSync(join(far.folder, 'a.txt'), 'utf8')).toBe('old\n');
+    expect((await write.run({ path: 'a.txt', content: 'new\n' }, context())).ok).toBe(true);
+  });
+
   test('a channel that has ended meanwhile is opened again; a server out of reach is said to be so', async () => {
     const { read, write, far } = setup();
     writeFileSync(join(far.folder, 'a.txt'), 'one\n');
