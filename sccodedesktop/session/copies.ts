@@ -113,7 +113,7 @@ const NOTE = 'copy.json';
 /** Where its folder stands while it is deleted. */
 const ASIDE = '.removed';
 /** Every folder in this one can be read and written by the person from here on; links are not followed. */
-function opened(folder: string): void {
+export function opened(folder: string): void {
   chmodSync(folder, 0o700);
   for (const one of readdirSync(folder, { withFileTypes: true })) if (one.isDirectory()) opened(join(folder, one.name));
 }
