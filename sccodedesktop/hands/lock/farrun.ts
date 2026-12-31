@@ -6,7 +6,7 @@
  */
 
 import { assigned, MADE_THERE, valueOf } from './danger.ts';
-import { fedBy, lineOf, NO_ONES, runsFetched, runsHanded, startsForEach, textFor } from './handed.ts';
+import { fedBy, lineOf, looksFor, NO_ONES, runsFetched, runsHanded, startsForEach, textFor, workedOut } from './handed.ts';
 import { asService, KEEPS_LOG, looksOnly, UNTOLD } from './looks.ts';
 import { commandsIn, programOf, startedIn, type Command, type Word } from './reading.ts';
 import { holdsKeys, keysNamed, pathOf, THEIR_KEYS, type KeysNamed } from './secrets.ts';
@@ -143,8 +143,13 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
     /** Where it stands, in this line and in each part of it that a shell of its own runs, and where it stood before that. */
     const stands = new Map<string, string>([['', from]]);
     const past = new Map<string, string>();
+    /** The command whose words are read. */
+    let judged: Command | undefined;
     /** What a word that stands there says as far as it is known; undefined when it begins with what only the shell there knows, or may lead out of the folder it begins with. */
     const begins = (from: number, to: number, known: Map<string, string>, cwd: string): string | undefined => {
+      const names = judged === undefined ? undefined : workedOut(line, judged, from, to);
+      const found = names === undefined ? undefined : foundIn(names, known, cwd);
+      if (found !== undefined) return found;
       const value = (name: string): string | undefined => valueOf({ text: `\${${name}}`, open: true, only: true, names: [name], tilde: false }, { values: known, temporary: '/tmp' }, user, cwd);
       // A name alone (`${f##*/}`) has no folder; one whose end is cut off (`${f%.bak}`) begins as before.
       const put = source.slice(from, to).replace(/["'\\]/g, '').replace(/\$\{\w+##\*\/\}|\$\(basename [^()]*\)/g, UNTOLD).replace(/\$(?:\{(\w+)(?:%[^{}]*)?\}|(\w+))/g, (its, braced?: string, plain?: string) => value(braced ?? plain!) ?? its);
@@ -157,6 +162,36 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
     const leads = (word: Word, known: Map<string, string>, cwd: string): string | undefined => {
       const text = word.open ? begins(word.start, word.end, known, cwd) : undefined;
       return word.open && text === undefined ? undefined : pathThere(text === undefined ? word : { text, open: false, tilde: false }, cwd, user);
+    };
+    /**
+     * Where the names lie that some commands put out: elsewhere when one of them looks there, else where they look; undefined
+     * when the line does not say. `any`: what one reads elsewhere is taken for names of what is there as well.
+     */
+    const foundIn = (from: readonly Command[], known: Map<string, string>, cwd: string, any = false): string | undefined => {
+      // Numbers are no names.
+      if (from.some(({ words }) => /^(?:wc|\w+sum)$/.test(programOf(startedIn(words)[0]?.text ?? '')))) return undefined;
+      let at = cwd;
+      let its: string | undefined;
+      for (const one of from) {
+        const words = startedIn(one.words);
+        const program = programOf(words[0]?.text ?? '');
+        if (program === 'cd' || program === 'pushd') {
+          at = words[1] === undefined ? user : (leads(words[1], known, at) ?? SOMEWHERE);
+          continue;
+        }
+        const { at: named, names } = looksFor(words, (line.handed.get(one.start)?.by.length ?? 0) > 0);
+        const paths = names && named.length === 0 ? [at] : named.map((word) => leads(word, known, at));
+        const away = names || any ? paths.find(outside) : undefined;
+        if (away !== undefined) return `${away}/${UNTOLD}`;
+        if (names && paths.includes(undefined)) return undefined;
+        if (names) its ??= `${paths[0]!}/${UNTOLD}`;
+      }
+      return its;
+    };
+    /** The same of the names on a command's input. */
+    const handedIn = (command: Command, known: Map<string, string>, cwd: string, any = false): string | undefined => {
+      const { said } = line.handed.get(command.start) ?? {};
+      return said === undefined ? foundIn(fedBy(line, command), known, cwd, any) : leads(said, known, cwd);
     };
     const leaves = (word: Word, known: Map<string, string>, cwd: string): boolean => {
       const path = leads(word, known, cwd);
@@ -174,17 +209,24 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
       const cwd = stands.get(key)!;
       const mark = range ?? { start: command.start, end: command.end };
       const fetched = runsFetched(line, command);
+      judged = command;
+      /** Those whose names or folders it is handed. */
+      const others = command.words.some(({ open, only }) => open && !only) || /^(?:xargs|read)$/.test(programOf(startedIn(command.words)[0]?.text ?? '')) ? [...fedBy(line, command), ...all.filter(({ start }) => start > command.start && start < command.end)] : [];
       const sent = command.words.flatMap((word, n) => sentTo(source, word.end, command.words[n + 1]?.start ?? endOf(source, command))).map(({ word }) => word);
       /** Where it goes to, what it sets, and what it goes through: gathered over all the ways its variables may stand. */
       const goes: string[] = [];
       const sets = new Map<string, (string | undefined)[]>();
-      for (const known of ways([...command.words, ...sent])) {
+      for (const known of ways([...command.words, ...sent, ...others.flatMap(({ words }) => words)])) {
         const state = { values: known, temporary: '/tmp' };
         if (sent.some((word) => leaves(word, known, cwd))) found.push(mark);
         // One written without quotes may come to several words, or to none.
         const its = command.words.flatMap((word): readonly Word[] => {
           const value = word.open ? valueOf(word, state, user, cwd) : undefined;
-          if (value === undefined) return [word];
+          if (value === undefined) {
+            const names = word.open && !word.only ? workedOut(line, command, word.start, word.end) : undefined;
+            const path = names === undefined ? undefined : foundIn(names, known, cwd);
+            return [path === undefined ? word : { ...word, text: path, open: false, tilde: false, bare: false }];
+          }
           const quoted = /["'\\]/.test(source.slice(word.start, word.end));
           return (quoted ? [value] : value.split(/\s+/).filter((one) => one !== '')).map((one) => ({ ...word, text: one, open: false, only: false, names: [], tilde: false, bare: !quoted }));
         });
@@ -233,11 +275,18 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
         }
         if (looksFar(written(its, source), { ...ground, cwd }) !== undefined) continue;
         if (program === 'for' || program === 'select') sets.set(rest[0]?.text ?? '', [...(sets.get(rest[0]?.text ?? '') ?? []), ...(rest[1]?.text === 'in' ? rest.slice(2).map((word) => valueOf(word, state, user, cwd) ?? (word.open ? begins(word.start, word.end, known, cwd) : undefined)) : [undefined])]);
-        if (program === 'read') for (const { text: name } of rest) sets.set(name, [undefined]);
+        if (program === 'read') for (const { text: name } of rest) sets.set(name, [...(sets.get(name) ?? []), handedIn(command, known, cwd)]);
         if (/^(?:export|local|readonly|declare|typeset)$/.test(program)) command.words.forEach(remember);
         if (TAKES_ONLY.has(program)) continue;
         const texts = rest.map(({ text: one }) => one);
-        if (depth < 3) for (const started of startsForEach(program, rest)) run(written(started, source, false), cwd, mark, depth + 1);
+        if (depth < 3) {
+          const searches = /^g?find$/.test(program) && !texts.some((one) => /^-(?:delete|fprint0?|fprintf|fls)$/.test(one));
+          const name = program === 'xargs' ? handedIn(command, known, cwd, true) : searches ? foundIn([command], known, cwd) : undefined;
+          const started = startsForEach(program, rest, name === undefined ? undefined : { ...head, text: name, open: false, only: false, names: [], tilde: false, pattern: false, bare: false });
+          for (const one of started) run(written(one, source, false), cwd, mark, depth + 1);
+          // Of its own words none is written to: what it starts does that.
+          if (started.length > 0 && (program === 'xargs' || searches)) continue;
+        }
         if (MACHINE.has(program) || program.startsWith('mkfs') || programs(program, texts, source) || (program === 'journalctl' && texts.some((one) => KEEPS_LOG.test(one))) || (DATABASE.has(program) && !onlyAsks(program, texts, command.input))) {
           found.push(mark);
           continue;

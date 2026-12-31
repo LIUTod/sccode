@@ -41,7 +41,10 @@ export function workedOut({ source, all }: Line, { start: its, within }: Command
   if (!/^("?)(?:\$\([^]*\)|`[^]*`)\1$/.test(source.slice(from, to))) return undefined;
   const found = all.filter(({ start }) => start > from && start < to);
   const at = (all.find(({ start }) => start === its)?.within ?? within).length;
-  return found.length > 0 && found.every((one) => one.within[at] === found[0]!.within[at]) ? found : undefined;
+  if (found.length === 0 || !found.every((one) => one.within[at] === found[0]!.within[at])) return undefined;
+  // What works out a word of one of these is not what puts it out.
+  let past = 0;
+  return found.filter(({ start, end }) => start >= past && (past = end) > 0);
 }
 
 /** `open`: only the shell knows a part of it. */
@@ -113,7 +116,7 @@ export function looksFor(words: readonly Word[], handed: boolean): Looked {
   }
   if (program === 'git') {
     const at = rest.findIndex(({ text }) => text === '-C');
-    const does = rest.find(({ text }, n) => !text.startsWith('-') && n !== at + 1)?.text ?? rest[at + 2]?.text ?? '';
+    const does = rest.find(({ text }, n) => !text.startsWith('-') && (at < 0 || n !== at + 1))?.text ?? '';
     return { at: at < 0 ? [] : rest.slice(at + 1, at + 2), names: /^(?:ls-files|ls-tree|status)$/.test(does) || (/^(?:diff|log|show|stash)$/.test(does) && has(/^--name-(?:only|status)$/)) || (does === 'grep' && has(/^(?:-[A-Za-z]*[lL]|--(?:files-with|name-only).*)$/)) };
   }
   // By an option not known here, a word may be its value: only what is written as a path elsewhere is taken for one.
