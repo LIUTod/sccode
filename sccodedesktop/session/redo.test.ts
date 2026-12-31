@@ -10,7 +10,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { real, type Confinement } from '@sccode/hands';
 import { check } from '@sccode/home/format';
 import { listSessions, openHome, readRecord, sessionFolder, type Home } from '@sccode/home/store';
-import type { Answer, Model, Request } from '@sccode/kernel';
+import type { Answer, Failure, Model, Request } from '@sccode/kernel';
 
 import { atLeast } from '../limits.ts';
 import { asItWas, runsOf, takeAwayLeft } from './asitwas.ts';
@@ -45,7 +45,7 @@ const skillsAt = (request: Request): string => /In ([^"]*?skills) \(/.exec(toldO
 const tells = (request: Request, name: string): boolean => new RegExp(`\\b${name}\\b`).test(toldOf(request));
 
 /** What the played model does in the task, by the step it is at and the skills it is told of. */
-type Way = (step: number, request: Request) => Answer;
+type Way = (step: number, request: Request) => Answer | Failure;
 const theHardWay: Way = (step) => [shell('echo more >> notes.txt; ./gradlew test'), shell('./gradlew test'), shell('cat gradlew'), shell(': > ready; ./gradlew test')][step] ?? said('Done: 3 passed.');
 const opens = (name: string, then: readonly string[]): Way => (step, request) => (step === 0 ? shell(`cat '${skillsAt(request)}/${name}/SKILL.md'`) : then[step - 1] === undefined ? said('Done.') : shell(then[step - 1]!));
 
@@ -156,6 +156,22 @@ describe('a task done again', () => {
     expect([redone(home, fingerprintOf(bad)), redone(home, fingerprintOf(idle))].map(([line]) => [line!.task.came, line!.task.other])).toEqual([['worse', undefined], ['same', true]]);
     // One run without serves both: 5 questions, then 5 and 5, and two of the session that asked.
     expect(requests.length - before).toBe(5 + 5 + 5 + 2);
+  });
+
+  it('the service gives out halfway: what was done by then is compared and kept, and the rest is said', async () => {
+    const drafts = mkdtempSync(join(tmpdir(), 'sccode-draft-'));
+    made.push(drafts);
+    let gone = false;
+    const { home, redo } = await setup({
+      'open-gate': (step, request) => opens('open-gate', ['echo more >> notes.txt; : > ready; ./gradlew test'])(step, request),
+      poems: () => ((gone = true), { failure: 'other', message: 'no credit left' }),
+    }, { without: (step, request) => (gone ? { failure: 'other', message: 'no credit left' } : theHardWay(step, request)) });
+    const [good, idle] = [skill(drafts, 'open-gate', 'Tests of this project pass only once the file ready exists.'), skill(drafts, 'poems', 'How to write a poem.')];
+    const text = await redo({ with: [good, idle], times: 2 });
+    expect(text).toMatch(/with open-gate: 2 steps.*\n {2}better: /);
+    expect(text).toMatch(/with poems: no run\n {2}not compared/);
+    expect(text).toContain('the model service failed in 2 runs, and no more were done: no credit left');
+    expect(redone(home).map((line) => [line.skill.name, line.task.came])).toEqual([['open-gate', 'better']]);
   });
 
   it('a run has what is known now, and neither the sessions that were nor a skill of the same name', async () => {

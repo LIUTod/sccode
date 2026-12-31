@@ -389,6 +389,7 @@ export function openRedo(setup: RedoSetup): Redo {
       const went = new Map<Candidate | undefined, Went[]>(sides.map((side) => [side, []]));
       const notes = new Set(task.notes);
       let failed = 0;
+      let why = '';
       let short = false;
       // Taken in turns, the other way about each time: what changes meanwhile, on the computer or with the service, falls on all alike.
       const order = Array.from({ length: times }, (_, n) => (n % 2 === 0 ? sides : [...sides].reverse())).flat();
@@ -409,10 +410,18 @@ export function openRedo(setup: RedoSetup): Redo {
           went.get(side)!.push(run);
           if (run.strayed) notes.add(`a run ${side === undefined ? 'without' : `with ${side.name}`} named the project itself, as it is now`);
         }
-        else if (notes.add(`the model service failed in a run, which does not count: ${cut(run.failed, 200)}`) && (failed += 1) >= MOST_FAILED) throw new Not(`the model service failed in ${String(failed)} runs: ${run.failed}`);
+        else {
+          failed += 1;
+          why = cut(run.failed, 200);
+          if (failed >= MOST_FAILED) break;
+        }
         if (short) break;
       }
       if (short) notes.add('this session has nothing left to spend: not all runs were done');
+      // What was done by then stands: it is paid for.
+      const some = went.get(undefined)!.length > 0 && tried.some((one) => went.get(one)!.length > 0);
+      if (failed >= MOST_FAILED && !some) throw new Not(`the model service failed in ${String(failed)} runs: ${why}`);
+      if (failed > 0) notes.add(`the model service failed in ${failed === 1 ? 'a run, which does not count' : `${String(failed)} runs, and no more were done`}: ${why}`);
       return answerOf(task, tried, went, [...notes]);
     } finally {
       await copy.remove().catch(() => undefined);
