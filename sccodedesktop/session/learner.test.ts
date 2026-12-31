@@ -560,6 +560,37 @@ describe('with the web open to it', () => {
     expect(await ask({ kind: 'found-answer', found: one!.id, yes: true })).toMatchObject({ ok: false, error: 'that is not there any more' });
   });
 
+  it('words and addresses that hold what is the person\'s are not sent, a member\'s neither: no page was asked for with them', async () => {
+    const call = (name: string, args: object): Step => shell(`sccode call ${name} '${JSON.stringify(args)}'`);
+    const { sessionsBegun, results, home, learnt, address, project } = await online(
+      (at, home) => [
+        call('web.search', { query: `Cannot find module ${join(home.root, '..', 'shop')}/a.ts` }),
+        call('web.fetch', { url: `${at}?for=ann.lee%40acme-corp.cn` }),
+        call('browser.open', { url: `${at}?at=${encodeURIComponent(join(home.root, '..', 'shop'))}` }),
+        calls({ tool: 'member', args: { task: 'Look for it.' } }),
+        write(home, 'own', skill('own')),
+        page(at),
+        said('One.'),
+      ],
+      ({ answers }) => void answers.push(call('web.search', { query: 'mail ann.lee@acme-corp.cn' }), said('Nothing.')),
+    );
+    const [session] = sessionsBegun() as [string];
+    const [words, mail, path] = results(session);
+    const none = "From a session that learns no path of the project or of a person's folder, email address, key or sign-in link goes to the web.";
+    expect(words).toContain(`Not sent: it holds a path of the project or of a person's folder. ${none}`);
+    expect(mail).toContain(`Not sent: it holds an email address. ${none}`);
+    // A folder of a test is named at random, which in an address looks like a key too.
+    expect(path).toMatch(/^Not sent: it holds a path of the project or of a person's folder[. ]/);
+    expect(`${words}${path}`).not.toContain(project);
+    const { lines } = readRecord(sessionFolder(home, session));
+    const member = lines.flatMap((line) => (line.kind === 'result' && line.session !== undefined ? [line.session] : []))[0]!;
+    expect(results(member)[0]).toContain('Not sent: it holds an email address.');
+    // The skill was written before any page was asked for; the address without anything of theirs is read.
+    expect(learnt()[0]).toMatchObject({ pages: 1, made: [{ id: 'skill:own', name: 'own' }] });
+    expect(results(session)[5]).toContain('Group them by kind.');
+    expect(address).not.toContain('?');
+  });
+
   it('a note is kept before a page was read, and none after: there is no yes to wait for with a note', async () => {
     const remember = (note: string): Step => calls({ tool: 'remember', args: { kind: 'environment', about: 'project', note, files: ['a.sh'] } });
     const { sessionsBegun, results, learnt, home } = await online(

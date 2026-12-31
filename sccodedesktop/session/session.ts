@@ -11,7 +11,7 @@ import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, thereIn, type ToolDeclaration, type Read, type SessionFact, type ShownPage, type SnapshotFact } from '@sccode/home/format';
-import { farAt, mend, openHistory, openWriter, readRecord, rulesNow, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
+import { farAt, homeModels, mend, openHistory, openWriter, readRecord, rulesNow, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
 import { badArguments, browserHands, Browsing, carryingHands, defaultShell, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, type SearchSetup, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
@@ -35,6 +35,7 @@ import { foundNews, type Earlier } from './found.ts';
 import { accountHand } from './friction.ts';
 import { carried, HANDOFF, HANDOFF_ASKED, handoffAsked, HANDOFF_SMALLER, keptFrom, NO_HANDOFF, retold, roomIn, setAsideHere, unanswered } from './handoff.ts';
 import { openLater, type LaterWords } from './later.ts';
+import { privateIn } from './learning.ts';
 import { openLimits, type Limits } from './limits.ts';
 import { madeIn } from './made.ts';
 import { copyAt, copyFact, copyNews, gitsPlaces, type CopyNote } from './copies.ts';
@@ -538,6 +539,8 @@ const nameOf = (head: Line | undefined): string | undefined => (head?.kind === '
 const stillRunning = (session: string, jobs: readonly JobView[], member?: string): StillRunning[] =>
   jobs.flatMap((job) => (job.ended === undefined ? [{ session, job: job.id, command: job.command, began: job.began, ...(member === undefined ? {} : { member }) }] : []));
 const sameTool = (a: ToolDeclaration, b: ToolDeclaration): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** The argument of a call that goes out to the web as it is. */
+const SENT: Readonly<Record<string, string>> = { 'web.search': 'query', 'web.fetch': 'url', 'browser.open': 'url' };
 /** The model's hands not in the library: code is what runs shell and python; seed changes the model itself; todo is what it shows the person. */
 const NOT_FROM_CODE: ReadonlySet<string> = new Set(['shell', 'python', 'seed', 'todo']);
 /** The hands that touch nothing before their decision is in the record. For any other, the call itself is made sure of first. */
@@ -1421,9 +1424,28 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   // Of what was put together above, what a session that learns has not.
   if (learning !== undefined) {
     const { web, pages } = learning;
+    /** What of the person's stands in what a call would send out, each kind in words. */
+    const holdsTheirs = (name: string, args: unknown): string[] => {
+      const text = ((args ?? {}) as Readonly<Record<string, unknown>>)[SENT[name] ?? ''];
+      if (typeof text !== 'string') return [];
+      let keys: string[] = [];
+      try {
+        keys = Object.values(homeModels(setup.home).models).flatMap(({ key }) => key ?? []);
+      } catch {
+        // Settings that cannot be read name no key; one is still told by its form.
+      }
+      return privateIn(text, { folders: [setup.project, project, ...(copy === undefined ? [] : [copy.of]), setup.user ?? homedir(), setup.home.root], keys });
+    };
     const left = libraryHands.flatMap((hand): Hand[] => {
       if (!/^(?:web|browser)\./.test(hand.name)) return hand.name.startsWith('service.') ? [] : [hand];
-      return web ? [{ ...hand, run: (raw, ctx) => ((pages.opened = true), hand.run(raw, ctx)) }] : [];
+      if (!web) return [];
+      const run: Hand['run'] = async (raw, ctx) => {
+        const theirs = holdsTheirs(hand.name, raw);
+        if (theirs.length > 0) return { ok: false, text: `Not sent: it holds ${theirs.join(' and ')}. From a session that learns no path of the project or of a person's folder, email address, key or sign-in link goes to the web.` };
+        pages.opened = true;
+        return hand.run(raw, ctx);
+      };
+      return [{ ...hand, run }];
     });
     libraryHands.splice(0, libraryHands.length, ...left);
   } else if (setup.again?.offline === true) libraryHands.splice(0, libraryHands.length, ...libraryHands.filter(({ name }) => !/^(?:web|browser)\./.test(name)));
