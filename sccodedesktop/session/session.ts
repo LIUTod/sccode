@@ -164,10 +164,11 @@ export interface SessionSetup {
    * It learns (`learning.ts`), its members with it: the agent's own skills are written though it is read-only, and no
    * outside service is there. Its commands reach no network: a page is read through the library or not at all, and
    * without `web` not at all. `pages.opened` is set by the first call that could give one: what is made after that waits
-   * for the person's yes. `wrote`: a call changed skills, kept in the history as this change. `theirs`: the person has
-   * begun a turn in it; what it can reach stays as it was opened, what is made from then on is theirs as in any session.
+   * for the person's yes. `wrote`: a call that can write is over, and what it changed of the skills is in the history.
+   * `theirs`: the person has begun a turn in it; what it can reach stays as it was opened, what is made from then on is
+   * theirs as in any session.
    */
-  readonly learning?: { readonly by: 'app' | 'person'; readonly web: boolean; readonly pages: { opened: boolean }; readonly wrote?: (change: string) => void | Promise<void>; readonly theirs?: () => boolean };
+  readonly learning?: { readonly by: 'app' | 'person'; readonly web: boolean; readonly pages: { opened: boolean }; readonly wrote?: () => void | Promise<void>; readonly theirs?: () => boolean };
   /** The outside services as the person's window has them: what it can do with one, the agent can (`servicehands.ts`). */
   readonly connections?: Connections;
   /** Who on this computer draws pictures (`drawing.ts`); none, and nothing is said of pictures. */
@@ -1354,23 +1355,25 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const notRun = (error: unknown): string => `Not run: ${messageOf(error)}`;
   /**
    * What a call writes in the home's skills is kept as it ends, as the turn's own: whose a version is, is known then, and
-   * what was there before is never gone without a trace. A call that names no skills is not looked at.
+   * what was there before is never gone without a trace. A call that names no skills is looked at only in a session that
+   * learns, and what is found then is not said to be its own.
    */
   const writingSkills = new Set<string>();
   const writing = async (hand: Hand, args: unknown, ctx: HandContext): Promise<HandResult> => {
     const turn = /^c(\d+)\./.exec(ctx.call)?.[1];
-    if (!WRITES.has(hand.name) || turn === undefined || !JSON.stringify(args).includes(basename(setup.home.skills))) return hand.run(args, ctx);
-    await quietly(history.keep(`changes found during turn ${turn} of session ${id}`));
-    writingSkills.add(ctx.call);
+    if (!WRITES.has(hand.name) || turn === undefined) return hand.run(args, ctx);
+    const named = JSON.stringify(args).includes(basename(setup.home.skills));
+    if (!named && learns() === undefined) return hand.run(args, ctx);
+    const found = `changes found during turn ${turn} of session ${id}`;
+    await quietly(history.keep(found));
+    if (named) writingSkills.add(ctx.call);
     try {
       return await hand.run(args, ctx);
     } finally {
       writingSkills.delete(ctx.call);
-      await quietly(history.keep(writtenIn(turn, id), true).then(async (change) => {
-        if (change === undefined) return;
-        await noticeSkills(setup.home, history, now);
-        await learns()?.wrote?.(change);
-      }));
+      await quietly(history.keep(named ? writtenIn(turn, id) : found, named).then((change) => (change === undefined ? undefined : noticeSkills(setup.home, history, now))));
+      // Another keeper may have come first: what was written is there all the same.
+      await quietly(Promise.resolve(learns()?.wrote?.()));
     }
   };
   const stoppable = hands.map((hand) => steps.under(checked(hand)));

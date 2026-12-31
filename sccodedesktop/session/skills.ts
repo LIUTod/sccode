@@ -156,6 +156,9 @@ export function findSkills(where: SkillsWhere): FoundSkill[] {
   ];
   const settings = readSkillSettings(where.home);
   const { aside, held } = growthNow(where.home);
+  /** What grew is kept by its folder under the home's skills, with `/` between parts on every system. */
+  const keyOf = (skills: string, folder: string): string => relative(skills, folder).split(sep).join('/');
+  const own = real(where.home.skills);
   const projects = [...where.folders, ...(where.project ?? [])];
   const found: FoundSkill[] = [];
   /** The file itself, whatever links lead to it: the same skill in two places is one, where it is nearest. */
@@ -175,12 +178,15 @@ export function findSkills(where: SkillsWhere): FoundSkill[] {
       files.add(file);
       const set = settings.get(skillKey(where.home, folder));
       // Known by its folder, since the agent can change the name it gives itself.
-      const its = place === 'home' ? aside.get(relative(root, folder)) : undefined;
+      const key = place === 'home' ? keyOf(root, folder) : undefined;
+      const its = key === undefined ? undefined : aside.get(key);
       // One back as it was before is in use.
       const since = its?.former === undefined ? its?.at : undefined;
       const { project, ...skill } = readSkill(path);
       const bound = place !== 'home' || project === undefined ? {} : { project, ...(isOf(project, projects) ? {} : { elsewhere: true as const }) };
-      here.push({ ...skill, ...bound, path, folder, place, root, ...(place === 'home' && held.has(relative(root, folder)) ? { held: true as const } : {}), ...(since === undefined ? {} : { aside: since }), ...(set?.off === undefined ? {} : { off: set.off }), ...(set?.from === undefined ? {} : { from: set.from }), ...(set?.at === undefined ? {} : { at: set.at }) });
+      // By the file itself too: a link from another place leads to the same skill.
+      const waits = (key !== undefined && held.has(key)) || held.has(keyOf(own, dirname(file)));
+      here.push({ ...skill, ...bound, path, folder, place, root, ...(waits ? { held: true as const } : {}), ...(since === undefined ? {} : { aside: since }), ...(set?.off === undefined ? {} : { off: set.off }), ...(set?.from === undefined ? {} : { from: set.from }), ...(set?.at === undefined ? {} : { at: set.at }) });
     }
     // One for this project is nearer than one for all; those of others come last.
     const near = ({ project, elsewhere }: FoundSkill): number => (elsewhere === true ? 2 : project === undefined ? 1 : 0);

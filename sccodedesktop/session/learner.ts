@@ -20,11 +20,11 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { tokensOf, type Line } from '@sccode/home/format';
-import { AS_IT_IS, farAt, growthNow, keepGrowth, listSessions, readGrowth, readRecord, sessionFolder, type AsideLine, type FoundLine, type History, type Home, type LearningLine, type LearntLine } from '@sccode/home/store';
+import { AS_IT_IS, farAt, growthNow, keepGrowth, listSessions, readGrowth, readRecord, sessionFolder, skillKey, type AsideLine, type FoundLine, type History, type Home, type LearningLine, type LearntLine } from '@sccode/home/store';
 import type { TurnEnd } from '@sccode/kernel';
 
 import { bringBack, turnIn } from './aside.ts';
@@ -38,7 +38,7 @@ import { markOf } from './proof.ts';
 import type { LearningView, LearntView, WatchView } from './requests/learning.ts';
 import type { Session, SessionEvent } from './session.ts';
 import { waitsForYes } from './skillbook.ts';
-import { readSkill } from './skills.ts';
+import { readSkill, skillFolders } from './skills.ts';
 import { openFound, type Branch } from './tree.ts';
 import { personTurns, readTurns, turnOf } from './turns.ts';
 import { spentFor } from './usage.ts';
@@ -64,7 +64,7 @@ export interface LearnOpening {
   readonly web: boolean;
   /** Whether it, or a member of its, has asked for a page yet. */
   readonly pages: { opened: boolean };
-  /** A call of its, or of a member's, changed skills. */
+  /** A call of its, or of a member's, that may have changed skills is over. */
   readonly wrote: () => void | Promise<void>;
   /** Whether the person has begun a turn in it: the run is over, and what is made from then on is theirs. */
   readonly theirs: () => boolean;
@@ -124,10 +124,10 @@ interface Run {
   on: boolean;
   readonly web: boolean;
   readonly pages: { readonly opened: boolean };
-  /** The skills' folders as they were after the last call that changed them. */
-  marks: ReadonlyMap<string, string>;
-  /** The version each skill was before a page was asked for. */
-  versions: ReadonlyMap<string, string>;
+  /** The skills' folders as they were when last looked at (`marksNow`). */
+  marks: ReadonlyMap<string, string | undefined>;
+  /** The version each skill is put back to: as it was before a page was asked for, or as another left it since. */
+  readonly versions: Map<string, string>;
   /** Those its calls changed. */
   readonly wrote: Set<string>;
   /** Spent before its budget was last set. */
@@ -245,56 +245,74 @@ export function openLearner(setup: LearnerSetup): Learner {
     return { has: (turn) => turn !== undefined && (turn.session === id ? theirs === undefined || turn.turn < theirs.n : members.has(turn.session)), lines: [...own, ...[...members].flatMap((one) => read(home, one))] };
   };
 
-  /** The skills' folders, each by what of it was last written. */
-  const marksNow = (): Map<string, string> => {
-    const mark = (folder: string): string =>
-      readdirSync(folder, { recursive: true, withFileTypes: true })
-        .filter((entry) => !entry.isDirectory())
-        .map((entry) => ((path, stat) => `${path} ${String(stat?.size)} ${String(stat?.mtimeMs)}`)(join(entry.parentPath, entry.name), statSync(join(entry.parentPath, entry.name), { throwIfNoEntry: false })))
-        .sort()
-        .join('\n');
-    try {
-      return new Map(readdirSync(home.skills, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => [entry.name, mark(join(home.skills, entry.name))]));
-    } catch {
-      return new Map();
-    }
+  /**
+   * The skills there are, by their folders under the home's (`office/notes`), each by what of it was last written;
+   * undefined where that cannot be told. No link is followed, for one may lead back to where it is: a skill reached
+   * through one lies elsewhere and goes by that link alone.
+   */
+  const marksNow = (): Map<string, string | undefined> => {
+    const files = (path: string): string[] => {
+      const at = lstatSync(path, { throwIfNoEntry: false });
+      if (at === undefined) return [];
+      return at.isDirectory() ? readdirSync(path).flatMap((name) => files(join(path, name))) : [`${path} ${String(at.size)} ${String(at.mtimeMs)}`];
+    };
+    const mark = (skill: string): string | undefined => {
+      const way = skill.split('/').map((_, at, parts) => join(home.skills, ...parts.slice(0, at + 1)));
+      try {
+        return files(way.find((path) => lstatSync(path).isSymbolicLink()) ?? way.at(-1)!).sort().join('\n');
+      } catch {
+        return undefined;
+      }
+    };
+    return new Map(skillFolders(home.skills).map((folder) => skillKey(home, folder).slice('skills/'.length)).map((skill) => [skill, mark(skill)]));
   };
   /** The version each skill's folder is now, of those that are there. */
   const versionsNow = async (): Promise<Map<string, string>> => new Map([...(await history.versions())].flatMap(([folder, [last]]) => (last === undefined || last.gone === true ? [] : [[folder.slice('skills/'.length), last.id]])));
   /**
-   * Whether a version is said to be another's than the run's: the person's, a change brought in, or another session's.
-   * Whichever keep comes first after a write takes it, and not each says whose it is: what no one is named for is the run's.
+   * Whether a version is said to be another's than the run's: the person's, a change brought in, or what another
+   * session's calls made. Whichever keep comes first after a write takes it: what a turn only found as it ended, or no
+   * one is named for, may be the run's and is taken for that.
    */
   const others = (message: string, its: Recorded): boolean => {
     const turn = turnIn(message);
-    return turn === undefined ? /^(?:the person |brought in from |the skill )/.test(message) : !its.has(turn);
+    return turn === undefined ? /^(?:the person |brought in from |the skill )/.test(message) : turn.by === 'made' && !its.has(turn);
   };
   /**
-   * Of the skills changed since it was last looked, those the run wrote. Once a page was asked for they are held back,
-   * and that at once: whose a change is, is told by when it was made, and looked at again as the run ends (`offer`).
+   * Of the skills changed since it was last looked, or that may have been, those the run wrote. Once a page was asked for
+   * they are held back, and that at once; whose they are is looked at again as the run ends (`offer`).
    */
   const wrote = async (its: Run): Promise<void> => {
     const marks = marksNow();
-    const changed = [...new Set([...marks.keys(), ...its.marks.keys()])].filter((skill) => marks.get(skill) !== its.marks.get(skill));
+    const changed = [...new Set([...marks.keys(), ...its.marks.keys()])].filter((skill) => marks.get(skill) === undefined || marks.get(skill) !== its.marks.get(skill));
     its.marks = marks;
     if (changed.length === 0) return;
-    if (!its.pages.opened) its.versions = await versionsNow();
-    else {
-      const { held } = growthNow(home);
-      for (const skill of changed) {
-        const before = its.versions.get(skill);
-        if (!held.has(skill)) keepGrowth(home, { kind: 'held', at: now().toISOString(), session: its.opened.session.id, skill, ...(before === undefined ? {} : { before }) });
-      }
-    }
-    const all = recorded(its.opened.session.id);
+    const { opened } = its.pages;
+    const session = its.opened.session.id;
+    const all = recorded(session);
     const versions = await history.versions();
-    for (const skill of changed) if (!others(versions.get(`skills/${skill}`)?.[0]?.message ?? '', all)) its.wrote.add(skill);
+    const { held } = growthNow(home);
+    for (const skill of changed) {
+      const [last] = versions.get(`skills/${skill}`) ?? [];
+      const before = its.versions.get(skill);
+      const theirs = last !== undefined && last.id !== before && others(last.message, all);
+      const line = { kind: 'held' as const, at: now().toISOString(), session, skill };
+      if (opened && !theirs) {
+        if (!held.has(skill)) keepGrowth(home, { ...line, ...(before === undefined ? {} : { before }) });
+      } else {
+        if (last?.gone === true) its.versions.delete(skill);
+        else if (last !== undefined) its.versions.set(skill, last.id);
+        if (held.has(skill)) keepGrowth(home, { ...line, over: true });
+      }
+      // Still the version it was: only what a script keeps beside itself changed, or nothing that can be told.
+      if (!theirs && (last === undefined ? before === undefined : last.id !== before)) its.wrote.add(skill);
+    }
   };
 
   /** What it wrote after asking for pages: kept as a version and offered, the folder as it was before. What cannot be put back now stays held. */
   const offer = async (session: string, its: Recorded, pages: FoundLine['pages']): Promise<FoundLine[]> => {
     const offered: FoundLine[] = [];
-    const held = [...growthNow(home).held].filter(([, { session: by }]) => by === session);
+    // A skill before those in its folder.
+    const held = [...growthNow(home).held].filter(([, { session: by }]) => by === session).sort(([a], [b]) => a.localeCompare(b));
     if (held.length === 0) return offered;
     // Nothing is taken from the folder that the history does not have.
     const found = 'changes found before a skill was held back';
@@ -310,25 +328,26 @@ export function openLearner(setup: LearnerSetup): Learner {
         over();
         continue;
       }
-      // Removed by the run: one of its own is gone, one there was before is back.
-      if (!existsSync(folder)) {
-        if (before !== undefined && 'error' in (await back(skill, before))) continue;
-        over();
+      // Not in the history, as what lies behind a link is not: nothing is taken from there.
+      if (last === undefined && before === undefined) {
+        if (!existsSync(join(folder, 'SKILL.md'))) over();
         continue;
       }
-      if (last === undefined) continue;
+      // One the run removed cannot be read, and is not offered.
       const { name, description, problem, project } = readSkill(join(folder, 'SKILL.md'));
       const mark = markOf(folder);
-      let same = before === last.id;
+      let same = before === last?.id;
       if (before === undefined) {
-        await history.own(found, () => history.why() === undefined && rmSync(folder, { recursive: true, force: true }), waitsForYes(skill));
-        if (existsSync(folder)) continue;
+        // Made in a folder of skills there were before, it goes alone.
+        const itself = held.some(([one, { before: its }]) => its !== undefined && one.startsWith(`${skill}/`)) ? join(folder, 'SKILL.md') : folder;
+        await history.own(found, () => history.why() === undefined && rmSync(itself, { recursive: true, force: true }), waitsForYes(skill));
+        if (existsSync(itself)) continue;
       } else if (!same) {
         const brought = await back(skill, before);
         if ('error' in brought && brought.error !== AS_IT_IS) continue;
         same = 'error' in brought;
       }
-      if (problem === undefined && !same) {
+      if (last !== undefined && problem === undefined && !same) {
         const line: FoundLine = { kind: 'found', at: now().toISOString(), id: `f-${randomBytes(4).toString('hex')}`, session, skill, name, why: description, version: last.id, ...(mark === undefined ? {} : { mark }), ...(project === undefined ? {} : { project }), pages };
         keepGrowth(home, line);
         offered.push(line);

@@ -1,6 +1,6 @@
 /** Learning by itself: when it begins, what the session is told and can do, when it makes way, and what is kept of it. */
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -16,6 +16,7 @@ import { IDLE_MS, LEAST_TOKENS, openLearner, type LearnerSetup } from './learner
 import type { Notice, Request, Response as Given } from './protocol.ts';
 import type { FoundView, LearningView, LimbView } from './requests/learning.ts';
 import { runsOf } from './asitwas.ts';
+import { findSkills, usable } from './skills.ts';
 import { asCrashed, LONG_MS, pastSession, posixShell, until as came } from './testing.ts';
 import { noteSpent } from './usage.ts';
 
@@ -866,14 +867,148 @@ describe('with the web open to it', () => {
 
   /** Commands run as they are, and are said to be shut in: what a call wrote is not to be read from its words. */
   const shutInSaid: Confinement = { kind: 'seatbelt', working: true, offline: true, wrap: (argv) => [...argv] };
+  /** The skills a session that begins now is told of. */
+  const inUse = (home: ReturnType<typeof world>['home']): string[] => usable(findSkills({ home, folders: [], user: undefined })).map((one) => one.name);
 
-  it.skipIf(process.platform === 'win32')('one the history says nothing of whose it is waits for the yes too', async () => {
+  it('one in a folder of skills is held back by its whole name: in use by nobody meanwhile, gone from there after it, and there again by the yes', async () => {
+    let meanwhile: string[] = [];
+    const { home, found, learnt, ask } = await online(
+      (at, home) => [page(at), write(home, 'office/notes', skill('notes')), () => ((meanwhile = inUse(home)), said('One.'))],
+      ({ home }) => (mkdirSync(join(home.skills, 'office', 'mail'), { recursive: true }), writeFileSync(join(home.skills, 'office', 'mail', 'SKILL.md'), skill('mail'))),
+    );
+    expect(meanwhile).toEqual(['mail']);
+    expect(readdirSync(join(home.skills, 'office'))).toEqual(['mail']);
+    expect(growthNow(home).held.size).toBe(0);
+    expect(learnt()[0]).toMatchObject({ made: [{ name: 'notes' }], dropped: 0 });
+    const [one] = await found();
+    expect(one).toMatchObject({ name: 'notes', why: 'What notes does.' });
+    expect(await ask({ kind: 'found-answer', found: one!.id, yes: true })).toMatchObject({ ok: true, became: 'skill:office/notes' });
+    expect(readFileSync(join(home.skills, 'office', 'notes', 'SKILL.md'), 'utf8')).toBe(skill('notes'));
+  });
+
+  it('one made around skills there were before goes alone: they are in use again after it, with what they share, and it is what is offered', async () => {
+    const { home, found, learnt } = await online(
+      (at, home) => [page(at), write(home, 'office', skill('office')), said('One.')],
+      ({ home }) => {
+        mkdirSync(join(home.skills, 'office', 'mail'), { recursive: true });
+        writeFileSync(join(home.skills, 'office', 'mail', 'SKILL.md'), skill('mail'));
+        writeFileSync(join(home.skills, 'office', 'names.md'), 'Names.\n');
+      },
+    );
+    expect(readdirSync(join(home.skills, 'office')).sort()).toEqual(['mail', 'names.md']);
+    expect(inUse(home)).toEqual(['mail']);
+    expect(growthNow(home).held.size).toBe(0);
+    expect(await found()).toMatchObject([{ name: 'office' }]);
+    expect(learnt()[0]).toMatchObject({ made: [{ name: 'office' }], dropped: 0 });
+  });
+
+  it.skipIf(process.platform === 'win32')('one behind a link goes by the link: the person\'s own from elsewhere is in use while they change it, and one the run linked to is not', async () => {
+    const own = (home: ReturnType<typeof world>['home']): string => join(home.root, '..', 'own');
+    let meanwhile: string[] = [];
+    const { home, found } = await online(
+      (at, home) => [
+        page(at),
+        shell(`mkdir '${own(home)}/far' && printf '%b' '${skill('far').replaceAll('\n', '\\n')}' > '${own(home)}/far/SKILL.md' && ln -s '${own(home)}/far' '${join(home.skills, 'far')}'`),
+        () => (writeFileSync(join(own(home), 'office', 'mail', 'SKILL.md'), skill('mail', '', 'Changed.')), read(home, 'office/mail') as Answer),
+        shell(`sccode call notes.none '{}'`),
+        () => ((meanwhile = inUse(home)), said('One.')),
+      ],
+      ({ home }) => {
+        mkdirSync(join(own(home), 'office', 'mail'), { recursive: true });
+        writeFileSync(join(own(home), 'office', 'mail', 'SKILL.md'), skill('mail'));
+        symlinkSync(join(own(home), 'office'), join(home.skills, 'office'));
+      },
+      { confinement: shutInSaid },
+    );
+    expect(existsSync(join(home.skills, 'far', 'SKILL.md'))).toBe(true);
+    expect(meanwhile).toEqual(['mail']);
+    expect(inUse(home)).toEqual(['mail']);
+    expect(await found()).toEqual([]);
+  });
+
+  // Two links to where they are: whoever followed them would not come to an end. What cannot be read may have changed.
+  it.skipIf(process.platform === 'win32').each([
+    ['a link that leads to itself', ['old'], (folder: string) => symlinkSync('again', join(folder, 'again'))],
+    ['links to the folder they are in', ['old'], (folder: string) => (symlinkSync('.', join(folder, 'one')), symlinkSync('.', join(folder, 'two')))],
+    ['a folder that cannot be read', [], (folder: string) => (mkdirSync(join(folder, 'shut')), chmodSync(join(folder, 'shut'), 0))],
+  ] as const)('another skill with %s in it hides nothing: what came of a page is held back, that one is as it was after it, and is not said to be learnt', async (_, meantime, odd) => {
+    let meanwhile: string[] = [];
+    const { home, found, learnt } = await online(
+      (at, home) => [page(at), write(home, 'notes', skill('notes')), () => ((meanwhile = inUse(home)), said('One.'))],
+      ({ home }) => {
+        mkdirSync(join(home.skills, 'old'));
+        writeFileSync(join(home.skills, 'old', 'SKILL.md'), skill('old'));
+        odd(join(home.skills, 'old'));
+      },
+    );
+    if (existsSync(join(home.skills, 'old', 'shut'))) chmodSync(join(home.skills, 'old', 'shut'), 0o700);
+    expect(meanwhile).toEqual(meantime);
+    expect(inUse(home)).toEqual(['old']);
+    expect(await found()).toMatchObject([{ name: 'notes' }]);
+    expect(learnt()[0]).toMatchObject({ made: [{ name: 'notes' }], dropped: 0 });
+    expect(growthNow(home).held.size).toBe(0);
+  });
+
+  it.skipIf(process.platform === 'win32')('a turn of the person\'s that ended while the command that wrote it went on does not make it theirs: it is held back as that command ends', async () => {
+    let meanwhile: string[] = [];
+    const { home, found, learnt } = await online(
+      (at, home) => [
+        page(at),
+        shell(`mkdir -p '${join(home.skills, 'notes')}'; printf '%b' '${skill('notes').replaceAll('\n', '\\n')}' > '${join(home.skills, 'notes', 'SKILL.md')}'; while [ ! -e '${join(home.root, '..', 'go')}' ]; do sleep 0.05; done`),
+        () => ((meanwhile = inUse(home)), said('One.')),
+      ],
+      async ({ home, project, ask, answers, linesOf }) => {
+        const { step, go } = held();
+        answers.push(step);
+        const { session } = await ask<{ session: string }>({ kind: 'open', project });
+        void ask({ kind: 'send', session, text: '继续' });
+        await until(() => linesOf(session).some((line) => line.kind === 'turn-start'));
+        await ask({ kind: 'learn-now' });
+        await until(() => existsSync(join(home.skills, 'notes', 'SKILL.md')));
+        go(said('好了。'));
+        await until(async () => (await openHistory(home).versions()).get('skills/notes')?.[0]?.message === `changes found after turn 1 of session ${session}`);
+        writeFileSync(join(home.root, '..', 'go'), '');
+      },
+      { confinement: shutInSaid },
+    );
+    expect(meanwhile).toEqual([]);
+    expect(existsSync(join(home.skills, 'notes'))).toBe(false);
+    expect(await found()).toMatchObject([{ name: 'notes' }]);
+    expect(learnt()[0]).toMatchObject({ made: [{ name: 'notes' }], dropped: 0 });
+    expect(growthNow(home).held.size).toBe(0);
+  });
+
+  it('one another session\'s calls wrote meanwhile is in use at once and stays; changed by the run after that, it is theirs again, and the change is offered', async () => {
+    const theirs = async (home: ReturnType<typeof world>['home'], steps: string): Promise<void> => {
+      mkdirSync(join(home.skills, 'mail'), { recursive: true });
+      writeFileSync(join(home.skills, 'mail', 'SKILL.md'), skill('mail', '', steps));
+      await openHistory(home).keep('changes made in turn 3 of session 20261227T100000Z-aaaa');
+    };
+    let meanwhile: string[] = [];
+    const { home, found, learnt } = await online((at, home) => [
+      page(at),
+      async () => (await theirs(home, 'Theirs.'), read(home, 'notes') as Answer),
+      shell(`sccode call notes.none '{}'`),
+      () => ((meanwhile = inUse(home)), read(home, 'mail') as Answer),
+      write(home, 'mail', skill('mail', '', 'Of the page.')),
+      said('One.'),
+    ]);
+    expect(meanwhile).toEqual(['mail']);
+    expect(readFileSync(join(home.skills, 'mail', 'SKILL.md'), 'utf8')).toBe(skill('mail', '', 'Theirs.'));
+    expect(await found()).toMatchObject([{ name: 'mail' }]);
+    expect(learnt()[0]).toMatchObject({ made: [{ name: 'mail' }], dropped: 0 });
+    expect(growthNow(home).held.size).toBe(0);
+  });
+
+  it.skipIf(process.platform === 'win32')('one the history says nothing of whose it is waits for the yes too, and is held back as the call ends that wrote it without a name', async () => {
+    let written = '';
+    let meanwhile: string[] = [];
     const { home, found, learnt } = await online(
       (at, home) => [
         page(at),
         shell(`d='${home.root}/ski''lls/notes'; mkdir -p "$d"; printf '%b' '${skill('notes').replaceAll('\n', '\\n')}' > "$d/SKILL.md"`),
         async () => {
-          expect(readFileSync(join(home.skills, 'notes', 'SKILL.md'), 'utf8')).toBe(skill('notes'));
+          [written, meanwhile] = [readFileSync(join(home.skills, 'notes', 'SKILL.md'), 'utf8'), inUse(home)];
           // Another keeper of the home comes first, a look at the instructions say.
           await openHistory(home).keep('changes found at the first look');
           return said('One.');
@@ -882,6 +1017,8 @@ describe('with the web open to it', () => {
       undefined,
       { confinement: shutInSaid },
     );
+    expect(written).toBe(skill('notes'));
+    expect(meanwhile).toEqual([]);
     expect(existsSync(join(home.skills, 'notes'))).toBe(false);
     expect(await found()).toMatchObject([{ name: 'notes' }]);
     expect(learnt()[0]).toMatchObject({ made: [{ name: 'notes' }], dropped: 0 });

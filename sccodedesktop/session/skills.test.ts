@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { openHome, setSkill } from '@sccode/home/store';
+import { keepGrowth, openHome, setSkill } from '@sccode/home/store';
 
 import { DESCRIPTION_CHARACTERS, findSkills, type FoundSkill, NAMES_CHARACTERS, skillsChanged, skillsText, TOLD_CHARACTERS, usable } from './skills.ts';
 
@@ -106,6 +106,25 @@ describe('where skills are', () => {
     // Put right, it is used: nothing is remembered from before.
     writeFileSync(join(home.skills, 'a', 'SKILL.md'), '---\nname: a\ndescription: Now it says.\n---\n');
     expect(find()[0]).toMatchObject({ name: 'a', description: 'Now it says.' });
+  });
+});
+
+describe('one held back until the person says yes', () => {
+  it('is used by nobody, in a folder of skills too, and by whatever link leads to it; the one beside it is', () => {
+    const { home, project, user, skill, find } = setup();
+    const notes = skill(join(home.skills, 'office', 'notes'), 'notes');
+    skill(join(home.skills, 'office', 'mail'), 'mail');
+    const held = { kind: 'held' as const, at: '2026-12-28T10:00:00.000Z', session: 's1', skill: 'office/notes' };
+    keepGrowth(home, held);
+    expect(find().find((one) => one.name === 'notes')).toMatchObject({ place: 'home', held: true });
+    expect(usable(find()).map((one) => one.name)).toEqual(['mail']);
+    for (const folder of [home.skills, join(user, '.claude', 'skills'), join(project, '.agents', 'skills')]) {
+      mkdirSync(folder, { recursive: true });
+      symlinkSync(notes, join(folder, 'again'));
+      expect(usable(find()).map((one) => one.name)).toEqual(['mail']);
+    }
+    keepGrowth(home, { ...held, over: true });
+    expect(usable(find()).map((one) => one.name)).toEqual(['notes', 'mail']);
   });
 });
 
