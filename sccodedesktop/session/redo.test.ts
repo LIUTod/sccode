@@ -1,22 +1,23 @@
 /** An earlier task done again in copies of its project, without a skill and with it: what the runs find there, what is kept of them, and what is not done again. A played model, real git. */
 
 import { execFileSync } from 'node:child_process';
-import fs, { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import fs, { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { real, type Confinement, type Places } from '@sccode/hands';
 import { check } from '@sccode/home/format';
-import { listSessions, openHome, readRecord, sessionFolder, type Home } from '@sccode/home/store';
+import { listSessions, openHistory, openHome, readRecord, sessionFolder, type Home } from '@sccode/home/store';
 import type { Answer, Failure, Model, Request } from '@sccode/kernel';
 
 import { atLeast } from '../limits.ts';
 import { asItWas, runsOf, takeAwayLeft } from './asitwas.ts';
 import { openDigests } from './digest.ts';
 import { file as foldersFile } from './foldersknown.ts';
+import { proofOf } from './proof.ts';
 import { cameOf, fingerprintOf, redone } from './redo.ts';
 import { repositories } from './repository.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
@@ -814,6 +815,39 @@ describe('a skill by its contents', () => {
     writeFileSync(join(two, 'more.md'), '');
     expect(fingerprintOf(one)).not.toBe(fingerprintOf(two));
   });
+
+  it('is another where its history has another version, and nowhere else: by what it says and runs, not by what its scripts write beside themselves', async () => {
+    const at = mkdtempSync(join(tmpdir(), 'sccode-print-'));
+    made.push(at);
+    const home = openHome(join(at, '.sccode'), '');
+    const history = openHistory(home);
+    const folder = skill(home.skills, 'costs', 'How to count costs.');
+    await history.keep('made');
+    const seen: Record<string, readonly [version: boolean, print: boolean]> = {};
+    for (const name of ['more.md', 'scripts/run.sh', 'bin/tool', 'NOTES.MD', 'last.json', 'words.txt', 'state/2026.csv', '.kept', 'node_modules/left/index.js', '.venv/bin/run', '__pycache__/run.py', '.DS_Store']) {
+      const [versions, print] = [(await history.versions()).get('skills/costs')!.length, fingerprintOf(folder)];
+      mkdirSync(dirname(join(folder, name)), { recursive: true });
+      writeFileSync(join(folder, name), name);
+      await history.keep(name);
+      seen[name] = [(await history.versions()).get('skills/costs')!.length > versions, fingerprintOf(folder) !== print];
+    }
+    const [yes, no] = [[true, true], [false, false]] as const;
+    expect(seen).toEqual({ 'more.md': yes, 'scripts/run.sh': yes, 'bin/tool': yes, 'NOTES.MD': yes, 'last.json': no, 'words.txt': no, 'state/2026.csv': no, '.kept': no, 'node_modules/left/index.js': no, '.venv/bin/run': no, '__pycache__/run.py': no, '.DS_Store': no });
+  });
+
+  it('is told whatever its scripts wrote, more than a skill may hold too; what came of it when it was tried stands', async () => {
+    const { root, home, redo } = await setup({ 'open-gate': opens('open-gate', ['echo more >> notes.txt; : > ready; ./gradlew test']) });
+    const given = skill(join(root, 'drafts'), 'open-gate', 'Tests of this project pass only once the file ready exists.');
+    writeFileSync(join(given, 'last.json'), '{"n":1}');
+    expect(await redo({ with: given, times: 2 })).toContain('better: ');
+    expect(proofOf(home, given)?.came).toBe('better');
+    writeFileSync(join(given, 'last.json'), '{"n":2}');
+    writeFileSync(join(given, 'all.csv'), '');
+    truncateSync(join(given, 'all.csv'), 30_000_000);
+    expect(proofOf(home, given)?.came).toBe('better');
+    writeFileSync(join(given, 'more.md'), 'More.');
+    expect(proofOf(home, given)).toBeUndefined();
+  });
 });
 
 describe('what is looked at after every turn', () => {
@@ -850,6 +884,7 @@ describe('what is looked at after every turn', () => {
     const file = join(poems, 'SKILL.md');
     mkdirSync(join(poems, 'scripts'));
     writeFileSync(join(poems, 'scripts', 'run.sh'), 'echo 1\n');
+    writeFileSync(join(poems, 'last.json'), '{}');
     const first = fingerprintOf(poems);
     // Written just now, it may be again within one tick of the clock its times are from.
     expect(readBy(() => fingerprintOf(poems))).toHaveLength(2);
@@ -857,6 +892,8 @@ describe('what is looked at after every turn', () => {
       expect(fingerprintOf(poems)).toBe(first);
       expect(readBy(() => expect(fingerprintOf(poems)).toBe(first))).toEqual([]);
     });
+    writeFileSync(join(poems, 'last.json'), '{"n":1}');
+    later(() => expect(readBy(() => expect(fingerprintOf(poems)).toBe(first))).toEqual([]));
     const { atime, mtime } = statSync(file);
     await tick();
     writeFileSync(file, readFileSync(file, 'utf8').replaceAll('How', 'Now'));

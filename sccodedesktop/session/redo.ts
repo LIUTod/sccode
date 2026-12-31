@@ -32,7 +32,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
 import { fromHome, holdsKeys, inside, real, toGate, type Lock } from '@sccode/hands';
 import { tokensOf, type Line, type SessionFact } from '@sccode/home/format';
-import { endsWhole, farAt, listSessions, openHome, readRecord, rulesNow, sessionFolder, type Home, type Rule, type SessionFolder } from '@sccode/home/store';
+import { endsWhole, farAt, listSessions, madeByTools, openHome, readRecord, rulesNow, saysOrRuns, sessionFolder, type Home, type Rule, type SessionFolder } from '@sccode/home/store';
 import { asCompared } from '@sccode/home/within';
 import type { Hand, HandContext, HandResult, Model } from '@sccode/kernel';
 import { outcomes } from '@sccode/ruler/outcomes';
@@ -102,6 +102,8 @@ const SKILL_BYTES = 20_000_000;
 const tooMuch = (folder: string): Error => new Error(`${folder} holds more than a skill does`);
 
 const slashed = (path: string): string => path.split(sep).join('/');
+/** What a skill is told by is what its history keeps versions of. What its scripts write beside themselves makes no other of it. */
+const tellsIt = (path: string): boolean => saysOrRuns(path) && !path.split('/').some(madeByTools);
 
 interface SkillFile {
   /** From the skill's folder. */
@@ -118,9 +120,9 @@ interface Held {
 /**
  * A skill's files as they are now, what its links lead to within its folder with them, and its fingerprint. What lies
  * elsewhere was not given, and a file that holds keys is known to the lock by its name, which here would be the link's:
- * neither goes along.
+ * neither goes along. Not `whole`: the fingerprint alone, and only what it is made of is read.
  */
-function held(folder: string): Held {
+function held(folder: string, whole: boolean): Held {
   const own = real(folder);
   const sum = createHash('sha256');
   const files: SkillFile[] = [];
@@ -136,12 +138,15 @@ function held(folder: string): Held {
       const path = join(at, name);
       const its = lstatSync(path);
       if (its.isDirectory()) {
-        take(path, led);
+        if (whole || !madeByTools(name)) take(path, led);
         continue;
       }
-      if (!its.isFile() && !its.isSymbolicLink()) continue;
+      const from = slashed(relative(folder, path));
+      const tells = !led && tellsIt(from);
+      if ((!its.isFile() && !its.isSymbolicLink()) || (!whole && !tells)) continue;
       const bytes = counted(its.isFile() ? readFileSync(path) : Buffer.from(readlinkSync(path)));
-      if (!led) sum.update(`${relative(folder, path).split(sep).join('/')}\0${its.isFile() ? 'file' : 'link'}\0${String(bytes.length)}\0`).update(bytes);
+      if (tells) sum.update(`${from}\0${its.isFile() ? 'file' : 'link'}\0${String(bytes.length)}\0`).update(bytes);
+      if (!whole) continue;
       if (its.isFile() && !led) {
         files.push({ path: relative(folder, path), bytes, mode: its.mode });
         continue;
@@ -149,7 +154,7 @@ function held(folder: string): Held {
       const to = leadsTo(path);
       if (to === undefined) continue;
       if (!inside(to, own) || holdsKeys(to)) {
-        left.push(slashed(relative(folder, path)));
+        left.push(from);
         continue;
       }
       const there = statSync(to);
@@ -172,9 +177,9 @@ function leadsTo(path: string): string | undefined {
 /** The clock a file system takes its times from may tick as slowly as this (2 s on some): what was written since may be written again unseen. */
 const TICK_NS = 5_000_000_000n;
 /**
- * The files and links of a skill by their sizes and times, without reading them: the same as long as nothing was
- * written there. When a file last changed cannot be set back by what changes it, unlike when it was last written.
- * Undefined when something is too new to tell.
+ * What a skill is told by, by sizes and times, without reading it: the same as long as nothing of it was written. When
+ * a file last changed cannot be set back by what changes it, unlike when it was last written. Undefined when something
+ * is too new to tell.
  */
 function stateOf(folder: string): string | undefined {
   const all: string[] = [];
@@ -184,8 +189,9 @@ function stateOf(folder: string): string | undefined {
     for (const name of readdirSync(at).filter((one) => !NOT_ITS.has(one)).sort()) {
       const path = join(at, name);
       const its = lstatSync(path, { bigint: true });
-      if (its.isDirectory()) look(path);
-      else if (its.isFile() || its.isSymbolicLink()) {
+      if (its.isDirectory()) {
+        if (!madeByTools(name)) look(path);
+      } else if ((its.isFile() || its.isSymbolicLink()) && tellsIt(slashed(relative(folder, path)))) {
         all.push(JSON.stringify([relative(folder, path), its.isFile(), ...[its.ino, its.size, its.mtimeNs, its.ctimeNs].map(String)]));
         if (all.length > SKILL_FILES || (size += Number(its.size)) > SKILL_BYTES) throw tooMuch(folder);
         for (const time of [its.mtimeNs, its.ctimeNs]) if (time > newest) newest = time;
@@ -196,12 +202,12 @@ function stateOf(folder: string): string | undefined {
   return newest + TICK_NS < BigInt(Date.now()) * 1_000_000n ? all.join('\n') : undefined;
 }
 const printed = new Map<string, { readonly state: string; readonly fingerprint: string }>();
-/** Tells a skill's contents from any other's: its files by their names and bytes, whatever the folder is called. Worked out anew when something in it was written, or may have been. */
+/** Tells a skill from any other: what it says and runs, by names and bytes, whatever the folder is called. Worked out anew when something of that was written, or may have been. */
 export function fingerprintOf(folder: string): string {
   const state = stateOf(folder);
   const had = printed.get(folder);
   if (state !== undefined && had?.state === state) return had.fingerprint;
-  const { fingerprint } = held(folder);
+  const { fingerprint } = held(folder, false);
   if (state !== undefined) printed.set(folder, { state, fingerprint });
   return fingerprint;
 }
@@ -436,7 +442,7 @@ export function openRedo(setup: RedoSetup): Redo {
     if (problem !== undefined) throw new Not(`${folder} is no skill that can be used: ${problem}`);
     let its: Held;
     try {
-      its = held(folder);
+      its = held(folder, true);
     } catch (error) {
       throw new Not((error as Error).message);
     }

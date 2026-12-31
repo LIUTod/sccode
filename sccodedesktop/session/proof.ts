@@ -12,7 +12,7 @@ import type { LimbProof } from './requests/learning.ts';
 /** `worse`: when a task last went so with it, which is not when it was last tried (`at`). */
 export type Redone = Omit<Extract<LimbProof, { readonly how: 'redone' }>, 'how'> & { readonly worse?: string };
 
-/** What a skill's folder holds, as one mark; undefined when it cannot be read, or holds more than a skill does. */
+/** What a skill says and runs, as one mark; undefined when it cannot be read, or is more than a skill holds. */
 export function markOf(folder: string): string | undefined {
   try {
     return fingerprintOf(folder) || undefined;

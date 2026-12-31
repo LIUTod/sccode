@@ -72,6 +72,8 @@ export interface Version {
 
 /** Documents and what may run; a file with any other ending is taken for data a script keeps beside itself. */
 const SAYS_OR_RUNS = /(?:^|\/)(?:[^/.]+|[^/]+\.(?:md|mdx|markdown|sh|bash|zsh|fish|py|rb|pl|php|lua|js|mjs|cjs|ts|mts|tsx|jsx|ps1|psm1|bat|cmd|command|exe|jar|applescript|scpt|vbs|awk|sed|jq|sql|r|swift|go|rs|java))$/i;
+/** Whether a file of a skill, by its path, makes another version of it: here, and where what came of trying it is looked up (`session/redo.ts`). */
+export const saysOrRuns = (path: string): boolean => SAYS_OR_RUNS.test(path);
 
 /** One change: what it put in and took out of each file, line by line. */
 export interface Change {
@@ -173,6 +175,7 @@ const GROWN = ['seed.md', 'notes', 'skills', 'skill-settings'];
 /** Inside what grows, what tools make by themselves: never kept, whatever a .gitignore says. */
 const LEFT_OUT = ['**/node_modules/**', '**/.venv/**', '**/__pycache__/**', '**/.DS_Store'];
 const PASSED = new Set(['node_modules', '.venv', '__pycache__', '.DS_Store']);
+export const madeByTools = (name: string): boolean => PASSED.has(name);
 
 /** In the message of a change that takes one back, or puts a version back, the line that names it. */
 const TAKES_BACK = 'Takes-back: ';
@@ -458,7 +461,7 @@ export function openHistory(home: Home, environment: () => Promise<Readonly<Reco
       const folders = [...every].filter((folder) => !folder.split('/').some((_, end, parts) => end > 0 && end < parts.length && every.has(parts.slice(0, end).join('/'))));
       for (const { files, ...change } of changes) {
         for (const folder of folders) {
-          const its = files.filter(({ path }) => path.startsWith(`${folder}/`) && SAYS_OR_RUNS.test(path));
+          const its = files.filter(({ path }) => path.startsWith(`${folder}/`) && saysOrRuns(path));
           if (its.length === 0) continue;
           const gone = its.some((file) => file.gone && file.path === `${folder}/SKILL.md`);
           found.set(folder, [...(found.get(folder) ?? []), { ...change, ...(gone ? { gone: true as const } : {}) }]);
