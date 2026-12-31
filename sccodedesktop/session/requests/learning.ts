@@ -308,6 +308,8 @@ export function learning(parts: LearningParts): HostArea<Requests, Answers> {
       if (event.kind === 'turn' && !event.running) tellIfChanged();
     },
 
+    rests: (rests) => (rests ? learner.rest() : undefined),
+
     close: () => learner.close(),
   };
 }

@@ -5,8 +5,9 @@
  *
  * It begins by itself while nothing runs, some time after the person's last turn, when the account (`friction.ts`)
  * holds something that came since it was last looked at, on mains power, and with enough of the day's tokens left. It
- * makes way: a turn of the person's anywhere ends it, and the same account is begun with again then. Asked for by the
- * person it begins at once, and goes on beside their work until they stop it. Turned off, either ends.
+ * makes way: a turn of the person's anywhere ends it, and so does the last window closing when nothing is to go on
+ * without one; the same account is begun with again then. Asked for by the person it begins at once, and goes on beside
+ * their work until they stop it. Turned off, either ends.
  *
  * One mechanism, one product, so that nothing is done twice: a correction a draft of the standing instructions was made
  * from is not new here (`Friction.drafted`), a task a schedule does or is offered for is not in the account, and a
@@ -99,6 +100,8 @@ export interface Learner {
   set(): void;
   beat(now: Date): Promise<void>;
   heard(session: Session, event: SessionEvent): void;
+  /** Nothing is to go on by itself now: one it began makes way. */
+  rest(): void;
   /** The program ends: what came of a run at work is kept when it is there again. */
   close(): Promise<void>;
 }
@@ -526,6 +529,9 @@ export function openLearner(setup: LearnerSetup): Learner {
       }
       if (its !== undefined) return void setImmediate(look);
       if (run?.by === 'app' && event.kind === 'fact' && event.line.kind === 'turn-start' && event.line.by === 'person') stop('way');
+    },
+    rest() {
+      if (run?.by === 'app') stop('way');
     },
     async close() {
       closed = true;

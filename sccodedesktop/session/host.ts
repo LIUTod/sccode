@@ -137,7 +137,8 @@ export interface Host {
   carryOn(now?: Date): string[];
   /**
    * With no window left and none to be done without: what goes on by itself (a goal's next turn, a turn set for later, a
-   * schedule) begins no more; a turn at work ends as it would. `false`: it goes on.
+   * schedule) begins no more; a turn at work ends as it would, but for one learning by itself, which makes way.
+   * `false`: it goes on.
    */
   rest(rests: boolean): void;
   /** Whether something goes on now that the person need not be there for (`doing.ts`, `goesOn`). */
@@ -1353,6 +1354,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       if (rests === resting) return;
       resting = rests;
       for (const { session } of open.values()) session.restGoal(rests);
+      for (const area of areas) area.rests?.(rests);
     },
     addresses,
     atWork: () => [...open.values()].some(({ session }) => goesOn(session, new Set([...asking.values()].flatMap((one) => (one.session === session.id ? [one.member] : []))))),

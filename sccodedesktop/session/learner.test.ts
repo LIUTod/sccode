@@ -215,6 +215,36 @@ describe('making way', () => {
     expect((await view()).waits).toBe('nothing');
   });
 
+  it('nothing is to go on by itself any more: one it began ends and is begun again later; one the person asked for goes on', async () => {
+    const last = held();
+    const { ready, later, learnt, host, view, sessionsBegun, asked, ask, beats } = world({ steps: [held().step, held().step, last.step] });
+    await ready();
+    later(IDLE_MS);
+    await until(() => asked.length === 1);
+    host.rest(true);
+    await until(() => learnt().length === 1);
+    expect(learnt()[0]).toMatchObject({ by: 'app', ended: 'stopped', stopped: 'way' });
+    expect(host.atWork()).toBe(false);
+    later(10 * 60_000);
+    await beats();
+    expect(sessionsBegun()).toHaveLength(1);
+
+    host.rest(false);
+    later(10 * 60_000);
+    await until(() => asked.length === 2);
+    await ask({ kind: 'learn-stop' });
+    await until(() => learnt().length === 2);
+    await ask({ kind: 'learn-now' });
+    await until(() => asked.length === 3);
+    host.rest(true);
+    await beats();
+    expect((await view()).running).toBe(sessionsBegun()[2]);
+    expect(host.atWork()).toBe(true);
+    last.go(said('Nothing to learn.'));
+    await until(() => learnt().length === 3);
+    expect(learnt()[2]).toMatchObject({ by: 'person', ended: 'finished' });
+  });
+
   it('asked for by the person it goes on beside their work; the mains gone ends only one that began by itself', async () => {
     const [first, second] = [held(), held()];
     const { ready, later, learnt, view, ask, project, power, sessionsBegun } = world({ steps: [first.step, second.step] });
