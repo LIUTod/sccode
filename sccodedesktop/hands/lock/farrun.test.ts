@@ -19,7 +19,7 @@ mkdirSync(home.root);
 const place = placeFar(home, { server: 'web-1', added: '2026-12-30T10:00:00.000Z', to: 'deploy@192.0.2.9' }, PROJECT);
 
 /** What is there; of the project, `src` and `package.json` are in a commit, and git is told to ignore what is made again and `.env`. */
-const FILES = ['src/a.ts', 'src/b.ts', 'package.json', 'data/orders.db', 'dist/app.js', 'build/app.js', 'node_modules/x/index.js', '.env', '.git/HEAD', 'uploads/a.png', 'notes.txt'].map((name) => `${PROJECT}/${name}`).concat('/etc/nginx/nginx.conf', '/etc/hosts', '/srv/other/a.js', '/var/log/app.log', '/var/www/other/index.html', '/www/wwwroot/site/index.php', '/home/deploy/.bashrc', '/home/deploy/data/x.db');
+const FILES = ['src/a.ts', 'src/b.ts', 'package.json', 'data/orders.db', 'data/release/a.zip', 'dist/app.js', 'build/app.js', 'node_modules/x/index.js', '.env', '.git/HEAD', 'uploads/a.png', 'notes.txt'].map((name) => `${PROJECT}/${name}`).concat('/etc/nginx/nginx.conf', '/etc/hosts', '/tmp/a.tgz', '/srv/other/a.js', '/var/log/app.log', '/var/www/other/index.html', '/www/wwwroot/site/index.php', '/home/deploy/.bashrc', '/home/deploy/data/x.db');
 const there: Lookup = {
   path: posix,
   inside: (path, folder) => path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`),
@@ -134,6 +134,13 @@ describe('自动 on a server', () => {
     expect(await of('ask', command)).toBe('each time');
     // No rule of theirs answers for it.
     expect(await of('ask', command, [{ allow: 'run', command: command.split(' ')[0]!, on: 'web-1' }])).toBe('each time');
+  });
+
+  test('where git tells nothing of them, names found are gone by as the folder they lie in is', async () => {
+    const untold = (paths: readonly string[]): Lost[] => paths.map((path) => ({ path, why: 'not-kept' }));
+    for (const command of ['rm -rf dist', 'find dist -type f | xargs rm', 'ls dist | xargs -I{} rm dist/{}']) expect(await of('ask', command, [], untold), command).toBe('free');
+    // Named as a build's, with nothing beside it that describes one.
+    for (const command of ['rm -rf data/release', 'find data/release -type f | xargs rm', 'find src -type f | xargs rm']) expect(await of('ask', command, [], untold), command).toBe('each time');
   });
 
   test('it says which part, and what goes', async () => {
@@ -768,6 +775,53 @@ EOF`],
   ['free', 'find /etc -name shadow'],
   ['free', 'for f in src/*.ts; do cat "$f"; done'],
   ['free', 'F=.env; cp "$F" .env.bak'],
+  // Names of what lies in a folder that is made again are as little lost as the folder, where they are deleted in it.
+  ['each', 'find dist uploads | xargs rm'],
+  ['each', 'find dist uploads -type f -print0 | xargs -0 rm -f'],
+  ['each', 'find . -type f | xargs rm'],
+  ['each', 'find -type f | xargs rm'],
+  ['each', 'find src -type f | xargs rm -f'],
+  ['each', 'find data/release -type f | xargs rm'],
+  ['each', 'find dist/.. -type f | xargs rm'],
+  ['each', 'find "$D" dist -type f | xargs rm'],
+  ['each', 'find -L dist -type f | xargs rm'],
+  ['each', '(find dist -type f; cat list.txt) | xargs rm'],
+  ['each', 'find dist -type f | cat - list.txt | xargs rm'],
+  ['each', 'ls dist | xargs rm'],
+  ['each', 'ls dist | xargs -I{} rm uploads/{}'],
+  ['each', 'find dist -type f | xargs -I{} rm uploads/{}'],
+  ['each', 'find .. -type f | xargs -I{} rm dist/{}'],
+  ['each', 'ls dist | xargs -I{} rm dist/../{}'],
+  ['each', 'rm $(ls dist)'],
+  ['each', '(cd dist && find . -type f) | xargs rm'],
+  ['each', "find . -name '*.log' | xargs -I{} ls dist/{} | xargs rm"],
+  ['each', 'ls /tmp/x | xargs rm'],
+  ['each', 'ls /tmp/x | xargs rm -rf'],
+  ['each', 'ls /tmp/x | xargs -I{} rm uploads/{}'],
+  ['each', 'ls /tmp/x | while read -r f; do rm "$f"; done'],
+  ['each', 'D=uploads; ls /tmp/x | while read -r f; do rm "$D/$f"; done'],
+  ['each', 'cd /tmp && find "$X" -type f | xargs rm'],
+  ['each', 'git -C /tmp/x ls-files | xargs rm'],
+  ['free', 'find dist -type f | xargs rm -f'],
+  ['free', `find dist -name '*.map' | xargs rm`],
+  ['free', 'find build -type f -print0 | xargs -0 rm -f'],
+  ['free', 'find dist build -type f | xargs rm'],
+  ['free', 'find node_modules -name "*.md" | xargs rm'],
+  ['free', 'find /srv/shop/dist -type f | sort | head -5 | xargs rm'],
+  ['free', 'find dist -type f | while read -r f; do rm "$f"; done'],
+  ['free', 'for f in $(find dist -type f); do rm "$f"; done'],
+  ['free', 'rm $(find dist -name "*.map")'],
+  ['free', 'cd dist && find . -type f | xargs rm'],
+  ['free', 'cd dist && ls | xargs rm'],
+  ['free', 'for d in dist build; do find "$d" -type f | xargs rm; done'],
+  ['free', 'ls dist | xargs -I{} rm dist/{}'],
+  ['free', 'ls dist | while read -r f; do rm "dist/$f"; done'],
+  ['free', 'D=dist; ls "$D" | while read -r f; do rm "$D/$f"; done'],
+  ['free', 'ls dist/*.js | xargs rm'],
+  ['free', 'ls -d dist/* | xargs rm -rf'],
+  ['free', 'ls /tmp/x | xargs -I{} rm -r /tmp/x/{}'],
+  ['free', 'ls /tmp/*.tgz | xargs rm'],
+  ['free', 'find /tmp/shop-* -type f | xargs rm'],
   // Only looking at the machine, and beside it what the same program changes.
   ['free', 'tail -f /var/log/app.log'],
   ['free', 'tail -100f /var/log/app.log'],

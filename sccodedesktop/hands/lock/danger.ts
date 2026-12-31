@@ -278,7 +278,7 @@ interface Call {
   /** Text on its input: a here-document, or what `echo` hands it through a pipe. */
   readonly input?: string;
   /** Whether all that a word only the shell knows may name is made again. */
-  readonly again?: ((word: Word) => boolean) | undefined;
+  readonly again?: ((word: Word) => Promise<boolean>) | undefined;
 }
 
 const known = (args: readonly (string | undefined)[]): string[] => args.filter((arg): arg is string => arg !== undefined);
@@ -632,7 +632,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
   };
 
   /** Every file the words name, patterns and braces written out; words only the shell knows are left out. */
-  const targetsOf = async (call: Call, values: readonly (string | undefined)[], words: readonly (Word | undefined)[], cwd: string | undefined): Promise<string[]> => {
+  const targetsOf = async (values: readonly (string | undefined)[], words: readonly (Word | undefined)[], cwd: string | undefined): Promise<string[]> => {
     const all: string[] = [];
     for (const [i, value] of values.entries()) {
       const word = words[i];
@@ -656,18 +656,20 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
    * made on the same line for the time being, nor one a loop goes through whose names stand there, nor one named as
    * only what is made again is, wherever that is.
    */
-  const unknown = (words: readonly Word[], cwd: string | undefined, source: string, again: Call['again']): string[] =>
-    words
-      .filter((word) => {
+  const unknown = async (words: readonly Word[], cwd: string | undefined, source: string, again: Call['again']): Promise<string[]> => {
+    const are = await Promise.all(
+      words.map(async (word) => {
         const value = valueOf(word, state, user, cwd);
         if (value !== undefined) return cwd === undefined && place(value, cwd) === undefined && !madeAgain(paths, value, '.') && !maybeMadeAgain(paths, value, '.');
         if (!word.open || inLoop(word, cwd) !== undefined || MADE_THERE.test(source.slice(word.start, word.end))) return false;
         const inMade = word.only && word.names.every((name) => state.made.has(name)) && /^\$\{\w+\}(?:\/|$)/.test(word.text) && !/(?:^|\/)\.\.(?:\/|$)/.test(word.text);
-        return !inMade && again?.(word) !== true;
-      })
-      .map((word) => source.slice(word.start, word.end).replace(/^(["'])(.*)\1$/s, '$2').slice(0, 80));
-  const addUnknown = (call: Call, words: readonly Word[], cwd: string | undefined, source: string): void => {
-    const what = unknown(words, cwd, source, call.again);
+        return !inMade && (await again?.(word)) !== true;
+      }),
+    );
+    return words.filter((_, n) => are[n]).map((word) => source.slice(word.start, word.end).replace(/^(["'])(.*)\1$/s, '$2').slice(0, 80));
+  };
+  const addUnknown = async (call: Call, words: readonly Word[], cwd: string | undefined, source: string): Promise<void> => {
+    const what = await unknown(words, cwd, source, call.again);
     // What another command hands it is written nowhere.
     if (what.length > 0) dangers.push({ kind: 'delete', start: call.start, end: call.end, what: what.filter((one) => one !== '') });
   };
@@ -695,17 +697,60 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     });
   };
 
-  /** Whether names come from nothing but searches for what is made again, or in a place where things lie for the moment. */
-  const onlyMadeAgain = (from: readonly Command[], cwd: string | undefined): boolean => {
+  /** Whether all that lies in these places is there for the moment only, or made again as when they are deleted whole. */
+  const passesWhole = async (values: readonly (string | undefined)[], words: readonly Word[], cwd: string | undefined): Promise<boolean> => {
+    const lasting: string[] = [];
+    for (const [n, value] of values.entries()) {
+      // With a blank in it, it may be handed on as several.
+      if (value !== undefined && /[\s\\]/.test(value)) return false;
+      if (value !== undefined && NO_ONES.test(place(value, cwd) ?? '')) continue;
+      const named = await targetsOf([value], [words[n]], cwd);
+      if (named.length === 0) return false;
+      lasting.push(...named.filter((path) => !NO_ONES.test(path)));
+    }
+    for (const path of lasting) {
+      const its = await real(path);
+      const root = rootOf(its);
+      if (root === undefined || !(madeAgain(paths, its, root) || maybeMadeAgain(paths, its, root))) return false;
+    }
+    return (await lostOf(lasting, true)).length === 0;
+  };
+  /** The folder a word puts a name in that only the shell knows: empty when that stands alone, undefined when it cannot be told. */
+  const folderBefore = (word: Word, cwd: string | undefined): string | undefined => {
+    if (!word.only) return '';
+    const n = word.names.findIndex((name) => valueOf({ ...word, text: `\${${name}}`, names: [name], tilde: false }, state, user, cwd) === undefined);
+    const name = `\${${word.names[n]}}`;
+    const at = word.text.indexOf(name);
+    if (at < 0 || /\$\{|(?:^|\/)\.\.(?:\/|$)/.test(word.text.slice(at + name.length))) return undefined;
+    const before = at === 0 ? '' : valueOf({ ...word, text: word.text.slice(0, at), names: word.names.slice(0, n) }, state, user, cwd);
+    return before === undefined || before === '' ? before : before.slice(0, before.lastIndexOf('/') + 1) || '.';
+  };
+  /** Whether what a search puts out is reached from here as it is: `ls` leaves out the folder it lists, and git the one it is sent to. */
+  const isReached = async (program: string, words: readonly Word[], at: readonly Word[], cwd: string | undefined): Promise<boolean> => {
+    if (program === 'git' || program === 'xargs') return false;
+    if (/^g?find$/.test(program)) return !words.some(({ text }) => /^-(?:L|follow|printf|(?:exec|ok)(?:dir)?)$/.test(text));
+    if (program !== 'ls' || words.some(({ text }) => /^(?:-[A-Za-z]*d[A-Za-z]*|--directory)$/.test(text))) return true;
+    const listed = await targetsOf(at.map((word) => valueOf(word, state, user, cwd)), at, cwd);
+    return listed.length > 0 && (await Promise.all(listed.map(disk.kind))).every((kind) => kind === 'file');
+  };
+
+  /** Whether what a word names comes from nothing but searches for what is made again, or lies where all is, or is there for the moment only. */
+  const onlyMadeAgain = async (from: readonly Command[], cwd: string | undefined, word: Word): Promise<boolean> => {
+    const folder = folderBefore(word, cwd);
     let found = false;
     for (const one of from) {
       const words = startedIn(one.words);
       const program = programOf(words[0]?.text ?? '');
       const { at, names } = looksFor(words, true);
       if (names) {
-        const passing = at.length > 0 && at.every((word) => NO_ONES.test(place(valueOf(word, state, user, cwd) ?? '', cwd) ?? ''));
-        if (!passing && !(/^g?find$/.test(program) && looksForMadeAgain(words.slice(1).map(({ text }) => text)))) return false;
         found = true;
+        if (/^g?find$/.test(program) && looksForMadeAgain(words.slice(1).map(({ text }) => text))) continue;
+        if (folder === undefined) return false;
+        const looked = at.map((one) => valueOf(one, state, user, cwd));
+        const reached = await isReached(program, words, at, cwd);
+        // Put in a folder, a name that begins higher up leaves it.
+        if (folder !== '' && reached && looked.some((one) => one === undefined || /(?:^|\/)\.\.(?:\/|$)/.test(one))) return false;
+        if (!(await (folder === '' && reached && at.length > 0 ? passesWhole(looked, at, cwd) : passesWhole([folder === '' ? '.' : folder], [], cwd)))) return false;
         // On the way they may only become fewer.
       } else if (at.length > 0 || !/^(?:sort|uniq|shuf|tac|head|tail|cat|tr|[ef]?grep)$/.test(program)) return false;
     }
@@ -730,14 +775,14 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       const words = wordsIn(targets);
       const folders = program === 'rm' && (letter(call, 'r') || letter(call, 'R') || flag(call, '--recursive'));
       // One file is as lost where there are no snapshots.
-      if (folders || ground.there !== undefined) addUnknown(call, words.filter((word): word is Word => word !== undefined && (folders || !passes(word, source))), cwd, source);
-      return addLost(call, await lostOf(await withHistory(await targetsOf(call, targets, words, cwd)), true));
+      if (folders || ground.there !== undefined) await addUnknown(call, words.filter((word): word is Word => word !== undefined && (folders || !passes(word, source))), cwd, source);
+      return addLost(call, await lostOf(await withHistory(await targetsOf(targets, words, cwd)), true));
     }
     if (dialect === 'powershell' && ['remove-item', 'ri', 'del', 'erase', 'rd', 'rmdir'].includes(program)) {
       if (known(call.args).some((arg) => /^-whatif$/i.test(arg))) return;
       const targets = call.args.filter((arg) => arg !== undefined && !arg.startsWith('-'));
-      if (known(call.args).some((arg) => /^-r(?:ecurse)?$/i.test(arg))) addUnknown(call, call.words.filter((_, i) => call.args[i] === undefined), cwd, source);
-      return addLost(call, await lostOf(await withHistory(await targetsOf(call, targets, targets.map(wordOf), cwd)), true));
+      if (known(call.args).some((arg) => /^-r(?:ecurse)?$/i.test(arg))) await addUnknown(call, call.words.filter((_, i) => call.args[i] === undefined), cwd, source);
+      return addLost(call, await lostOf(await withHistory(await targetsOf(targets, targets.map(wordOf), cwd)), true));
     }
     if (program === 'find' || program === 'gfind') {
       const first = call.args.findIndex((arg) => arg !== undefined && /^[-(!]/.test(arg));
@@ -745,7 +790,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       const deletes = known(call.args).includes('-delete') || call.args.some((arg, i) => (arg === '-exec' || arg === '-execdir') && programOf(call.args[i + 1] ?? '') === 'rm');
       if (!deletes || looksForMadeAgain(call.args)) return;
       // Which of the files in a folder it takes is its own business; only a folder that is itself not kept is said.
-      return addLost(call, await lostOf(await targetsOf(call, roots.length === 0 ? ['.'] : roots, roots.map(wordOf), cwd), false));
+      return addLost(call, await lostOf(await targetsOf(roots.length === 0 ? ['.'] : roots, roots.map(wordOf), cwd), false));
     }
     if (program === 'git' || program === 'git-filter-repo') {
       if (program === 'git-filter-repo') return add({ kind: 'history', what: [] });
@@ -755,7 +800,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       const at = folder === undefined ? cwd : place(folder, cwd);
       const root = at === undefined ? undefined : rootOf(await real(at));
       if (clean !== undefined && at !== undefined && root !== undefined) {
-        const cleaned = clean.paths.length === 0 ? [at] : await targetsOf(call, clean.paths, clean.paths.map(wordOf), at);
+        const cleaned = clean.paths.length === 0 ? [at] : await targetsOf(clean.paths, clean.paths.map(wordOf), at);
         const itself = await Promise.all(cleaned.map(real));
         const goes = async (one: Lost): Promise<boolean> => {
           if (clean.takes === undefined ? one.why !== 'ignored' && itself.includes(one.path) : one.changed === true || !(one.why === 'ignored' ? clean.takes.ignored : clean.takes.untold || one.own !== true)) return false;
@@ -777,10 +822,10 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
           if (path === undefined ? word === undefined || inLoop(word, at) === undefined : word?.pattern !== true && /^:|[*?[]/.test(path)) all = true;
           named.push(path);
         }
-        const lost = (await lostOf(all ? [root] : await targetsOf(call, named, wordsIn(named), at), true)).filter((one) => one.why === 'not-kept' && (one.changed === true || one.own !== true));
+        const lost = (await lostOf(all ? [root] : await targetsOf(named, wordsIn(named), at), true)).filter((one) => one.why === 'not-kept' && (one.changed === true || one.own !== true));
         if (lost.length > 0) add({ kind: 'changes', what: (await Promise.all(lost.slice(0, NAMED).map((one) => say(one.path)))).filter((one) => one !== './'), why: 'not-kept' });
       }
-      if (worktree !== undefined) await addLost(call, (await lostOf(await targetsOf(call, [worktree], [undefined], at), true)).filter((one) => one.why !== 'ignored'));
+      if (worktree !== undefined) await addLost(call, (await lostOf(await targetsOf([worktree], [undefined], at), true)).filter((one) => one.why !== 'ignored'));
       return;
     }
     if (program === 'bfg') return add({ kind: 'history', what: [] });
@@ -1016,7 +1061,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     // What `echo` prints goes to the next command's input.
     const from = before !== undefined && before.then === '|' && ['echo', 'printf'].includes(before.words[0]?.text ?? '') ? before.words.slice(1).filter((word) => !word.open).map((word) => word.text).join(' ') : undefined;
     const input = read === undefined ? (command.input ?? from) : textFor(read, command)?.text;
-    const again = read === undefined ? undefined : (word: Word): boolean => onlyMadeAgain(word.only ? word.names.flatMap((name) => (name === HANDED ? fedBy(read, command) : (state.from.get(name) ?? []))) : (workedOut(read, command, word.start, word.end) ?? []), cwd);
+    const again = read === undefined ? undefined : (word: Word): Promise<boolean> => onlyMadeAgain(word.only ? word.names.flatMap((name) => (name === HANDED ? fedBy(read, command) : (state.from.get(name) ?? []))) : (workedOut(read, command, word.start, word.end) ?? []), cwd, word);
     await judge({ program, args, words: words.slice(1), start, end, again, ...(input === undefined ? {} : { input }) }, cwd, source);
   };
 
