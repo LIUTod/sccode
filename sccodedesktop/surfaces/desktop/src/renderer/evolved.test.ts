@@ -311,6 +311,17 @@ describe('the page of learning', () => {
     expect(nav.get()).toMatchObject({ section: 'models', row: 'defaultModel' });
   });
 
+  it('while one thing is being done its switches wait as its buttons do', async () => {
+    await open('keep');
+    const shut = (): boolean[] => all('[data-act="learn"] .switch, [data-act="web"] .switch, [data-act="learn-now"], [data-list="watch"] .btn').map((one) => one.getAttribute('disabled') !== null);
+    expect(shut()).toEqual([false, false, false, false]);
+    await act(async () => button('立即学习')!.click());
+    await act(() => answers(port, { says, held: ({ kind }) => kind === 'learn-now' }));
+    expect(shut()).toEqual([true, true, true, true]);
+    await settle();
+    expect(all('[data-act="learn"] .switch, [data-act="web"] .switch').map((one) => one.getAttribute('disabled') !== null)).toEqual([false, false]);
+  });
+
   it('what could not be done is told by what it was, with why in the window’s words', async () => {
     const [{ getState }, { answerFound, backLimb, cutLimb, dropWatch, learnNow, setLearning, stopLearning }] = await Promise.all([import('./store.ts'), import('./evolve.ts')]);
     await open('keep');

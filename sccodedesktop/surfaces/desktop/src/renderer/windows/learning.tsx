@@ -221,10 +221,10 @@ export function Learning({ failing, keep, keeps, children }: { readonly failing:
         {there === undefined ? null : (
           <>
             <Switched act="learn" name={t('自行学习')} note={t('空闲时回看会话和笔记，把反复出错的步骤和重复的做法写成技能或笔记；重做以前的任务来验证，结果变差的自动裁剪')}>
-              <Switch label={t('自行学习')} on={there.on} disabled={busy === 'set'} onChange={(on) => void setLearning({ on })} />
+              <Switch label={t('自行学习')} on={there.on} disabled={busy !== undefined} onChange={(on) => void setLearning({ on })} />
             </Switched>
             <Switched act="web" under off={!there.on} name={t('允许上网查找')} note={t('使用没有登录信息的浏览器；含文件路径、邮箱、密钥或登录链接的搜索不会发出。已要求模型优先查阅官方文档、GitHub、开发者社区、博客和论文，搜索时不带项目名和代码。找到的列在工作台的「建议」，采用后才使用')}>
-              <Switch label={t('允许上网查找')} on={there.on && there.web} disabled={!there.on || busy === 'set'} onChange={(web) => void setLearning({ web })} />
+              <Switch label={t('允许上网查找')} on={there.on && there.web} disabled={!there.on || busy !== undefined} onChange={(web) => void setLearning({ web })} />
             </Switched>
           </>
         )}
