@@ -154,8 +154,8 @@ const MOST_SKILLS = 4;
 /** A run may spend so many times what the turn did, within these. */
 const PURSE = { times: 3, least: 60_000, most: 300_000 };
 const RUN_MS = 30 * 60_000;
-/** A command left running may end, and the agent go on by itself then; one that never ends is not waited for longer. */
-const LEFT_MS = 120_000;
+/** A command the agent asked to be woken by may end, and it goes on then; one that never ends is not waited for longer. */
+const LEFT_MS = 10 * 60_000;
 /** Runs the model service failed in before it is given up. */
 const MOST_FAILED = 2;
 
@@ -214,10 +214,11 @@ const moved = (text: string, from: readonly string[], to: string): string => fro
 /** A record as counts: every turn of it, for what a command left running brings about is part of the work. */
 export function countOf(lines: readonly Line[], more = 0): RunCount {
   const turns = outcomes(lines);
-  const tests = turns.map((turn) => turn.tests).findLast((one) => one === 'passed' || one === 'failed');
+  // Of the last that ran: how it had stood before that says nothing of how it stands.
+  const tests = turns.map((turn) => turn.tests).findLast((one) => one !== 'none');
   const ended = turns.at(-1)?.ended;
   const sum = (of: (turn: (typeof turns)[number]) => number): number => turns.reduce((all, turn) => all + of(turn), 0);
-  return { steps: sum((turn) => turn.calls), failed: sum((turn) => turn.failedCalls), tokens: sum((turn) => turn.tokens) + more, ms: sum((turn) => turn.ms), tests: tests ?? 'none', ...(ended === 'done' ? {} : { unfinished: true as const }) };
+  return { steps: sum((turn) => turn.calls), failed: sum((turn) => turn.failedCalls), tokens: sum((turn) => turn.tokens) + more, ms: sum((turn) => turn.ms), tests: tests === 'passed' || tests === 'failed' ? tests : 'none', ...(ended === 'done' ? {} : { unfinished: true as const }) };
 }
 
 const cut = (text: string, most: number): string => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
@@ -233,7 +234,7 @@ const refusedIn = (lines: readonly Line[]): string[] => {
 };
 const thousands = (tokens: number): string => `${String(Math.round(tokens / 1000))}k tokens`;
 const told = ({ steps, failed, tokens, ms, tests, unfinished }: RunCount): string =>
-  `${String(steps)} steps (${String(failed)} failed), ${thousands(tokens)}, ${String(Math.max(1, Math.round(ms / 60_000)))} min, ${unfinished === true ? 'did not come to an end' : tests === 'none' ? 'no tests ran' : `tests ${tests}`}`;
+  `${String(steps)} steps (${String(failed)} failed), ${thousands(tokens)}, ${String(Math.max(1, Math.round(ms / 60_000)))} min, ${unfinished === true ? 'did not come to an end' : tests === 'none' ? 'no test result' : `tests ${tests}`}`;
 
 export function openRedo(setup: RedoSetup): Redo {
   const { home, now } = setup;

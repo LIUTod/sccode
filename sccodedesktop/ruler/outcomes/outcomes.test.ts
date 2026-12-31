@@ -13,9 +13,9 @@ function record(...facts: Draft[]): Line[] {
 }
 const start = (n: number, after: number, at = '2026-12-17T09:00:00.000Z'): Draft => ({ kind: 'turn-start', n, after, by: 'person', at });
 const end = (n: number, reason: 'done' | 'stopped' | 'failed' = 'done', at = '2026-12-17T09:00:30.000Z', by?: 'person' | 'app'): Draft => ({ kind: 'turn-end', n, reason, at, ...(by === undefined ? {} : { by }) });
-const shell = (id: string, command: string, ok: boolean): Draft[] => [
+const shell = (id: string, command: string, ok: boolean, text?: string): Draft[] => [
   { kind: 'call', id, tool: 'shell', args: { command } },
-  { kind: 'result', call: id, ok },
+  { kind: 'result', call: id, ok, ...(text === undefined ? {} : { text }) },
 ];
 
 describe('a turn\'s outcome', () => {
@@ -110,6 +110,46 @@ describe('whose exit code a test command\'s result is', () => {
     expect(tests('cargo test || true', true)).toBe('unknown');
     expect(tests('npm test > out.txt 2>&1', false)).toBe('failed');
     expect(tests('cd api && pnpm test 2>&1', true)).toBe('passed');
+  });
+
+  it('where another command decides it, the runner\'s own summary tells', () => {
+    const tests = (text: string) => outcomes(record(start(1, 0), ...shell('c1.1', 'npm test 2>&1 | tail -20 && git status', true, text), end(1)))[0]?.tests;
+    const all: readonly (readonly [string, string])[] = [
+      ['ℹ tests 4\nℹ suites 0\nℹ pass 4\nℹ fail 0\nℹ cancelled 0', 'ℹ tests 4\nℹ pass 1\nℹ fail 3\nℹ cancelled 0'],
+      ['# pass 12\n# fail 0', '# pass 0\n# fail 1'],
+      [' Test Files  2 passed (2)\n      Tests  31 passed (31)', ' Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 30 passed (31)'],
+      ['\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m8 passed\u001b[39m\u001b[22m (8)', '\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[31m8 failed\u001b[39m\u001b[22m (8)'],
+      ['Tests:       4 passed, 4 total', 'Tests:       1 failed, 3 passed, 4 total'],
+      ['===== 4 passed in 0.12s =====', '===== 1 failed, 3 passed in 0.12s ====='],
+      ['4 passed, 2 warnings in 1.02s', '2 errors in 0.31s'],
+      ['Ran 4 tests in 0.001s\n\nOK', 'Ran 4 tests in 0.001s\n\nFAILED (failures=1)'],
+      ['test result: ok. 4 passed; 0 failed; 0 ignored', 'test result: FAILED. 3 passed; 1 failed; 0 ignored'],
+      ['ok  \texample.com/shop\t0.012s', '--- FAIL: TestRate (0.00s)\nFAIL\texample.com/shop\t0.012s'],
+      ['  4 passing (12ms)', '  3 passing (12ms)\n  1 failing'],
+      ['  4 passed (3.2s)', '  1 failed\n    a.spec.ts:3:1 › rate\n  3 passed (3.2s)'],
+      ['Tests run: 4, Failures: 0, Errors: 0, Skipped: 0', 'Tests run: 4, Failures: 0, Errors: 1, Skipped: 0'],
+      ['BUILD SUCCESSFUL in 2s', 'BUILD FAILED in 2s'],
+      ['Passed!  - Failed:     0, Passed:     4, Skipped:     0', 'Failed!  - Failed:     1, Passed:     3, Skipped:     0'],
+      ['Executed 4 tests, with 0 failures (0 unexpected)', 'Executed 4 tests, with 1 failure (0 unexpected)'],
+      ['100% tests passed, 0 tests failed out of 4', '75% tests passed, 1 tests failed out of 4'],
+      ['4 examples, 0 failures', '4 examples, 1 failure'],
+      ['OK (4 tests, 8 assertions)', 'FAILURES!\nTests: 4, Assertions: 8, Failures: 1.'],
+      ['ok | 4 passed | 0 failed (12ms)', 'FAILED | 3 passed | 1 failed (12ms)'],
+    ];
+    expect(all.map(([passed, failed]) => [passed, tests(passed), tests(failed)])).toEqual(all.map(([passed]) => [passed, 'passed', 'failed']));
+    for (const nothing of ['', 'nothing to commit, working tree clean', '0 errors found while linting', 'the last job failed 3 times']) expect([nothing, tests(nothing)]).toEqual([nothing, 'unknown']);
+  });
+
+  it('gone on in the background: unknown until its end is told', () => {
+    const begun = 'Running in the background as job c1.1. What it prints goes to x; you are told when it ends.\nSo far it printed:\n';
+    const tests = (command: string, text: string, ...then: Draft[]) => outcomes(record(start(1, 0), ...shell('c1.1', command, true, text), ...then, end(1)))[0]?.tests;
+    const told = (text: string): Draft => ({ kind: 'said', who: 'app', text });
+    expect(tests('npm test', begun)).toBe('unknown');
+    expect(tests('npm test', '...\n(still running after 120 s: it goes on in the background as job c1.1; its whole output is in x)')).toBe('unknown');
+    expect(tests('npm test', begun, told('Background job c1.1 ended with exit code 0 after 190 s: npm test\nIts output is in x.'))).toBe('passed');
+    expect(tests('npm test', begun, told('Background job c1.1 ended with exit code 1 after 190 s: npm test'))).toBe('failed');
+    expect(tests('npm test | tail -3', begun, told('Background job c1.1 ended with exit code 0 after 190 s: npm test | tail -3\nIt ended with:\n# pass 3\n# fail 1'))).toBe('failed');
+    expect(tests('npm test', begun, told('Background job c9.9 ended with exit code 0 after 3 s: npm run dev'))).toBe('unknown');
   });
 });
 

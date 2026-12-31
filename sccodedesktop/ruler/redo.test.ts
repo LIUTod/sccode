@@ -58,7 +58,7 @@ describe('a task done again, without a skill and with it', () => {
     const none = { tests: 'none' } as const;
     const { came, why } = judgeRedo([run(20, 90_000, none), run(21, 95_000, none)], [run(8, 38_000, none), run(9, 40_000, none)]);
     expect(came).toBe('better');
-    expect(why[0]).toBe('no tests ran');
+    expect(why[0]).toBe('no test result');
   });
 
   it('counts only the runs that went right: one that broke off early is not a quick one', () => {

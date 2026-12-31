@@ -7,7 +7,8 @@
  * - stopped, interjected: the person stopped it, or added words while it ran;
  * - tests: whether a command that runs tests ran in it, and whether the last one passed. Which commands run tests is
  * read from their text: a measurement, so it lives here, and it can be wrong. When something after the tests decides
- * the command's exit code (a pipe into `tail`, `; echo`, `|| true`), the result is unknown, not passed;
+ * the command's exit code (a pipe into `tail`, `; echo`, `|| true`), what the runner's own summary says counts, and
+ * without one the result is unknown, not passed;
  * - corrected: from the person's corrections in the notes, which cite the turn they came from;
  * - what went badly, and how many things that was, however many turns each took in (`badThings`);
  * - what it cost: tokens, time, calls, refusals, calls that failed.
@@ -58,6 +59,22 @@ function testsDecide(command: string): boolean {
   return !/[|;&\n]/.test(after);
 }
 
+/** The last lines of the common test runners, as they say how many failed, or that all went well. Nothing with a time or a count in it that a program under test would print. */
+const FAILED_SAID =
+  /^\W*(?:fail [1-9]|(?:Tests?|Test Files|Test Suites):? .*\b[1-9]\d* failed\b|(?:\d+ \w+, )*[1-9]\d* (?:failed|errors?)\b.* in [\d.]+ ?m?s|[1-9]\d* failed$|[1-9]\d* failing\b|FAILED \((?:failures|errors)=|test result: FAILED|FAIL\t|Tests run:.*(?:Failures|Errors): [1-9]|BUILD FAIL(?:ED|URE)\b|Failed! +- |Executed \d+ tests?, with [1-9]|\d+% tests passed, [1-9]|\d+ (?:examples?|tests?), [1-9]\d* failures?\b|FAILURES!|FAILED \| )/m;
+const PASSED_SAID =
+  /^\W*(?:pass [1-9]|Tests?:? .*\b[1-9]\d* passed\b|(?:\d+ \w+, )*[1-9]\d* passed\b.* in [\d.]+ ?m?s|[1-9]\d* passed \([\d.]+m?s\)|[1-9]\d* passing \(|Ran [1-9]\d* tests? in .*\s+OK\b|test result: ok\b|ok +\t|Tests run: [1-9]|BUILD SUCCESS|Passed! +- |Executed [1-9]\d* tests?, with 0|100% tests passed|[1-9]\d* (?:examples?|tests?), 0 failures\b|OK \(\d+ tests?|ok \| [1-9])/m;
+// Colours, as a runner writes them where it takes the output for a terminal.
+const saidBy = (text: string): 'passed' | 'failed' | undefined => ((plain) => (FAILED_SAID.test(plain) ? 'failed' : PASSED_SAID.test(plain) ? 'passed' : undefined))(text.replace(/\u001b\[[\d;]*m/g, ''));
+/** Only begun, or gone on without the turn: its exit code is not known yet. */
+const GOES_ON = /^Running in the background as job |^\((?:still running after|the person moved it to the background)/m;
+/** What is told of a command that had gone on in the background, once it has ended. */
+const ENDED = /Background job (\S+) ended(?: with exit code (\d+))?/g;
+
+type Tests = Outcome['tests'];
+/** How the tests of a command came out: by its exit code (`ok`) where that is theirs, else by what is printed. */
+const cameOut = (command: string, ok: boolean | undefined, text: string): Tests => (ok !== undefined && testsDecide(command) ? (ok ? 'passed' : 'failed') : (saidBy(text) ?? 'unknown'));
+
 /** The turns from `n` back to the start, along `after`. */
 function chain(after: ReadonlyMap<number, number>, n: number): Set<number> {
   const found = new Set<number>();
@@ -104,6 +121,12 @@ export function outcomes(lines: readonly Line[], corrected: ReadonlySet<number> 
       case 'said':
         // The person's words after the turn's opening ones: added while it ran.
         if (current !== undefined && line.who === 'person' && line.typedAt !== undefined) current.interjected += 1;
+        if (current !== undefined && line.who === 'app') {
+          for (const [, id, code] of (line.text ?? '').matchAll(ENDED)) {
+            const command = calls.get(id!);
+            if (command !== undefined && TESTS.test(command)) current.tests = cameOut(command, code === undefined ? undefined : code === '0', line.text!.slice(line.text!.indexOf(`Background job ${id!} `)));
+          }
+        }
         break;
       case 'model':
         if (current !== undefined) {
@@ -127,7 +150,10 @@ export function outcomes(lines: readonly Line[], corrected: ReadonlySet<number> 
         if (current === undefined) break;
         if (!line.ok && !nested.has(line.call)) current.failedCalls += 1;
         const command = calls.get(line.call);
-        if (command !== undefined && TESTS.test(command)) current.tests = !testsDecide(command) ? 'unknown' : line.ok ? 'passed' : 'failed';
+        if (command !== undefined && TESTS.test(command)) {
+          const text = line.text ?? '';
+          current.tests = cameOut(command, line.ok && GOES_ON.test(text) ? undefined : line.ok, text);
+        }
         break;
       }
       case 'undo':

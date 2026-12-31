@@ -77,7 +77,7 @@ export function judgeRedo(without: readonly RunCount[], withIt: readonly RunCoun
   if (without.length === 0 || withIt.length === 0) return { came: 'same', why: ['one side has no run'] };
   const both = [...without, ...withIt];
   const tested = both.some((run) => run.tests !== 'none');
-  const why = [...(tested || both.some(badly) ? [`tests passed in ${ended(without, 'without', tested)}, in ${ended(withIt, 'with', tested)}`] : ['no tests ran']), ...(opened ? [] : ['the skill was opened in none of the runs with it'])];
+  const why = [...(tested || both.some(badly) ? [`tests passed in ${ended(without, 'without', tested)}, in ${ended(withIt, 'with', tested)}`] : ['no test result']), ...(opened ? [] : ['the skill was opened in none of the runs with it'])];
   if (share(withIt, badly) > share(without, badly)) return { came: 'worse', why };
   if (!opened) return { came: 'same', why };
   if (without.every(badly) && withIt.every((run) => !badly(run) && (!tested || well(run)))) return { came: 'better', why };
