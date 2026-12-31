@@ -30,7 +30,7 @@ function sort(step: GrowthStep): string {
     }
     case 'seed':
     case 'stopped':
-      return t('长期要求');
+      return t('行为准则');
     case 'skill':
     case 'aside':
       return t('技能');
@@ -235,7 +235,7 @@ function Learnt({ view, steps, more }: { readonly view: GrowthView; readonly ste
   const { lines, tried, back } = learnt(view, steps);
   const noted = kept === undefined || kept === null ? undefined : [kept.person, kept.self, kept.project].reduce((sum, one) => sum + (one?.entries.length ?? 0), 0);
   const figures: readonly (readonly [name: string, count: string, beside?: string])[] = [
-    view.trial === undefined ? [t('长期要求'), String(lines)] : [t('长期要求'), String(lines), tried === 0 ? t('试行中') : t('{n} 条试行中', { n: tried })],
+    view.trial === undefined ? [t('行为准则'), String(lines)] : [t('行为准则'), String(lines), tried === 0 ? t('试行中') : t('{n} 条试行中', { n: tried })],
     ...(noted === undefined ? [] : [[t('Agent 笔记'), String(noted)] as const]),
     ...(view.drafting.state === 'going' ? [[t('Agent 编写的技能'), String(view.skills.length)] as const] : []),
     [t('试行后未保留'), more ? `${String(back)}+` : String(back)],
@@ -281,9 +281,9 @@ export function Grown() {
   }
   return (
     <div className="g-line">
-      {problem === undefined ? null : <p className="muted small">{t('自进化记录不可用：{why}', { why: causeOf(problem) })}</p>}
+      {problem === undefined ? null : <p className="muted small">{t('变化记录不可用：{why}', { why: causeOf(problem) })}</p>}
       {steps.length === 0 || view === null ? null : <Learnt view={view} steps={steps} more={more} />}
-      {steps.length === 0 ? <Empty>{t('暂无记录。笔记、长期要求和技能的变化记录在此，可以撤销。')}</Empty> : <p className="part-foot">{t('带「撤销」的记录可单独撤销，撤销后可再恢复。')}</p>}
+      {steps.length === 0 ? <Empty>{t('暂无记录。笔记、行为准则和技能的变化记录在此，可以撤销。')}</Empty> : <p className="part-foot">{t('带「撤销」的记录可单独撤销，撤销后可再恢复。')}</p>}
       <div className="g-days">
         {days.map(({ day, steps: its }) => (
           <section key={day} className="g-day" aria-label={day}>

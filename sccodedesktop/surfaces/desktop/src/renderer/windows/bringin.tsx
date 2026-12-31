@@ -58,7 +58,7 @@ const GO: Readonly<Record<Kind, { readonly name: string; readonly run: () => voi
   services: { name: phrase('查看 MCP 服务'), run: () => (showPart('services'), toggleSmallWindow('skills')) },
   skills: { name: phrase('查看技能'), run: () => (showPart('skills'), toggleSmallWindow('skills')) },
   schedules: { name: phrase('查看定时任务'), run: () => toggleSmallWindow('tasks') },
-  grown: { name: phrase('查看自进化记录'), run: () => toggleSmallWindow('grown') },
+  grown: { name: phrase('查看进化清单'), run: () => toggleSmallWindow('grown') },
 };
 const WHY: Readonly<Record<string, string>> = {
   interface: phrase('不支持此接口'),

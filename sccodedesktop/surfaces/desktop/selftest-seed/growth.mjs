@@ -67,7 +67,7 @@ export default async function seed({ home: root, project }) {
   await life.beat(moment(6, '15:40'));
   life.session('trial-b', moment(5, '09:40'), ['为什么这样改', '依据是什么', '接口超时怎么处理', '列一下影响范围', '跑一下测试', '说明一下原因', '写出改动的文件', '再检查一遍'], { bad: [1, 2, 4, 6, 8], back: 6 });
   // Taken back; asked again the same day, the model finds nothing for it in the same notes.
-  life.answer({ seed: null, why: '纠正只涉及回答的顺序，长期要求中没有需要改的内容。' });
+  life.answer({ seed: null, why: '纠正只涉及回答的顺序，行为准则中没有需要改的内容。' });
   await life.beat(moment(5, '10:20'));
 
   // Notes tidied in the night; then the person writes a line of their own.

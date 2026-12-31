@@ -161,7 +161,7 @@ export function Context({ session, wide, under }: { readonly session: SessionSta
     made === undefined
       ? undefined
       : {
-          system: t('内置规则、长期要求、运行环境'),
+          system: t('内置规则、行为准则、运行环境'),
           tools: t('{n} 个工具的说明', { n: made.count.tools }),
           talk: held,
           known: t('{notes} 条 Agent 笔记，{skills} 个技能', { notes: made.count.notes, skills: made.count.skills }),

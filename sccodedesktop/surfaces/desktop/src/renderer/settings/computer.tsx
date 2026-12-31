@@ -41,7 +41,7 @@ function factsOf(computer: ComputerView): Fact[] {
         },
     git
       ? { id: 'git', name: 'git', state: 'ok', value: t('已安装：撤销可还原命令修改的文件') }
-      : { id: 'git', name: 'git', state: 'wait', value: t('未安装：命令修改的文件无法撤销'), more: { means: t('命令修改的文件无法撤销，自进化记录也不保存。'), how: t('安装 git 后重新启动 sccode。') } },
+      : { id: 'git', name: 'git', state: 'wait', value: t('未安装：命令修改的文件无法撤销'), more: { means: t('命令修改的文件无法撤销，变化记录也不保存。'), how: t('安装 git 后重新启动 sccode。') } },
     python === undefined
       ? { id: 'python', name: 'Python', state: 'wait', value: t('未安装：无法使用 Python'), more: { means: t('数据处理和计算改用命令行完成。'), how: t('安装 Python 3 后重新启动 sccode。') } }
       : { id: 'python', name: 'Python', state: 'ok', value: t('已安装：可运行 Python 代码'), detail: shortPath(python, bridge.platform) },

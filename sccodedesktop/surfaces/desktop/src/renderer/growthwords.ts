@@ -22,7 +22,7 @@ export function refusedWords(why: string): string {
   if (why.startsWith('it holds what looks like a key')) return t('内容疑似包含密钥或密码');
   if (why === 'it changes nothing') return t('没有改动');
   if (/^it (?:changes|adds) \d+|^the seed would be/.test(why)) return t('改动过大');
-  if (why === 'the seed changed while the draft was made') return t('更新期间长期要求被手动修改');
+  if (why === 'the seed changed while the draft was made') return t('更新期间行为准则被手动修改');
   if (/^stopped before|^sccode closed|^the person paused/.test(why)) return t('更新中断');
   return t('内容无法读取');
 }
@@ -70,7 +70,7 @@ export function stepTitle(step: GrowthStep): string {
       return (step.notes?.length ?? 0) > 1 ? t('{text}，等 {n} 条', { text: open(text), n: step.notes!.length }) : text;
     }
     case 'seed': {
-      if (step.trial === undefined) return step.by === 'person' ? t('手动修改长期要求') : foundWhen(step) === undefined ? grownLine(step.message) : t('长期要求有修改');
+      if (step.trial === undefined) return step.by === 'person' ? t('手动修改行为准则') : foundWhen(step) === undefined ? grownLine(step.message) : t('行为准则有修改');
       const put = step.trial.lines.flatMap((line) => (line.put === undefined ? [] : [plain(line.put)]));
       const all = put.length > 0 ? put : step.trial.lines.map((line) => t('删除：{line}', { line: plain(line.take ?? '') }));
       if (all.length === 0) return step.trial.why;
@@ -132,9 +132,9 @@ export function lineWords({ from }: SeedRow): readonly string[] {
 export function lineRefusal(error: string): string {
   if (error === 'a line needs words') return t('内容为空');
   if (error === 'that line is not there any more') return t('该行已不在文件中');
-  if (error.startsWith('it holds what looks like a key')) return t('内容疑似包含密钥或密码，未保存。长期要求会随每个会话发送给模型');
+  if (error.startsWith('it holds what looks like a key')) return t('内容疑似包含密钥或密码，未保存。行为准则会随每个会话发送给模型');
   const most = /^the seed would be \d+ characters; at most (\d+)$/.exec(error);
-  return most === null ? causeOf(error) : t('长期要求最多 {n} 个字符', { n: Number(most[1]) });
+  return most === null ? causeOf(error) : t('行为准则最多 {n} 个字符', { n: Number(most[1]) });
 }
 
 /** What began a trial, when it was not the words themselves that asked for it. */

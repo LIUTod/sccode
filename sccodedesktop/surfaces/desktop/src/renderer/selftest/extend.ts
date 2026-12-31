@@ -152,7 +152,7 @@ export const walk: AreaWalk = {
     'extend-fits': '內容不超出窗口的寬',
     'extend-not-kept': '歷史留不下來：技能頁寫出原因',
     'extend-not-kept-english': '歷史留不下來：英文界面寫出原因',
-    'not-kept': '寫的是「自进化记录不可用」和原因，不說沒裝 git',
+    'not-kept': '寫的是「变化记录不可用」和原因，不說沒裝 git',
     'extend-english': '英文界面',
     'english-shown': '分頁是 Skills 和 MCP servers',
     'extend-search': '搜索 mcp：找到技能和MCP 服務的窗口',
@@ -253,7 +253,7 @@ export const walk: AreaWalk = {
 
     // Said below the person's own skills: by now there are some, whatever else is walked.
     const notKept = await unkept();
-    await step('extend-not-kept', [['not-kept', () => foot().startsWith('自进化记录不可用：git could not make the history') && !foot().includes('未安装')], ['extend-fits', fits]]);
+    await step('extend-not-kept', [['not-kept', () => foot().startsWith('变化记录不可用：git could not make the history') && !foot().includes('未安装')], ['extend-fits', fits]]);
     notKept();
     await skillMended(walk);
 
@@ -535,7 +535,7 @@ export const walk: AreaWalk = {
     // By the name other agents have for it, in either language.
     showPart('skills');
     const kept = await unkept();
-    await step('extend-not-kept-english', [['not-kept', () => foot().startsWith('Self-evolution history is not available: git could not make the history') && !foot().includes('installed')], ['extend-fits', fits]]);
+    await step('extend-not-kept-english', [['not-kept', () => foot().startsWith('The change history is not available: git could not make the history') && !foot().includes('installed')], ['extend-fits', fits]]);
     kept();
     openSessions({ query: 'mcp' });
     const named = await until(() => text('[data-hit="w:skills"]').includes('MCP servers'), 3000);

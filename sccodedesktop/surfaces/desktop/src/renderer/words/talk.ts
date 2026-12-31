@@ -151,5 +151,5 @@ export const words: Readonly<Record<string, string>> = {
   '{path} 不在本项目内': '{path} is not in this project',
   '任务未派出：{why}': 'Task not assigned: {why}',
   '任务未派出：没有设置模型 {name}': 'Task not assigned: model {name} is not set up',
-  '新的长期要求开始试行，{n} 轮后决定是否保留': 'A new standing instruction is on trial; whether to keep it is decided after {n} turns',
+  '新的行为准则开始试行，{n} 轮后决定是否保留': 'A new standing instruction is on trial; whether to keep it is decided after {n} turns',
 };

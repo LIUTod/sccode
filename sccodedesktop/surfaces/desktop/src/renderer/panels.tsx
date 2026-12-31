@@ -53,7 +53,7 @@ export const TITLES: Readonly<Record<Tool, string>> = {
   memory: phrase('记忆'),
   tasks: phrase('任务|window'),
   usage: phrase('用量'),
-  grown: phrase('自进化记录'),
+  grown: phrase('进化清单'),
   sessions: phrase('会话|tabs'),
   projects: phrase('项目'),
   aside: phrase('单独问'),

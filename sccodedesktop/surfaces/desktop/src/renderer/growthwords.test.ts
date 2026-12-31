@@ -24,9 +24,9 @@ describe('how it grows, in words', () => {
     const trial = { id: 't', at: '', by: 'program', began: 'again', why: 'w', words: [], of: 30, against: [] } as const;
     expect(stepTitle(step({ kind: 'seed', trial: { ...trial, lines: [{ put: '- 先说结论。', notes: [0] }, { put: '- 再说依据。', notes: [0] }, { take: '- 旧的。' }] } }))).toBe('先说结论，等 2 处');
     expect(stepTitle(step({ kind: 'seed', trial: { ...trial, lines: [{ take: '- 旧的。' }] } }))).toBe('删除：旧的。');
-    expect(stepTitle(step({ kind: 'seed', by: 'person', message: 'the person changed the seed' }))).toBe('手动修改长期要求');
+    expect(stepTitle(step({ kind: 'seed', by: 'person', message: 'the person changed the seed' }))).toBe('手动修改行为准则');
     const found = step({ kind: 'seed', message: 'changes found after turn 3 of session s' });
-    expect([stepTitle(found), foundWhen(found)]).toEqual(['长期要求有修改', '在第 3 轮后发现']);
+    expect([stepTitle(found), foundWhen(found)]).toEqual(['行为准则有修改', '在第 3 轮后发现']);
     expect(foundWhen({ ...found, by: 'person' })).toBeUndefined();
     expect(foundWhen({ kind: 'note', message: 'changes found during turn 3 of session s' })).toBe('在第 3 轮期间发现');
     const file = (lines: { kind: 'add' | 'del'; text: string }[]) => ({ path: 'skills/release/SKILL.md', lines, more: 0 });
@@ -114,7 +114,7 @@ describe('the way of working, line by line', () => {
 
   it('why a line could not be changed, in the window\'s words; one not known here as it was said', () => {
     expect(lineRefusal('that line is not there any more')).toBe('该行已不在文件中');
-    expect(lineRefusal('the seed would be 9000 characters; at most 8000')).toBe('长期要求最多 8000 个字符');
+    expect(lineRefusal('the seed would be 9000 characters; at most 8000')).toBe('行为准则最多 8000 个字符');
     expect(lineRefusal('disk full')).toBe('disk full');
   });
 });

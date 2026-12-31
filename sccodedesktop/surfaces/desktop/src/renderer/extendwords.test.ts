@@ -9,8 +9,8 @@ describe('changes to skills that are not kept', () => {
   it('git is missing only where it is; anything else is said as it is', () => {
     expect(notKeptWords({ kept: true })).toBeUndefined();
     expect(notKeptWords({ kept: false, problem: 'git is not installed on this computer' })).toBe('本机未安装 git，修改不会被记录，无法撤销。');
-    expect(notKeptWords({ kept: false, problem: 'git could not make the history: error: could not lock config file' })).toBe('自进化记录不可用：git could not make the history: error: could not lock config file');
-    expect(notKeptWords({ kept: false, problem: "the history could not be kept: EACCES: permission denied, open '/x'" })).toBe('自进化记录不可用：没有访问权限');
+    expect(notKeptWords({ kept: false, problem: 'git could not make the history: error: could not lock config file' })).toBe('变化记录不可用：git could not make the history: error: could not lock config file');
+    expect(notKeptWords({ kept: false, problem: "the history could not be kept: EACCES: permission denied, open '/x'" })).toBe('变化记录不可用：没有访问权限');
     // A service from before this version, still running, does not say why.
     expect(notKeptWords({ kept: false })).toBe('本机未安装 git，修改不会被记录，无法撤销。');
   });

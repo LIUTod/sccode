@@ -9,7 +9,7 @@ import { whereOf } from './whose.ts';
 const WHAT = {
   keep: phrase('会话中的消息、每条回复的开头、打开过的文件名和已有的笔记'),
   lookBack: phrase('新会话的第一条消息，以及以前会话中消息的开头和文件名'),
-  grow: phrase('长期要求、笔记中的纠正和决定，以及试行后未保留的修改'),
+  grow: phrase('行为准则、笔记中的纠正和决定，以及试行后未保留的修改'),
   backgroundModel: phrase('会话内容、全部笔记，以及需要编写提交说明的改动'),
 } as const;
 export type Sends = keyof typeof WHAT;

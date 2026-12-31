@@ -159,7 +159,7 @@ export const words: Readonly<Record<string, string>> = {
   '放入|skill': 'Install to',
   '包含|files': 'Contains',
   '无法安装：{why}': 'Cannot be installed: {why}',
-  '同名的技能将被替换，原内容可在自进化记录中恢复。': 'The skill with the same name will be replaced; the previous content can be restored from the self-evolution history. ',
+  '同名的技能将被替换，原内容可在进化清单的变化记录中恢复。': 'The skill with the same name will be replaced; the previous content can be restored from the change history in the evolution list. ',
   '同名的技能将被替换，原内容不保留。': 'The skill with the same name will be replaced; the previous content is not kept. ',
   '脚本在沙箱中运行，运行前按权限请求批准。': 'Scripts run in the sandbox and need approval according to the permission mode. ',
   '脚本运行前按权限请求批准；本机没有沙箱，脚本可访问本机文件。': 'Scripts need approval according to the permission mode; this computer has no sandbox, so they can access files on this computer. ',

@@ -344,11 +344,11 @@ export function Memory() {
   const week = there === undefined || there.week.sessions === 0 ? [] : [t('近 7 天 {kept} 条 · {n} token', { kept: there.week.kept, n: tokens(there.week.tokens) })];
   const options: readonly SectionOf<At>[] = [
     ...PLACES.filter((one) => (one === 'project' ? project !== undefined : one !== 'retired' || (there?.retired.entries.length ?? 0) > 0)).map((one, at) => ({ value: one, name: called(one), ...count(one), ...(at === 0 ? { cap: t('Agent 笔记') } : {}) })),
-    { value: 'ways', name: t('长期要求'), cap: t('自进化'), said: trial ? t('试行中|nav') : undefined },
-    { value: 'grown', name: t('自进化记录') },
+    { value: 'ways', name: t('行为准则'), cap: t('自进化'), said: trial ? t('试行中|nav') : undefined },
+    { value: 'grown', name: t('进化清单') },
     { value: 'keep', name: t('记录和整理'), low: there === undefined ? [] : [there.keep ? t('自动记录已开启') : t('自动记录已关闭'), ...week] },
   ];
-  const names = { ways: t('长期要求'), grown: t('自进化记录'), keep: tidied ? t('整理结果') : t('记录和整理') } as const;
+  const names = { ways: t('行为准则'), grown: t('进化清单'), keep: tidied ? t('整理结果') : t('记录和整理') } as const;
 
   return (
     <Sectioned

@@ -45,7 +45,7 @@ export function grownLine(message: string): string {
   if (first === 'changes found at the first look') return t('sccode 启动前已有的修改');
   if ((found = match(/^notes went along with their project: (.*) to (.*)$/)) !== null) return found[1] === found[2] ? t('项目 {name} 的文件夹已移动，笔记随之移动', { name: found[2]! }) : t('项目 {from} 重命名为 {to}，笔记随之移动', { from: found[1]!, to: found[2]! });
   if (first === 'the home as it began') return t('开始使用|step');
-  if (first === 'the person changed the seed') return t('手动修改长期要求');
+  if (first === 'the person changed the seed') return t('手动修改行为准则');
   if ((found = match(/^the person forgot \(\w+\): (.*)$/)) !== null) return t('删除笔记：{note}', { note: found[1]! });
   if ((found = match(/^note\.drop \(\w+\): (.*) \(.*\)$/)) !== null) return t('停用笔记：{note}', { note: found[1]! });
   if ((found = match(/^notes tidied: (\d+) moved, (\d+) merged, (\d+) retired$/)) !== null) {
@@ -53,7 +53,7 @@ export function grownLine(message: string): string {
     return t('整理笔记：{done}', { done: tidyCounts({ merged, moved, retired }) });
   }
   if ((found = match(/^seed on trial: (.*)$/)) !== null) return t('开始试行：{change}', { change: found[1]! });
-  if ((found = match(/^the seed was found changed after turn (\d+) of session \S+$/)) !== null) return t('第 {n} 轮后长期要求有修改', { n: found[1]! });
+  if ((found = match(/^the seed was found changed after turn (\d+) of session \S+$/)) !== null) return t('第 {n} 轮后行为准则有修改', { n: found[1]! });
   if ((found = match(/^seed trial ended: the seed was found changed after turn (\d+) /)) !== null) return t('试行结束：第 {n} 轮后内容被修改，使用修改后的内容', { n: found[1]! });
   if (first.startsWith('seed trial ended: the person changed the seed')) return t('试行结束：使用手动修改后的内容');
   if ((found = match(/^seed trial ended: the new seed stays \((.*?)\): (.*)$/)) !== null) return t('试行结束，已保留（{why}）：{change}', { why: found[1]!, change: found[2]! });

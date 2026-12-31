@@ -10,7 +10,7 @@ import { eachAlone } from './storekit.ts';
 eachAlone();
 // The windows themselves need a page to stand on; here only what they are called counts.
 const shown = vi.hoisted((): (string | undefined)[] => []);
-vi.mock('./panels.tsx', () => ({ showMemory: () => {}, showSkill: (path: string | undefined) => void shown.push(path), TITLES: { projects: '项目', memory: '记忆', skills: '技能', tasks: '任务|window', usage: '用量', grown: '自进化记录', settings: '设置' } }));
+vi.mock('./panels.tsx', () => ({ showMemory: () => {}, showSkill: (path: string | undefined) => void shown.push(path), TITLES: { projects: '项目', memory: '记忆', skills: '技能', tasks: '任务|window', usage: '用量', grown: '进化清单', settings: '设置' } }));
 let foundRows: typeof import('./foundrows.ts').foundRows;
 let foundIn: typeof import('./foundrows.ts').foundIn;
 beforeEach(async () => void ({ foundRows, foundIn } = await import('./foundrows.ts')));

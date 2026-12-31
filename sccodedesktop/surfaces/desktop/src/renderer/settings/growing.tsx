@@ -138,15 +138,15 @@ export function Growing() {
             <Keep />
             <LookBack />
           </Part>
-          <Part name={t('长期要求')}>
+          <Part name={t('行为准则')}>
             <Grow />
           </Part>
         </>
       ) : null}
       <Part name={t('已保存的内容')}>
         <Way act="notes" name={t('查看 Agent 笔记')} onPress={() => showMemory('notes')} />
-        <Way act="ways" name={t('查看长期要求')} onPress={() => showMemory('ways')} />
-        <Way act="grown" name={t('查看自进化记录')} onPress={() => showMemory('grown')} />
+        <Way act="ways" name={t('查看行为准则')} onPress={() => showMemory('ways')} />
+        <Way act="grown" name={t('查看进化清单')} onPress={() => showMemory('grown')} />
       </Part>
     </>
   );

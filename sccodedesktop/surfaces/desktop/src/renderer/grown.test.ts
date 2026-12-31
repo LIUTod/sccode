@@ -29,7 +29,7 @@ describe('the change history, as the person reads it', () => {
     expect(grownLine('changes found before installing a skill')).toBe('安装技能前手动修改的内容');
     expect(grownLine('changes made in turn 3 of session 20261217T063759Z-5525')).toBe('第 3 轮中 Agent 修改了技能');
     expect(grownLine('changes found during turn 3 of session 20261217T063759Z-5525')).toBe('第 3 轮期间技能或笔记有修改');
-    expect(grownLine('the seed was found changed after turn 3 of session 20261217T063759Z-5525')).toBe('第 3 轮后长期要求有修改');
+    expect(grownLine('the seed was found changed after turn 3 of session 20261217T063759Z-5525')).toBe('第 3 轮后行为准则有修改');
     expect(grownLine('seed trial ended: the seed was found changed after turn 3 of session s, and stands (shorter answers)')).toBe('试行结束：第 3 轮后内容被修改，使用修改后的内容');
     expect(grownLine('changes found before a skill was put back')).toBe('恢复技能前手动修改的内容');
     expect(grownLine('the person put back the skill release notes')).toBe('恢复技能 release notes');

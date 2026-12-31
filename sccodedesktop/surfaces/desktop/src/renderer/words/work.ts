@@ -198,7 +198,7 @@ export const words: Readonly<Record<string, string>> = {
   '第 {n} 轮，含命令输出': 'Turn {n}, with command output',
   '第 {first}–{last} 轮，含命令输出': 'Turns {first}–{last}, with command output',
   系统说明: 'System instructions',
-  '内置规则、长期要求、运行环境': 'Built-in rules, standing instructions, environment',
+  '内置规则、行为准则、运行环境': 'Built-in rules, standing instructions, environment',
   '{n} 个工具的说明': 'What {n} {n|tool does|tools do}',
   'Agent 笔记和技能': 'Agent notes and skills',
   '{notes} 条 Agent 笔记，{skills} 个技能': '{notes} Agent {notes|note|notes}, {skills} {skills|skill|skills}',

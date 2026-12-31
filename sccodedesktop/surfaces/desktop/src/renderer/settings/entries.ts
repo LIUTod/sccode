@@ -78,7 +78,7 @@ export const ENTRIES = {
   personal: { section: 'memory', name: phrase('给 Agent 的说明'), note: phrase('全部项目的会话都会读取'), words: phrase('偏好 习惯 指令 规则 提示词 AGENTS.md') },
   keep: { section: 'memory', name: phrase('自动记录 Agent 笔记'), note: phrase('会话结束后，把以后用得到的偏好、决定和事实记成笔记'), words: phrase('记忆 Agent 笔记') },
   lookBack: { section: 'memory', name: phrase('自动查找以前的会话'), note: phrase('新会话开始时，找出相关的以前会话供 Agent 参考；查找使用 token'), words: phrase('记忆 历史 以前') },
-  grow: { section: 'memory', name: phrase('自动更新长期要求'), note: phrase('把对话中的纠正和决定写成长期要求，用于之后的会话。先试行，撤销、停止、纠正增多时自动改回；Agent 编写的技能同样如此'), words: phrase('自进化 学习 长期要求 工作方式 试行') },
+  grow: { section: 'memory', name: phrase('自动更新行为准则'), note: phrase('把对话中的纠正和决定写成行为准则，用于之后的会话。先试行，撤销、停止、纠正增多时自动改回；Agent 编写的技能同样如此'), words: phrase('自进化 学习 行为准则 工作方式 试行') },
   tellKey: { section: 'general', name: phrase('待处理'), note: phrase('请求批准、提出问题、网页要求人工验证或服务器需要处理时通知'), words: phrase('提醒 系统通知 待批准 待回答 人工验证 服务器') },
   tellDone: { section: 'general', name: phrase('一轮完成'), note: phrase('完成、失败或达到用量上限时通知'), words: phrase('提醒 系统通知 结束') },
   import: { section: 'data', name: phrase('从其他应用导入'), words: phrase('导入 会话 Agent 笔记 技能 迁移') },

@@ -79,7 +79,7 @@ export function GrowthOffers() {
     <>
       {stopped || aside.length > 0 ? (
         <section className="sec" data-growth={stopped ? 'stopped' : 'skills'}>
-          <h3>{t('长期要求')}</h3>
+          <h3>{t('行为准则')}</h3>
           <ul className="rows">
             {stopped ? (
               <li className="g-stopped">
