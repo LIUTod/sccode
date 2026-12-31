@@ -26,7 +26,7 @@ interface Mark {
 }
 
 /** Programs about the machine itself, whatever is asked of them that does not only look. */
-const MACHINE: ReadonlySet<string> = new Set([
+export const MACHINE: ReadonlySet<string> = new Set([
   // As someone else.
   'su', 'runuser', 'pkexec', 'visudo',
   // Services, processes, containers.

@@ -10,6 +10,8 @@ import { dirname, relative, isAbsolute } from 'node:path';
 
 import type { Rule } from '@sccode/home/store';
 
+import { programOf } from './danger.ts';
+import { MACHINE } from './farrun.ts';
 import type { Action } from './lock.ts';
 import { isOwn } from './opened.ts';
 import { inside, real } from './places.ts';
@@ -308,6 +310,65 @@ function headOf(command: string): string | undefined {
   return name === head && REACHES_FURTHER.has(head) ? undefined : name;
 }
 
+/** Programs about a machine whose name is what they do. */
+const DOES_ITSELF = /^(?:su|runuser|pkexec|visudo|pkill|killall|reboot|shutdown|halt|poweroff|mysqld|redis-server|mongod|haproxy|a2(?:en|dis)(?:site|mod)|add-apt-repository|installer|at|batch|(?:user|group)(?:add|del|mod)|(?:add|del)user|passwd|chpasswd|chsh|iptables-restore|modprobe|insmod|rmmod|setenforce|ldconfig|mount|umount|swapon|swapoff|mkswap|lv(?:extend|remove|create)|vgextend|resize2fs|fsck)$/;
+/** Those that are told it by an option, or by a word behind something else: what they are given, as far as that. */
+const DOES_BY: Readonly<Record<string, RegExp>> = {
+  ...Object.fromEntries(['service', 'rc-service', 'chkconfig'].map((program) => [program, /^(?:--(?:status-all|list)|[\w@.:-]+ [a-z][\w-]*)(?= |$)/])),
+  ...Object.fromEntries(['iptables', 'ip6tables'].map((program) => [program, /^(?:-t \S+ |-w (?:\d+ )?|-[46] )*(?:-[ADIRLFZNXPESC]|--(?:append|delete|insert|replace|list|flush|zero|new-chain|delete-chain|policy|rename-chain|list-rules|check))(?= |$)/])),
+  ...Object.fromEntries(['apachectl', 'apache2ctl', 'httpd'].map((program) => [program, /^(?:-k \w+|-[tSvVlLM]|[a-z][\w-]*)(?= |$)/])),
+  ...Object.fromEntries(['dpkg', 'rpm', 'pacman', 'fuser', 'pfctl', 'networksetup', 'softwareupdate', 'update-alternatives'].map((program) => [program, /^--?[A-Za-z][\w-]*(?= |$)/])),
+  ...Object.fromEntries(['init', 'telinit'].map((program) => [program, /^\w(?= |$)/])),
+  kill: /^(?:-[sn] \w+|-\w+)(?= |$)/,
+  nginx: /^(?:-[cp] \S+ )*(?:-s \w+|-[tTvV])(?= |$)/,
+  crontab: /^(?:-u \S+ )?-[elr]?(?= |$)/,
+  sysctl: /^(?:-[wpa]|--(?:write|load|system|all))(?= |$)/,
+  'firewall-cmd': /^(?:--(?:permanent|quiet|zone=\S+) )*--(?:add|remove|list|get|set|query|reload|complete-reload|state|runtime-to-permanent)[\w-]*(?:=\S+)?(?= |$)/,
+  ifconfig: /^[\w.:-]+ (?:up|down)(?= |$)/,
+  pg_ctlcluster: /^\S+ \S+ [a-z]+(?= |$)/,
+  // Told in a way of their own, or in what they ask next.
+  fdisk: /^-l(?= |$)/,
+  parted: /^-l(?= |$)/,
+  dscl: /^$/,
+  semanage: /^$/,
+};
+/** Words that only say what of it the next one is about (`docker container rm`, `ip link set`). */
+const ABOUT = /^(?:(?:docker|podman|nerdctl) (?:compose|container|image|volume|network|system|builder|buildx|context|service|stack|swarm|node|secret|config|plugin|manifest)|kubectl (?:rollout|config|set|create|auth|certificate)|helm (?:repo|plugin|registry|dependency)|brew services|(?:ip|nmcli) \S+|lxc (?:network|profile|storage|config|image|remote)|ctr \S+|(?:k3s|microk8s|minikube) (?:kubectl|ctr|crictl|docker)|ufw (?:route|app))$/;
+/** Options before it that stand alone, and those that take the next word. */
+const STANDS_ALONE = /^(?:-[yqv]+|--(?:yes|assume-yes|assumeyes|quiet|verbose|now|user|system|force|no-pager|no-block|no-cache|noconfirm|non-interactive|[\w-]+=\S*))$/;
+const TAKES_NEXT = /^(?:-[cfpHDMn]|--(?:file|project-name|project-directory|profile|env-file|context|host|machine|config|configuration|kubeconfig|namespace|root|pgdata))$/;
+
+/**
+ * How a command on a server is named in a rule. One about the machine itself, as far as what it does: `service nginx`
+ * alone would be leave to stop it, `iptables` alone to drop all it holds. Undefined when no word of it says that.
+ */
+function headThere(command: string): string | undefined {
+  const words = command.trim().split(/\s+/);
+  let at = 0;
+  if (/^(?:sudo|doas)$/.test(words[0]!)) for (at = 1; words[at]?.startsWith('-') === true; ) at += /^-[ugUhpCrtTD]$/.test(words[at]!) ? 2 : 1;
+  const program = programOf(words[at] ?? '');
+  const script = /\/(?:init|rc)\.d\//.test(words[at] ?? '');
+  if (script) return /^[a-z][\w-]*$/.test(words[at + 1] ?? '') ? words.slice(0, at + 2).join(' ') : undefined;
+  if (!MACHINE.has(program) || DOES_ITSELF.test(program)) return headOf(command);
+  if (Object.hasOwn(DOES_BY, program)) {
+    const does = DOES_BY[program]!.exec(words.slice(at + 1).join(' '))?.[0];
+    return does === undefined || does === '' ? undefined : [...words.slice(0, at + 1), does].join(' ');
+  }
+  /** The place of the next word that is no option; undefined where one of the options before it is not known here. */
+  const next = (from: number): number | undefined => {
+    let to = from;
+    while (words[to]?.startsWith('-') === true) {
+      if (!STANDS_ALONE.test(words[to]!) && !TAKES_NEXT.test(words[to]!)) return undefined;
+      to += TAKES_NEXT.test(words[to]!) ? 2 : 1;
+    }
+    return /^[a-z][\w:-]*$/i.test(words[to] ?? '') ? to : undefined;
+  };
+  const first = next(at + 1);
+  const does = first !== undefined && ABOUT.test(`${program} ${words[first]!}`) ? next(first + 1) : first;
+  if (does === undefined) return undefined;
+  return words.slice(0, /^(?:run|exec)$/.test(words[does]!) ? past(words, does + 1) + 1 : does + 1).join(' ');
+}
+
 /** As many rules as one yes makes: more could not be read at a glance. */
 const AT_ONCE = 3;
 
@@ -320,7 +381,7 @@ const AT_ONCE = 3;
 export function offersFor(action: Action, rules: readonly Rule[] = [], alone = false): readonly Rule[] {
   if (action.kind === 'run') {
     const mine = aboutRuns(rules, action);
-    const heads = new Set((commandsOf(action) ?? []).filter((command) => !mine.some((rule) => beginsAs(command, rule))).map(headOf));
+    const heads = new Set((commandsOf(action) ?? []).filter((command) => !mine.some((rule) => beginsAs(command, rule))).map(action.on === undefined ? headOf : headThere));
     if (heads.has(undefined)) return [];
     const offers = [...heads].map((command): Rule => ({ allow: 'run', command: command!, ...(action.unconfined ? { unconfined: true } : {}), ...(action.on === undefined ? {} : { on: action.on }) }));
     return offers.length <= AT_ONCE && allowing([...rules, ...offers], action).length > 0 ? offers : [];

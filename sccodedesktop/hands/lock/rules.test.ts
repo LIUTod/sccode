@@ -160,3 +160,57 @@ describe('the person\'s rules', () => {
     expect(ruling([{ allow: 'run', command: 'npm i', unconfined: true }], { kind: 'run', command: 'npm i -g x', unconfined: true })).toMatchObject({ effect: 'allow' });
   });
 });
+
+describe('leave for a program about a server itself', () => {
+  const there = (command: string): Parameters<typeof offersFor>[0] => ({ kind: 'run', command, unconfined: false, shell: { cwd: '/srv/shop', dialect: 'posix' }, on: 'web-1' });
+  const offered = (command: string): readonly (string | undefined)[] => offersFor(there(command)).map((rule) => rule.command);
+
+  // What is said yes to, the rule that is offered, and what is still asked about under it.
+  it.each([
+    ['service nginx status', 'service nginx status', 'service nginx stop'],
+    ['/etc/init.d/redis restart', '/etc/init.d/redis restart', '/etc/init.d/redis stop'],
+    ['rc-service nginx restart', 'rc-service nginx restart', 'rc-service nginx stop'],
+    ['nginx -t', 'nginx -t', 'nginx -s stop'],
+    ['nginx -s reload', 'nginx -s reload', 'nginx -s stop'],
+    ['apachectl -k graceful', 'apachectl -k graceful', 'apachectl -k stop'],
+    ['iptables -L -n', 'iptables -L', 'iptables -F'],
+    ['iptables -t nat -A PREROUTING -j ACCEPT', 'iptables -t nat -A', 'iptables -t nat -F'],
+    ['kill -0 4312', 'kill -0', 'kill -9 4312'],
+    ['kill -s HUP 4312', 'kill -s HUP', 'kill -s KILL 4312'],
+    ['systemctl restart worker', 'systemctl restart', 'systemctl stop worker'],
+    ['systemctl --user restart worker', 'systemctl --user restart', 'systemctl --user stop worker'],
+    ['sudo systemctl reload nginx', 'sudo systemctl reload', 'sudo systemctl stop nginx'],
+    ['sudo -n apt-get -y install jq', 'sudo -n apt-get -y install', 'sudo -n apt-get -y remove jq'],
+    ['dpkg -i a.deb', 'dpkg -i', 'dpkg -r jq'],
+    ['pm2 restart shop', 'pm2 restart', 'pm2 delete all'],
+    ['ufw allow 80', 'ufw allow', 'ufw disable'],
+    ['ip link set eth0 up', 'ip link set', 'ip link delete eth0'],
+    ['ifconfig eth0 up', 'ifconfig eth0 up', 'ifconfig eth0 down'],
+    ['sysctl -w vm.swappiness=10', 'sysctl -w', 'sysctl -p'],
+    ['brew services restart redis', 'brew services restart', 'brew services stop redis'],
+    ['docker restart api', 'docker restart', 'docker rm -f api'],
+    ['docker container restart api', 'docker container restart', 'docker container rm api'],
+    ['docker compose -f prod.yml up -d', 'docker compose -f prod.yml up', 'docker compose -f prod.yml down'],
+    ['docker-compose up -d', 'docker-compose up', 'docker-compose down'],
+    ['docker exec -it api ls', 'docker exec -it api', 'docker exec -it db ls'],
+    ['kubectl -n shop rollout restart deploy/api', 'kubectl -n shop rollout restart', 'kubectl -n shop rollout undo deploy/api'],
+    ['init 3', 'init 3', 'init 0'],
+    ['reboot', 'reboot', 'shutdown -h now'],
+    ['useradd ana', 'useradd ana', 'userdel ana'],
+  ])('%s: a rule for %s, none for %s', (command, rule, other) => {
+    expect(offered(command)).toEqual([rule]);
+    expect(ruling(offersFor(there(command)), there(command))?.effect).toBe('allow');
+    expect(ruling(offersFor(there(command)), there(other))).toBeUndefined();
+  });
+
+  it('none is offered where no word says what it does', () => {
+    for (const command of ['nginx', 'kill 4312', 'service nginx', 'sysctl net.ipv4.ip_forward=1', 'fdisk /dev/sdb', 'parted /dev/sdb mklabel gpt', 'certbot --nginx -d example.com', 'docker-compose --unheard x down', 'crontab jobs.txt', 'sudo nginx']) expect(offered(command), command).toEqual([]);
+  });
+
+  it('one they made before says what it said; on this computer nothing is named otherwise', () => {
+    expect(ruling([{ allow: 'run', command: 'service nginx', on: 'web-1' }], there('service nginx stop'))?.effect).toBe('allow');
+    expect(offersFor({ kind: 'run', command: 'service nginx status', unconfined: false }).map((rule) => rule.command)).toEqual(['service nginx']);
+    expect(offered('npm test')).toEqual(['npm test']);
+    expect(offered('sudo ./deploy.sh')).toEqual([]);
+  });
+});
