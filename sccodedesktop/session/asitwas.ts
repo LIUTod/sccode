@@ -7,7 +7,7 @@
  * What git ignores is in no snapshot. It is brought along from the project as it is now, for most tests need some of it
  * (`node_modules`, an environment of Python's, what a build made): shared with the project's by the file system where that
  * can (a copy that takes no room until one side is written), else copied up to a size, and what is over it left out
- * whole. Files that hold keys are not brought.
+ * whole. Files that hold keys are not brought, nor what cannot be read: another account's, or one a program has for itself.
  *
  * Nothing in it leads back into the project. It has no remote, only borrows the objects of the project's repository,
  * which git never writes to; a link into the project leads to the same place in the copy, one to a folder the project is
@@ -18,7 +18,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { constants, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { chmod, copyFile, lstat, mkdir, readdir, readFile, readlink, rm, stat, statfs, symlink, unlink, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, lstat, mkdir, readdir, readFile, readlink, rm, rmdir, stat, statfs, symlink, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { inside, real } from '@sccode/hands';
@@ -62,6 +62,8 @@ export interface AsItWas {
   readonly place: string;
   /** Lays it out, and again as it was at first whatever was done in it; gives what in it is not as it was then, in words. */
   lay(signal?: AbortSignal): Promise<readonly string[]>;
+  /** What could not be copied one of the times it was laid out, and was not there then: by its path from the project, folders with a `/` at the end. */
+  readonly unread: ReadonlySet<string>;
   /** Whether this line stands in a file of it, as it is now. */
   holds(line: string): Promise<boolean>;
   /** Takes it away, and what is recorded beside it to the session that asked; what of that cannot be moved now stays for the next time (`takeAwayLeft`). */
@@ -77,6 +79,8 @@ const GIT_MS = 120_000;
 const LANES = 16;
 /** The settings of the project's own repository that say how its files are read, and who commits. */
 const TAKEN_OVER = ['core.autocrlf', 'core.eol', 'user.name', 'user.email'];
+/** No room, or nothing more can be opened: not one file is left out for these, there is no copy. */
+const STOPS_ALL: ReadonlySet<string> = new Set(['ENOSPC', 'EDQUOT', 'EROFS', 'EMFILE', 'ENFILE', 'ENOMEM']);
 /** A program of a Python environment is a few lines of text; what is longer is none. */
 const SCRIPT_BYTES = 256_000;
 
@@ -285,6 +289,7 @@ export async function asItWas(setup: AsItWasSetup): Promise<AsItWas> {
     /** Folders that go on writing into the project, or lead there: they name it by its whole path. */
     readonly tied: string[];
     readonly inner: string[];
+    readonly unread: string[];
   }
   const tiedIn = (folder: string): boolean => existsSync(join(folder, 'CMakeCache.txt')) || (process.platform === 'win32' && existsSync(join(folder, 'pyvenv.cfg')));
   /** A folder of Python's: its programs, and what was installed to be edited, name the project by its whole path. */
@@ -307,8 +312,8 @@ export async function asItWas(setup: AsItWasSetup): Promise<AsItWas> {
       await chmod(path, is.mode);
     });
   };
-  /** One of the ignored things, with all that is in it. */
-  const bring = async (path: string, without: Without, signal: AbortSignal | undefined): Promise<void> => {
+  /** One of the ignored things, with all that is in it; false when it was not brought. */
+  const bring = async (path: string, without: Without, signal: AbortSignal | undefined): Promise<boolean> => {
     const environments: string[] = [];
     const one = async (from: string, to: string, is: { isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean }, theirs: boolean): Promise<readonly string[]> => {
       if (signal?.aborted === true) throw new Error('stopped');
@@ -331,27 +336,45 @@ export async function asItWas(setup: AsItWasSetup): Promise<AsItWas> {
       return [];
     };
     const at = (from: string): string => join(folder, relative(top, from));
+    /** Without one that cannot be copied, the rest is there. One that went meanwhile is not in the project either. */
+    const unless = async <T>(from: string, isFolder: boolean, work: () => Promise<T>): Promise<T | undefined> => {
+      try {
+        return await work();
+      } catch (error) {
+        const { code } = error as NodeJS.ErrnoException;
+        if (code === undefined || STOPS_ALL.has(code)) throw error;
+        // A folder made before it was looked into is empty.
+        if (isFolder) await rmdir(at(from)).catch(() => undefined);
+        // One that could be read before is there as the snapshot has it from then.
+        if (code !== 'ENOENT' && !existsSync(at(from))) without.unread.push(`${relative(project, from).split(sep).join('/')}${isFolder ? '/' : ''}`);
+        return undefined;
+      }
+    };
     const from = join(project, path);
     const first = await lstat(from).catch(() => undefined);
-    if (first === undefined) return;
+    if (first === undefined) return false;
     await mkdir(dirname(at(from)), { recursive: true });
-    let level = await one(from, at(from), first, true);
+    let level = await unless(from, first.isDirectory(), () => one(from, at(from), first, true));
+    if (level === undefined) return false;
     while (level.length > 0) {
       const next: string[] = [];
       await each(level, async (inner) => {
-        for (const entry of await readdir(inner, { withFileTypes: true })) {
+        for (const entry of (await unless(inner, true, () => readdir(inner, { withFileTypes: true }))) ?? []) {
           const path = join(inner, entry.name);
-          next.push(...(await one(path, at(path), entry, !relative(top, path).split(sep).some((name) => REMADE.has(name)))));
+          next.push(...((await unless(path, entry.isDirectory(), () => one(path, at(path), entry, !relative(top, path).split(sep).some((name) => REMADE.has(name))))) ?? []));
         }
       });
       level = next;
     }
     for (const environment of environments) await itsOwn(environment);
+    return true;
   };
 
+  const unread = new Set<string>();
   return {
     project: its,
     place,
+    unread,
     async lay(signal) {
       const goesOn = (): void => {
         if (signal?.aborted === true) throw new Error('stopped');
@@ -359,7 +382,7 @@ export async function asItWas(setup: AsItWasSetup): Promise<AsItWas> {
       goesOn();
       await away(folder);
       await mkdir(its, { recursive: true });
-      const without: Without = { keys: [], above: [], large: [], tied: [], inner: [] };
+      const without: Without = { keys: [], above: [], large: [], tied: [], inner: [], unread: [] };
       const notes: string[] = [];
       const base = repository ? await history() : undefined;
       goesOn();
@@ -413,9 +436,9 @@ export async function asItWas(setup: AsItWasSetup): Promise<AsItWas> {
           continue;
         }
         room = { bytes: room.bytes - size.bytes, files: room.files - size.files };
-        await bring(path, without, signal);
-        if (![...without.tied, ...without.inner, ...without.above].includes(path)) brought.push(path);
+        if ((await bring(path, without, signal)) && ![...without.tied, ...without.inner, ...without.above, ...without.unread].includes(path)) brought.push(path);
       }
+      for (const path of without.unread) unread.add(path);
       const say = (words: string, paths: readonly string[]): void => {
         if (paths.length > 0) notes.push(`${words}: ${byName(paths)}`);
       };

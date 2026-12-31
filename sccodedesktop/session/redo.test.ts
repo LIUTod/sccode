@@ -1,7 +1,7 @@
 /** An earlier task done again in copies of its project, without a skill and with it: what the runs find there, what is kept of them, and what is not done again. A played model, real git. */
 
 import { execFileSync } from 'node:child_process';
-import fs, { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import fs, { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -440,6 +440,23 @@ describe('a task done again', () => {
     // Only the asking session's own questions, two each time.
     expect(requests.length - questions).toBe(5 * 2);
     expect([redone(home), existsSync(runsOf(home, asks.id).sessions)]).toEqual([[], false]);
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('what cannot be read in the project does not stop it: it is not there, and named once, however many there are and whenever', async () => {
+    const all = Array.from({ length: 10 }, (_, n) => `data/${String(n)}`);
+    let project = '';
+    let runs = 0;
+    const { root, redo } = await setup({ poems: (step, request) => (step === 0 && (runs += 1) === 1 && chmodSync(join(project, all[9]!), 0o000), theHardWay(step, request)) }, {
+      before: (_, at) => {
+        project = at;
+        writeFileSync(join(at, '.gitignore'), 'data/\n');
+        mkdirSync(join(at, 'data'));
+        for (const [n, path] of all.entries()) writeFileSync(join(at, path), 'x', { mode: n < 9 ? 0o000 : 0o600 });
+      },
+    });
+    const text = await redo({ with: skill(join(root, 'drafts'), 'poems', 'How to write a poem.'), times: 2 });
+    expect(text).toContain('tests passed in 2 of 2 without it, in 2 of 2 with it');
+    expect(text.split('\n').filter((line) => line.includes('could not be copied'))).toEqual([`10 that could not be copied are not there: ${all.slice(0, 8).join(', ')}, and 2 more`]);
   });
 
   it('a program that died at it leaves nothing but the record, which the next one brings home', async () => {

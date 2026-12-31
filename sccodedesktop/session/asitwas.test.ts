@@ -1,7 +1,8 @@
 /** A project laid out once more as it stood when a turn began: from the session's snapshot, with what git ignores, and nothing in it that leads back into the project. Real git. */
 
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -222,6 +223,50 @@ describe('a project as it stood when a turn began', () => {
     const { copy, notes } = await laid(await begins({ shares: false, most: { bytes: 1000, files: 100 } }));
     expect([has(copy.project, 'node_modules/left/index.js').length, existsSync(join(copy.project, 'data'))]).toEqual([400, false]);
     expect(notes).toContain('too large to be copied, not there: data/');
+  });
+
+  it.skipIf(!posix || process.getuid?.() === 0)('leaves out what this account may not read, ignored or not; the rest is there, and what could be read before as it was then', async () => {
+    const { top, putIn, has, commit, begins, laid } = setup();
+    putIn(top, '.gitignore', 'data/\nother/\n*.log\n');
+    putIn(top, 'a.txt', 'a\n');
+    commit('start');
+    for (const path of ['data/db/one', 'data/open/two', 'data/three', 'other/four', 'five.log', 'known.txt']) putIn(top, path, 'x');
+    await begins();
+    putIn(top, 'known.txt', 'y');
+    putIn(top, 'six.txt', 'x');
+    const shut = ['data/db', 'data/three', 'other', 'five.log', 'six.txt'];
+    for (const path of [...shut, 'known.txt']) chmodSync(join(top, path), 0o000);
+    const { copy, notes } = await laid(await begins()).finally(() => [...shut, 'known.txt'].forEach((path) => chmodSync(join(top, path), 0o700)));
+    expect([has(copy.project, 'data/open/two'), has(copy.project, 'known.txt'), shut.filter((path) => existsSync(join(copy.project, path)))]).toEqual(['x', 'x', []]);
+    expect([[...copy.unread].sort(), notes]).toEqual([['data/db/', 'data/three', 'five.log', 'other/', 'six.txt'], ['what git ignores is there as it is now, not as it was then: data/']]);
+    // Laid out again once it can be read, it is there; the time before is not forgotten.
+    await copy.lay();
+    expect([shut.filter((path) => existsSync(join(copy.project, path))), copy.unread.size]).toEqual([shut, 5]);
+  });
+
+  it.each([
+    ['one a program has for itself is left out, and said', 'EBUSY', ['cache/two']],
+    ['one gone meanwhile is no more there than in the project', 'ENOENT', []],
+    ['with no room left there is no copy at all', 'ENOSPC', undefined],
+  ] as const)('of what git ignores, %s', async (_, code, unread) => {
+    const { top, putIn, begins } = setup({ git: false });
+    putIn(top, 'a.txt', 'a\n');
+    for (const name of ['one', 'two', 'three']) putIn(top, `node_modules/x/${name}`, name);
+    putIn(top, '.gitignore', 'cache/\n');
+    for (const name of ['one', 'two', 'three']) putIn(top, `cache/${name}`, name);
+    const copy = await asItWas(await begins());
+    const was = fs.promises.copyFile;
+    fs.promises.copyFile = (async (from: string, ...rest: [string, number?]) => (String(from).endsWith(join('cache', 'two')) ? Promise.reject(Object.assign(new Error(`${code}: copyfile`), { code })) : was(from, ...rest))) as typeof was;
+    syncBuiltinESMExports();
+    try {
+      const laid = copy.lay();
+      if (unread === undefined) return void (await expect(laid).rejects.toThrow(code));
+      await laid;
+      expect([[...copy.unread], ['one', 'two', 'three'].map((name) => existsSync(join(copy.project, 'cache', name)))]).toEqual([unread, [true, false, true]]);
+    } finally {
+      fs.promises.copyFile = was;
+      syncBuiltinESMExports();
+    }
   });
 
   it('says which repositories of their own in the project are not there', async () => {
