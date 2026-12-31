@@ -18,6 +18,7 @@ import type { MemberView } from './crew.ts';
 export type { MemberView } from './crew.ts';
 export type { PlanModel, PlanView } from './plan.ts';
 export type { PlanLimit, PlanQuota, QuotaRead } from './planquota.ts';
+export type { FoundView, LearningView, LearntView, LimbDetail, LimbKind, LimbProof, LimbSource, LimbState, LimbView, RedoneTask, RunCount, WatchView } from './requests/learning.ts';
 export type { AgainstView, AsideView, GrowthStep, GrowthView, MarkView, OfferView, SkillTrialView, TrialView, Words } from './grown.ts';
 export type { NoteAbout, NotedReview, NoteEntry, NotesPage, NotesView } from './notebook.ts';
 export type { Personal } from './personal.ts';
