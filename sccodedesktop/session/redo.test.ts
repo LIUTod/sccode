@@ -421,7 +421,8 @@ describe('a task done again', () => {
     made.push(drafts);
     const poems = skill(drafts, 'poems', 'How to write a poem.');
     let slow = false;
-    const { home, asks, redo } = await setup({}, { without: (step, request) => (slow && step === 1 ? shell('sleep 60') : theHardWay(step, request)), asking: { defaultTimeout: 1 } });
+    // Longer than that time by itself, however fast the computer is.
+    const { home, asks, redo } = await setup({}, { without: (step, request) => (step === 1 ? shell(slow ? 'sleep 60' : 'sleep 1.5; ./gradlew test') : theHardWay(step, request)), asking: { defaultTimeout: 1 } });
     await redo({ with: poems, times: 1 });
     expect(await came(() => redone(home).length === 1, 30_000)).toBe(true);
     const told = (): boolean => asks.lines().some((line) => line.kind === 'said' && line.who === 'app' && line.text?.includes('growth.redo') === true);
