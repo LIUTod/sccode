@@ -15,7 +15,7 @@ describe('what goes to which service', () => {
   });
 
   it('a new way of working goes to the default model, whichever the background has', () => {
-    expect(sentBy('grow', settings({ background: 'small' }), true)).toBe('发送给 main（api.example.com）：行为准则、笔记中的纠正和决定，以及试行后未保留的修改');
+    expect(sentBy('grow', settings({ background: 'small' }), true)).toBe('发送给 main（api.example.com）：行为准则、笔记中的纠正和决定，以及验证后未保留的修改');
   });
 
   it('switched off, it says what it would send; without a model, nothing', () => {

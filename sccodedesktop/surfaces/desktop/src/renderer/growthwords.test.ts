@@ -32,10 +32,10 @@ describe('how it grows, in words', () => {
     const file = (lines: { kind: 'add' | 'del'; text: string }[]) => ({ path: 'skills/release/SKILL.md', lines, more: 0 });
     expect(stepTitle(step({ kind: 'skill', skill: 'release', files: [file([{ kind: 'add', text: '---' }, { kind: 'add', text: 'name: release' }])] }))).toBe('新增技能 release');
     expect(stepTitle(step({ kind: 'skill', skill: 'release', files: [file([{ kind: 'add', text: '4. One more.' }])] }))).toBe('修改技能 release');
-    expect(stepTitle(step({ kind: 'skill', skill: 'release', did: 'off', by: 'person' }))).toBe('手动停用技能 release');
+    expect(stepTitle(step({ kind: 'skill', skill: 'release', did: 'off', by: 'person' }))).toBe('手动裁剪技能 release');
     expect(stepTitle(step({ kind: 'skill', skill: 'release', did: 'back', by: 'person' }))).toBe('恢复技能 release');
     const aside = { id: 'a', at: '2026-12-20T09:15:00Z', skill: 'release', used: { turns: 9, undone: 4, stopped: 0, corrected: 0, bad: 4 }, others: { turns: 40, undone: 2, stopped: 0, corrected: 0, bad: 2 }, against: [] };
-    expect(stepTitle(step({ kind: 'aside', skill: 'release', aside }))).toBe('技能 release 已自动停用');
+    expect(stepTitle(step({ kind: 'aside', skill: 'release', aside }))).toBe('技能 release 已自动裁剪');
     expect(stepTitle(step({ kind: 'aside', skill: 'release', aside: { ...aside, former: 'f00' } }))).toBe('技能 release 已恢复到之前的版本');
   });
 
@@ -48,10 +48,10 @@ describe('how it grows, in words', () => {
   it('how a trial ended and why, in turns; ended early when it is clear already', () => {
     const count = (turns: number, bad: number) => ({ turns, bad, undone: 0, stopped: bad, corrected: 0 });
     const ended = (to: 'kept' | 'back' | 'person', by: 'ruler' | 'person') => ({ at: '', to, by });
-    expect(endedWords({ ended: ended('kept', 'ruler'), before: count(30, 2), after: count(30, 1), of: 30 })).toBe('试行 30 轮，撤销、停止或纠正 1 次（试行前 30 轮 2 次），已保留。');
-    expect(endedWords({ ended: ended('back', 'ruler'), before: count(30, 0), after: count(10, 5), of: 30 })).toBe('试行到第 10 轮，撤销、停止或纠正已达 5 次（试行前 30 轮 0 次），次数过多，提前改回。');
-    expect(endedWords({ ended: ended('back', 'ruler'), before: count(0, 0), after: count(30, 3), of: 30 })).toContain('（试行前没有可比较的对话），次数过多，已改回。');
-    expect(endedWords({ ended: ended('back', 'person'), before: count(30, 0), after: count(3, 1), of: 30 })).toBe('试行到第 3 轮时手动改回。');
+    expect(endedWords({ ended: ended('kept', 'ruler'), before: count(30, 2), after: count(30, 1), of: 30 })).toBe('验证 30 轮，撤销、停止或纠正 1 次（验证前 30 轮 2 次），已保留。');
+    expect(endedWords({ ended: ended('back', 'ruler'), before: count(30, 0), after: count(10, 5), of: 30 })).toBe('验证到第 10 轮，撤销、停止或纠正已达 5 次（验证前 30 轮 0 次），次数过多，提前改回。');
+    expect(endedWords({ ended: ended('back', 'ruler'), before: count(0, 0), after: count(30, 3), of: 30 })).toContain('（验证前没有可比较的对话），次数过多，已改回。');
+    expect(endedWords({ ended: ended('back', 'person'), before: count(30, 0), after: count(3, 1), of: 30 })).toBe('验证到第 3 轮时手动改回。');
     expect(endedWords({ ended: ended('person', 'person'), before: count(30, 0), after: count(4, 0), of: 30 })).toContain('使用修改后的内容');
     // Still running: nothing to say of how it ended.
     expect(endedWords({ before: count(30, 0), after: count(3, 1), of: 30 })).toBeUndefined();
@@ -97,7 +97,7 @@ describe('the way of working, line by line', () => {
     expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'kept', by: 'ruler' }, before: count(3), after: count(1) } })).toEqual([expect.stringMatching(/ 起保留$/), '撤销、停止、纠正：每 30 轮 3 次 → 1 次']);
     expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'kept', by: 'ruler' }, before: count(3), after: count(1, 5) } })[1]).toBe('撤销、停止、纠正的比例：10% → 20%');
     // Ended by a change of the person's: it stands, and nothing was found out about it.
-    expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'person', by: 'person' }, before: count(3), after: count(1, 5) } })).toEqual([expect.stringMatching(/ 提前结束试行，没有比较结果$/)]);
+    expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'person', by: 'person' }, before: count(3), after: count(1, 5) } })).toEqual([expect.stringMatching(/ 提前结束验证，没有比较结果$/)]);
   });
 
   it('what it comes to: each line of a trial counted; a skill that is in use again is not one that was not kept', () => {

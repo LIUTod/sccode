@@ -30,7 +30,7 @@ export function refusedWords(why: string): string {
 /** Whether a skill's file was made in this change: all of it is put in, from the marks it begins with. */
 export const madeNow = (file: GrowthStep['files'][number]): boolean => file.lines[0]?.text.startsWith('---') === true && file.lines.every((line) => line.kind === 'add');
 
-const DID: Readonly<Record<NonNullable<GrowthStep['did']>, string>> = { installed: phrase('安装技能 {name}'), on: phrase('启用技能 {name}|step'), off: phrase('手动停用技能 {name}'), removed: phrase('移除技能 {name}'), back: phrase('恢复技能 {name}') };
+const DID: Readonly<Record<NonNullable<GrowthStep['did']>, string>> = { installed: phrase('安装技能 {name}'), on: phrase('启用技能 {name}|step'), off: phrase('手动裁剪技能 {name}'), removed: phrase('移除技能 {name}'), back: phrase('恢复技能 {name}') };
 
 /** What became of a skill of the agent's that did harm. */
 export const asideTitle = ({ skill, former }: Pick<AsideView, 'skill' | 'former'>): string => (former === undefined ? t('技能 {name} 已自动停用', { name: skill }) : t('技能 {name} 已恢复到之前的版本', { name: skill }));
@@ -41,8 +41,8 @@ export const harmWords = ({ why, used, against }: Pick<AsideView, 'why' | 'used'
 
 /** Where a skill of the agent's stands; undefined once it was used often enough and nothing is wrong. */
 export function trialWords({ used, of, broke }: Pick<SkillTrialView, 'used' | 'of' | 'broke'>): string | undefined {
-  if (broke > 0) return t('试行中 · 脚本最近 {n} 轮出错', { n: broke });
-  return used.turns < of ? t('试行中 · 已使用 {n} / {of} 轮', { n: used.turns, of }) : undefined;
+  if (broke > 0) return t('验证中 · 脚本最近 {n} 轮出错', { n: broke });
+  return used.turns < of ? t('验证中 · 已使用 {n} / {of} 轮', { n: used.turns, of }) : undefined;
 }
 
 /** A sentence that goes on: without the mark it ended with. */
@@ -66,7 +66,7 @@ export function stepTitle(step: GrowthStep): string {
     case 'note': {
       const [first] = step.notes ?? [];
       if (first === undefined) return t('手动修改笔记');
-      const text = step.message.startsWith('the person forgot') ? t('删除笔记：{note}', { note: first.text }) : step.message.startsWith('note.drop (') ? t('停用笔记：{note}', { note: first.text }) : step.message.startsWith('the person put a note back') ? t('恢复笔记：{note}', { note: first.text }) : first.text;
+      const text = step.message.startsWith('the person forgot') ? t('删除笔记：{note}', { note: first.text }) : step.message.startsWith('note.drop (') ? t('裁剪笔记：{note}', { note: first.text }) : step.message.startsWith('the person put a note back') ? t('恢复笔记：{note}', { note: first.text }) : first.text;
       return (step.notes?.length ?? 0) > 1 ? t('{text}，等 {n} 条', { text: open(text), n: step.notes!.length }) : text;
     }
     case 'seed': {
@@ -81,7 +81,7 @@ export function stepTitle(step: GrowthStep): string {
       return step.files.some((file) => file.path.endsWith('/SKILL.md') && madeNow(file)) ? t('新增技能 {name}', { name: step.skill ?? '' }) : t('修改技能 {name}', { name: step.skill ?? '' });
     }
     case 'aside':
-      return step.aside === undefined ? '' : asideTitle(step.aside);
+      return step.aside === undefined ? '' : step.aside.former === undefined ? t('技能 {name} 已自动裁剪', { name: step.aside.skill }) : asideTitle(step.aside);
     case 'schedule':
       return step.offer === undefined ? '' : t('{when}：{task}', { when: everyWords(step.offer.every), task: step.offer.task });
     default:
@@ -123,7 +123,7 @@ export const marked = (words: string, was?: string): string => `${was === undefi
 export function lineWords({ from }: SeedRow): readonly string[] {
   if (from?.ended === undefined) return [];
   const when = dayName(from.ended.at).name;
-  if (from.ended.to !== 'kept') return [t('{when} 提前结束试行，没有比较结果', { when })];
+  if (from.ended.to !== 'kept') return [t('{when} 提前结束验证，没有比较结果', { when })];
   const kept = t('{when} 起保留', { when });
   return from.before === undefined || from.after === undefined ? [kept] : [kept, effectOf(from.before, from.after)];
 }
@@ -156,13 +156,13 @@ export function together(against: readonly AgainstView[]): (AgainstView & { read
 export function endedWords({ ended, before, after, of }: Pick<TrialView, 'ended' | 'before' | 'after' | 'of'>): string | undefined {
   if (ended === undefined || after === undefined) return undefined;
   const n = after.turns;
-  if (ended.to === 'changed') return t('试行到第 {n} 轮时内容被修改，来源不明，使用修改后的内容。', { n });
-  if (ended.to === 'person') return t('试行到第 {n} 轮时手动修改，使用修改后的内容。', { n });
-  if (ended.by === 'person') return n === 0 ? t('尚未使用即手动改回。') : t('试行到第 {n} 轮时手动改回。', { n });
-  const was = before === undefined || before.turns === 0 ? t('试行前没有可比较的对话') : t('试行前 {n} 轮 {bad} 次', { n: before.turns, bad: before.bad });
+  if (ended.to === 'changed') return t('验证到第 {n} 轮时内容被修改，来源不明，使用修改后的内容。', { n });
+  if (ended.to === 'person') return t('验证到第 {n} 轮时手动修改，使用修改后的内容。', { n });
+  if (ended.by === 'person') return n === 0 ? t('尚未使用即手动改回。') : t('验证到第 {n} 轮时手动改回。', { n });
+  const was = before === undefined || before.turns === 0 ? t('验证前没有可比较的对话') : t('验证前 {n} 轮 {bad} 次', { n: before.turns, bad: before.bad });
   const words = { n, bad: after.bad, was };
-  if (ended.to === 'kept') return t('试行 {n} 轮，撤销、停止或纠正 {bad} 次（{was}），已保留。', words);
-  return n < of ? t('试行到第 {n} 轮，撤销、停止或纠正已达 {bad} 次（{was}），次数过多，提前改回。', words) : t('试行 {n} 轮，撤销、停止或纠正 {bad} 次（{was}），次数过多，已改回。', words);
+  if (ended.to === 'kept') return t('验证 {n} 轮，撤销、停止或纠正 {bad} 次（{was}），已保留。', words);
+  return n < of ? t('验证到第 {n} 轮，撤销、停止或纠正已达 {bad} 次（{was}），次数过多，提前改回。', words) : t('验证 {n} 轮，撤销、停止或纠正 {bad} 次（{was}），次数过多，已改回。', words);
 }
 
 /** What came of it: how many turns were undone, stopped or corrected before, and how many since. */

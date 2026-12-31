@@ -276,7 +276,7 @@ export function MemoryHead() {
   if (!(part === 'notes' ? read : part === 'ways' && told)) return null;
   return (
     <span className="head-acts">
-      {part === 'notes' ? <HeadAdd name={t('添加笔记')} act="add" on={adding} onPress={beginNote} /> : <HeadAdd name={t('添加要求')} act="add" on={adding} onPress={() => place.set({ adding: true })} />}
+      {part === 'notes' ? <HeadAdd name={t('添加笔记')} act="add" on={adding} onPress={beginNote} /> : <HeadAdd name={t('添加准则')} act="add" on={adding} onPress={() => place.set({ adding: true })} />}
     </span>
   );
 }
@@ -354,7 +354,7 @@ export function Memory() {
   const options: readonly SectionOf<At>[] = [
     ...PLACES.filter((one) => (one === 'project' ? project !== undefined : one !== 'retired' || (there?.retired.entries.length ?? 0) > 0)).map((one, at) => ({ value: one, name: called(one), ...count(one), ...(at === 0 ? { cap: t('Agent 笔记') } : {}) })),
     { value: 'grown', name: t('进化清单'), cap: t('自进化') },
-    { value: 'ways', name: t('行为准则'), said: trial ? t('试行中|nav') : undefined },
+    { value: 'ways', name: t('行为准则'), said: trial ? t('验证中|nav') : undefined },
     { value: 'keep', name: t('自行学习'), low: learning === undefined || learning === null ? [] : [learning.running !== undefined ? t('正在学习') : learning.on ? t('已开启|learning') : t('已关闭|learning')] },
   ];
   const names = { ways: t('行为准则'), grown: t('进化清单'), keep: tidied ? t('整理结果') : t('自行学习') } as const;

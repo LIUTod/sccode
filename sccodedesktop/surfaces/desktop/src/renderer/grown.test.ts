@@ -9,19 +9,19 @@ describe('the change history, as the person reads it', () => {
   it('each kind of change the host keeps, and a take-back of one', () => {
     expect(grownLine('remember (decision): tabs, not spaces')).toBe('新增决定：tabs, not spaces');
     expect(grownLine('changes found after turn 3 of session 20261217T063759Z-5525')).toBe('第 3 轮后技能或笔记有修改');
-    expect(grownLine('seed on trial: shorter answers')).toBe('开始试行：shorter answers');
-    expect(grownLine('seed trial ended: the old seed is back (2 of 5 turns undone): shorter answers')).toBe('试行结束，已改回（2 of 5 turns undone）：shorter answers');
+    expect(grownLine('seed on trial: shorter answers')).toBe('开始验证：shorter answers');
+    expect(grownLine('seed trial ended: the old seed is back (2 of 5 turns undone): shorter answers')).toBe('验证结束，已改回（2 of 5 turns undone）：shorter answers');
     expect(grownLine('brought in from scream-code: 4 notes, 2 skills')).toBe('从 scream-code 导入 4 条笔记、2 个技能');
     expect(grownLine('the person took back: remember (fact): uses pnpm')).toBe('已撤销：新增事实：uses pnpm');
     expect(grownLine('notes tidied: 1 moved, 2 merged, 0 retired')).toBe('整理笔记：合并 2 条，移动 1 条');
-    expect(grownLine('notes tidied: 0 moved, 0 merged, 1 retired')).toBe('整理笔记：停用 1 条');
+    expect(grownLine('notes tidied: 0 moved, 0 merged, 1 retired')).toBe('整理笔记：裁剪 1 条');
     expect(grownLine('the person forgot (decision): tabs, not spaces')).toBe('删除笔记：tabs, not spaces');
-    expect(grownLine('seed trial ended: the new seed stays (10% before, 5% after): shorter answers')).toBe('试行结束，已保留（10% before, 5% after）：shorter answers');
-    expect(grownLine('the person ended the seed trial, the old seed is back: shorter answers')).toBe('手动结束试行，已改回：shorter answers');
+    expect(grownLine('seed trial ended: the new seed stays (10% before, 5% after): shorter answers')).toBe('验证结束，已保留（10% before, 5% after）：shorter answers');
+    expect(grownLine('the person ended the seed trial, the old seed is back: shorter answers')).toBe('手动结束验证，已改回：shorter answers');
     expect(grownLine('changes found before turn 4 of session 20261217T063759Z-5525')).toBe('第 4 轮前的手动修改');
     expect(grownLine('the person installed the skill review (from https://example.com/a/b.git)')).toBe('安装技能 review（来自 https://example.com/a/b.git）');
     expect(grownLine('the person removed the skill review')).toBe('移除技能 review');
-    expect(grownLine('the person turned off the skill review')).toBe('停用技能 review');
+    expect(grownLine('the person turned off the skill review')).toBe('裁剪技能 review');
     expect(grownLine('the person turned on the skill review')).toBe('启用技能 review');
     expect(grownLine('changes found before the person changed a skill')).toBe('修改技能前手动修改的内容');
     expect(grownLine('changes found before the person changed a note')).toBe('修改笔记前手动修改的内容');
@@ -30,7 +30,7 @@ describe('the change history, as the person reads it', () => {
     expect(grownLine('changes made in turn 3 of session 20261217T063759Z-5525')).toBe('第 3 轮中 Agent 修改了技能');
     expect(grownLine('changes found during turn 3 of session 20261217T063759Z-5525')).toBe('第 3 轮期间技能或笔记有修改');
     expect(grownLine('the seed was found changed after turn 3 of session 20261217T063759Z-5525')).toBe('第 3 轮后行为准则有修改');
-    expect(grownLine('seed trial ended: the seed was found changed after turn 3 of session s, and stands (shorter answers)')).toBe('试行结束：第 3 轮后内容被修改，使用修改后的内容');
+    expect(grownLine('seed trial ended: the seed was found changed after turn 3 of session s, and stands (shorter answers)')).toBe('验证结束：第 3 轮后内容被修改，使用修改后的内容');
     expect(grownLine('changes found before a skill was put back')).toBe('恢复技能前手动修改的内容');
     expect(grownLine('the person put back the skill release notes')).toBe('恢复技能 release notes');
     expect(grownLine('the skill review is back as it was before: its scripts did not work in 3 turns in a row')).toBe('技能 review 已恢复到之前的版本');

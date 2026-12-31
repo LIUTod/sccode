@@ -36,10 +36,10 @@ function Trial({ trial }: { readonly trial: TrialView }) {
   const alone = others.length > 0 ? undefined : only === undefined ? trial.why : only.put;
   const rests = trial.lines.some((line) => (line.notes?.length ?? 0) > 0);
   return (
-    <section className="g-trial" data-trial={trial.id} aria-label={t('试行中的要求')}>
+    <section className="g-trial" data-trial={trial.id} aria-label={t('验证中的准则')}>
       <header>
         <p className="g-on">
-          {t('试行中 · 第 {n} 轮，满 {of} 轮后决定是否保留', { n: trial.after?.turns ?? 0, of: trial.of })}
+          {t('验证中 · 第 {n} 轮，满 {of} 轮后决定是否保留', { n: trial.after?.turns ?? 0, of: trial.of })}
           <small>{t('{when} 起', { when: amid(dayAndTime(trial.at)) })}</small>
         </p>
         <button type="button" className="btn quiet small" data-act="end-trial" disabled={busy !== undefined} onClick={() => void endTrial()}>
@@ -65,10 +65,10 @@ function Trial({ trial }: { readonly trial: TrialView }) {
           <Icon name="right" />
           {t('比较方法')}
         </summary>
-        {trial.before === undefined || trial.after === undefined ? null : <Numbers before={trial.before} after={trial.after} names={[t('试行前'), t('试行中')]} />}
+        {trial.before === undefined || trial.after === undefined ? null : <Numbers before={trial.before} after={trial.after} names={[t('验证前'), t('验证中')]} />}
         <Against against={trial.against} />
         <p className="muted small">
-          {t('试行满 {of} 轮后，与试行前的 {of} 轮比较：撤销、停止和纠正平均每 10 轮多出 1 次以上则改回，否则保留。连续发生的计为 1 次。', { of: trial.of })}
+          {t('验证满 {of} 轮后，与验证前的 {of} 轮比较：撤销、停止和纠正平均每 10 轮多出 1 次以上则改回，否则保留。连续发生的计为 1 次。', { of: trial.of })}
           {t('较小的变化无法识别；少数没有影响的修改也可能被改回。')}
           {trial.tokens === undefined ? '' : costWords(trial.tokens)}
         </p>
@@ -100,7 +100,7 @@ function Writing({ was, trial, onKeep, onLeave }: { readonly was?: string; reado
         ref={box}
         rows={1}
         value={text}
-        aria-label={was === undefined ? t('添加要求') : t('编辑要求')}
+        aria-label={was === undefined ? t('添加准则') : t('编辑准则')}
         aria-invalid={problem !== undefined}
         placeholder={t('例如：先说结论，再说依据')}
         onChange={(event) => (setText(event.target.value), setProblem(undefined))}
@@ -116,7 +116,7 @@ function Writing({ was, trial, onKeep, onLeave }: { readonly was?: string; reado
         }}
       />
       <div className="mem-foot">
-        {problem === undefined ? <small>{trial ? t('保存后试行结束，试行中的要求保留。') : null}</small> : <small className="bad" role="alert">{problem}</small>}
+        {problem === undefined ? <small>{trial ? t('保存后验证结束，验证中的准则保留。') : null}</small> : <small className="bad" role="alert">{problem}</small>}
         <button type="button" className="btn quiet small" onClick={onLeave}>
           {t('取消')}
         </button>
@@ -272,7 +272,7 @@ function Using({ view, adding, onAdded }: { readonly view: GrowthView; readonly 
         />
       ) : null}
       {lines.length === 0 && gone === undefined ? (
-        adding ? null : <p className="part-none">{trial ? t('除试行中的要求外，暂无其他内容。') : t('暂无内容。可手动添加，也会根据对话中的纠正自动生成。')}</p>
+        adding ? null : <p className="part-none">{trial ? t('除验证中的准则外，暂无其他内容。') : t('暂无内容。可手动添加，也会根据对话中的纠正自动生成。')}</p>
       ) : (
         <ul className="way-list" ref={list} aria-label={t('使用中|way')}>
           {under < 0 ? [...shown.map(line), Gone] : [...shown.slice(0, under).map(line), Gone, ...shown.slice(under).map(line)]}
@@ -285,7 +285,7 @@ function Using({ view, adding, onAdded }: { readonly view: GrowthView; readonly 
         </button>
       )}
       {asking === undefined ? null : (
-        <Confirm at={asking.at} title={t('删除「{line}」？', { line: plain(asking.row.text) })} text={t('删除后试行结束，试行中的要求保留。')} yes={t('删除')} onClose={() => setAsking(undefined)} onYes={() => void out(asking.row)} />
+        <Confirm at={asking.at} title={t('删除「{line}」？', { line: plain(asking.row.text) })} text={t('删除后验证结束，验证中的准则保留。')} yes={t('删除')} onClose={() => setAsking(undefined)} onYes={() => void out(asking.row)} />
       )}
     </Part>
   );
@@ -301,7 +301,7 @@ function waiting({ drafting }: GrowthView): string | undefined {
     case 'today':
       return t('每天最多更新一次');
     case 'trial':
-      return t('当前试行结束后更新');
+      return t('当前验证结束后更新');
     case 'turns':
       return t('满 {of} 轮对话后开始，现有 {turns} 轮', { turns: drafting.turns, of: drafting.turnsOf });
     case 'tried':
@@ -318,7 +318,7 @@ function Coming({ view }: { readonly view: GrowthView }) {
   const { last } = drafting;
   const waits = waiting(view);
   return (
-    <Part name={t('下一次更新')} note={t('根据纠正和决定更新，试行 {n} 轮后保留或改回', { n: drafting.turnsOf })}>
+    <Part name={t('下一次更新')} note={t('根据纠正和决定更新，验证 {n} 轮后保留或改回', { n: drafting.turnsOf })}>
       {drafting.state === 'stopped' ? (
         <div className="g-drafting" data-state="stopped">
           <div className="g-row">
@@ -366,11 +366,11 @@ function Coming({ view }: { readonly view: GrowthView }) {
       )}
       {ended?.ended === undefined ? null : (
         <div className="g-last" data-ended={ended.ended.to}>
-          <span>{t('上次试行')}</span>
+          <span>{t('上次验证')}</span>
           <small>
             {dayAndTime(ended.ended.at)}
             {ended.lines.flatMap(({ put }) => (put === undefined ? [] : [<Fragment key={put}> · <Told text={plain(put)} /></Fragment>])).slice(0, 1)}
-            {` · ${endedWords(ended) ?? t('试行已结束')}`}
+            {` · ${endedWords(ended) ?? t('验证已结束')}`}
           </small>
         </div>
       )}
@@ -378,7 +378,7 @@ function Coming({ view }: { readonly view: GrowthView }) {
         <div className="g-last">
           <span>{t('上次更新')}</span>
           <small>
-            <Told text={last.refused === undefined ? t('{when} · 已试行 · {n} token', { when: dayAndTime(last.at), n: tokens(last.tokens) }) : t('{when} · 未采用：{why} · {n} token', { when: dayAndTime(last.at), why: refusedWords(last.refused), n: tokens(last.tokens) })} />
+            <Told text={last.refused === undefined ? t('{when} · 已开始验证 · {n} token', { when: dayAndTime(last.at), n: tokens(last.tokens) }) : t('{when} · 未采用：{why} · {n} token', { when: dayAndTime(last.at), why: refusedWords(last.refused), n: tokens(last.tokens) })} />
           </small>
         </div>
       )}

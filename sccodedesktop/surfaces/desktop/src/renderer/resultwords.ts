@@ -178,7 +178,7 @@ const WHOLE: readonly Known[] = [
   [/^Member (.+) is not working\.$/, (found) => t('成员 {name} 未在运行', { name: found[1]! })],
   [/^Stopping member (.+); /, (found) => t('正在停止成员 {name}', { name: found[1]! })],
   [/^This session has given no tasks to members\.$/, () => t('本会话没有成员')],
-  [/^The new seed is on trial from now: after (\d+) turns /, (found) => t('新的行为准则开始试行，{n} 轮后决定是否保留', { n: found[1]! })],
+  [/^The new seed is on trial from now: after (\d+) turns /, (found) => t('新的行为准则开始验证，{n} 轮后决定是否保留', { n: found[1]! })],
 ];
 
 /** A task a member was not given; elsewhere the same words are of a file the browser was not given. */

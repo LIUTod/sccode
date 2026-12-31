@@ -45,11 +45,11 @@ function sort(step: GrowthStep): string {
 function standing(step: GrowthStep): string | undefined {
   const { trial } = step;
   if (step.kind === 'began' || step.kind === 'stopped') return undefined;
-  if (step.back !== undefined) return trial?.ended?.to === 'back' ? (trial.ended.by === 'person' ? t('已手动改回') : t('试行后未保留，已改回')) : step.kind === 'aside' ? t('已恢复使用') : t('已撤销|step');
+  if (step.back !== undefined) return trial?.ended?.to === 'back' ? (trial.ended.by === 'person' ? t('已手动改回') : t('验证后未保留，已改回')) : step.kind === 'aside' ? t('已恢复使用') : t('已撤销|step');
   if (step.kind === 'note' && step.by === 'app') return t('自动记录|tag');
   if (trial === undefined) return foundWhen(step);
-  if (trial.ended === undefined) return t('试行中，第 {n} / {of} 轮', { n: trial.after?.turns ?? 0, of: trial.of });
-  return trial.ended.to === 'kept' ? t('试行后保留') : trial.ended.to === 'changed' ? t('试行期间内容被修改') : t('试行期间手动修改');
+  if (trial.ended === undefined) return t('验证中，第 {n} / {of} 轮', { n: trial.after?.turns ?? 0, of: trial.of });
+  return trial.ended.to === 'kept' ? t('验证后保留') : trial.ended.to === 'changed' ? t('验证期间内容被修改') : t('验证期间手动修改');
 }
 
 /** The way back from a step, or back to it. */
@@ -139,7 +139,7 @@ function Detail({ step }: { readonly step: GrowthStep }) {
     if (trial.lines.length > 0) parts.push(<SeedChanges key="lines" trial={trial} />);
     else parts.push(<Files key="files" step={step} />);
     if (ended !== undefined) parts.push(<p key="ended">{ended}</p>);
-    if (trial.before !== undefined && trial.after !== undefined) parts.push(<Numbers key="numbers" before={trial.before} after={trial.after} names={[t('试行前'), trial.ended === undefined ? t('试行中') : t('试行期间')]} />, <Against key="against" against={trial.against} />);
+    if (trial.before !== undefined && trial.after !== undefined) parts.push(<Numbers key="numbers" before={trial.before} after={trial.after} names={[t('验证前'), trial.ended === undefined ? t('验证中') : t('验证期间')]} />, <Against key="against" against={trial.against} />);
     if (trial.tokens !== undefined)
       parts.push(
         <p key="cost" className="muted small">
@@ -235,14 +235,14 @@ function Learnt({ view, steps, more }: { readonly view: GrowthView; readonly ste
   const { lines, tried, back } = learnt(view, steps);
   const noted = kept === undefined || kept === null ? undefined : [kept.person, kept.self, kept.project].reduce((sum, one) => sum + (one?.entries.length ?? 0), 0);
   const figures: readonly (readonly [name: string, count: string, beside?: string])[] = [
-    view.trial === undefined ? [t('行为准则'), String(lines)] : [t('行为准则'), String(lines), tried === 0 ? t('试行中') : t('{n} 条试行中', { n: tried })],
+    view.trial === undefined ? [t('行为准则'), String(lines)] : [t('行为准则'), String(lines), tried === 0 ? t('验证中') : t('{n} 条验证中', { n: tried })],
     ...(noted === undefined ? [] : [[t('Agent 笔记'), String(noted)] as const]),
     ...(view.drafting.state === 'going' ? [[t('Agent 编写的技能'), String(view.skills.length)] as const] : []),
-    [t('试行后未保留'), more ? `${String(back)}+` : String(back)],
+    [t('验证后未保留'), more ? `${String(back)}+` : String(back)],
   ];
   return (
     <section className="l-sum" aria-label={t('自进化')}>
-      <p>{t('sccode 从对话中的要求、决定和纠正中学习，用于以后的会话。来自对话的条目注明原话；试行得出结果后，注明撤销、停止、纠正的次数变化。')}</p>
+      <p>{t('sccode 从对话中的要求、决定和纠正中学习，用于以后的会话。来自对话的条目注明原话；验证得出结果后，注明撤销、停止、纠正的次数变化。')}</p>
       <dl>
         {figures.map(([name, count, beside]) => (
           <div key={name}>

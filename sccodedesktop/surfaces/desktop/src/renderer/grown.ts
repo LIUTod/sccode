@@ -35,10 +35,10 @@ export function grownLine(message: string): string {
   if ((found = match(/^the skill (.+?) is back as it was before: /)) !== null) return t('技能 {name} 已恢复到之前的版本', { name: found[1]! });
   if ((found = match(/^the person installed the skill (.*?) \(from (.*)\)$/)) !== null) return t('安装技能 {name}（来自 {where}）', { name: found[1]!, where: found[2]! });
   if ((found = match(/^the person removed the skill (.*)$/)) !== null) return t('移除技能 {name}', { name: found[1]! });
-  if ((found = match(/^the person turned (on|off) the skill (.*)$/)) !== null) return found[1] === 'on' ? t('启用技能 {name}', { name: found[2]! }) : t('停用技能 {name}', { name: found[2]! });
+  if ((found = match(/^the person turned (on|off) the skill (.*)$/)) !== null) return found[1] === 'on' ? t('启用技能 {name}', { name: found[2]! }) : t('裁剪技能 {name}', { name: found[2]! });
   if (first === 'changes found before taking one back') return t('撤销前手动修改的内容');
-  if (first === 'changes found before a seed trial') return t('试行前手动修改的内容');
-  if (first === 'changes found before a seed trial ended') return t('试行结束前手动修改的内容');
+  if (first === 'changes found before a seed trial') return t('验证前手动修改的内容');
+  if (first === 'changes found before a seed trial ended') return t('验证结束前手动修改的内容');
   if (first === 'changes found before the notes were tidied') return t('整理笔记前手动修改的内容');
   if (first === 'changes found before the person changed a note' || first === 'changes found before a note was taken out' || first === 'changes found before a note was let go') return t('修改笔记前手动修改的内容');
   if (first === 'changes found before notes and skills were brought in') return t('导入前手动修改的内容');
@@ -47,18 +47,18 @@ export function grownLine(message: string): string {
   if (first === 'the home as it began') return t('开始使用|step');
   if (first === 'the person changed the seed') return t('手动修改行为准则');
   if ((found = match(/^the person forgot \(\w+\): (.*)$/)) !== null) return t('删除笔记：{note}', { note: found[1]! });
-  if ((found = match(/^note\.drop \(\w+\): (.*) \(.*\)$/)) !== null) return t('停用笔记：{note}', { note: found[1]! });
+  if ((found = match(/^note\.drop \(\w+\): (.*) \(.*\)$/)) !== null) return t('裁剪笔记：{note}', { note: found[1]! });
   if ((found = match(/^notes tidied: (\d+) moved, (\d+) merged, (\d+) retired$/)) !== null) {
     const [moved, merged, retired] = [Number(found[1]), Number(found[2]), Number(found[3])] as const;
-    return t('整理笔记：{done}', { done: tidyCounts({ merged, moved, retired }) });
+    return t('整理笔记：{done}', { done: tidyCounts({ merged, moved, retired }, true) });
   }
-  if ((found = match(/^seed on trial: (.*)$/)) !== null) return t('开始试行：{change}', { change: found[1]! });
+  if ((found = match(/^seed on trial: (.*)$/)) !== null) return t('开始验证：{change}', { change: found[1]! });
   if ((found = match(/^the seed was found changed after turn (\d+) of session \S+$/)) !== null) return t('第 {n} 轮后行为准则有修改', { n: found[1]! });
-  if ((found = match(/^seed trial ended: the seed was found changed after turn (\d+) /)) !== null) return t('试行结束：第 {n} 轮后内容被修改，使用修改后的内容', { n: found[1]! });
-  if (first.startsWith('seed trial ended: the person changed the seed')) return t('试行结束：使用手动修改后的内容');
-  if ((found = match(/^seed trial ended: the new seed stays \((.*?)\): (.*)$/)) !== null) return t('试行结束，已保留（{why}）：{change}', { why: found[1]!, change: found[2]! });
-  if ((found = match(/^the person ended the seed trial, the old seed is back: (.*)$/)) !== null) return t('手动结束试行，已改回：{change}', { change: found[1]! });
-  if ((found = match(/^seed trial ended: the old seed is back \((.*?)\): (.*)$/)) !== null) return t('试行结束，已改回（{why}）：{change}', { why: found[1]!, change: found[2]! });
+  if ((found = match(/^seed trial ended: the seed was found changed after turn (\d+) /)) !== null) return t('验证结束：第 {n} 轮后内容被修改，使用修改后的内容', { n: found[1]! });
+  if (first.startsWith('seed trial ended: the person changed the seed')) return t('验证结束：使用手动修改后的内容');
+  if ((found = match(/^seed trial ended: the new seed stays \((.*?)\): (.*)$/)) !== null) return t('验证结束，已保留（{why}）：{change}', { why: found[1]!, change: found[2]! });
+  if ((found = match(/^the person ended the seed trial, the old seed is back: (.*)$/)) !== null) return t('手动结束验证，已改回：{change}', { change: found[1]! });
+  if ((found = match(/^seed trial ended: the old seed is back \((.*?)\): (.*)$/)) !== null) return t('验证结束，已改回（{why}）：{change}', { why: found[1]!, change: found[2]! });
   if ((found = match(/^brought in from scream-code: (\d+) notes, (\d+) skills$/)) !== null) return t('从 scream-code 导入 {notes} 条笔记、{skills} 个技能', { notes: Number(found[1]!), skills: Number(found[2]!) });
   return first;
 }

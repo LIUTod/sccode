@@ -45,7 +45,7 @@ const linesIn = (one: Element | null): number => {
  */
 export const walk: AreaWalk = {
   titles: {
-    'growth-bench': '工作台：試行中的長期要求，和一條從習慣提議的定時任務',
+    'growth-bench': '工作台：驗證中的行為準則，和一條從習慣提議的定時任務',
     'growth-only-decisions': '試用中不要人決定，不在工作台上；要決定的建議在',
     'growth-bench-skills': '最近停用或退回的技能各一行，寫著原因；九天前的不再列出',
     'growth-rows': '工作台每個列表的字從標題的左邊起，點在字前面，行尾對齊、行高一樣',
@@ -58,7 +58,7 @@ export const walk: AreaWalk = {
     'growth-offer-taken': '點「设为定时任务」：原地確認，任務真的在',
     'growth-scheduled': '宿主裡多了一個定時任務',
     'growth-next': '「接下来」裡有了它',
-    'growth-ways': '記憶 · 長期要求：試行中的一條一塊，兩排點就是進度；在用的逐行；下一次更新',
+    'growth-ways': '記憶 · 長期要求：驗證中的一條一塊，兩排點就是進度；在用的逐行；下一次更新',
     'ways-aligned': '一列字從一條線開始，右邊對齊，一行的字同一基線',
     'ways-plain': '一眼看得過來：部分、主按鈕、圖標按鈕、能按的不超過數',
     'growth-ways-lines': '寫著新加的一行和它憑的原話',
@@ -75,7 +75,7 @@ export const walk: AreaWalk = {
     'way-asked': 'Esc 放棄剛才的編輯，窗口還在，文件沒動；問的時候試用還在',
     'growth-way-out': '刪除一行：留在原處，可以撤銷',
     'way-out': '文件裡沒有那一行了，焦點在「撤销」',
-    'growth-way-ended': '試用結束了：「上次试行」寫著是哪一條、到第幾輪、為什麼',
+    'growth-way-ended': '試用結束了：「上次验证」寫著是哪一條、到第幾輪、為什麼',
     'way-ended': '上面那一塊沒了，下面有一行說結束的原因；試用中的那一行還在用',
     'growth-way-changed': 'Enter 存下：下面寫著原來是什麼，可以撤銷；沒有試用時不提試用',
     'way-changed': '文件裡是新的字，別的行沒動',
@@ -109,8 +109,8 @@ export const walk: AreaWalk = {
     'growth-aside-open': '五輪都列著',
     'growth-line': '變更記錄：一條時間線，每步是什麼、起頭的原話、試用怎樣',
     'growth-line-kinds': '試用、技能、筆記、整理、開始使用都在',
-    'growth-line-kept': '有「试行后保留」和前後的比例',
-    'growth-line-back': '有「试行后未保留，已改回」，淡下去',
+    'growth-line-kept': '有「验证后保留」和前後的比例',
+    'growth-line-back': '有「验证后未保留，已改回」，淡下去',
     'growth-line-began': '最早的一步是「开始使用」',
     'growth-step': '點開被恢復的一步：改了什麼、兩邊的數字、計入的是哪幾輪、花了多少',
     'growth-step-open': '點開了，數字表和計入的輪次都在',
@@ -215,7 +215,7 @@ export const walk: AreaWalk = {
     await until(() => present('.g-trial .g-turns'), 5000);
     await step('growth-ways', [
       ['growth-ways-lines', () => text('.g-trial .g-what').includes('先说结论，再说依据。') && text('.g-trial').includes('「以后先说结论，再说依据」')],
-      ['growth-ways-sofar', () => /试行后的 \d+ 轮中，撤销、停止或纠正 \d+ 次/.test(document.querySelector('.g-sides')?.getAttribute('aria-label') ?? '') && dots(0, '*') === 30 && bad(0) > 0 && dots(0, 'button') >= bad(0) && dots(1, 'button') >= bad(1) && document.querySelector<HTMLDetailsElement>('.g-how')?.open === false],
+      ['growth-ways-sofar', () => /验证开始后的 \d+ 轮中，撤销、停止或纠正 \d+ 次/.test(document.querySelector('.g-sides')?.getAttribute('aria-label') ?? '') && dots(0, '*') === 30 && bad(0) > 0 && dots(0, 'button') >= bad(0) && dots(1, 'button') >= bad(1) && document.querySelector<HTMLDetailsElement>('.g-how')?.open === false],
       ['growth-ways-numbers', () => document.querySelectorAll('.g-trial .g-numbers tbody tr').length === 2],
       ['ways-aligned', () => aligned('.panel')],
       ['ways-plain', () => plain('memory, ways')],
@@ -257,7 +257,7 @@ export const walk: AreaWalk = {
     showPart('skills');
     await until(() => row('price-table') !== null, 8000);
     await step('growth-skills', [
-      ['growth-skills-states', () => said('rename-photos').startsWith('已自动停用：脚本连续 3 轮出错') && said('price-table').startsWith('已恢复到之前的版本') && said('week-report').startsWith('试行中') && row('rename-photos')?.classList.contains('off') === true],
+      ['growth-skills-states', () => said('rename-photos').startsWith('已自动停用：脚本连续 3 轮出错') && said('price-table').startsWith('已恢复到之前的版本') && said('week-report').startsWith('验证中') && row('rename-photos')?.classList.contains('off') === true],
     ]);
     await pick('rename-photos');
     await until(() => shown()?.querySelector('[data-act="again"]') != null, 5000);
@@ -349,16 +349,16 @@ export const walk: AreaWalk = {
     await backTo(() => false);
     await step('growth-line', [
       ['growth-line-kinds', () => ['seed', 'skill', 'note', 'tidy', 'aside', 'schedule', 'began'].every((kind) => stepOf(kind) !== undefined)],
-      ['growth-line-kept', () => stepOf('seed', '试行后保留 · 撤销、停止、纠正：每 30 轮 3 次 → 1 次') !== undefined],
-      ['growth-line-back', () => stepOf('seed', '试行后未保留，已改回')?.classList.contains('back') === true],
+      ['growth-line-kept', () => stepOf('seed', '验证后保留 · 撤销、停止、纠正：每 30 轮 3 次 → 1 次') !== undefined],
+      ['growth-line-back', () => stepOf('seed', '验证后未保留，已改回')?.classList.contains('back') === true],
       ['growth-code', () => stepOf('note', 'GET /orders')?.querySelector('code.told') != null && !text('.g-line').includes('`')],
       ['growth-line-began', () => steps().at(-1)?.dataset['kind'] === 'began'],
     ]);
-    await open(stepOf('seed', '试行后未保留，已改回'));
+    await open(stepOf('seed', '验证后未保留，已改回'));
     await step('growth-step', [
       ['growth-step-open', () => present('.g-detail .g-numbers') && document.querySelectorAll('.g-detail .g-against li').length === 6],
       ['growth-step-same', () => text('.g-detail .g-against').includes('写出改动的文件撤销再检查一遍撤销、停止（与上一轮合计 1 次）')],
-      ['growth-step-why', () => /试行到第 10 轮，撤销、停止或纠正已达 5 次.*提前改回/.test(text('.g-detail'))],
+      ['growth-step-why', () => /验证到第 10 轮，撤销、停止或纠正已达 5 次.*提前改回/.test(text('.g-detail'))],
     ]);
     await open(stepOf('skill', 'release-notes'));
     await step('growth-skill', [['growth-skill-diff', () => text('.g-detail .diff').includes('按新增、修复、变更分组')]]);
@@ -447,7 +447,7 @@ export const walk: AreaWalk = {
     press('Escape');
     await until(() => !present('.panel'), 3000);
     await line();
-    await open(stepOf('seed', '试行后未保留，已改回'));
+    await open(stepOf('seed', '验证后未保留，已改回'));
     await step('growth-light', []);
     await sizeTo(480);
     await step('growth-narrow-line', [['growth-narrow-fits', fits]]);
@@ -490,7 +490,7 @@ export const walk: AreaWalk = {
     actOf('修改 3 个以上文件前', 'edit');
     await until(() => present('.way .mem-edit textarea'), 3000);
     await step('growth-way-writing', [
-      ['way-writing', () => document.activeElement?.matches('.way .mem-edit textarea') === true && (document.activeElement as HTMLTextAreaElement).value.startsWith('修改 3 个以上文件前') && text('.way .mem-foot').includes('保存后试行结束')],
+      ['way-writing', () => document.activeElement?.matches('.way .mem-edit textarea') === true && (document.activeElement as HTMLTextAreaElement).value.startsWith('修改 3 个以上文件前') && text('.way .mem-foot').includes('保存后验证结束')],
       ['way-trial', () => above.includes('回答的第一句是结论') && !listed.includes('回答的第一句是结论')],
       ['ways-aligned', () => aligned('.panel')],
     ]);
@@ -499,19 +499,19 @@ export const walk: AreaWalk = {
     const kept = present('.panel') && (await seed()) === whole;
     actOf('修改 3 个以上文件前', 'out');
     await until(() => present('.confirm'), 3000);
-    await step('growth-way-asked', [['way-asked', () => kept && text('.confirm').includes('删除后试行结束') && present('.g-trial')]]);
+    await step('growth-way-asked', [['way-asked', () => kept && text('.confirm').includes('删除后验证结束') && present('.g-trial')]]);
     click('.confirm [data-act="yes"]');
     await until(() => present('.way.gone'), 5000);
     const without = await seed();
     await step('growth-way-out', [['way-out', () => !without.includes('修改 3 个以上文件前') && (document.activeElement as HTMLElement | null)?.dataset['act'] === 'back' && text('.way.gone').includes('修改 3 个以上文件前')], ['ways-aligned', () => aligned('.panel')]]);
     document.querySelector('.panel [data-ended]')?.scrollIntoView({ block: 'center' });
-    await step('growth-way-ended', [['way-ended', () => !present('.g-trial') && /上次试行.*回答的第一句是结论.*试行到第 \d+ 轮时手动修改/.test(text('[data-ended="person"]')) && without.includes('回答的第一句是结论')], ['ways-aligned', () => aligned('.panel')]]);
+    await step('growth-way-ended', [['way-ended', () => !present('.g-trial') && /上次验证.*回答的第一句是结论.*验证到第 \d+ 轮时手动修改/.test(text('[data-ended="person"]')) && without.includes('回答的第一句是结论')], ['ways-aligned', () => aligned('.panel')]]);
     actOf('修改 3 个以上文件前', 'back');
     await until(() => !present('.way.gone'), 5000);
     const once = await seed();
     actOf('修改 3 个以上文件前', 'edit');
     await until(() => present('.way .mem-edit textarea'), 3000);
-    const silent = text('.way .mem-foot').includes('试行');
+    const silent = text('.way .mem-foot').includes('验证');
     setField('.way .mem-edit textarea', '修改 5 个以上文件前，先列出文件');
     enter();
     await until(() => wayOf('修改 5 个以上文件前')?.querySelector('[data-act="back"]') != null, 5000);
