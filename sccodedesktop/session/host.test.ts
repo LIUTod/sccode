@@ -317,6 +317,23 @@ describe('a session through the host', () => {
     expect((await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', session })).carried).toBeUndefined();
   });
 
+  it('a fork of a session that is not open has the leave its record keeps, that for a server too', async () => {
+    const { ask, project, notices, home } = setup([said('One.')]);
+    await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+    const { session } = await ask<Extract<Response, { lines: unknown }>>({ kind: 'open', project });
+    await ask({ kind: 'send', session, text: 'first' });
+    await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
+    await ask({ kind: 'close', session });
+    // The second as a version before wrote it.
+    const kept = [{ allow: 'run-on', command: 'pm2 restart', on: 'web-1' }, { allow: 'run', command: 'pm2 reload', on: 'web-1' }, { allow: 'run', command: 'npm test' }];
+    const writer = openWriter(home, session);
+    writer.append({ kind: 'set', at: new Date().toISOString(), what: 'allowed', to: kept, by: 'person' });
+    writer.close();
+    const { forked } = await ask<Extract<Response, { forked: unknown }>>({ kind: 'fork', session, turn: 1 });
+    expect(await ask({ kind: 'session-rules', session: forked })).toMatchObject({ allowed: [{ session: forked, rules: kept.map((one) => ({ ...one, allow: 'run' })) }] });
+    expect(readRecord(sessionFolder(home, forked)).lines.findLast((line) => line.kind === 'set' && line.what === 'allowed')).toMatchObject({ to: [kept[0], { ...kept[1], allow: 'run-on' }, kept[2]] });
+  });
+
   it('a fork begins with the model, the thinking and the permission its session has now, whatever turn it is cut at, and its own record says them', async () => {
     const { ask, project, notices, home } = setup([said('One.'), said('Two.')]);
     await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' }, other: { protocol: 'anthropic', model: 'n' } } } });

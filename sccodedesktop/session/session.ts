@@ -11,7 +11,7 @@ import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, thereIn, type ToolDeclaration, type Read, type SessionFact, type ShownPage, type SnapshotFact } from '@sccode/home/format';
-import { farAt, homeModels, mend, openHistory, openWriter, readRecord, rulesNow, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
+import { farAt, homeModels, mend, openHistory, openWriter, readRecord, ruleKept, rulesNow, rulesOfRecord, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
 import { badArguments, browserHands, Browsing, carryingHands, defaultShell, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, type SearchSetup, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
@@ -766,11 +766,11 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   let unseen = new Set<string>(writer.lines().slice(writer.lines().findLastIndex((line) => line.kind === 'set' && line.what === 'model') + 1).flatMap((line) => (line.kind === 'model' && line.standIn === undefined && (line.asked ?? speaking) === speaking ? (line.unseen ?? []) : []).map((one) => one.path)));
   let budget = (settings['budget'] ?? undefined) as { tokens: number; from: number } | undefined;
   /** Rules the person said hold for this session ("for this session"), kept in the record (`set allowed`). */
-  let allowed: readonly Rule[] = Array.isArray(settings['allowed']) ? (settings['allowed'] as Rule[]) : [];
+  let allowed: readonly Rule[] = rulesOfRecord(settings['allowed']);
   if (setup.begins !== undefined) {
     ({ mode, allowed } = setup.begins);
     write({ kind: 'set', what: 'permission', to: mode, by: 'person' });
-    write({ kind: 'set', what: 'allowed', to: allowed, by: 'person' });
+    write({ kind: 'set', what: 'allowed', to: allowed.map(ruleKept), by: 'person' });
   }
   /** The goal (`goal.ts`), if any; one set while a turn runs, begun when it ends; the model's word on it, written then. */
   let goal: Goal | undefined = goalOf(settings['goal']);
@@ -3027,14 +3027,14 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     },
     allow(rule) {
       allowed = [...allowed, rule];
-      set('allowed', allowed);
+      set('allowed', allowed.map(ruleKept));
     },
     allowed: () => allowed,
     disallow(rule) {
       const left = allowed.filter((one) => !isDeepStrictEqual(one, rule));
       if (left.length === allowed.length) return false;
       allowed = left;
-      set('allowed', allowed);
+      set('allowed', allowed.map(ruleKept));
       return true;
     },
     setBudget(tokens) {

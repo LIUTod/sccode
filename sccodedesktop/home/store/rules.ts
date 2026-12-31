@@ -39,11 +39,18 @@ export type Rule = ({ readonly allow: RuleKind; readonly deny?: never } | { read
 const file = (home: Home): string => join(home.root, 'rules.json');
 
 /**
- * How an allow for a server is written in the file: under a name that a version without servers does not know, and so
- * does not use. As a `run` it would read it as leave for the same command on this computer.
+ * How an allow for a server is written, in the file and in the record of a session: under a name that a version without
+ * servers does not know, and so does not use. As a `run` it would read it as leave for the same command on this computer.
  */
 const ON_SERVER = 'run-on';
-const asWritten = (rule: Rule): unknown => (rule.allow === 'run' && rule.on !== undefined ? { ...rule, allow: ON_SERVER } : rule);
+export const ruleKept = (rule: Rule): unknown => (rule.allow === 'run' && rule.on !== undefined ? { ...rule, allow: ON_SERVER } : rule);
+/** An entry with the name rules go by here; one that says no server stays what it is, and is used for nothing. */
+function asRule(entry: unknown): unknown {
+  const { allow, on } = (entry ?? {}) as Record<string, unknown>;
+  return allow === ON_SERVER && typeof on === 'string' && on !== '' ? { ...(entry as object), allow: 'run' } : entry;
+}
+/** The rules a session's record keeps for it (`set allowed`). */
+export const rulesOfRecord = (kept: unknown): readonly Rule[] => (Array.isArray(kept) ? (kept.map(asRule) as Rule[]) : []);
 
 /** An entry of the file that cannot be used: its place there, from 1, and why. */
 export interface BadRule {
@@ -95,9 +102,9 @@ export function readRules(home: Home): readonly Rule[] {
 
 /** An entry as a rule, or what is wrong with it. */
 function ruleIn(entry: unknown): Rule | string {
-  const rule = (entry ?? {}) as Record<string, unknown>;
+  const rule = (asRule(entry) ?? {}) as Record<string, unknown>;
   if ((rule['allow'] === undefined) === (rule['deny'] === undefined)) return 'it is either allow or deny, not both or neither';
-  if (rule['allow'] === ON_SERVER) return typeof rule['on'] !== 'string' || rule['on'] === '' ? 'it needs the server it is about' : ruleIn({ ...rule, allow: 'run' });
+  if (rule['allow'] === ON_SERVER) return 'it needs the server it is about';
   const kind = (rule['allow'] ?? rule['deny']) as RuleKind;
   if (!KINDS.includes(kind)) return `${String(kind)} is not one of ${KINDS.join(', ')}`;
   if (kind === 'run' && (typeof rule['command'] !== 'string' || rule['command'].trim() === '')) return 'it needs the command it is about';
@@ -127,7 +134,7 @@ export function addRule(home: Home, rule: Rule, at?: number): boolean {
   if (entries.some((one) => typeof one.rule !== 'string' && same(one.rule, rule))) return false;
   const usable = entries.flatMap((one, place) => (typeof one.rule === 'string' ? [] : [place]));
   const place = usable[Math.max(0, at ?? entries.length)] ?? entries.length;
-  writeRules(home, whole, entries.map(({ raw }) => raw).toSpliced(place, 0, asWritten(rule)));
+  writeRules(home, whole, entries.map(({ raw }) => raw).toSpliced(place, 0, ruleKept(rule)));
   return true;
 }
 

@@ -19,7 +19,7 @@ export { writeSecret } from './secret.ts';
 export { onDisk, oneCase, sameLetters } from './ondisk.ts';
 export { removeHeld, renameOver, renameOverSoon } from './over.ts';
 export { keepPrograms, knownPrograms, movePrograms } from './programs.ts';
-export { addRule, readRules, removeRule, rulesNow, type BadRule, type Rule, type RuleKind, type RulesNow } from './rules.ts';
+export { addRule, readRules, removeRule, ruleKept, rulesNow, rulesOfRecord, type BadRule, type Rule, type RuleKind, type RulesNow } from './rules.ts';
 export { openSearch, snippetOf, type Alike, type SaidBy, type Search, type SearchFound, type SearchHit, type SearchOptions, type SessionLine } from './search.ts';
 export { ECHOES, saying } from './search-read.ts';
 export { fold, matches, parts, pieces, wanted, type Piece, type Wanted } from './pieces.ts';

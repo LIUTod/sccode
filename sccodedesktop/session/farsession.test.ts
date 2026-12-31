@@ -156,6 +156,28 @@ describe.skipIf(!canBeFar)('a session whose project lies on a server', () => {
     expect(readFileSync(there('src/app.js'), 'utf8')).toContain('const price = 1;');
   }, 60_000);
 
+  it('leave given for the session is kept in its record under a name of its own, and holds there when it is opened again', async () => {
+    const { session, start, asked } = setup([run('pm2 restart made-up-shop'), done, run('pm2 restart made-up-shop'), done], {}, false);
+    const rule = { allow: 'run', command: 'pm2 restart', on: 'web-1' } as const;
+    const kept = (of: Session): unknown => of.lines().findLast((line) => line.kind === 'set' && line.what === 'allowed');
+    session.allow(rule);
+    expect(kept(session)).toMatchObject({ to: [{ allow: 'run-on', command: 'pm2 restart', on: 'web-1' }] });
+    await session.close();
+    const again = start({ id: session.id });
+    expect(again.allowed()).toEqual([rule]);
+    await again.send('restart it');
+    expect(asked).toEqual([]);
+    // Taken back, it is asked about again.
+    expect(again.disallow(rule)).toBe(true);
+    expect(kept(again)).toMatchObject({ to: [] });
+    await again.send('and again');
+    expect(asked).toHaveLength(1);
+    // One that begins with the leave of another keeps it the same way.
+    const next = start({ begins: { mode: 'ask', allowed: [rule, { allow: 'browse' }] } });
+    expect(next.allowed()).toEqual([rule, { allow: 'browse' }]);
+    expect(kept(next)).toMatchObject({ to: [{ allow: 'run-on', command: 'pm2 restart', on: 'web-1' }, { allow: 'browse' }] });
+  }, 60_000);
+
   it('counts as joined to that server, which cannot be left, and to no other', async () => {
     const { session, all } = setup([done]);
     expect(session.servers()).toEqual(['web-1']);

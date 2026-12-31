@@ -11,7 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { belongsTo, readLines, rebuild, type Line, type Part, type SessionFact, type ShownPage } from '@sccode/home/format';
 import { AGENT, VERSION } from '@sccode/home/identity';
-import { addRule, BadSettings, changeModels, defaultHome, due, homeModels, lastTurn, listSessions, removeRule, rulesNow, settleAfterSleep, markMissed, markRan, openHistory, openHome, readRecord, readRecordInParts, readSchedules, removeSchedule, openSearch, sessionFolder, type Home, type Models, type ModelSettings, keepSession, localZone, noteRun, readRuns, type ReadRecord, type Rule, type RulesNow, type Schedule } from '@sccode/home/store';
+import { addRule, BadSettings, changeModels, defaultHome, due, homeModels, lastTurn, listSessions, removeRule, rulesNow, rulesOfRecord, settleAfterSleep, markMissed, markRan, openHistory, openHome, readRecord, readRecordInParts, readSchedules, removeSchedule, openSearch, sessionFolder, type Home, type Models, type ModelSettings, keepSession, localZone, noteRun, readRuns, type ReadRecord, type Rule, type RulesNow, type Schedule } from '@sccode/home/store';
 import { browserOn, defaultShell, describeRule, endAsked, findConfinement, findPython, keep, onPath, personsEnvironment, Terminals, textIn, type Confinement, type Environment, type Mode, real } from '@sccode/hands';
 import type { Cost, Model } from '@sccode/kernel';
 import { endedBy, openAllowance, spentThen } from './allowance.ts';
@@ -649,7 +649,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       model: entry === undefined ? modelSaid(read.lines) : `${entry.model}${entry.thinking === undefined ? '' : ` thinking=${entry.thinking}`}`,
       // Let work on a goal without being asked each time: that is the goal's, which stays behind.
       mode: goal?.state === 'active' && mode === 'ask' ? (goal.before ?? mode) : mode,
-      allowed: entry?.session.allowed() ?? (settings['allowed'] as readonly Rule[] | undefined) ?? [],
+      allowed: entry?.session.allowed() ?? rulesOfRecord(settings['allowed']),
     };
   };
 
