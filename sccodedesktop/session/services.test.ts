@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { check, type Line } from '@sccode/home/format';
-import { changeService, openHome, readSignIn, writeSignIn } from '@sccode/home/store';
+import { changeService, openHome, readRecord, readSignIn, sessionFolder, writeSignIn } from '@sccode/home/store';
 import { signIn, type Action, type Confinement } from '@sccode/hands';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
@@ -27,14 +27,14 @@ const FAKE = fileURLToPath(new URL('../hands/mcp-server.mjs', import.meta.url));
 const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap: (argv) => [...argv] };
 const said = (text: string, calls: Answer['calls'] = []): Answer => ({ said: text === '' ? [] : [{ type: 'text', text }], calls, cost: { in: 10, out: 1 }, finish: calls.length > 0 ? 'calls' : 'end' });
 
-function setup(commands: readonly (string | { readonly python: string })[], more: Partial<SessionSetup> = {}, answers: (question: { action: Action; why: string }) => boolean | undefined = () => true) {
+function setup(commands: readonly (string | { readonly python: string } | { readonly member: string })[], more: Partial<SessionSetup> = {}, answers: (question: { action: Action; why: string }) => boolean | undefined = () => true) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'sccode-services-')));
   made.push(root);
   const home = openHome(join(root, '.sccode'), APP_SEED);
   const project = join(root, 'project');
   mkdirSync(project);
   const requests: Request[] = [];
-  const steps = commands.map((one) => (typeof one === 'string' ? { tool: 'shell', args: { command: one } } : { tool: 'python', args: { code: one.python } }));
+  const steps = commands.map((one) => (typeof one === 'string' ? { tool: 'shell', args: { command: one } } : 'python' in one ? { tool: 'python', args: { code: one.python } } : { tool: 'member', args: { task: one.member } }));
   const model: Model = {
     async ask(request) {
       requests.push(request);
@@ -319,5 +319,34 @@ describe('the services a project’s file names', () => {
     const session = begin();
     await session.send('Look.');
     expect(results(session)[0]).toContain('tracker needs NOT_SET_ANYWHERE, which is not set in the environment');
+  });
+});
+
+describe('a session that learns', () => {
+  it('reaches none, nor does a member of its or a run of a task done again for it: none is named, listed or begun', async () => {
+    const look = `sccode call mcp.tracker.look '{"q":"shop"}'`;
+    const pages = { opened: false };
+    const kinds: readonly Partial<SessionSetup>[] = [
+      { learning: { by: 'app', web: false, pages } },
+      { learning: { by: 'person', web: true, pages } },
+      { again: { of: { session: '20261227T100000Z-aaaa', turn: 1 }, outer: join(tmpdir(), 'no-such-home'), shut: [], offline: true } },
+    ];
+    for (const more of kinds) {
+      const { root, home, project, begin, connect, requests } = setup([look, 'sccode list mcp', 'sccode list mcp.tracker', 'sccode list', { python: 'print(sccode.call("mcp.tracker.look", {"q": "shop"}))' }, "printf '%s\\n' \"sccode call mcp.tracker.look '{}'\" > look.sh; sh look.sh", 'sccode call nothing', { member: 'Look.' }, look], more);
+      connect('tracker');
+      writeFileSync(join(project, '.mcp.json'), JSON.stringify({ mcpServers: { docs: { command: process.execPath, args: [FAKE], env: { FAKE_NOTES: root } } } }));
+      const session = begin();
+      await session.send('Look.');
+      const [called, all, one, whole, python, script, nothing] = results(session) as [string, string, string, string, string, string, string];
+      for (const text of [called, python, script]) expect(text).toContain('Not called: this session reaches no outside service.');
+      expect(all).toContain('mcp.*: this session reaches no outside service');
+      expect(one).toContain('mcp.tracker.*: this session reaches no outside service');
+      expect(`${whole}${nothing}`).not.toContain('mcp.');
+      const [member] = session.members();
+      expect(readRecord(sessionFolder(home, member!.session)).lines.flatMap((line) => (line.kind === 'result' ? [line.text ?? ''] : []))[0]).toContain('Not called: this session reaches no outside service.');
+      expect(requests.map(({ system, here }) => `${system}${here ?? ''}`).filter((text) => /mcp\.<service>|outside service/.test(text))).toEqual([]);
+      expect(existsSync(join(root, 'starts'))).toBe(false);
+      expect(nested(session)).toEqual([]);
+    }
   });
 });

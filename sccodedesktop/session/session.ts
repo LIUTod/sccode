@@ -1408,6 +1408,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     ...(setup.serviceWaitMs === undefined ? {} : { waitMs: setup.serviceWaitMs }),
     changed: (service) => emit({ kind: 'service', service }),
   });
+  /** None for one that learns, its members and a run it has an earlier task done again in, whether pages are open to it or not: a service is reached with the person's sign-in, and what it says is on no page they could be shown. */
+  const served = learning === undefined && setup.again?.offline !== true;
+  const UNSERVED = 'this session reaches no outside service';
   if (setup.book !== undefined) libraryHands.push(...skillHands({ home: setup.home, book: setup.book, project, session: id, lock, history, now, writes: (call) => [...writingSkills].some((one) => call.startsWith(`${one}.`)) }));
   if (setup.connections !== undefined) libraryHands.push(...serviceHands({ connections: setup.connections, project, lock, confine: confineService, again: (name) => services.again(name) }));
   /**
@@ -1501,7 +1504,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
   /** What code reaches. `own`: a call of the program's, to a hand code does not reach, which ends with this signal too. */
   const handler = {
-    list: async (which?: string) => [...ownLibrary().map(declaration), ...(await services.list(which, halted.signal))],
+    list: async (which?: string) => [
+      ...ownLibrary().map(declaration),
+      ...(served ? await services.list(which, halted.signal) : which?.startsWith('mcp') === true ? [{ name: `${which.replace(/[.*]+$/, '')}.*`, description: UNSERVED, parameters: { type: 'object' } }] : []),
+    ],
     async call(parent: string, name: string, given: unknown, live: (text: string) => void, own?: { readonly hand: Hand; readonly signal: AbortSignal }): Promise<HandResult | string> {
       const halting = halted.signal;
       const running = (): boolean => {
@@ -1512,9 +1518,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       const over = `the call ${parent === '' ? 'this runs inside' : parent} is not running`;
       if (!running()) return over;
       // An outside service is started only when it is the one called: nothing else waits for it.
-      const hand = own?.hand ?? (name.startsWith('mcp.') ? await services.find(name, halting) : ownLibrary().find((entry) => entry.name === name));
+      const hand = own?.hand ?? (name.startsWith('mcp.') ? (served ? await services.find(name, halting) : `Not called: ${UNSERVED}.`) : ownLibrary().find((entry) => entry.name === name));
       if (typeof hand === 'string') return hand;
-      if (hand === undefined) return `there is nothing called ${name}; there is: ${ownLibrary().map((entry) => entry.name).join(', ')}, and mcp.<service>.<tool> of the outside services (sccode list mcp)`;
+      if (hand === undefined) return `there is nothing called ${name}; there is: ${ownLibrary().map((entry) => entry.name).join(', ')}${served ? ', and mcp.<service>.<tool> of the outside services (sccode list mcp)' : ''}`;
       if (!running()) return over;
       const k = (nested.get(parent) ?? 0) + 1;
       nested.set(parent, k);
@@ -1690,7 +1696,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   };
   /** What the model would be told now, part by part: the four layers, read afresh. */
   const sectionsNow = (): Section[] => {
-    const outside = services.told();
+    const outside: ReturnType<typeof services.told> = served ? services.told() : {};
     // Not known before the first look at the project is done: told then.
     instructed ??= snapshots?.instructed() ?? far?.seen.instructed;
     inProject ??= far?.seen.inProject;
