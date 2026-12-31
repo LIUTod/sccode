@@ -1,6 +1,6 @@
 /** Learning by itself: when it begins, what the session is told and can do, when it makes way, and what is kept of it. */
 
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 
@@ -620,10 +620,10 @@ describe('making way', () => {
     mkdirSync(home.notes, { recursive: true });
     await ready();
     later(IDLE_MS);
-    await until(() => sessionsBegun().length === 1);
+    // Its answer took them away; it ends without them, and they are back a moment later.
+    await until(() => (statSync(home.notes).mode & 0o700) === 0);
     await beats();
     chmodSync(home.notes, 0o700);
-    // It is tried for a moment more: how long that takes is the computer's.
     await until(() => learnt().length === 1);
     later(10 * 60_000);
     await beats();
