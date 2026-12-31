@@ -6,7 +6,7 @@
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 
 import { isJump, isKeyPath, isServerAddress } from '@sccode/home/store';
 
@@ -51,7 +51,7 @@ export function addressIn(typed: string, platform: NodeJS.Platform = process.pla
 /** Where the file of a key is that was typed or chosen: as a terminal finds it in the person's own folder, or beside their other keys. Undefined: there is no such file. */
 export function keyFile(typed: string, home: string = homedir()): string | undefined {
   const own = typed.replace(/^~(?=[\\/])/, home);
-  const all = isAbsolute(own) ? [own] : [join(home, own), join(home, '.ssh', own)];
+  const all = isAbsolute(own) ? [normalize(own)] : [join(home, own), join(home, '.ssh', own)];
   return all.find((path) => {
     try {
       return isKeyPath(path) && statSync(path).isFile();
