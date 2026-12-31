@@ -76,6 +76,8 @@ const INTO: Readonly<Record<string, RegExp>> = {
 /** The names such options have in any program. */
 const INTO_ANY = /^--(?:out(?:put)?(?:-?(?:file|dir|path|document|directory))?|dest(?:ination)?|dir|directory(?:-prefix)?|target-dir(?:ectory)?|install-dir|dist-dir|result-file|log-?file)(?:=(.*))?$/is;
 const AS_KEEPER = /^(?:sudo|doas)$/;
+/** Started by its path, a program is known by its name where programs are kept; of any other file, and of a script there, nothing is. */
+const KEPT_PROGRAM = /\/(?:s?bin|\.bin|shims)\/[^/]+(?<!\.(?:sh|bash|py|pl|rb|php|js))$/i;
 /** Of a command's variables, no more ways than these to stand together are gone through: with more, they are as unknown. */
 const MOST_WAYS = 1_000;
 /** What a package manager installs for everyone on the machine. */
@@ -206,7 +208,8 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
           command.words.forEach(remember);
           continue;
         }
-        if (head.open || head.text.includes(UNTOLD)) {
+        const path = /[/~]/.test(head.text) ? leads(head, known, cwd) : undefined;
+        if (head.open || head.text.includes(UNTOLD) || (path !== undefined && outside(path) && !KEPT_PROGRAM.test(path))) {
           found.push(mark);
           continue;
         }
