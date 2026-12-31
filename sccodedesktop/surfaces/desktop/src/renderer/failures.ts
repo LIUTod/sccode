@@ -43,6 +43,9 @@ export const namesSocks = (said: string | undefined): boolean => said?.includes(
 const RECORD: FailureWords = { title: phrase('会话记录无法写入'), what: phrase('会话在此停止，之后的内容未保存。排除原因后重试。'), remedy: 'retry' };
 export const failureWords = (kind: FailureKind | undefined, said: string | undefined): FailureWords => (kind === 'proxy' && namesSocks(said) ? SOCKS : notWritten(said) ? RECORD : FAILURES[kind ?? 'other']);
 
+/** Since when it could not answer. One that is busy, or says a limit is reached, was reached all the same. */
+export const sinceWords = (kind: FailureKind | undefined, time: string): string => (kind === 'overloaded' || kind === 'rate' ? t('自 {time} 起多次重试未成功。', { time }) : t('自 {time} 起未能连接。', { time }));
+
 /** The context was nearly full, or the person asked for it (`asked`), and nothing was set aside: what a face says of it, and whether it is tried again. */
 export const crowdedWords = ({ failure, asked }: { readonly failure?: FailureKind; readonly asked?: true }): string =>
   asked === true
