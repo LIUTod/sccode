@@ -60,10 +60,12 @@ describe.runIf(process.env['CI'] !== undefined && process.platform !== 'win32')(
     mkdirSync(join(place, 'person', '.ssh'), { recursive: true });
     writeFileSync(join(place, 'person', '.ssh', 'config'), `Host farm\n  HostName 127.0.0.1\n  Port ${String(port)}\n  User ${userInfo().username}\n  IdentityFile "${join(place, 'mine')}"\n  IdentitiesOnly yes\n  IdentityAgent none\n  UserKnownHostsFile "${join(place, 'known')}"\n`);
   });
+  /** It is read, and stands well or not: a disk of this computer may be nearly full. */
+  const isRead = (): boolean => ['ok', 'over'].includes(servers?.one('farm')?.state ?? '');
   /** Until it is read. What it says of itself, and what is still at work under it, where that does not come. */
   const read = async (): Promise<void> => {
     const one = servers!;
-    await until(() => one.one('farm')?.state === 'ok' || one.coming()?.why !== undefined).catch((error: Error) => {
+    await until(() => isRead() || one.coming()?.why !== undefined).catch((error: Error) => {
       const works = execFileSync('ps', ['-A', '-o', 'pid=,ppid=,etime=,command='], { encoding: 'utf8' }).split('\n').map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)?.slice(1) as [string, string, string] | undefined);
       const under = new Set([String(sshd.pid)]);
       const its = works.filter((line) => line !== undefined && under.has(line[1]) && under.add(line[0])).map((line) => line!.join(' ').slice(0, 160));
@@ -102,7 +104,8 @@ describe.runIf(process.env['CI'] !== undefined && process.platform !== 'win32')(
     one.change('farm', { paused: null });
     await read();
     const its = one.one('farm');
-    expect(its, `${JSON.stringify(one.coming())}\n${said}`).toMatchObject({ state: 'ok', by: 'publickey' });
+    expect(its, `${JSON.stringify(one.coming())}\n${said}`).toMatchObject({ by: 'publickey' });
+    expect(isRead(), JSON.stringify(its)).toBe(true);
     expect(its!.cores).toBeGreaterThan(0);
     for (const { id, of } of its!.readings) expect(of > 0 && of <= 1, `${id} ${String(of)}`).toBe(true);
     // No one is asked again: through the connection that is open.

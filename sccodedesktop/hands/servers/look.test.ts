@@ -295,6 +295,29 @@ test.each(shells)('%s reads a Mac by its own programs', async (shell) => {
   await its.end();
 });
 
+test.each(shells)('%s: on a Mac what can only be read is no disk to watch, though a little of it is left', async (shell) => {
+  const server = { ...madeUpServer(), proc: '/nowhere' };
+  const disk = async (df: readonly string[], mounts: readonly string[]) => {
+    const say = (lines: readonly string[]): string => `printf '%s\\n' ${lines.map((one) => `'${one}'`).join(' ')}`;
+    for (const [name, text] of Object.entries({ ...MAC, df: say(df), mount: say(mounts) })) writeFileSync(join(server.root, 'bin', name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+    const its = atWork(shell, server);
+    await its.until('@m1 ready\n');
+    its.send('.');
+    await its.until('@m1 begin\n');
+    const look = readLook(await its.until('@m1 end\n'));
+    await its.end();
+    return look?.disk;
+  };
+  // The system's own ground can only be read as well, and stands for the disk with what is written beside it.
+  const [system, data] = ['/dev/disk3s1s1 1000 20 300 7% /', '/dev/disk3s5 1000 600 300 67% /System/Volumes/Data'];
+  const mounted = ['/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)', '/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, nobrowse, protect, root data)'];
+  const [phone, tools] = ['/dev/disk5s1 1000 975 25 98% /Library/Developer/CoreSimulator/Volumes/iOS_23F77', '/dev/disk7s1 900 880 20 98% /private/var/run/com.apple.security.cryptexd/mnt/Tools-v17'];
+  const images = ['/dev/disk5s1 on /Library/Developer/CoreSimulator/Volumes/iOS_23F77 (apfs, sealed, local, nodev, nosuid, read-only, journaled, noowners, noatime, nobrowse)', '/dev/disk7s1 on /private/var/run/com.apple.security.cryptexd/mnt/Tools-v17 (apfs, sealed, local, nodev, nosuid, read-only, journaled, noowners, noatime, nobrowse)'];
+  expect(await disk([system, data, phone, tools], [...mounted, ...images])).toMatchObject({ at: '/' });
+  // One that can be written, and is as full, counts.
+  expect(await disk([system, data, phone, '/dev/disk9s1 1000 975 25 98% /Volumes/Work'], [...mounted, ...images, '/dev/disk9s1 on /Volumes/Work (apfs, local, nodev, nosuid, journaled, noowners)'])).toMatchObject({ at: '/Volumes/Work' });
+});
+
 test.each(shells)('%s: the service manager of a Mac that gives no answer holds up nothing else', async (shell) => {
   const server = { ...madeUpServer(), proc: '/nowhere' };
   for (const [name, text] of Object.entries({ ...MAC, launchctl: 'exec sleep 60', timeout: ENDED })) writeFileSync(join(server.root, 'bin', name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });

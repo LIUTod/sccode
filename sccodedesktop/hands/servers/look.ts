@@ -84,7 +84,7 @@ vm_stat | awk -v all="$(sysctl -n hw.memsize)" '/page size of/ { for (i = 1; i <
 echo "up $((now - $(sysctl -n kern.boottime | sed 's/^[^0-9]*\\([0-9]*\\).*/\\1/')))"
 netstat -ibn | awk '$3 ~ /^<Link/ { sub(/[*]$/, "", $1); printf "%s: %s 0 0 0 0 0 0 0 %s 0\\n", $1, $(NF - 4), $(NF - 1) }'
 df -kPl 2>/dev/null | grep '^/' | grep -Ev ' /System/Volumes/(VM|Preboot|Update|xarts|iSCPreboot|Hardware)(/|$)' | sed 's# /System/Volumes/Data$# /#'
-mount | sed -n 's/^.* on \\(\\/Volumes\\/.*\\) (.*read-only.*$/ro image \\1/p'
+mount | grep -v ' on / (' | sed -n 's/^.* on \\(\\/.*\\) (.*read-only.*$/ro image \\1/p'
 case $1 in *p*)
 ps -A -o time= -o rss= -o comm= 2>/dev/null | awk '{ n = split($1, part, ":"); took = 0; for (i = 1; i <= n; i++) took = took * 60 + part[i]; its = $2; $1 = ""; $2 = ""; sub(/^ +/, ""); sub(/.*\\//, ""); cpu[$0] += took * 100; mem[$0] += its * 1024 } END { for (name in cpu) printf "ps %.0f\\t%.0f\\t%s\\n", cpu[name], mem[name], name }'
 echo 'page 1';;
@@ -311,8 +311,13 @@ export function readLook(lines: readonly string[]): Look | undefined {
   const free = memory['MemAvailable'] ?? (memory['MemFree'] ?? 0) + (memory['Buffers'] ?? 0) + (memory['Cached'] ?? 0);
   // `df` in 1024-byte blocks: device, all, used, free, share, where. What is free is without what only root may use, so
   // the two together are what there is for the others: as `df` reckons its share.
-  /** Where what is made whole and only read is mounted: discs, and pictures of a system. */
-  const images = new Set(before.flatMap((line) => /^ro (?:image|iso9660|udf|squashfs|erofs|cramfs|romfs) (\/.*)$/.exec(line)?.[1]?.replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCharCode(Number.parseInt(code, 8))) ?? []));
+  /** Where what is made whole and only read is mounted: discs, and pictures of a system; on a Mac (`image`) whatever can only be read, which keeps a little room that nothing can take. */
+  const images = new Map(
+    before.flatMap((line) => {
+      const [, kind, where] = /^ro (image|iso9660|udf|squashfs|erofs|cramfs|romfs) (\/.*)$/.exec(line) ?? [];
+      return where === undefined ? [] : [[where.replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCharCode(Number.parseInt(code, 8))), kind!] as const];
+    }),
+  );
   const disks = before.flatMap((line) => {
     const [, device, , used, left, , where] = /^(?:root )?(\S.*?)\s+(\d+)\s+(\d+)\s+(-?\d+)\s+(\S+)\s+(\/.*)$/.exec(line) ?? [];
     if (device === undefined || /^\/dev\/loop/.test(device) || /^\/(?:boot|snap)\b/.test(where!)) return [];
@@ -322,7 +327,7 @@ export function readLook(lines: readonly string[]): Look | undefined {
     const [, used, left, where] = /^disk (\d+) (\d+) (.+)$/.exec(line) ?? [];
     if (where !== undefined) disks.push({ used: Number(used), all: Number(used) + Number(left), at: where });
   }
-  const asMade = ({ used, all, at: where }: (typeof disks)[number]): boolean => used === all && images.has(where);
+  const asMade = ({ used, all, at: where }: (typeof disks)[number]): boolean => images.get(where) === 'image' || (used === all && images.has(where));
   const disk = disks.filter((one) => one.all > 0).sort((a, b) => Number(asMade(a)) - Number(asMade(b)) || b.used / b.all - a.used / a.all)[0];
   if (disk === undefined) return undefined;
   const net = { down: 0, up: 0 };
