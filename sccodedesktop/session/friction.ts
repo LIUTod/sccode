@@ -120,8 +120,15 @@ function corrected(home: Home, since: string): Found[] {
 /** The turns undone or stopped, by what was asked in them; one that was corrected is told by the correction. */
 function takenBack(turns: readonly PersonTurn[]): Found[] {
   const things = new Map<string, PersonTurn[]>();
-  /** The words it was last asked in, not where: what is a month old goes, and what is left keeps its name. */
-  const keyOf = ({ project, words }: PersonTurn): string => `${project} ${[...taskWords(words)].join(' ')}`;
+  /**
+   * The words it was last asked in, not where: what is a month old goes, and what is left keeps its name. What says too
+   * little to be compared (「继续」), or is in letters that are not, is known as it stands but for the marks at its end.
+   */
+  const keyOf = ({ project, words }: PersonTurn): string => {
+    const compared = saysSomething(words) ? [...taskWords(words)].join(' ') : '';
+    const stands = squash(words).toLowerCase();
+    return `${project} ${compared || stands.replace(/[\p{P}\s]+$/u, '') || stands}`;
+  };
   for (const turn of turns) if (turn.thing !== undefined) things.set(`${turn.session}#${String(turn.thing)}`, [...(things.get(`${turn.session}#${String(turn.thing)}`) ?? []), turn]);
   const found: (Found & { readonly said: ReadonlySet<string> })[] = [];
   for (const its of things.values()) {
@@ -130,10 +137,11 @@ function takenBack(turns: readonly PersonTurn[]): Found[] {
     if (ways.has('corrected') || first.words.trim() === '' || holdsKey(first.words)) continue;
     const why = ways.has('undone') ? ('undone' as const) : ('stopped' as const);
     const said = taskWords(first.words);
-    const at = found.findIndex((one) => one.why === why && one.projects[0] === first.project && saysSomething(first.words) && same(one.said, said));
+    const key = keyOf(first);
+    const at = found.findIndex((one) => one.why === why && one.projects[0] === first.project && (one.key === key || (saysSomething(first.words) && same(one.said, said))));
     const seen = [{ session: first.session, turn: first.turn, at: first.at }];
-    if (at < 0) found.push({ why, key: keyOf(first), words: cut(first.words), times: 1, seen, projects: [first.project], said });
-    else found[at] = { ...found[at]!, key: keyOf(first), words: cut(first.words), times: found[at]!.times + 1, seen: once([...found[at]!.seen, ...seen]) };
+    if (at < 0) found.push({ why, key, words: cut(first.words), times: 1, seen, projects: [first.project], said });
+    else found[at] = { ...found[at]!, key, words: cut(first.words), times: found[at]!.times + 1, seen: once([...found[at]!.seen, ...seen]) };
   }
   return found.map(({ said: _said, ...one }) => one);
 }

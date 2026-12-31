@@ -151,6 +151,25 @@ describe('what the person did about a turn', () => {
     ]);
   });
 
+  it('the same few words, stopped in several sessions, are one thing with every session; other words that say as little are others, in any script', () => {
+    const home = room();
+    const stopped = (day: number, words: string, project = '/work/shop'): string => `${session(home, `2026-12-${String(day)}T09:00:00Z`, [{ words, end: { reason: 'stopped', by: 'person' } }], { project })}#1`;
+    const go = [stopped(10, '继续'), stopped(12, '继续。'), stopped(14, ' 继续')];
+    const [russian, again] = [stopped(11, 'Продолжай'), stopped(13, 'продолжай!')];
+    const others = [stopped(11, '好的'), stopped(12, 'go on'), stopped(12, 'Исправь это'), stopped(13, '계속'), stopped(13, '계속 진행해 주세요'), stopped(14, '테스트를 다시 해 주세요'), stopped(13, '👍'), stopped(14, '继续', '/work/api')];
+    const found = of(home);
+    expect(found.slice(0, 2)).toEqual([
+      { why: 'stopped', words: '继续', times: 3, seen: go },
+      { why: 'stopped', words: 'продолжай!', times: 2, seen: [russian, again] },
+    ]);
+    expect(found.slice(2).map(({ times, seen }) => [times, ...seen])).toEqual(expect.arrayContaining(others.map((one) => [1, one])));
+    expect(found).toHaveLength(2 + others.length);
+    expect(new Set(friction(home, NOW, ZONE).map(({ id }) => id)).size).toBe(found.length);
+    // Learnt from since, one more of them is new, and the whole of it is what is told.
+    stopped(16, '继续');
+    expect(newSince(friction(home, NOW, ZONE), '2026-12-15T00:00:00Z')).toMatchObject([{ words: '继续', times: 4 }]);
+  });
+
   it('a correction given again counts twice', () => {
     const home = room();
     const { a, b } = twice(home);
