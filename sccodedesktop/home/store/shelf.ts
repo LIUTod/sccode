@@ -17,8 +17,8 @@ import { renameOver } from './over.ts';
 
 export interface KeptSession {
   readonly title?: string;
-  /** Who gave the name: the person, the model asked for one, or the scheduled task it ran for. */
-  readonly titleBy?: 'person' | 'model' | 'schedule';
+  /** Who gave the name: the person, the model asked for one, the scheduled task it ran for, or learning by itself. */
+  readonly titleBy?: 'person' | 'model' | 'schedule' | 'learning';
   /** The turn a model's name was made from; absent for names made before turns that only greet were passed over. */
   readonly titleFrom?: number;
   /** Since when, each of these. */

@@ -124,7 +124,7 @@ describe('when it begins by itself', () => {
     later(IDLE_MS);
     await until(() => learnt().length === 1);
     const [session] = sessionsBegun() as [string];
-    expect(readShelf(home).sessions[session]).toMatchObject({ title: '自行学习', titleBy: 'schedule' });
+    expect(readShelf(home).sessions[session]).toMatchObject({ title: '自行学习', titleBy: 'learning' });
     expect(linesOf(session).find((line) => line.kind === 'turn-start')).toMatchObject({ by: 'schedule' });
     expect(learnt()[0]).toMatchObject({ session, by: 'app', web: false, ended: 'finished', made: [], dropped: 0, tokens: 100 });
     expect(await view()).toMatchObject({ spent: 100, waits: 'nothing', runs: [{ session, tokens: 100, made: [], dropped: 0, ended: 'finished' }] });

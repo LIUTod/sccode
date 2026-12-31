@@ -164,7 +164,7 @@ export interface SessionSetup {
    * without `web` not at all. `pages.opened` is set by the first call that could give one: what is made after that waits
    * for the person's yes. `wrote`: a call changed skills, kept in the history as this change.
    */
-  readonly learning?: { readonly web: boolean; readonly pages: { opened: boolean }; readonly wrote?: (change: string) => void | Promise<void> };
+  readonly learning?: { readonly by: 'app' | 'person'; readonly web: boolean; readonly pages: { opened: boolean }; readonly wrote?: (change: string) => void | Promise<void> };
   /** The outside services as the person's window has them: what it can do with one, the agent can (`servicehands.ts`). */
   readonly connections?: Connections;
   /** Who on this computer draws pictures (`drawing.ts`); none, and nothing is said of pictures. */
@@ -259,6 +259,8 @@ export interface Session {
   lines(): readonly Line[];
   /** The snapshots of its project (`snapshot.ts`); undefined when it takes none (a member's: its lead does). */
   snapshots(): Snapshots | undefined;
+  /** It is one that sccode learns in, and who began that: `app`, sccode by itself. A member of its is none. */
+  readonly learns?: 'app' | 'person';
   /** Its project lies on a server: there are no snapshots of it, and what its members changed there is in their records (`changedByAll`). */
   readonly elsewhere?: () => readonly { readonly session: string; readonly lines: readonly Line[] }[];
   /** Every fact as it is written, what the model writes as it comes, a turn beginning and ending. Returns: stop listening. */
@@ -2640,6 +2642,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const session: Session = {
     id,
     belongs,
+    ...(setup.learning === undefined || setup.member !== undefined ? {} : { learns: setup.learning.by }),
     folder,
     lines: () => writer.lines(),
     snapshots: () => snapshots,

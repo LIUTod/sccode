@@ -165,7 +165,7 @@ describe('a task done again', () => {
       const good = skill(drafts, 'open-gate', 'Tests of this project pass only once the file ready exists.');
       const tables: Places[] = [];
       const confinement: Confinement = { ...notShutIn, ...(working ? { kind: 'seatbelt', working, offline: true } : {}), wrap: (argv, places) => (tables.push(places), [...argv]) };
-      const { home, redo, requests } = await setup({ 'open-gate': opens('open-gate', ['echo more >> notes.txt; : > ready; ./gradlew test']) }, { asking: { learning: { web: false, pages: { opened: false } }, mode: 'read-only', confinement } });
+      const { home, redo, requests } = await setup({ 'open-gate': opens('open-gate', ['echo more >> notes.txt; : > ready; ./gradlew test']) }, { asking: { learning: { by: 'app', web: false, pages: { opened: false } }, mode: 'read-only', confinement } });
       const text = await redo({ with: good, times: 1 });
       expect([working, text]).toEqual([working, expect.stringMatching(/\n {2}better: /)]);
       expect(redone(home, fingerprintOf(good))).toHaveLength(1);

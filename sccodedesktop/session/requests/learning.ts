@@ -127,16 +127,21 @@ export interface LearningView {
   readonly on: boolean;
   /** May look for ways on the web; off without a choice. */
   readonly web: boolean;
-  /** Tokens it may spend in a day of the person's, and what it spent today. */
+  /** Tokens it may spend in a day of the person's, and what it spent today; `least`: with fewer than so many left, none is begun. */
   readonly cap: number;
   readonly spent: number;
+  readonly least: number;
   readonly watch: readonly WatchView[];
   /** The latest first. */
   readonly runs: readonly LearntView[];
   /** The session it learns in now. */
   readonly running?: string;
-  /** Why it does not begin by itself now. `power`: whether the computer is plugged in cannot be told here. */
-  readonly waits?: 'battery' | 'power' | 'busy' | 'nothing' | 'spent' | 'model';
+  /**
+   * Why it does not begin by itself now. `busy`: a session is at work, or has a question open; `recent`: sccode was in
+   * use a moment ago; `failed`: the one of today did not come to its end; `power`: whether the computer is plugged in
+   * cannot be told here.
+   */
+  readonly waits?: 'battery' | 'power' | 'busy' | 'recent' | 'nothing' | 'spent' | 'failed' | 'model';
 }
 
 export type Requests =

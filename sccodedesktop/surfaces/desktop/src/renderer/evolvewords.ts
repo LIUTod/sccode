@@ -122,8 +122,10 @@ const WAITS: Readonly<Record<NonNullable<LearningView['waits']>, string>> = {
   battery: phrase('正在使用电池，接通电源后开始。'),
   power: phrase('无法确定是否接通电源，不会自动开始。'),
   busy: phrase('有会话正在进行，空闲后开始。'),
+  recent: phrase('距上次使用不足 20 分钟，满 20 分钟后开始。'),
   nothing: phrase('暂无需要学习的内容。'),
   spent: phrase('今天的用量已达到上限，明天继续。'),
+  failed: phrase('今天的学习未完成，明天自动重试。'),
   model: phrase('没有可用的模型。'),
 };
 /** Why it does not begin by itself now. */

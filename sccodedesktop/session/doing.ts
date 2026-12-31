@@ -72,6 +72,8 @@ export interface ToldOf {
 export interface Doing {
   /** The turn under way; none between turns. */
   readonly turn?: { readonly n: number; readonly by: TurnBy; readonly since: string };
+  /** It is one that sccode learns in, and who began that: `app`, sccode by itself. */
+  readonly learns?: 'app' | 'person';
   /** With no turn in the record, it is at one all the same: what begins or closes a turn is under way, such as the picture of the project's files. */
   readonly between?: true;
   /** What the person said to it last, whatever turn that was in; not there when nothing of theirs is known. */
@@ -313,6 +315,7 @@ export function doingOf(session: Session, followed: ReturnType<typeof follow>): 
   const changed = [...new Set([...files, ...members.flatMap((member) => (member.working ? member.edited : []))])].slice(0, FILES);
   return {
     ...(turn === undefined ? (session.running ? { between: true as const } : {}) : { turn }),
+    ...(session.learns === undefined ? {} : { learns: session.learns }),
     ...(last === undefined ? {} : { person: last }),
     ...(step === undefined ? {} : { step }),
     ...(did === undefined ? {} : { did }),

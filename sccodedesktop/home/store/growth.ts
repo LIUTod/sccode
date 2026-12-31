@@ -151,8 +151,8 @@ export interface LearntLine {
   /** Spent by it and its members: what the day's measure is counted from. */
   readonly tokens: number;
   readonly ended: 'finished' | 'stopped' | 'budget' | 'failed';
-  /** What stopped it: the person, their work beginning, the mains gone, or the program ending. Only what the person stopped is not begun anew for the same account. */
-  readonly stopped?: 'person' | 'way' | 'battery' | 'lost';
+  /** What stopped it: the person, their work beginning, the mains gone, learning turned off or its day's measure made less than was spent, or the program ending. Only what the person stopped is not begun anew for the same account. */
+  readonly stopped?: 'person' | 'way' | 'battery' | 'off' | 'lost';
   readonly made: readonly { readonly id?: string; readonly name: string }[];
   readonly dropped: number;
   readonly pages?: number;

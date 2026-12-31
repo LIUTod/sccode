@@ -53,6 +53,8 @@ const RUNS = 50;
 export interface LearnOpening {
   readonly project: string;
   readonly title: string;
+  /** Who began it. */
+  readonly by: 'app' | 'person';
   readonly budget: number;
   readonly web: boolean;
   /** Whether it, or a member of its, has asked for a page yet. */
@@ -418,7 +420,7 @@ export function openLearner(setup: LearnerSetup): Learner {
       if (closed || (by === 'app' && busy())) return;
       const its: { run?: Run } = {};
       const pages = { opened: false };
-      const opened = setup.open({ pages, project, title: writesChinese(turns) ? '自行学习' : 'Automatic learning', budget: left, web, wrote: async () => void (its.run !== undefined && (await wrote(its.run))) });
+      const opened = setup.open({ pages, project, by, title: writesChinese(turns) ? '自行学习' : 'Automatic learning', budget: left, web, wrote: async () => void (its.run !== undefined && (await wrote(its.run))) });
       if (opened === undefined) {
         if (by === 'person') throw new Error('sccode is closing');
         return;
@@ -469,6 +471,7 @@ export function openLearner(setup: LearnerSetup): Learner {
         web,
         cap,
         spent: spent(),
+        least: LEAST_TOKENS,
         watch: newSince(friction(home, now(), zone), '').map(({ id, why: how, words, times, seen, project }): WatchView => ({ id, why: how, words, times, sessions: [...new Set(seen.map((one) => one.session))], ...(project === undefined ? {} : { project }) })),
         runs: learnt()
           .toReversed()

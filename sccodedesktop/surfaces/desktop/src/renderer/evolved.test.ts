@@ -89,7 +89,7 @@ afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
   asked = [];
   grown = { limbs: [limb('tests', { at: at(1) }), limb('rule', { kind: 'rule', name: '先说结论', by: 'person', at: at(2), uses: undefined as never }), limb('old', { state: 'cut', at: at(9) })], found: [], began: '2020-11-02T04:00:00Z' };
-  learning = { on: true, web: false, cap: 1_000_000, spent: 120_000, watch: [{ id: 'w1', words: '发布后手动截图', why: 'repeated', times: 4, sessions: ['a', 'b'] }], runs: [{ at: at(1), session: 'S-night', tokens: 140_000, made: [{ id: 'tests', name: '运行测试' }], dropped: 0, ended: 'finished' }] };
+  learning = { on: true, web: false, cap: 1_000_000, spent: 120_000, least: 60_000, watch: [{ id: 'w1', words: '发布后手动截图', why: 'repeated', times: 4, sessions: ['a', 'b'] }], runs: [{ at: at(1), session: 'S-night', tokens: 140_000, made: [{ id: 'tests', name: '运行测试' }], dropped: 0, ended: 'finished' }] };
   details = { tests: { id: 'tests', from: [{ words: '测试又没启动数据库', session: 'S1', title: '修复购物车', turn: 2, at: at(3) }], path: '/h/skills/tests/SKILL.md' } };
 });
 

@@ -117,6 +117,7 @@ export function learns(project: string, session: string): void {
     web: false,
     cap: 1_000_000,
     spent: 230_000,
+    least: 60_000,
     watch: [
       { id: 'w1', words: '发布后手动截取 4 个页面', why: 'repeated', times: 4, sessions: ['a', 'b', 'c', 'd'], project },
       { id: 'w2', words: '`npm run build` 首次失败', why: 'failed', times: 6, sessions: ['a', 'b'], project },
