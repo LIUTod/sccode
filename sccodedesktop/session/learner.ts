@@ -378,11 +378,16 @@ export function openLearner(setup: LearnerSetup): Learner {
     run.opened.session.stop();
   };
 
-  /** Where it learns: the project the newest thing in the account is of, else the last one worked in; one that is there, on this computer. */
+  const isHere = (project: string): boolean => project !== '' && existsSync(project) && farAt(home, project) === undefined;
+  /** The projects a thing came up in, the last first; none where that is not known. */
+  const projectsOf = ({ project, seen }: Friction): string[] => (project !== undefined ? [project] : [...new Set(seen.toReversed().flatMap((one) => turnOf(home, one.session, one.turn)?.project ?? []))].filter((one) => one !== ''));
+  /** What of the account can be learnt from here. What came up only on a server, or in a folder that is gone, can be neither read nor tried again. */
+  const learnable = (account: readonly Friction[]): Friction[] => account.filter((one) => ((its) => its.length === 0 || its.some(isHere))(projectsOf(one)));
+  /** Where it learns: the project the newest thing that can be learnt from is of, else the last one worked in; one that is there, on this computer. */
   const projectFor = (account: readonly Friction[]): string | undefined => {
-    const near = (project: string): boolean => project !== '' && existsSync(project) && farAt(home, project) === undefined;
-    const of = account.toSorted((a, b) => b.last.localeCompare(a.last)).map((one) => one.project ?? ((seen) => turnOf(home, seen.session, seen.turn)?.project ?? '')(one.seen.at(-1)!));
-    return [...of, ...personTurns(home).toSorted((a, b) => b.at.localeCompare(a.at)).map((turn) => turn.project)].find(near);
+    const its = learnable(account);
+    if (account.length > 0 && its.length === 0) return undefined;
+    return [...its.toSorted((a, b) => b.last.localeCompare(a.last)).flatMap(projectsOf), ...personTurns(home).toSorted((a, b) => b.at.localeCompare(a.at)).map((turn) => turn.project)].find(isHere);
   };
 
   const begin = async (by: LearningLine['by']): Promise<void> => {
@@ -464,7 +469,7 @@ export function openLearner(setup: LearnerSetup): Learner {
     const before = learnt().at(-1);
     // What broke it off then, a model service that does not answer say, is given until tomorrow.
     if (before?.ended === 'failed' && day(before.began) === day(at.toISOString())) return 'failed';
-    const account = friction(home, at, zone);
+    const account = learnable(friction(home, at, zone));
     if (newSince(account, last()?.began ?? '').length === 0 || projectFor(account) === undefined) return 'nothing';
     if (busy()) return 'busy';
     if (near(at)) return 'recent';
@@ -484,7 +489,7 @@ export function openLearner(setup: LearnerSetup): Learner {
         cap,
         spent: spent(),
         least: LEAST_TOKENS,
-        watch: newSince(friction(home, now(), zone), '').map(({ id, why: how, words, times, seen, project }): WatchView => ({ id, why: how, words, times, sessions: [...new Set(seen.map((one) => one.session))], ...(project === undefined ? {} : { project }) })),
+        watch: newSince(learnable(friction(home, now(), zone)), '').map(({ id, why: how, words, times, seen, project }): WatchView => ({ id, why: how, words, times, sessions: [...new Set(seen.map((one) => one.session))], ...(project === undefined ? {} : { project }) })),
         runs: learnt()
           .toReversed()
           .slice(0, RUNS)

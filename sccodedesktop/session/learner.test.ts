@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import type { Confinement, Places } from '@sccode/hands';
-import { growthNow, keepGrowth, openHistory, openHome, readGrowth, readRecord, readSchedules, readShelf, sessionFolder, type LearntLine } from '@sccode/home/store';
+import { growthNow, keepGrowth, openHistory, openHome, placeFar, readGrowth, readRecord, readSchedules, readShelf, sessionFolder, type LearntLine } from '@sccode/home/store';
 import type { Answer, Request as ModelRequest } from '@sccode/kernel';
 
 import { atLeast } from '../limits.ts';
@@ -51,9 +51,9 @@ function world(had: { readonly steps?: readonly Step[]; readonly mains?: boolean
   const clock = { at: Date.parse('2026-12-28T10:00:00Z') };
   const power: { on: boolean | undefined } = { on: 'mains' in had ? had.mains : true };
   /** A session of the person's that was, a turn a minute from `minutes` ago on; the last one stopped by them. */
-  const past = (id: string, minutes: number, turns: readonly string[], stopped = true): void => {
+  const past = (id: string, minutes: number, turns: readonly string[], stopped = true, where = project): void => {
     const when = (n: number): string => new Date(clock.at - (minutes - n) * 60_000).toISOString();
-    const session = pastSession(home, id, { kind: 'session', at: when(0), format: 1, id, project, app: 'test', parent: null, from: null });
+    const session = pastSession(home, id, { kind: 'session', at: when(0), format: 1, id, project: where, app: 'test', parent: null, from: null });
     for (const [k, words] of turns.entries()) {
       const n = k + 1;
       session.append({ kind: 'turn-start', at: when(k), n, after: k, by: 'person' });
@@ -273,6 +273,42 @@ describe('when it begins by itself', () => {
     // Another day has its own.
     later(24 * 3600_000);
     await until(() => learnt().length === 2);
+  });
+
+  it('what came up only on a server, or in a project that is gone, is neither watched nor begun with; the account has it all the same', async () => {
+    const { root, home, project, ready, later, beats, view, sessionsBegun, past, ask, learnt, results, linesOf } = world({ past: false, steps: [shell('sccode call growth.account'), said('Nothing.')] });
+    const on = (server: string): string => placeFar(home, { server, to: `ann@${server}.example`, added: '2026-12-01T00:00:00.000Z' }, '/srv/shop').project;
+    const [web, db] = [on('web'), on('db')];
+    past('20261227T100000Z-aaaa', 24 * 60, ['重启服务'], true, web);
+    past('20261227T110000Z-bbbb', 23 * 60, ['看一下订单'], false);
+    past('20261227T120000Z-cccc', 22 * 60, ['部署到测试环境'], true, join(root, 'gone'));
+    // The same step failed on both servers: it is of no one project, and of none here.
+    for (const [n, where] of [web, db].entries()) {
+      const id = `20261227T1${String(3 + n)}0000Z-dddd`;
+      const at = `2026-12-27T1${String(3 + n)}:00:00.000Z`;
+      const session = pastSession(home, id, { kind: 'session', at, format: 1, id, project: where, app: 'test', parent: null, from: null });
+      session.append({ kind: 'turn-start', at, n: 1, after: 0, by: 'person' });
+      session.append({ kind: 'said', at, who: 'person', text: '构建' });
+      session.append({ kind: 'call', at, id: 'c1.1', tool: 'shell', args: { command: 'npm run build' } });
+      session.append({ kind: 'result', at, call: 'c1.1', ok: false, text: 'npm error Missing script: "build"\n(exit code 1)', ms: 5 });
+      session.append({ kind: 'turn-end', at, n: 1, reason: 'done' });
+      session.close();
+    }
+    await ready();
+    later(IDLE_MS);
+    await beats();
+    expect(await view()).toMatchObject({ waits: 'nothing', watch: [] });
+    expect(sessionsBegun()).toEqual([]);
+    expect(await ask({ kind: 'learn-now' })).toMatchObject({ ok: false, error: 'there is no project to learn from' });
+
+    past('20261228T100000Z-eeee', 30, ['生成发布说明并发给我']);
+    later(10 * 60_000);
+    await until(() => learnt().length === 1);
+    const [session] = sessionsBegun() as [string];
+    expect(linesOf(session)[0]).toMatchObject({ project });
+    expect((await view()).watch.map(({ words }) => words)).toEqual(['生成发布说明并发给我']);
+    const [account] = results(session);
+    for (const one of ['重启服务', '部署到测试环境', 'npm run build', '生成发布说明并发给我']) expect(account).toContain(one);
   });
 
   it('fewer tokens a day than one needs, written in the settings by hand, are what they are, and stay as written', async () => {
