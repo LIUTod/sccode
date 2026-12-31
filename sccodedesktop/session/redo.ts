@@ -38,7 +38,7 @@ import type { Hand, HandContext, HandResult, Model } from '@sccode/kernel';
 import { outcomes } from '@sccode/ruler/outcomes';
 import { judgeRedo, together, type Came, type RedoneTask, type RunCount } from '@sccode/ruler/redo';
 
-import { asItWas, away, homeFor, homesIn, keepRecords, runsOf, type AsItWas } from './asitwas.ts';
+import { asItWas, asPattern, away, homeFor, homesIn, keepRecords, moved, naming, runsOf, slashed, type AsItWas } from './asitwas.ts';
 import { file as foldersFile, formerly, nowAt, type Folder } from './foldersknown.ts';
 import { pathsOf, projectNotesFile } from './prompt.ts';
 import type { Run } from './repositoryground.ts';
@@ -101,7 +101,6 @@ const SKILL_FILES = 2_000;
 const SKILL_BYTES = 20_000_000;
 const tooMuch = (folder: string): Error => new Error(`${folder} holds more than a skill does`);
 
-const slashed = (path: string): string => path.split(sep).join('/');
 /** What a skill is told by is what its history keeps versions of. What its scripts write beside themselves makes no other of it. */
 const tellsIt = (path: string): boolean => saysOrRuns(path) && !path.split('/').some(madeByTools);
 
@@ -352,16 +351,6 @@ async function inTurn<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T
     over();
   }
 }
-
-/** A text as a pattern that is found where the same text is. */
-const asPattern = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
-/** Where a text names one of these folders, or what is in it; not one beside it whose name begins alike. In Chinese the next word follows a path without a space. */
-const naming = (folders: readonly string[]): RegExp => {
-  const longestFirst = [...new Set(folders.flatMap((one) => [one, slashed(one)]))].sort((a, b) => b.length - a.length);
-  return new RegExp(`(?:${longestFirst.map(asPattern).join('|')})(?![\\w-]|\\.\\w)`, 'g');
-};
-/** Paths of the project named in a text lead to the same place in the copy. */
-const moved = (text: string, from: readonly string[], to: string): string => text.replace(naming(from), (one) => (from.includes(one) ? to : slashed(to)));
 
 /** A record as counts: every turn of it, for what a command left running brings about is part of the work. */
 export function countOf(lines: readonly Line[], more = 0): RunCount {

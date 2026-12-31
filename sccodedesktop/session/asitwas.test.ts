@@ -179,6 +179,8 @@ describe('a project as it stood when a turn began', () => {
     putIn(env, 'bin/pytest', `#!${env}/bin/python\nimport pytest\n`);
     putIn(env, 'bin/activate', `VIRTUAL_ENV="${env}"\n`);
     putIn(env, 'lib/python3.12/site-packages/__editable__.one.pth', `${top}/src\n`);
+    // A folder beside the project whose name begins as its own does.
+    putIn(env, 'lib/python3.12/site-packages/__editable__.lib.pth', `${top}-lib/src\n${top}.old/src\n`);
     if (posix) symlinkSync(join(root, 'python/bin/python3'), join(env, 'bin/python'));
     const { copy, notes } = await laid(await begins());
     if (!posix) {
@@ -187,6 +189,7 @@ describe('a project as it stood when a turn began', () => {
     }
     const its = join(copy.project, '.venv');
     expect([has(its, 'bin/pytest'), has(its, 'bin/activate'), has(its, 'lib/python3.12/site-packages/__editable__.one.pth')]).toEqual([`#!${its}/bin/python\nimport pytest\n`, `VIRTUAL_ENV="${its}"\n`, `${copy.project}/src\n`]);
+    expect(has(its, 'lib/python3.12/site-packages/__editable__.lib.pth')).toBe(`${top}-lib/src\n${top}.old/src\n`);
     expect([readlinkSync(join(its, 'bin/python')), has(its, 'pyvenv.cfg')]).toEqual([join(root, 'python/bin/python3'), `home = ${join(root, 'python/bin')}\ncommand = python3 -m venv ${its}\n`]);
   });
 

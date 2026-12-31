@@ -87,6 +87,17 @@ const SCRIPT_BYTES = 256_000;
 const placeOf = (home: Home): string => join(real(home.root), 'copies');
 const listed = (out: Buffer): string[] => out.toString('utf8').split('\0').filter((one) => one !== '');
 const byName = (paths: readonly string[]): string => [...paths].sort().join(', ');
+export const slashed = (path: string): string => path.split(sep).join('/');
+
+/** A text as a pattern that is found where the same text is. */
+export const asPattern = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+/** Where a text names one of these folders, or what is in it; not one beside it whose name begins alike. In Chinese the next word follows a path without a space. */
+export const naming = (folders: readonly string[]): RegExp => {
+  const longestFirst = [...new Set(folders.flatMap((one) => [one, slashed(one)]))].sort((a, b) => b.length - a.length);
+  return new RegExp(`(?:${longestFirst.map(asPattern).join('|')})(?![\\w-]|\\.\\w)`, 'g');
+};
+/** Paths of the project named in a text lead to the same place in the copy. */
+export const moved = (text: string, from: readonly string[], to: string): string => text.replace(naming(from), (one) => (from.includes(one) ? to : slashed(to)));
 
 /** Some at a time. When one fails no other is begun, and it is over once those begun are. */
 async function each<T>(all: readonly T[], work: (one: T) => Promise<void>): Promise<void> {
@@ -304,7 +315,7 @@ export async function asItWas(setup: AsItWasSetup): Promise<AsItWas> {
       if (is?.isFile() !== true || is.size > SCRIPT_BYTES) return;
       const text = await readFile(path);
       if (text.includes(0)) return;
-      const now = [...new Set([top, resolve(setup.project, relative(project, top))])].reduce((all, was) => all.replaceAll(was, folder), text.toString('utf8'));
+      const now = moved(text.toString('utf8'), [top, resolve(setup.project, relative(project, top))], folder);
       if (now === text.toString('utf8')) return;
       // It may be read only, and stays so.
       await chmod(path, is.mode | 0o200);
