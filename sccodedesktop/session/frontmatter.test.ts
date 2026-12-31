@@ -18,6 +18,8 @@ describe('front matter', () => {
 
   it('quoted values, with their escapes, over several lines', () => {
     expect(fields('---\nname: "de\\"ploy\\u4e2d"\ndescription: \'It\'\'s\n  here\'\n---\n')).toEqual({ name: 'de"ploy中', description: "It's here" });
+    // A path of Windows in quotation marks as it is: its backslashes are its own, unless each is written twice.
+    expect(fields('---\nproject: "C:\\Users\\ann\\repos\\app\\"\nname: "C:\\\\new\\\\tools"\n---\n')).toEqual({ project: 'C:\\Users\\ann\\repos\\app\\', name: 'C:\\new\\tools' });
     expect(fields('---\ndescription: "One\n  two\\\n  three\n\n  four"\n---\n')['description']).toBe('One twothree\nfour');
   });
 

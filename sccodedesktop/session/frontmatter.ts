@@ -2,7 +2,7 @@
  * The front matter of a SKILL.md: the part between two lines of dashes, written in YAML. What is read is the YAML that
  * skills use: top-level keys whose values are text, plain, quoted or in a block, on one line or several. A key that
  * holds a list or a map is passed over: nothing here needs one. Lenient where other readers are (a colon inside a plain
- * value), and exact about the rest; pure, no dependency.
+ * value) and with a path of Windows in quotation marks, and exact about the rest; pure, no dependency.
  */
 
 export type FrontMatter = { readonly fields: Readonly<Record<string, string>>; readonly body: string } | { readonly problem: string };
@@ -28,6 +28,8 @@ function folded(lines: readonly string[]): string {
 /** A quoted value that begins at `lines[at]` with `first`; the lines it takes. Undefined when the mark is not closed. */
 function quoted(first: string, lines: readonly string[], at: number): { readonly text: string; readonly next: number } | undefined {
   const mark = first[0]!;
+  /** A path of Windows put in quotation marks as it is (`"C:\Users\ann"`): read as escapes, its backslashes would make another of it. */
+  const asIs = /^"[A-Za-z]:\\(?!\\)/.test(first);
   const parts: string[] = [];
   let line = first.slice(1);
   let next = at + 1;
@@ -48,7 +50,7 @@ function quoted(first: string, lines: readonly string[], at: number): { readonly
         closed = true;
         break;
       }
-      if (mark === '"' && char === '\\') {
+      if (mark === '"' && char === '\\' && !asIs) {
         const after = line[i + 1];
         if (after === undefined) {
           open = true;
