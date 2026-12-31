@@ -544,6 +544,72 @@ describe('the time a run may take', () => {
   });
 });
 
+describe('the records of the runs, where another program has them open (Windows)', () => {
+  let letGo = (): void => undefined;
+  afterEach(() => letGo());
+  /** A folder of a run's records cannot be moved, `times` times; nor can a home that has one be taken away. Gives how often it was tried. */
+  const heldOpen = (times: number): (() => number) => {
+    const was = fs.renameSync;
+    let tried = 0;
+    fs.renameSync = ((from: string, to: string) => {
+      if (/[\\/]copies[\\/].*[\\/]sessions[\\/][^\\/]+$/.test(String(from)) && (tried += 1) <= times) throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+      was(from, to);
+    }) as typeof was;
+    syncBuiltinESMExports();
+    letGo = () => {
+      fs.renameSync = was;
+      syncBuiltinESMExports();
+    };
+    return () => tried;
+  };
+  /** The home and what is beside it, of every copy there is. */
+  const left = (home: Home): string[] => readdirSync(join(home.root, 'copies')).flatMap((name) => readdirSync(join(home.root, 'copies', name)).filter((one) => one !== 'index')).sort();
+  const tries = async (without: Way = theHardWay) => {
+    const { root, ...its } = await setup({ 'open-gate': opens('open-gate', ['echo more >> notes.txt; : > ready; ./gradlew test']) }, { without });
+    return { ...its, given: skill(join(root, 'drafts'), 'open-gate', 'Tests of this project pass only once the file ready exists.') };
+  };
+
+  it('for a moment: they are read where they are, and brought home before it ends', async () => {
+    const { home, asks, redo, given } = await tries();
+    // Of the last run too, which none comes after.
+    const tried = heldOpen(0);
+    const text = await redo({ with: given, times: 2 });
+    expect([tried(), left(home), listSessions(runsOf(home, asks.id)).length]).toEqual([4, [], 4]);
+    letGo();
+    heldOpen(1);
+    expect(await redo({ with: given, times: 2 })).toContain('better: tests passed in 2 of 2 without it, in 2 of 2 with it');
+    expect(text).toContain('better: ');
+    expect([left(home), listSessions(runsOf(home, asks.id)).length, redone(home, fingerprintOf(given)).length]).toEqual([[], 8, 2]);
+  });
+
+  it('all the while: what the runs came to is compared, kept and counted all the same, none finds the one before, and the next cleaning brings them home', async () => {
+    let homes: (() => string[]) | undefined;
+    // The last run, one without the skill, looks for it in what the two before it left.
+    const looks: Way = (step, request) => {
+      const there = (homes?.() ?? []).map((one) => join(one, 'skills', 'open-gate', 'SKILL.md')).filter((path) => existsSync(path));
+      if (there.length < 2) return theHardWay(step, request);
+      return step < there.length ? said('', [{ tool: 'read', args: { path: there[step]! } }]) : theHardWay(step - there.length, request);
+    };
+    const { home, asks, redo, given } = await tries(looks);
+    homes = () => readdirSync(join(home.root, 'copies')).flatMap((name) => ['home-2', 'home-3'].map((one) => join(home.root, 'copies', name, one)));
+    heldOpen(Number.POSITIVE_INFINITY);
+    const text = await redo({ with: given, times: 2 });
+    expect(text).toContain('better: tests passed in 2 of 2 without it, in 2 of 2 with it');
+    expect(text).not.toContain('had read it');
+    // Both looks of the last were refused.
+    expect(redone(home, fingerprintOf(given)).map(({ task }) => [task.came, task.without.map((run) => run.failed)])).toEqual([['better', [2, 4]]]);
+    expect(left(home)).toEqual(['held.json', 'home', 'home-2', 'home-3', 'home-4']);
+    const spent = asks.spent().all;
+    // Each run asked three times at least, at 110 tokens.
+    expect(spent).toBeGreaterThanOrEqual(4 * 3 * 110);
+    await takeAwayLeft(home);
+    expect(left(home)).toHaveLength(5);
+    letGo();
+    await takeAwayLeft(home);
+    expect([left(home), listSessions(runsOf(home, asks.id)).length, asks.spent().all]).toEqual([[], 4, spent]);
+  });
+});
+
 describe('what is tried, to the runs', () => {
   /** The words only the file of one has. */
   const mark = (name: string): string => `Only the file of ${name} says this, and nothing else here does.`;

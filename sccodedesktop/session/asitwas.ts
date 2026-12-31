@@ -17,13 +17,13 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { constants, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { constants, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chmod, copyFile, lstat, mkdir, readdir, readFile, readlink, rm, stat, statfs, symlink, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { inside, real } from '@sccode/hands';
 import { holdsKeys } from '@sccode/hands/secrets';
-import { holderGone, homeAt, sessionFolder, thisProcess, type Home } from '@sccode/home/store';
+import { holderGone, homeAt, renameOverSoon, sessionFolder, thisProcess, type Home } from '@sccode/home/store';
 
 import { opened } from './copies.ts';
 import { EMPTY_TO_GIT, LOOK, LOOK_ENV } from './gitlook.ts';
@@ -64,6 +64,7 @@ export interface AsItWas {
   lay(signal?: AbortSignal): Promise<readonly string[]>;
   /** Whether this line stands in a file of it, as it is now. */
   holds(line: string): Promise<boolean>;
+  /** Takes it away, and what is recorded beside it to the session that asked; what of that cannot be moved now stays for the next time (`takeAwayLeft`). */
   remove(): Promise<void>;
 }
 
@@ -111,12 +112,40 @@ export async function away(folder: string): Promise<void> {
 /** The runs a session had done (`redo.ts`), as a home of their own: the same store reads them. */
 export const runsOf = (home: Home, session: string): Home => ({ ...home, sessions: join(home.sessions, session, 'redone') });
 
-/** The records of runs, out of the home they had beside the copy and into the folder of the session that asked for them. */
-export function keepRecords(from: Home, home: Home, session: string): void {
-  if (!existsSync(from.sessions) || !existsSync(sessionFolder(home, session).dir)) return;
+/** The homes runs had beside a copy, by the folder it lies in: one, unless one before could not be taken away in time. */
+export const homesIn = (place: string): string[] => readdirSync(place).filter((name) => /^home(?:-\d+)?$/.test(name)).map((name) => join(place, name));
+
+/**
+ * The records of runs, out of a home they had beside the copy and into the folder of the session that asked for them.
+ * False when some stay where they are for now: another program has one open (Windows).
+ */
+export async function keepRecords(from: Home, home: Home, session: string): Promise<boolean> {
+  if (!existsSync(from.sessions) || !existsSync(sessionFolder(home, session).dir)) return true;
   const to = runsOf(home, session).sessions;
-  mkdirSync(to, { recursive: true });
-  for (const one of readdirSync(from.sessions, { withFileTypes: true })) if (one.isDirectory() && !existsSync(join(to, one.name))) renameSync(join(from.sessions, one.name), join(to, one.name));
+  let all = true;
+  for (const one of readdirSync(from.sessions, { withFileTypes: true })) {
+    if (!one.isDirectory() || existsSync(join(to, one.name))) continue;
+    try {
+      mkdirSync(to, { recursive: true });
+      await renameOverSoon(join(from.sessions, one.name), join(to, one.name));
+    } catch {
+      all = false;
+    }
+  }
+  return all;
+}
+const allKept = async (place: string, home: Home, session: string): Promise<boolean> => {
+  let all = true;
+  for (const one of homesIn(place)) all = (await keepRecords(homeAt(one), home, session)) && all;
+  return all;
+};
+
+/** A home for the next run beside a copy. That of the run before goes, its records kept; where it cannot go now, the next has another name. */
+export async function homeFor(place: string, home: Home, session: string): Promise<string> {
+  for (let n = 1; ; n += 1) {
+    const folder = join(place, n === 1 ? 'home' : `home-${String(n)}`);
+    if ((await keepRecords(homeAt(folder), home, session)) && (await away(folder).then(() => true, () => false))) return folder;
+  }
 }
 
 /** Takes away those whose program died before it did; what was recorded in them, and spent, is kept. */
@@ -132,7 +161,7 @@ export async function takeAwayLeft(home: Home): Promise<void> {
     }
     if (!holderGone(holder)) continue;
     try {
-      if (typeof holder.asks === 'string' && /^[\w-]+$/.test(holder.asks)) keepRecords(homeAt(join(place, 'home')), home, holder.asks);
+      if (typeof holder.asks === 'string' && /^[\w-]+$/.test(holder.asks) && !(await allKept(place, home, holder.asks))) continue;
       await away(place);
     } catch {
       // In use (Windows): it stays until the next time.
@@ -401,6 +430,11 @@ export async function asItWas(setup: AsItWasSetup): Promise<AsItWas> {
     },
     // By its files, not by the repository: what git ignores is looked through too.
     holds: async (line) => (await run(folder, 'git', ['grep', '--no-index', '--quiet', '--fixed-strings', '-e', line], { env: { ...LOOK_ENV, GIT_CONFIG_GLOBAL: EMPTY_TO_GIT, GIT_CONFIG_NOSYSTEM: '1' }, timeout: GIT_MS })).code === 0,
-    remove: () => away(place),
+    async remove() {
+      if (setup.asks === undefined || (await allKept(place, home, setup.asks))) return away(place);
+      // Held by no one from now on.
+      writeFileSync(join(place, HELD), JSON.stringify({ asks: setup.asks }));
+      await away(folder);
+    },
   };
 }

@@ -32,13 +32,13 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
 import { fromHome, holdsKeys, inside, real, toGate, type Lock } from '@sccode/hands';
 import { tokensOf, type Line, type SessionFact } from '@sccode/home/format';
-import { endsWhole, farAt, listSessions, openHome, readRecord, rulesNow, sessionFolder, type Home, type Rule } from '@sccode/home/store';
+import { endsWhole, farAt, listSessions, openHome, readRecord, rulesNow, sessionFolder, type Home, type Rule, type SessionFolder } from '@sccode/home/store';
 import { asCompared } from '@sccode/home/within';
 import type { Hand, HandContext, HandResult, Model } from '@sccode/kernel';
 import { outcomes } from '@sccode/ruler/outcomes';
 import { judgeRedo, together, type Came, type RedoneTask, type RunCount } from '@sccode/ruler/redo';
 
-import { asItWas, away, keepRecords, runsOf, type AsItWas } from './asitwas.ts';
+import { asItWas, away, homeFor, homesIn, keepRecords, runsOf, type AsItWas } from './asitwas.ts';
 import { file as foldersFile, formerly, nowAt, type Folder } from './foldersknown.ts';
 import { pathsOf, projectNotesFile } from './prompt.ts';
 import type { Run } from './repositoryground.ts';
@@ -385,7 +385,7 @@ const told = ({ steps, failed, tokens, ms, tests, unfinished }: RunCount): strin
 
 export function openRedo(setup: RedoSetup): Redo {
   const { home, now } = setup;
-  /** Homes of runs at work: their records are not in the session's folder yet. */
+  /** Homes of runs whose records are not in the session's folder yet: at work, or not to be moved for now. */
   const atWork = new Set<Home>();
   const working = new Set<Promise<unknown>>();
   const closed = new AbortController();
@@ -445,9 +445,8 @@ export function openRedo(setup: RedoSetup): Redo {
   };
 
   /** What a run knows: the home as it is now, but for the skills tried, and `one` of them. */
-  const homeIn = async (place: string, copy: AsItWas, task: Task, tried: readonly Candidate[], one: Candidate | undefined): Promise<Home> => {
-    const root = join(place, 'home');
-    await away(root);
+  const homeIn = async (copy: AsItWas, task: Task, tried: readonly Candidate[], one: Candidate | undefined): Promise<Home> => {
+    const root = await homeFor(copy.place, home, setup.session);
     const its = openHome(root, existsSync(home.seed) ? readFileSync(home.seed, 'utf8') : '');
     const { names } = task;
     for (const [from, to] of [[join(home.notes, 'person.md'), join(its.notes, 'person.md')], [join(home.notes, 'self.md'), join(its.notes, 'self.md')], [projectNotesFile(home, task.project), projectNotesFile(its, copy.project)]] as const) {
@@ -481,15 +480,15 @@ export function openRedo(setup: RedoSetup): Redo {
       writeFileSync(to, file.bytes, { mode: file.mode });
     }
     // What the person never lets happen, does not here; and what a run is not to do at all.
-    const rules: Rule[] = [...rulesNow(home).rules.filter((rule) => 'deny' in rule), { deny: 'browse' } as Rule, ...(inside(place, task.project) ? [] : [{ deny: 'write', path: real(task.project) } as Rule])];
+    const rules: Rule[] = [...rulesNow(home).rules.filter((rule) => 'deny' in rule), { deny: 'browse' } as Rule, ...(inside(copy.place, task.project) ? [] : [{ deny: 'write', path: real(task.project) } as Rule])];
     writeFileSync(join(root, 'rules.json'), `${JSON.stringify({ rules }, null, 2)}\n`);
     return its;
   };
 
-  /** What no run finds: what is tried, where it was given; and of the home, what was done and learnt in it, and the other copies. */
-  const shutTo = (copy: AsItWas, task: Task, tried: readonly Candidate[]): readonly string[] => {
+  /** What no run finds: what is tried, where it was given; and of the home, what was done and learnt in it, and the other copies; and what is left of the runs before. */
+  const shutTo = (copy: AsItWas, task: Task, tried: readonly Candidate[], its: Home): readonly string[] => {
     const copies = dirname(copy.place);
-    const others = readdirSync(copies).map((name) => join(copies, name)).filter((one) => one !== copy.place && !inside(real(task.project), one));
+    const others = [...readdirSync(copies).map((name) => join(copies, name)).filter((one) => one !== copy.place && !inside(real(task.project), one)), ...homesIn(copy.place).filter((one) => one !== its.root)];
     return [...tried.map((one) => one.folder), ...['skills', 'sessions', 'history', 'derived', 'growth.jsonl', 'redone.jsonl'].map((name) => join(home.root, name)), ...others];
   };
   /** Until its turn is over, and those that begin by themselves on what it left at work; `ended`: it was told to end. */
@@ -529,9 +528,9 @@ export function openRedo(setup: RedoSetup): Redo {
   };
 
   const runOnce = async (copy: AsItWas, task: Task, tried: readonly Candidate[], one: Candidate | undefined, by: RunModel, signal: AbortSignal): Promise<Went> => {
-    const its = await homeIn(copy.place, copy, task, tried, one);
+    const its = await homeIn(copy, task, tried, one);
     const own = usable(findSkills({ home: its, folders: [], project: pathsOf(its, real(copy.project)), user: undefined })).map((skill) => readFileSync(skill.path, 'utf8')).join('\n');
-    const session = setup.open({ home: its, by, project: copy.project, outer: home.root, shut: shutTo(copy, task, tried), again: { session: task.session, turn: task.turn, ...(one === undefined ? {} : { with: one.fingerprint }) } });
+    const session = setup.open({ home: its, by, project: copy.project, outer: home.root, shut: shutTo(copy, task, tried, its), again: { session: task.session, turn: task.turn, ...(one === undefined ? {} : { with: one.fingerprint }) } });
     atWork.add(its);
     const ended = new AbortController();
     const stop = (): void => {
@@ -547,13 +546,13 @@ export function openRedo(setup: RedoSetup): Redo {
       clearInterval(late);
       signal.removeEventListener('abort', stop);
       await session.close();
-      keepRecords(its, home, setup.session);
-      atWork.delete(its);
+      if (await keepRecords(its, home, setup.session)) atWork.delete(its);
     }
-    const runs = runsOf(home, setup.session);
-    const { lines } = readRecord(sessionFolder(runs, session.id));
+    /** The record of one, wherever it is by now. */
+    const recordOf = (id: string): SessionFolder | undefined => [runsOf(home, setup.session), its].map((one) => sessionFolder(one, id)).find((one) => existsSync(one.records));
+    const { lines } = readRecord(recordOf(session.id) ?? sessionFolder(its, session.id));
     const members = lines.flatMap((line) => (line.kind === 'result' && line.session !== undefined ? [line.session] : []));
-    const others = [...new Set(members)].filter((id) => existsSync(sessionFolder(runs, id).records)).map((id) => readRecord(sessionFolder(runs, id)).lines);
+    const others = [...new Set(members)].flatMap((id) => recordOf(id) ?? []).map((folder) => readRecord(folder).lines);
     const all = [lines, ...others];
     const last = outcomes(lines).at(-1);
     const why = lines.findLast((line) => line.kind === 'turn-end');
