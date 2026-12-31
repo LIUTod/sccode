@@ -33,7 +33,7 @@ import type { Answer, Model } from '@sccode/kernel';
 import { atLeast } from '../limits.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
 import { openSnapshots, type Snapshots } from './snapshot.ts';
-import { patient, posixShell } from './testing.ts';
+import { LONG_MS, posixShell } from './testing.ts';
 
 const made: string[] = [];
 const open: Session[] = [];
@@ -47,7 +47,7 @@ const notShutIn: Confinement = { kind: 'none', working: false, why: 'test', wrap
 const run = (command: string): Answer => ({ said: [], calls: [{ tool: 'shell', args: { command } }], cost: {}, finish: 'calls' });
 const done: Answer = { said: [{ type: 'text', text: 'Done.' }], calls: [], cost: {}, finish: 'end' };
 
-function setup(answers: Answer[], git = false, waits?: (store: Snapshots) => Snapshots) {
+function setup(answers: Answer[], git = false, lookBackMs?: number) {
   const root = mkdtempSync(join(tmpdir(), 'sccode-snapshot-'));
   made.push(root);
   const home = openHome(join(root, '.sccode'), APP_SEED);
@@ -61,7 +61,7 @@ function setup(answers: Answer[], git = false, waits?: (store: Snapshots) => Sna
       return next;
     },
   };
-  const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', ...(waits === undefined ? {} : { snapshots: waits(openSnapshots(join(root, 'store'), project)) }) });
+  const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', ...(lookBackMs === undefined ? {} : { lookBackMs }) });
   open.push(session);
   return { project, session };
 }
@@ -86,7 +86,7 @@ describe('instructions for agents in folders below the project', () => {
   });
 
   it('are known from the snapshot: one a folder, none of what is ignored; the model is told where', async () => {
-    const { project, session } = setup([done], true, patient);
+    const { project, session } = setup([done], true, LONG_MS);
     const put = (path: string, text = 'Rules.\n'): void => {
       mkdirSync(dirname(join(project, path)), { recursive: true });
       writeFileSync(join(project, path), text);

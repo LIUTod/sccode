@@ -16,7 +16,7 @@ import type { Answer, Model, Request } from '@sccode/kernel';
 import { connect } from '@sccode/model';
 
 import { APP_SEED, openSession, type Session } from './session.ts';
-import { posixShell } from './testing.ts';
+import { LONG_MS, posixShell } from './testing.ts';
 
 const made: string[] = [];
 const open: Session[] = [];
@@ -99,7 +99,7 @@ function world(seed: number) {
       }
     },
   };
-  session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, now: () => new Date((clock += 1000)), timeZone: 'UTC', app: 'sccode test', mode: 'ask' });
+  session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, now: () => new Date((clock += 1000)), timeZone: 'UTC', app: 'sccode test', lookBackMs: LONG_MS, mode: 'ask' });
   open.push(session);
   let busy = false;
   session.on((event) => {
@@ -156,7 +156,7 @@ describe('the head of a request', () => {
     const requests: Request[] = [];
     const model: Model = { ask: async (request) => (requests.push(JSON.parse(JSON.stringify(request)) as Request), requests.length === 1 ? said('', [{ tool: 'write', args: { path: 'made.js', content: 'one\n' } }]) : said('Done.')) };
     const at = (day: number, id?: string): Session => {
-      const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, now: () => new Date(Date.UTC(2026, 11, day, 9)), timeZone: 'UTC', app: 'sccode test', ...(id === undefined ? {} : { id }) });
+      const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, now: () => new Date(Date.UTC(2026, 11, day, 9)), timeZone: 'UTC', app: 'sccode test', lookBackMs: LONG_MS, ...(id === undefined ? {} : { id }) });
       open.push(session);
       return session;
     };
@@ -195,7 +195,7 @@ describe('the head of a request', () => {
       const left = [...steps];
       const model: Model = { ask: async (request) => (requests.push(JSON.parse(JSON.stringify(request)) as Request), left.shift() ?? said('Done.')) };
       const at = (day: number, more: Partial<Parameters<typeof openSession>[0]> = {}): Session => {
-        const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, now: () => new Date(Date.UTC(2026, 11, day, 9)), timeZone: 'UTC', app: 'sccode test', ...more });
+        const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, now: () => new Date(Date.UTC(2026, 11, day, 9)), timeZone: 'UTC', app: 'sccode test', lookBackMs: LONG_MS, ...more });
         open.push(session);
         return session;
       };
@@ -322,7 +322,7 @@ describe('the head of a request', () => {
       mkdirSync(join(project, '.agents', 'skills', name), { recursive: true });
       writeFileSync(join(project, 'AGENTS.md'), `The rules of ${name}.`);
       writeFileSync(join(project, '.agents', 'skills', name, 'SKILL.md'), `---\nname: ${name}\ndescription: How ${name} is made.\n---\n`);
-      const session = openSession({ home, project, model, mode, confinement: notShutIn, shell: posixShell, env: process.env, now: () => new Date(Date.UTC(2026, 11, day, 9)), timeZone: 'UTC', app: 'sccode test' });
+      const session = openSession({ home, project, model, mode, confinement: notShutIn, shell: posixShell, env: process.env, now: () => new Date(Date.UTC(2026, 11, day, 9)), timeZone: 'UTC', app: 'sccode test', lookBackMs: LONG_MS });
       open.push(session);
       await session.send(`Hello, ${name}.`);
     }
@@ -344,7 +344,7 @@ describe('the head of a request', () => {
     const model: Model = { ask: async (request) => (asked.push(request), asked.length === 1 ? said('', [{ tool: 'member', args: { task: 'Look.' } }]) : said('Done.')) };
     const names = (): (string | undefined)[] => asked.map(({ conversation }) => conversation);
     const opened = (more: Partial<Parameters<typeof openSession>[0]> = {}): Session => {
-      const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', app: 'sccode test', ...more });
+      const session = openSession({ home, project, model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', app: 'sccode test', lookBackMs: LONG_MS, ...more });
       open.push(session);
       return session;
     };
@@ -403,7 +403,7 @@ describe('the head of a request', () => {
         mkdirSync(project);
         writeFileSync(join(project, 'AGENTS.md'), 'The rules.');
         const at = (day: number, id?: string): Session => {
-          const session = openSession({ home, project, model: connect({ protocol, baseUrl, model: 'claude-or-another', key: 'k' }).model, confinement: notShutIn, shell: posixShell, env: process.env, now: () => new Date(Date.UTC(2026, 11, day, 9)), timeZone: 'UTC', app: 'sccode test', ...(id === undefined ? {} : { id }) });
+          const session = openSession({ home, project, model: connect({ protocol, baseUrl, model: 'claude-or-another', key: 'k' }).model, confinement: notShutIn, shell: posixShell, env: process.env, now: () => new Date(Date.UTC(2026, 11, day, 9)), timeZone: 'UTC', app: 'sccode test', lookBackMs: LONG_MS, ...(id === undefined ? {} : { id }) });
           open.push(session);
           return session;
         };
@@ -451,7 +451,7 @@ describe('the head of a request', () => {
       const own = (thinking: 'low' | 'medium' | 'high'): Model => connect({ protocol: 'openai_responses', model: 'gpt-6-sol', key: 'k', thinking, ways: { efforts: ['low', 'medium', 'high'] } }).model;
       const NAME = 'own (gpt-6-sol)';
       const at = (thinking: 'low' | 'high', id?: string): Session => {
-        const session = openSession({ home, project, model: own(thinking), modelName: NAME, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', app: 'sccode test', ...(id === undefined ? {} : { id }) });
+        const session = openSession({ home, project, model: own(thinking), modelName: NAME, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', app: 'sccode test', lookBackMs: LONG_MS, ...(id === undefined ? {} : { id }) });
         open.push(session);
         return session;
       };
@@ -489,7 +489,7 @@ describe('the head of a request', () => {
     expect(textOf(after).join()).not.toContain('Since this part of the conversation began');
     await session.close();
     const again: Request[] = [];
-    const reopened = openSession({ home, project, model: { ask: async (request) => (again.push(request), said('Back.')) }, mode: 'ask', confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', app: 'sccode test', id: session.id });
+    const reopened = openSession({ home, project, model: { ask: async (request) => (again.push(request), said('Back.')) }, mode: 'ask', confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', app: 'sccode test', lookBackMs: LONG_MS, id: session.id });
     open.push(reopened);
     await reopened.send('Back again.');
     expect(differs(after, JSON.parse(JSON.stringify(again[0]!)) as Request)).toBeUndefined();

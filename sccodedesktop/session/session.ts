@@ -142,6 +142,8 @@ export interface SessionSetup {
   /** Snapshots of the project for undo; the session's own store by default, `false` for none. */
   readonly snapshots?: Snapshots | false;
   /** A member's: what of the project an undo would not bring back, as its lead's snapshots have it (`hands/lock/danger.ts`). */
+  /** How long at most a question waits for what is looked for beside it (`LOOK_BACK_MS`); a test gives more, however busy its computer is. */
+  readonly lookBackMs?: number;
   readonly lost?: LostIn;
   /** The home's history of what grows: one for every session of a home (the host shares it). */
   readonly history?: History;
@@ -558,6 +560,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   // A new session gets an id no session has yet (two begun in the same second must not share a record).
   let id = setup.id ?? sessionId(clock());
   while (setup.id === undefined && existsSync(sessionFolder(setup.home, id).records)) id = sessionId(clock());
+  const { lookBackMs = LOOK_BACK_MS } = setup;
   const project = real(setup.project);
   const app = setup.app ?? 'sccode';
   // A copy of the project (`copies.ts`): it works there, and what it learns is about the project itself.
@@ -1266,7 +1269,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     // What other programs of this home wrote is read first. The first question does not wait long for it: a home not
     // read through by then is asked as far as it is, and again once it is, for the question after.
     const read = search.refresh();
-    const late = await Promise.race([read.then(() => false), new Promise<boolean>((done) => setTimeout(() => done(true), LOOK_BACK_MS).unref())]);
+    const late = await Promise.race([read.then(() => false), new Promise<boolean>((done) => setTimeout(() => done(true), lookBackMs).unref())]);
     bring(earlier(search, text, where));
     // Nor does it wait for a model: what that finds comes before a later question, of this turn or the next.
     void quietly(
@@ -2599,8 +2602,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       ]);
       await Promise.all([
         // Which folders have instructions of their own is told with the first question where it is known in that time; else with a later one.
-        snapshots === undefined ? undefined : Promise.race([quietly(snapshots.told(LOOK_BACK_MS)), before]),
-        left === undefined ? undefined : Promise.race([quietly(meanwhile), new Promise<void>((done) => setTimeout(done, LOOK_BACK_MS).unref())]),
+        snapshots === undefined ? undefined : Promise.race([quietly(snapshots.told(lookBackMs)), before]),
+        left === undefined ? undefined : Promise.race([quietly(meanwhile), new Promise<void>((done) => setTimeout(done, lookBackMs).unref())]),
         // Of a project on a server nothing is known before it was asked; later, what is different is told once it is there.
         far === undefined ? undefined : quietly(far.look(signal)),
         n === 1 && by === 'person' && only === undefined ? quietly(lookBack(text)) : undefined,

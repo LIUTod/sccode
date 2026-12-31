@@ -47,8 +47,6 @@ export const asCrashed = (home: string, to: string): void => cpSync(home, to, { 
 
 /** A turn goes on without the first snapshot after a while, and its undo then knows of no command: these are waited for, however busy the computer is. */
 export const waitedFor = (root: string, project: string): Snapshots => openSnapshots(join(root, 'snapshots'), project, { firstMs: 60_000, waitMs: 60_000 });
-/** Snapshots a turn waits for until they name the instructions below the project, however long the computer takes: the first question has them then. */
-export const patient = (store: Snapshots): Snapshots => ({ ...store, told: () => store.told(LONG_MS) });
 
 /** As git writes a path in its settings, on Windows too. */
 export const slashes = (path: string): string => path.split(sep).join('/');

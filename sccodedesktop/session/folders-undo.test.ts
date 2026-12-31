@@ -16,7 +16,7 @@ import { atLeast } from '../limits.ts';
 import { changesIn } from './changes.ts';
 import { APP_SEED, openSession, type Session } from './session.ts';
 import { openSnapshots, type Snapshots } from './snapshot.ts';
-import { patient, posixShell } from './testing.ts';
+import { LONG_MS, posixShell } from './testing.ts';
 
 // Each turn starts git for every folder: beside the rest of the suite that takes a while.
 vi.setConfig({ testTimeout: atLeast(30_000) });
@@ -47,7 +47,7 @@ function world(files: Readonly<Record<string, string>> = {}) {
   return { root, at, put, read: (path: string): string => readFileSync(at(path), 'utf8'), there: (path: string): boolean => existsSync(at(path)) };
 }
 
-function setup(answers: (Answer | ((request: Request) => Answer | Promise<Answer>))[], files: Readonly<Record<string, string>> = {}, waits?: (store: Snapshots) => Snapshots) {
+function setup(answers: (Answer | ((request: Request) => Answer | Promise<Answer>))[], files: Readonly<Record<string, string>> = {}, lookBackMs?: number) {
   const its = world(files);
   const home = openHome(join(its.root, 'home', '.sccode'), APP_SEED);
   const asked: Asking[] = [];
@@ -59,8 +59,7 @@ function setup(answers: (Answer | ((request: Request) => Answer | Promise<Answer
     },
   };
   // Begun with the first turn: the session is there by then.
-  const store = waits?.(openSnapshots(join(its.root, 'store'), its.at('web'), { folders: () => session.folders().flatMap((one) => (one.gone === undefined ? [one.path] : [])) }));
-  const session: Session = openSession({ home, project: its.at('web'), model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', ask: async (question) => (asked.push(question), false), ...(store === undefined ? {} : { snapshots: store }) });
+  const session: Session = openSession({ home, project: its.at('web'), model, confinement: notShutIn, shell: posixShell, env: process.env, timeZone: 'UTC', ask: async (question) => (asked.push(question), false), ...(lookBackMs === undefined ? {} : { lookBackMs }) });
   open.push(session);
   return { ...its, session, asked };
 }
@@ -145,7 +144,7 @@ describe('an undo with folders beside the project', () => {
 
   it('added in the middle of a turn: what the hands wrote from then on is taken back, what commands did is said not to be', async () => {
     const script: (Answer | (() => Answer | Promise<Answer>))[] = [];
-    const { session, at, there, read } = setup(script, { 'api/b.txt': '1\n' });
+    const { session, at, there, read } = setup(script, { 'api/b.txt': '1\n' }, LONG_MS);
     script.push(async () => (await session.addFolder(at('api')), write('../api/h.txt', 'h\n')), run('echo 2 > ../api/b.txt'), done, run('echo 3 > ../api/b.txt'), done);
     await session.send('one');
     // A deletion there would not come back either: this turn has no picture of it to go by.
@@ -161,7 +160,7 @@ describe('an undo with folders beside the project', () => {
 
   it('a deletion in a folder this turn has no picture of is asked about', async () => {
     const script: (Answer | (() => Answer | Promise<Answer>))[] = [];
-    const { session, at, asked } = setup(script, { 'api/b.txt': '1\n' });
+    const { session, at, asked } = setup(script, { 'api/b.txt': '1\n' }, LONG_MS);
     script.push(async () => (await session.addFolder(at('api')), run('rm ../api/b.txt')), done);
     await session.send('one');
     expect(asked.map((one) => one.dangers?.[0])).toMatchObject([{ kind: 'delete', what: ['api/b.txt'], why: 'not-kept' }]);
@@ -214,7 +213,7 @@ describe('an undo with folders beside the project', () => {
 it('instructions below a folder beside the project are named to the agent once it has been looked at', async () => {
   const given: string[] = [];
   const say = (request: Request): Answer => (given.push(request.messages.flatMap((one) => (one.role === 'user' && one.who === 'app' ? one.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])) : [])).join('\n')), done);
-  const { session, at, put } = setup([say, say, say], { 'api/jobs/AGENTS.md': 'x' }, patient);
+  const { session, at, put } = setup([say, say, say], { 'api/jobs/AGENTS.md': 'x' }, LONG_MS);
   await session.send('one');
   await session.addFolder(at('api'));
   await session.send('two');

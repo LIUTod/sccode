@@ -132,7 +132,8 @@ describe('git, which would ask an editor', () => {
     expect((await hand.run({ command: `${env}git -c core.editor='echo by-setting >' ${amended.slice(4)}` }, context().ctx)).text).toContain('by-setting');
     await hand.run({ command: 'git config --unset core.editor' }, context().ctx);
     expect((await hand.run({ command: `${env}EDITOR='echo by-editor >' ${amended}` }, context().ctx)).text).toContain('by-editor');
-    expect((await hand.run({ command: `${env}export VISUAL='echo by-visual >'; ${amended}` }, context().ctx)).text).toContain('by-visual');
+    // Git asks for this one only in a terminal that can show it.
+    expect((await hand.run({ command: `${env}export TERM=xterm VISUAL='echo by-visual >'; ${amended}` }, context().ctx)).text).toContain('by-visual');
   }, 30_000);
 });
 
