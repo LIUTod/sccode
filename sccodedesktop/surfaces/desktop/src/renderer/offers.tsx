@@ -1,7 +1,7 @@
 /**
  * What growing puts before the person on the workbench, only where it is theirs to decide: drafting stopped by itself,
- * skills lately taken out of use, and tasks they ask for so regularly that a schedule could. Accepted or declined in
- * place. How far a trial or the next change is stands in the memory's window.
+ * skills lately taken out of use, tasks they ask for so regularly that a schedule could, and ways found on the web
+ * (`evolving.tsx`). Accepted or declined in place. How far a trial or the next change is stands in the memory's window.
  */
 
 import { useState } from 'react';
@@ -9,6 +9,7 @@ import { useState } from 'react';
 import type { OfferView } from '@sccode/session/protocol';
 
 import { everyWords } from './every.ts';
+import { useFound } from './evolving.tsx';
 import { answerOffer, growth, openWords, setGoing, useGrowth } from './growth.ts';
 import { t } from './i18n.ts';
 import { asideTitle, harmWords } from './growthwords.ts';
@@ -71,10 +72,10 @@ export function GrowthOffers() {
   const view = growth.use((state) => state.view);
   const busy = growth.use((state) => state.busy);
   const [answered, setAnswered] = useState<{ readonly offer: OfferView; readonly yes: boolean } | undefined>();
-  if (view === undefined || view === null) return null;
-  const { drafting, offers } = view;
-  const stopped = drafting.state === 'stopped';
-  const aside = view.aside.filter((one) => Date.now() - Date.parse(one.at) < LATELY);
+  const found = useFound();
+  const offers = view?.offers ?? [];
+  const stopped = view?.drafting.state === 'stopped';
+  const aside = (view?.aside ?? []).filter((one) => Date.now() - Date.parse(one.at) < LATELY);
   return (
     <>
       {stopped || aside.length > 0 ? (
@@ -85,7 +86,7 @@ export function GrowthOffers() {
               <li className="g-stopped">
                 <span className="grow">
                   <span>{t('自动更新已停止')}</span>
-                  <span className="why">{t('最近 {n} 次更新均未保留', { n: view.back.length })}</span>
+                  <span className="why">{t('最近 {n} 次更新均未保留', { n: view?.back.length ?? 0 })}</span>
                 </span>
                 <span className="g-row">
                   <button type="button" className="btn quiet small" disabled={busy !== undefined} onClick={() => void setGoing(true)}>
@@ -110,7 +111,7 @@ export function GrowthOffers() {
           </ul>
         </section>
       ) : null}
-      {offers.length > 0 || answered !== undefined ? (
+      {offers.length > 0 || answered !== undefined || found.any ? (
         <section className="sec" data-growth="offers">
           <h3>{t('建议')}</h3>
           <ul className="g-offers">
@@ -125,6 +126,7 @@ export function GrowthOffers() {
             {offers.map((offer) => (
               <Offer key={offer.id} offer={offer} onAnswer={(yes) => setAnswered({ offer, yes })} />
             ))}
+            {found.rows}
           </ul>
         </section>
       ) : null}

@@ -23,6 +23,7 @@ import { Course, courseName, openCourse, wordsOfCourse } from './course.tsx';
 import { Found } from './earlier.tsx';
 import { CopyWords, FailureCard, Foot } from './ending.tsx';
 import { endedWell } from './endwords.ts';
+import { UsedLimbs } from './evolving.tsx';
 import { sizeOf } from './filechange.tsx';
 import { crowdedWords } from './failures.ts';
 import { FindBar } from './findbar.tsx';
@@ -1308,6 +1309,7 @@ function Whole({ id }: { readonly id: string }) {
               ))}
             </Passing>
             {to < entries.length ? <div className="undrawn" style={{ height: rooms.below }} /> : null}
+            <UsedLimbs id={id} />
             <Noted id={id} />
           </>
         )}
