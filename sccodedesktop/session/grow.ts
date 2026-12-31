@@ -17,13 +17,14 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { growthNow, keepGrowth, readGrowth, type FoundAfter, type History, type Home, type SeedLine } from '@sccode/home/store';
+import { growthNow, keepGrowth, readGrowth, skillKey, type FoundAfter, type History, type Home, type SeedLine } from '@sccode/home/store';
 import type { Cost, Model } from '@sccode/kernel';
 import { readNotes, repeatedCorrections, type Note } from '@sccode/ruler/memory';
 
 import { dayIn } from './clock.ts';
 import { askForDraft } from './draft.ts';
 import { stripComments } from './prompt.ts';
+import { findSkills, usable } from './skills.ts';
 import { apart, foundWords, judgeTrial, personLines, seedHash, seedLines, seedNow, tooLong, TRIAL_TURNS, trialOf } from './trial.ts';
 import { judged, personTurns, timesIn, turnOf } from './turns.ts';
 
@@ -143,14 +144,27 @@ const takenBack = (home: Home): { readonly at: string; readonly why: string; rea
   });
 };
 
+/** The skills that came of learning (`learner.ts`) and are in use in every project: one thing learnt is not put in both. */
+function learntSkills(home: Home): string[] {
+  const lines = readGrowth(home);
+  const yes = new Set(lines.flatMap((line) => (line.kind === 'found-answer' && line.yes ? [line.found] : [])));
+  const wrote = new Set(lines.flatMap((line) => (line.kind === 'learnt' ? line.made.flatMap(({ id }) => id ?? []) : line.kind === 'found' && yes.has(line.id) ? [`skill:${line.skill}`] : [])));
+  return usable(findSkills({ home, folders: [], user: undefined }))
+    .filter((skill) => skill.named === undefined && wrote.has(skillKey(home, skill.folder).replace('skills/', 'skill:')))
+    .slice(0, MOST_GIVEN)
+    .map(({ name, description }) => `- ${name}: ${description.replace(/\s+/g, ' ').slice(0, 300)}`);
+}
+
 function material(home: Home, evidence: Evidence): string {
   const mine = personLines(home);
+  const skills = learntSkills(home);
   const tried = takenBack(home).slice(-5);
   const { body } = apart(seedNow(home));
   return [
     `${SHOWN_UNDER}\n\n${body.trim() === '' ? '(empty)' : body.trim()}`,
     ...(mine.length === 0 ? [] : [`## Lines of it that are the person's own\n\n${mine.join('\n')}`]),
     `## Notes\n\n${evidence.notes.map((one, at) => `${String(at + 1)}. (${one.file}) ${one.line.replace(/^- /, '')}`).join('\n')}${evidence.again.map(([a, b]) => `\nSaid again: note ${String(b + 1)} says again what note ${String(a + 1)} said.`).join('')}`,
+    ...(skills.length === 0 ? [] : [`## Skills in use that it wrote from how the work went\n\nIt is told of each in every session, and reads one when a task calls for it.\n${skills.join('\n')}`]),
     ...(tried.length === 0 ? [] : [`## Tried before and taken back\n\n${tried.map((one) => `- ${one.at}: ${one.why} (${one.how})${one.lines.map((line) => (line.put === undefined ? `\n  took out: ${line.take ?? ''}` : `\n  put in: ${line.put}`)).join('')}`).join('\n')}`]),
   ].join('\n\n');
 }

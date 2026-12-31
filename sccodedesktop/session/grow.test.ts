@@ -1,6 +1,6 @@
 /** A new seed drafted by itself: what begins it, what the program checks, and the breaker, over a whole life. */
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { placesFor, writeVerdict } from '@sccode/hands';
 import type { Fact } from '@sccode/home/format';
-import { growthNow, keepGrowth, openHistory, openHome, readGrowth, type Home } from '@sccode/home/store';
+import { growthNow, keepGrowth, openHistory, openHome, readGrowth, setSkill, type Home } from '@sccode/home/store';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
 import { atLeast } from '../limits.ts';
@@ -177,6 +177,29 @@ describe('the draft', () => {
     expect(text).toContain('which files first, I said');
     expect(text).toContain('- Mine.');
     expect(text).toContain('Said again: note 2 says again what note 1 said.');
+  });
+
+  it('the skills that came of learning and are in use are named with what each is for; where there are none nothing is said', async () => {
+    const s = ready();
+    const told = async (): Promise<string> => {
+      const { model, asked } = answering('{"seed":null,"why":"Nothing."}');
+      await draftSeed(s, evidence(s), model);
+      const given = asked[0]!.messages[0]!;
+      return given.role === 'user' ? given.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('') : '';
+    };
+    for (const name of ['release', 'yes', 'no', 'waits', 'off', 'hers', 'shop']) {
+      mkdirSync(join(s.home.skills, name));
+      writeFileSync(join(s.home.skills, name, 'SKILL.md'), `---\nname: ${name}\ndescription: What ${name} does.\n${name === 'shop' ? 'project: shop\n' : ''}---\n\nSteps.\n`);
+    }
+    expect((await told()).match(/^## .*$/gm)).toEqual(['## The seed now', "## Lines of it that are the person's own", '## Notes']);
+    const at = '2026-12-09T10:00:00.000Z';
+    const by = { at, session: 'learns' };
+    keepGrowth(s.home, { kind: 'learnt', ...by, began: at, by: 'app', web: true, tokens: 1, ended: 'finished', dropped: 0, made: [{ id: 'skill:release', name: 'release' }, { id: 'skill:off', name: 'off' }, { id: 'skill:shop', name: 'shop' }, { id: 'note:1', name: 'A note.' }, { name: 'yes' }] });
+    for (const skill of ['yes', 'no', 'waits']) keepGrowth(s.home, { kind: 'found', ...by, id: `f-${skill}`, skill, name: skill, why: '', version: 'v', pages: [] });
+    for (const skill of ['yes', 'no']) keepGrowth(s.home, { kind: 'found-answer', at, found: `f-${skill}`, yes: skill === 'yes' });
+    setSkill(s.home, join(s.home.skills, 'off'), { off: at });
+    expect(await told()).toContain('\n\n## Skills in use that it wrote from how the work went\n\nIt is told of each in every session, and reads one when a task calls for it.\n- release: What release does.\n- yes: What yes does.');
+    expect(await told()).not.toMatch(/What (?:no|waits|off|hers|shop) does/);
   });
 
   it('text in comment marks at the top is the person\'s: not shown to the model, and still there after', async () => {
