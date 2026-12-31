@@ -1,7 +1,7 @@
 /** An earlier task done again in copies of its project, without a skill and with it: what the runs find there, what is kept of them, and what is not done again. A played model, real git. */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -422,6 +422,72 @@ describe('what is tried, to the runs', () => {
     at = join(root, 'other');
     expect(await redo({ with: join(shared, 'shared'), times: 1 })).toMatch(/\nwithout: 2 steps/);
     expect(existsSync(join(project, 'README.md'))).toBe(true);
+  });
+});
+
+describe('links in the folder of a skill', () => {
+  /** What lies in the files that hold keys, here and beside the skill itself. */
+  const KEYS = ['Bytes of the one elsewhere.', 'Bytes of the one beside it.'];
+  /** A skill with a link to words beside it, and links to files that hold keys: elsewhere, by the folder there, and beside it. */
+  const linked = (at: string, name: string, root: string): string => {
+    const folder = skill(at, name, `How ${name} is done.`);
+    mkdirSync(join(root, '.ssh'), { recursive: true });
+    writeFileSync(join(root, '.ssh', 'id_ed25519'), KEYS[0]!);
+    writeFileSync(join(folder, '.env'), KEYS[1]!);
+    writeFileSync(join(folder, 'words.txt'), `The words beside ${name}.`);
+    for (const [link, to] of [['near.txt', 'words.txt'], ['key.txt', join(root, '.ssh', 'id_ed25519')], ['folder', join(root, '.ssh')], ['env.txt', '.env'], ['gone.txt', join(root, 'nothing')]] as const) symlinkSync(to, join(folder, link));
+    return folder;
+  };
+  const looksAt = (request: Request, name: string): Answer => {
+    const at = join(skillsAt(request), name);
+    const files = ['SKILL.md', 'near.txt', 'key.txt', 'folder/id_ed25519', 'env.txt'];
+    return said('', [...files.map((file) => ({ tool: 'shell', args: { command: `cat '${at}/${file}'` } })), ...files.map((file) => ({ tool: 'read', args: { path: join(at, file) } }))]);
+  };
+  /** All that was sent to the model from then on, and all the runs recorded. */
+  const everything = (home: Home, asks: Session, requests: readonly Request[]): string => {
+    const runs = runsOf(home, asks.id);
+    return [JSON.stringify(requests), ...listSessions(runs).map((id) => readFileSync(sessionFolder(runs, id).records, 'utf8'))].join('\n');
+  };
+
+  it.skipIf(process.platform === 'win32')('of one that is tried: followed within it; what lies elsewhere or holds keys reaches no run, and is said', async () => {
+    const { root, home, asks, redo, requests } = await setup({ 'with-links': (step, request) => (step === 0 ? looksAt(request, 'with-links') : said('Done.')) });
+    const given = linked(join(root, 'person', 'drafts'), 'with-links', root);
+    const from = requests.length;
+    const text = await redo({ with: given, times: 1 });
+    const all = everything(home, asks, requests.slice(from));
+    expect(KEYS.filter((bytes) => all.includes(bytes))).toEqual([]);
+    expect(all).toContain('The words beside with-links.');
+    expect(text).toContain('links of with-links that lead out of its folder, or to a file that holds keys, are not there: env.txt, folder, key.txt');
+    expect(redone(home, fingerprintOf(given))).toHaveLength(1);
+
+    // What says the skill itself lies elsewhere: a run would have none.
+    const led = join(root, 'person', 'drafts', 'led');
+    mkdirSync(led);
+    symlinkSync(join(given, 'SKILL.md'), join(led, 'SKILL.md'));
+    expect(await redo({ with: led, times: 1 })).toMatch(/^Not done again: .*SKILL\.md is a link that leads out of its folder/);
+  });
+
+  it.skipIf(process.platform === 'win32')('of one in use: still links in the home of a run, whose own lock judges what each leads to when it is read', async () => {
+    let looks = false;
+    const { root, home, asks, redo, requests } = await setup(
+      {},
+      {
+        before: (home, project) => {
+          linked(home.skills, 'in-use', join(project, '..'));
+          // Its folder is a link itself.
+          symlinkSync(skill(join(project, '..', 'person'), 'kept-elsewhere', 'How others are done.'), join(home.skills, 'kept-elsewhere'));
+        },
+        without: (step, request) => (!looks ? theHardWay(step, request) : step === 0 ? looksAt(request, 'in-use') : said('Done.')),
+      },
+    );
+    looks = true;
+    const from = requests.length;
+    const text = await redo({ with: skill(join(root, 'person', 'drafts'), 'poems', 'How to write a poem.'), times: 1 });
+    const all = everything(home, asks, requests.slice(from));
+    expect(KEYS.filter((bytes) => all.includes(bytes))).toEqual([]);
+    expect(all).toContain('The words beside in-use.');
+    expect(text).toContain('refused in the copies, so not done again: ');
+    expect(requests.slice(from).filter((request) => tells(request, 'kept-elsewhere') && tells(request, 'in-use')).length).toBeGreaterThan(0);
   });
 });
 

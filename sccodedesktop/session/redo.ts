@@ -26,11 +26,11 @@
  */
 
 import { createHash } from 'node:crypto';
-import { appendFileSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from 'node:fs';
-import { cp } from 'node:fs/promises';
+import { appendFileSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { cp, lstat } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
-import { fromHome, inside, real, toGate, type Lock } from '@sccode/hands';
+import { fromHome, holdsKeys, inside, real, toGate, type Lock } from '@sccode/hands';
 import { tokensOf, type Line, type SessionFact } from '@sccode/home/format';
 import { endsWhole, farAt, listSessions, openHome, readRecord, rulesNow, sessionFolder, type Home, type Rule } from '@sccode/home/store';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
@@ -85,16 +85,30 @@ const NOT_ITS: ReadonlySet<string> = new Set(['.DS_Store', 'Thumbs.db', '__pycac
 const SKILL_FILES = 2_000;
 const SKILL_BYTES = 20_000_000;
 
+const slashed = (path: string): string => path.split(sep).join('/');
+
 interface SkillFile {
   /** From the skill's folder. */
   readonly path: string;
   readonly bytes: Buffer;
   readonly mode: number;
 }
-/** A skill's files as they are now, what its links lead to with them, and its fingerprint. */
-function held(folder: string): { readonly fingerprint: string; readonly files: readonly SkillFile[] } {
+interface Held {
+  readonly fingerprint: string;
+  readonly files: readonly SkillFile[];
+  /** The links not followed, from the skill's folder. */
+  readonly left: readonly string[];
+}
+/**
+ * A skill's files as they are now, what its links lead to within its folder with them, and its fingerprint. What lies
+ * elsewhere was not given, and a file that holds keys is known to the lock by its name, which here would be the link's:
+ * neither goes along.
+ */
+function held(folder: string): Held {
+  const own = real(folder);
   const sum = createHash('sha256');
   const files: SkillFile[] = [];
+  const left: string[] = [];
   let [count, size] = [0, 0];
   const counted = (bytes: Buffer): Buffer => {
     if ((count += 1) > SKILL_FILES || (size += bytes.length) > SKILL_BYTES) throw new Error(`${folder} holds more than a skill does`);
@@ -112,14 +126,32 @@ function held(folder: string): { readonly fingerprint: string; readonly files: r
       if (!its.isFile() && !its.isSymbolicLink()) continue;
       const bytes = counted(its.isFile() ? readFileSync(path) : Buffer.from(readlinkSync(path)));
       if (!led) sum.update(`${relative(folder, path).split(sep).join('/')}\0${its.isFile() ? 'file' : 'link'}\0${String(bytes.length)}\0`).update(bytes);
-      const to = its.isFile() ? its : statSync(path, { throwIfNoEntry: false });
-      if (to?.isFile() === true) files.push({ path: relative(folder, path), bytes: its.isFile() ? bytes : counted(readFileSync(path)), mode: to.mode });
+      if (its.isFile() && !led) {
+        files.push({ path: relative(folder, path), bytes, mode: its.mode });
+        continue;
+      }
+      const to = leadsTo(path);
+      if (to === undefined) continue;
+      if (!inside(to, own) || holdsKeys(to)) {
+        left.push(slashed(relative(folder, path)));
+        continue;
+      }
+      const there = statSync(to);
+      if (there.isFile()) files.push({ path: relative(folder, path), bytes: its.isFile() ? bytes : counted(readFileSync(to)), mode: there.mode });
       // One to a folder it lies in has no end.
-      else if (to?.isDirectory() === true && !inside(real(at), real(path))) take(path, true);
+      else if (there.isDirectory() && !inside(real(at), to)) take(path, true);
     }
   };
   take(folder, false);
-  return { fingerprint: sum.digest('hex'), files };
+  return { fingerprint: sum.digest('hex'), files, left };
+}
+/** What is at the end of a link; undefined: nothing, or nothing to be reached. */
+function leadsTo(path: string): string | undefined {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return undefined;
+  }
 }
 /** Tells a skill's contents from any other's: its files by their names and bytes, whatever the folder is called. */
 export const fingerprintOf = (folder: string): string => held(folder).fingerprint;
@@ -193,6 +225,7 @@ interface Candidate {
   /** The folder it is given in, and what it held then: what is tried stays the same whatever becomes of that one. */
   readonly folder: string;
   readonly files: readonly SkillFile[];
+  readonly left: readonly string[];
   readonly fingerprint: string;
 }
 interface Task {
@@ -219,9 +252,10 @@ interface Went {
   readonly had: readonly { readonly name: string; readonly lines: readonly string[] }[];
 }
 
+const isItsText = (file: SkillFile): boolean => file.path.toUpperCase() === 'SKILL.MD';
 /** What tells a SKILL.md by its own words. */
 const linesOf = ({ files }: Candidate): string[] =>
-  files.filter((file) => file.path.toUpperCase() === 'SKILL.MD').flatMap((file) => file.bytes.toString('utf8').split('\n').map((line) => line.trim()).filter((line) => Buffer.byteLength(line) >= LINE_BYTES));
+  files.filter(isItsText).flatMap((file) => file.bytes.toString('utf8').split('\n').map((line) => line.trim()).filter((line) => Buffer.byteLength(line) >= LINE_BYTES));
 
 /** Said to the model, and no more done. */
 class Not extends Error {}
@@ -242,7 +276,6 @@ async function inTurn<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T
   }
 }
 
-const slashed = (path: string): string => path.split(sep).join('/');
 /** Paths of the project named in a text lead to the same place in the copy. */
 const moved = (text: string, from: readonly string[], to: string): string => from.reduce((all, one) => all.replaceAll(one, to).replaceAll(slashed(one), slashed(to)), text);
 
@@ -257,6 +290,7 @@ export function countOf(lines: readonly Line[], more = 0): RunCount {
 }
 
 const cut = (text: string, most: number): string => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
+const firstOf = (all: readonly string[], between: string): string => [...all.slice(0, 8), ...(all.length > 8 ? [`and ${String(all.length - 8)} more`] : [])].join(between);
 const refusedIn = (lines: readonly Line[]): string[] => {
   const calls = new Map(lines.flatMap((line) => (line.kind === 'call' ? [[line.id, line] as const] : [])));
   return lines.flatMap((line) => {
@@ -317,11 +351,14 @@ export function openRedo(setup: RedoSetup): Redo {
     if (!existsSync(join(folder, 'SKILL.md'))) throw new Not(`there is no SKILL.md in ${folder}`);
     const { name, problem } = readSkill(join(folder, 'SKILL.md'));
     if (problem !== undefined) throw new Not(`${folder} is no skill that can be used: ${problem}`);
+    let its: Held;
     try {
-      return { name, folder, ...held(folder) };
+      its = held(folder);
     } catch (error) {
       throw new Not((error as Error).message);
     }
+    if (!its.files.some(isItsText)) throw new Not(`${join(folder, 'SKILL.md')} is a link that leads out of its folder: what lies there is not laid out for the runs`);
+    return { name, folder, ...its };
   };
 
   /** What a run knows: the home as it is now, but for the skills tried, and `one` of them. */
@@ -333,10 +370,15 @@ export function openRedo(setup: RedoSetup): Redo {
     for (const [from, to] of [[join(home.notes, 'person.md'), join(its.notes, 'person.md')], [join(home.notes, 'self.md'), join(its.notes, 'self.md')], [projectNotesFile(home, task.project), projectNotesFile(its, copy.project)]] as const) {
       if (existsSync(from)) writeFileSync(to, moved(readFileSync(from, 'utf8'), names, copy.project));
     }
-    const kept = { recursive: true, dereference: true, mode: constants.COPYFILE_FICLONE };
+    // A link stays one: what it leads to is judged by the run's own lock, when it is read.
+    const kept = { recursive: true, dereference: false, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE };
+    const laid = async (from: string, to: string): Promise<void> => {
+      // Where the system lets no link be made (Windows), the rest without them.
+      await cp(from, to, kept).catch(() => cp(from, to, { ...kept, filter: async (one) => !(await lstat(one)).isSymbolicLink() })).catch(() => undefined);
+    };
     for (const skill of usable(findSkills({ home, folders: [], user: undefined }))) {
       if (skill.place !== 'home' || tried.some((other) => other.name === skill.name || other.folder === real(skill.folder))) continue;
-      await cp(skill.folder, join(its.skills, relative(home.skills, skill.folder)), kept).catch(() => undefined);
+      await laid(real(skill.folder), join(its.skills, relative(home.skills, skill.folder)));
     }
     for (const file of one?.files ?? []) {
       const to = join(its.skills, basename(one!.folder), file.path);
@@ -444,7 +486,7 @@ export function openRedo(setup: RedoSetup): Redo {
     try {
       const sides: readonly (Candidate | undefined)[] = [undefined, ...tried];
       const went = new Map<Candidate | undefined, Went[]>(sides.map((side) => [side, []]));
-      const notes = new Set(task.notes);
+      const notes = new Set([...task.notes, ...tried.flatMap(({ name, left }) => (left.length === 0 ? [] : [`links of ${name} that lead out of its folder, or to a file that holds keys, are not there: ${firstOf(left, ', ')}`]))]);
       let failed = 0;
       let why = '';
       let short = false;
@@ -511,7 +553,7 @@ export function openRedo(setup: RedoSetup): Redo {
       `"${cut(task.words.replace(/\s+/g, ' '), 200)}" (turn ${String(task.turn)} of ${task.session}; as it went then: ${told(task.was)})`,
       `without: ${runs(without)}`,
       ...tried.map((one, n) => `with ${one.name}: ${runs(went.get(one)!, true)}\n  ${judged.includes(lines[n]!) ? `${lines[n]!.task.came}: ${lines[n]!.why.join('; ')}` : `same: not judged, ${lines[n]!.why.join('; ')}`}`),
-      ...(refused.length === 0 ? [] : [`refused in the copies, so not done again: ${refused.slice(0, 8).join(' | ')}${refused.length > 8 ? ` | and ${String(refused.length - 8)} more` : ''}`]),
+      ...(refused.length === 0 ? [] : [`refused in the copies, so not done again: ${firstOf(refused, ' | ')}`]),
       ...notes,
     ].join('\n');
     return { ok: judged.length > 0, text, data: lines } as HandResult;
