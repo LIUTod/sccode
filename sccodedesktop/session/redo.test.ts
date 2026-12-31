@@ -364,6 +364,13 @@ describe('a task done again', () => {
     expect(there).toEqual([['none', ...others], ['open-gate', ...[...others, 'release/open-gate.sh'].sort()], ['poems', ...[...others, 'kit/poems.sh'].sort()]]);
   });
 
+  it.each([['open-gate', 'open-gate-of-old'], ['发布', '发布前检查']])('%s, where the runs opened %s: another skill whose folder begins with the same name is not the one that is tried', async (tried, other) => {
+    const { root, home, redo } = await setup({}, { before: (home) => void skill(home.skills, other, 'How the gate was opened once.'), without: opens(other, ['./gradlew test']) });
+    const given = skill(join(root, 'drafts'), tried, 'Tests of this project pass only once the file ready exists.');
+    expect(await redo({ with: given, times: 1 })).toContain('tests failed, not opened\n');
+    expect(redone(home, fingerprintOf(given))[0]!.task.other).toBe(true);
+  });
+
   it('what reaches beyond this computer is refused there, asks no one, and is said', async () => {
     const asked = vi.fn(async () => true);
     let at = '';

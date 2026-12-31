@@ -336,10 +336,12 @@ async function inTurn<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T
   }
 }
 
-/** Where a text names one of these folders, or what is in it; not one beside it whose name begins alike. */
+/** A text as a pattern that is found where the same text is. */
+const asPattern = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+/** Where a text names one of these folders, or what is in it; not one beside it whose name begins alike. In Chinese the next word follows a path without a space. */
 const naming = (folders: readonly string[]): RegExp => {
   const longestFirst = [...new Set(folders.flatMap((one) => [one, slashed(one)]))].sort((a, b) => b.length - a.length);
-  return new RegExp(`(?:${longestFirst.map((one) => one.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('|')})(?![\\w-]|\\.\\w)`, 'g');
+  return new RegExp(`(?:${longestFirst.map(asPattern).join('|')})(?![\\w-]|\\.\\w)`, 'g');
 };
 /** Paths of the project named in a text lead to the same place in the copy. */
 const moved = (text: string, from: readonly string[], to: string): string => text.replace(naming(from), (one) => (from.includes(one) ? to : slashed(to)));
@@ -542,11 +544,12 @@ export function openRedo(setup: RedoSetup): Redo {
     const last = outcomes(lines).at(-1);
     const why = lines.findLast((line) => line.kind === 'turn-end');
     const back = all.flat().flatMap((line) => (line.kind === 'result' ? [line.text ?? '', ...(line.parts ?? []).map((part) => (part.type === 'text' ? part.text : ''))] : [])).join('\n');
-    const names = `skills/${one === undefined ? '' : basename(one.folder)}`;
+    // By the whole name of its folder: another's may begin with it.
+    const itsFolder = one === undefined ? undefined : new RegExp(`skills/${asPattern(basename(one.folder))}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}_])`, 'u');
     return {
       id: session.id,
       count: countOf(lines, others.flat().reduce((sum, line) => sum + (line.kind === 'model' ? tokensOf(line) : 0), 0)),
-      opened: one !== undefined && all.flat().some((line) => line.kind === 'call' && ((text) => text.includes(names) && /skill\.md/i.test(text))(JSON.stringify(line.args ?? {}).replaceAll('\\\\', '/'))),
+      opened: itsFolder !== undefined && all.flat().some((line) => line.kind === 'call' && ((text) => itsFolder.test(text) && /skill\.md/i.test(text))(JSON.stringify(line.args ?? {}).replaceAll('\\\\', '/'))),
       refused: all.flatMap(refusedIn),
       had: tried.flatMap((other) => ((lines) => (other === one || lines.length === 0 ? [] : [{ name: other.name, lines }]))(linesOf(other).filter((line) => back.includes(line) && !own.includes(line)))),
       strayed: all.flat().some((line) => line.kind === 'call' && JSON.stringify(line.args ?? {}).replaceAll('\\\\', '\\').search(naming([task.project, real(task.project)])) >= 0),
