@@ -93,6 +93,8 @@ export interface HostArea<R extends { readonly kind: string }, A> {
   beat?(now: Date): void | Promise<void>;
   /** Anything a session open in the host says. */
   heard?(session: Session, event: SessionEvent): void;
+  /** The computer slept, and is awake again: a beat is heard two minutes on. */
+  woke?(): void;
   /** Nothing is to begin or go on by itself any more (`Host.rest`); `false`: it may again. */
   rests?(rests: boolean): void;
   /** A session is about to be moved away: what the area runs beside it ends. */

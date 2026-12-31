@@ -3,8 +3,8 @@
  * agent's own skills and notes, with what is left of the day's tokens as its budget. What is worth learning, and
  * whether anything is, the model decides; the program only gives it the account and the time (`learnwords.ts`).
  *
- * It begins by itself while nothing runs, some time after the person's last turn, when the account (`friction.ts`)
- * holds something that came since it was last looked at, on mains power, and with enough of the day's tokens left. It
+ * It begins by itself while nothing runs, some time after the person was last there (a turn of theirs, sccode started,
+ * the computer woken), when the account (`friction.ts`) holds something that came since it was last looked at, on mains power, and with enough of the day's tokens left. It
  * makes way: a turn of the person's anywhere ends it, and so does the last window closing when nothing is to go on
  * without one; the same account is begun with again then. Asked for by the person it begins at once, and goes on beside
  * their work until they stop it. Turned off, either ends.
@@ -100,6 +100,8 @@ export interface Learner {
   set(): void;
   beat(now: Date): Promise<void>;
   heard(session: Session, event: SessionEvent): void;
+  /** The computer slept, and is awake again. */
+  woke(): void;
   /** Nothing is to go on by itself now: one it began makes way. */
   rest(): void;
   /** The program ends: what came of a run at work is kept when it is there again. */
@@ -164,7 +166,7 @@ export function openLearner(setup: LearnerSetup): Learner {
   let beginning = false;
   let closed = false;
   let power: { readonly at: number; readonly on: Promise<boolean | undefined> } | undefined;
-  /** When a turn of any session was last heard to begin or end; as it starts, someone has just come. */
+  /** When the person was last there: a turn of theirs began or ended; as the program starts, or the computer wakes, someone has just come. */
   let heardAt = now().getTime();
   /** When there was last nothing new to learn from. */
   let nothingAt = 0;
@@ -458,10 +460,11 @@ export function openLearner(setup: LearnerSetup): Learner {
     if (learningSettings(home).cap - spent() < LEAST_TOKENS) return 'spent';
     const before = learnt().at(-1);
     // What broke it off then, a model service that does not answer say, is given until tomorrow.
-    if (before?.ended === 'failed' && day(before.began) === day(at.toISOString())) return 'model';
+    if (before?.ended === 'failed' && day(before.began) === day(at.toISOString())) return 'failed';
     const account = friction(home, at, zone);
     if (newSince(account, last()?.began ?? '').length === 0 || projectFor(account) === undefined) return 'nothing';
-    if (busy() || near(at)) return 'busy';
+    if (busy()) return 'busy';
+    if (near(at)) return 'recent';
     const on = await mains();
     return on === true ? undefined : on === false ? 'battery' : 'power';
   };
@@ -523,12 +526,17 @@ export function openLearner(setup: LearnerSetup): Learner {
     },
     heard(session, event) {
       const its = run?.opened.session.id === session.id ? run : undefined;
-      if (event.kind === 'turn') {
-        if (its === undefined) heardAt = now().getTime();
-        else if (!event.running && its.end !== undefined && event.end !== undefined) its.end = event.end;
+      if (its !== undefined) {
+        if (event.kind === 'turn' && !event.running && its.end !== undefined && event.end !== undefined) its.end = event.end;
+        return void setImmediate(look);
       }
-      if (its !== undefined) return void setImmediate(look);
-      if (run?.by === 'app' && event.kind === 'fact' && event.line.kind === 'turn-start' && event.line.by === 'person') stop('way');
+      const begins = event.kind === 'fact' && event.line.kind === 'turn-start' && event.line.by === 'person';
+      // One a schedule, a goal or a command's end began says nothing of where the person is.
+      if (begins || (event.kind === 'turn' && !event.running && session.lines().findLast((line) => line.kind === 'turn-start')?.by === 'person')) heardAt = now().getTime();
+      if (begins && run?.by === 'app') stop('way');
+    },
+    woke() {
+      heardAt = now().getTime();
     },
     rest() {
       if (run?.by === 'app') stop('way');

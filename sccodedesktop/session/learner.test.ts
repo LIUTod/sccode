@@ -118,7 +118,7 @@ describe('when it begins by itself', () => {
     const { ready, view, later, beats, learnt, sessionsBegun, home, past, notices, linesOf, project, asked, ask } = world();
     expect((await view()).waits).toBe('model');
     await ready();
-    expect(await view()).toMatchObject({ on: true, web: false, cap: 400_000, spent: 0, runs: [], waits: 'busy', watch: [{ words: '生成发布说明并发给我', why: 'stopped', times: 1, sessions: ['20261227T100000Z-aaaa'], project }] });
+    expect(await view()).toMatchObject({ on: true, web: false, cap: 400_000, spent: 0, runs: [], waits: 'recent', watch: [{ words: '生成发布说明并发给我', why: 'stopped', times: 1, sessions: ['20261227T100000Z-aaaa'], project }] });
     await beats();
     expect(sessionsBegun()).toEqual([]);
     later(IDLE_MS);
@@ -167,6 +167,86 @@ describe('when it begins by itself', () => {
     expect(learnt()[0]).toMatchObject({ by: 'person' });
   });
 
+  it('counted from the person\'s turns, their beginning and their end: what a schedule runs meanwhile puts nothing off', async () => {
+    const { ready, home, project, later, ask, linesOf, view, sessionsBegun, host, answers, beats } = world();
+    await ready();
+    writeFileSync(join(home.root, 'schedules.json'), JSON.stringify([{ id: 's-1', project, task: '看一下构建', every: { kind: 'hour', minute: 0 }, budget: 50_000, created: '2026-12-27T00:00:00.000Z' }]));
+    const runs = async (): Promise<void> => {
+      const { ran } = await ask<{ ran: string }>({ kind: 'run-schedule', schedule: 's-1' });
+      await until(() => linesOf(ran).some((line) => line.kind === 'turn-end') && !host.atWork());
+    };
+    const answer = held();
+    answers.push(answer.step);
+    const { session } = await ask<{ session: string }>({ kind: 'open', project });
+    await ask({ kind: 'send', session, text: '继续' });
+    later(IDLE_MS + 60_000);
+    await beats();
+    expect((await view()).waits).toBe('busy');
+    answer.go(said('已完成。'));
+    await until(() => linesOf(session).some((line) => line.kind === 'turn-end') && !host.atWork());
+    expect((await view()).waits).toBe('recent');
+    later(15 * 60_000);
+    await runs();
+    await beats();
+    expect([(await view()).waits, sessionsBegun()]).toEqual(['recent', []]);
+    later(5 * 60_000);
+    await until(() => sessionsBegun().length === 1);
+  });
+
+  it('a question that waits for the person holds it back, as a session at work does', async () => {
+    const { ready, project, later, ask, view, sessionsBegun, answers, beats, notices } = world();
+    await ready();
+    answers.push(calls({ tool: 'ask', args: { question: '哪一个？' } }));
+    const { session } = await ask<{ session: string }>({ kind: 'open', project });
+    await ask({ kind: 'send', session, text: '继续' });
+    await until(() => notices.some((one) => one.notice === 'question'));
+    later(3 * IDLE_MS);
+    await beats();
+    expect([(await view()).waits, sessionsBegun()]).toEqual(['busy', []]);
+  });
+
+  it('the computer woke: someone may have just come back, and the time is counted from there', async () => {
+    const real = Date.now;
+    let slept = 0;
+    const clocks = vi.spyOn(Date, 'now').mockImplementation(() => real() + slept);
+    try {
+      const { ready, later, beats, view, sessionsBegun } = world();
+      await ready();
+      await beats();
+      slept += 8 * 3600_000;
+      later(8 * 3600_000);
+      await beats();
+      // Past the two minutes everything waits after a sleep.
+      for (let n = 0; n < 2; n += 1) {
+        slept += 80_000;
+        later(80_000);
+        await beats();
+      }
+      expect([(await view()).waits, sessionsBegun()]).toEqual(['recent', []]);
+      later(IDLE_MS);
+      await until(() => sessionsBegun().length === 1);
+    } finally {
+      clocks.mockRestore();
+    }
+  });
+
+  it('one that broke off is what it says, not that there is no model; it is tried again the day after', async () => {
+    let broken = true;
+    const refused = { failure: 'unavailable', kind: 'key', message: 'the key was refused (401)' } as unknown as Answer;
+    const { ready, later, beats, view, learnt, sessionsBegun } = world({ steps: Array.from({ length: 30 }, () => () => (broken ? refused : said('Nothing to learn.'))) });
+    await ready();
+    later(IDLE_MS);
+    await until(() => learnt().length === 1);
+    expect(learnt()[0]).toMatchObject({ ended: 'failed' });
+    broken = false;
+    later(3 * 3600_000);
+    await beats();
+    expect([(await view()).waits, sessionsBegun().length]).toEqual(['failed', 1]);
+    later(11 * 3600_000);
+    await until(() => learnt().length === 2);
+    expect(learnt()[1]).toMatchObject({ ended: 'finished', by: 'app' });
+  });
+
   it('nothing in the account, or nothing left of the day: it does not begin', async () => {
     const nothing = world({ past: false });
     await nothing.ready();
@@ -205,7 +285,8 @@ describe('making way', () => {
     await until(() => learnt().length === 1);
     expect(learnt()[0]).toMatchObject({ ended: 'stopped', stopped: 'way' });
     expect(linesOf(sessionsBegun()[0]!).findLast((line) => line.kind === 'turn-end')).toMatchObject({ reason: 'stopped' });
-    expect((await view()).waits).toBe('busy');
+    await until(() => linesOf(session).some((line) => line.kind === 'turn-end'));
+    expect((await view()).waits).toBe('recent');
     later(IDLE_MS);
     await until(() => sessionsBegun().length === 2);
     // Stopped by the person: they do not want it done now.

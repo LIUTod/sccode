@@ -1333,6 +1333,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     if (until !== undefined) {
       settled = until;
       noteSystemResume();
+      for (const area of areas) area.woke?.();
     }
     if (real >= settled) {
       void tick();

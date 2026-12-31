@@ -57,7 +57,7 @@ describe('the tree, asked for', () => {
     const changed = async (): Promise<number> => {
       notices.length = 0;
       await area.beat!(now());
-      area.heard!({} as Session, { kind: 'turn', running: false });
+      area.heard!({ lines: () => [] } as unknown as Session, { kind: 'turn', running: false });
       return notices.filter((one) => one.notice === 'learning').length;
     };
     appendFileSync(home.seed, '- Third.\n');
