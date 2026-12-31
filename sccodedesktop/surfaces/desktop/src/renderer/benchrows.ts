@@ -238,7 +238,7 @@ export function awayRows(report: Report, missed: Missed, summaries: readonly Ses
     const goal = entry.goal !== undefined && last.by === 'app' ? entry.goal : undefined;
     const goalState = goal === undefined || last.state !== 'done' ? undefined : t(GOAL_STATES[goal.state as 'out'] ?? '');
     const changed = entry.turns.reduce((sum, turn) => sum + turn.changed, 0);
-    const who = goal !== undefined ? t('目标') : entry.titleBy !== 'learning' && entry.turns.some((turn) => turn.by === 'schedule') ? t('定时') : undefined;
+    const who = goal !== undefined ? t('目标') : entry.learning === true ? (entry.titleBy === 'learning' ? undefined : t('自行学习')) : entry.turns.some((turn) => turn.by === 'schedule') ? t('定时') : undefined;
     const end = goalState ?? (failed && last.error !== undefined ? t('失败：{error}', { error: causeOf(firstLine(last.error)) }) : last.capped === true ? t('已达到每日上限') : endWord(last));
     const more = [changed === 0 ? undefined : t('修改 {n} 个文件', { n: changed }), entry.refused.length === 0 ? undefined : t('{n} 项操作未获批准', { n: entry.refused.length })].filter((one) => one !== undefined);
     const well = goal === undefined ? endedWell(last) : last.state === 'done' && (goal.state === 'done' || goal.state === 'active');

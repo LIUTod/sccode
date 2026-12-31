@@ -64,6 +64,8 @@ export interface SessionSummary {
   readonly from?: { readonly session: string; readonly turn: number } | { readonly imported: string; readonly title?: string; readonly at?: string };
   /** Who gave it its title, when it does not go by the person's first words. `fork`: the one it came from. `learning`: it is one that sccode learns in. */
   readonly titleBy?: 'person' | 'model' | 'schedule' | 'learning' | 'fork';
+  /** sccode learnt in it (its turn is begun as a schedule's is); so it stays, whatever the person calls it. */
+  readonly learning?: true;
   /** Since when, as the person set it (`shelf.json`). */
   readonly pinned?: string;
   readonly archived?: string;

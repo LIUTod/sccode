@@ -1010,7 +1010,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     const entry = openOne(undefined, project, true, undefined, undefined, undefined, { by, web, pages, wrote, theirs });
     const { session } = entry;
     try {
-      keepSession(home, session.id, { title, titleBy: 'learning' });
+      keepSession(home, session.id, { title, titleBy: 'learning', learning: true });
     } catch {
       // The names cannot be written now: it learns all the same.
     }

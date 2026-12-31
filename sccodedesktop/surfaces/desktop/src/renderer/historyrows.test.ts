@@ -103,12 +103,15 @@ describe('the sessions, as rows', () => {
     expect(said(rowsOf(nights, runsIn(nights), {}, false))).toEqual(['= nightly n1+n2+n3 >', 'a', 'w', 'o']);
   });
   it('those sccode learned in are one row as well, and are not among the scheduled ones', () => {
-    const learnt = (id: string, day: number, more: Partial<SessionSummary> = {}): SessionSummary => night(id, day, { title: '自行学习', titleBy: 'learning', ...more });
+    const learnt = (id: string, day: number, more: Partial<SessionSummary> = {}): SessionSummary => night(id, day, { title: '自行学习', titleBy: 'learning', learning: true, ...more });
     const all = [...nights, learnt('l1', 23), learnt('l2', 22, bad)];
     expect(rows(historyOf(asked({ summaries: all })))).toContain('= 自行学习 l1+l2 >');
     expect(rows(historyOf(asked({ summaries: all, filter: 'schedule' })))).toEqual(['= nightly n1+n2+n3 >', 'w', 'o']);
     expect(rows(historyOf(asked({ summaries: all, filter: 'failed' })))).toEqual(['l2', 'n3']);
     expect(countsOf({ summaries: all, waiting: [], unread: new Set(), deleted: [] }).schedule).toBe(5);
+    // Whatever the person calls it.
+    const called = [...all, learnt('l3', 21, { title: '发布前检查', titleBy: 'person' })];
+    expect(rows(historyOf(asked({ summaries: called, filter: 'schedule' })))).toEqual(['= nightly n1+n2+n3 >', 'w', 'o']);
   });
   it('one named by the person, pinned or archived stands by itself', () => {
     const own = [night('n1', 23), night('n2', 22, { titleBy: 'person' }), night('n3', 21, { pinned: at(12, 21) }), night('n4', 20, { archived: at(12, 21) }), night('n5', 19)];

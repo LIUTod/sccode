@@ -109,6 +109,10 @@ describe('sessions kept in order', () => {
     // An empty name takes the person's away: the first words again.
     expect(await again({ kind: 'keep-session', session: id, title: '', archived: false })).toMatchObject({ summary: { title: '修一下登錄' } });
     expect(JSON.parse(readFileSync(join(home.root, 'shelf.json'), 'utf8'))).toEqual({ sessions: {}, projects: {} });
+    // One sccode learnt in is that whatever it is called.
+    keepSession(home, id, { title: '自行学习', titleBy: 'learning', learning: true });
+    expect(await again({ kind: 'keep-session', session: id, title: '发布前检查' })).toMatchObject({ summary: { title: '发布前检查', titleBy: 'person', learning: true } });
+    expect(await again({ kind: 'keep-session', session: id, title: '' })).toMatchObject({ summary: { title: '修一下登錄', learning: true } });
     expect(await again({ kind: 'keep-session', session: 'nope', pinned: true })).toMatchObject({ ok: false, error: 'there is no session nope' });
   });
 

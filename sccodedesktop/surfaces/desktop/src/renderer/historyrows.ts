@@ -158,7 +158,7 @@ export const fits = (summary: SessionSummary, filter: Filter, asking: Asking, un
       return hasFailed(summary);
     case 'schedule':
       // One sccode learns in is begun as a scheduled one is, and is none.
-      return summary.titleBy === 'schedule' || (summary.titleBy !== 'learning' && summary.last?.by === 'schedule');
+      return summary.learning !== true && (summary.titleBy === 'schedule' || summary.last?.by === 'schedule');
     case 'deleted':
       return false;
   }
