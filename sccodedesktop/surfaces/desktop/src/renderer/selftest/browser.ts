@@ -7,7 +7,7 @@
 
 import { bridge } from '../bridge.ts';
 import { reducedMotion } from '../motion.ts';
-import { deed, onPicture, pages, visit, type BrowserView, type PageView } from '../pages.ts';
+import { deed, onPicture, pages, pointAt, visit, type BrowserView, type PageView } from '../pages.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, getState, questionsIn } from '../store.ts';
 import { approveAll, comesBack, keyIn, pause, present, press, running, setField, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
@@ -363,6 +363,13 @@ async function pointing({ step }: Walk): Promise<void> {
     const reads = present('.bpick.taking');
     if (reads) await until(() => !present('.bpick.taking'), 20_000);
     console.warn(`brow-picked: ${heard.join(', ') || 'no press was heard'}; after 5 s ${reads ? 'it was still read' : 'nothing was read'}; ${present('.with-element') ? 'there' : 'not there'} at ${since()}`);
+    // Where the time goes: the same element again, read alone and with its picture.
+    const page = front()?.page;
+    for (const take of page === undefined ? [] : [false, true, true]) {
+      const from = performance.now();
+      const { element, pointed: found } = await pointAt(getState().active, page!, { x: over[0], y: over[1] }, take);
+      console.warn(`brow-picked: asked again ${take ? 'with its picture' : 'alone'}: ${String(Math.round(performance.now() - from))} ms, ${(element ?? found) === undefined ? 'nothing' : 'read'}`);
+    }
   }
   await pause(300);
   await step('brow-picked', [
