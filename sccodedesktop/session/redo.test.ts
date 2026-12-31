@@ -6,7 +6,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { real, type Confinement, type Places } from '@sccode/hands';
 import { check } from '@sccode/home/format';
@@ -455,6 +455,92 @@ describe('a task done again', () => {
     writeFileSync(join(copy.place, 'held.json'), JSON.stringify({ pid: 2 ** 22 + 1, asks: asks.id }));
     await takeAwayLeft(home);
     expect([existsSync(copy.place), existsSync(join(runsOf(home, asks.id).sessions, 'r1', 'records.jsonl'))]).toEqual([false, true]);
+  });
+});
+
+describe('the time a run may take', () => {
+  /**
+   * A computer that sleeps when told to, and is awake as long as told to. The clock on the wall goes on while it sleeps;
+   * timers do on some systems (`goOn`), and those whose time came go off as it wakes, each once.
+   */
+  const computer = (goOn: boolean) => {
+    const { setTimeout: after, setInterval: every, clearTimeout: clear } = globalThis;
+    const set = new Map<unknown, { left: number; readonly each?: number; readonly go: () => void }>();
+    const wall = Date.now.bind(Date);
+    let ahead = 0;
+    // Short ones are the test's own matter, and that of the commands.
+    const long = (ms = 0): boolean => ms >= 20_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => wall() + ahead);
+    vi.stubGlobal('setTimeout', Object.assign((go: (...all: unknown[]) => void, ms?: number, ...rest: unknown[]) => {
+      const timer = after(go, ms, ...rest);
+      if (long(ms)) set.set(timer, { left: ms!, go: () => (clear(timer), set.delete(timer), go(...rest)) });
+      return timer;
+    }, after));
+    vi.stubGlobal('setInterval', (go: () => void, ms?: number) => {
+      const timer = every(go, ms);
+      if (long(ms)) set.set(timer, { left: ms!, each: ms!, go });
+      return timer;
+    });
+    for (const name of ['clearTimeout', 'clearInterval'] as const) vi.stubGlobal(name, (timer: NodeJS.Timeout | undefined) => (set.delete(timer), clear(timer)));
+    const goes = (ms: number): void => {
+      for (const [timer, one] of [...set]) if (set.has(timer) && (one.left -= ms) <= 0) (one.left = one.each ?? 0), one.go();
+    };
+    return {
+      sleeps(ms: number): void {
+        ahead += ms;
+        if (goOn) goes(ms);
+      },
+      isAwake(ms: number): void {
+        for (let left = ms; left > 0; left -= 10_000) (ahead += 10_000), goes(10_000);
+      },
+    };
+  };
+  afterEach(() => void (vi.unstubAllGlobals(), vi.restoreAllMocks()));
+  /** A skill whose way leaves a command at work, and runs the tests in the turn that begins by itself once that ended; `last`: before the first turn ends. */
+  const leaves = (last: () => void): Way => (step, request) => {
+    if (step === 0) return shell(`cat '${skillsAt(request)}/open-gate/SKILL.md'`);
+    if (step === 1) return said('', [{ tool: 'shell', args: { command: 'echo more >> notes.txt; until [ -e go ]; do sleep 0.1; done; : > ready', background: true, wake: true } }]);
+    if (textOf(request).includes('3 passed')) return said('Done.');
+    if (request.messages.at(-1)!.role !== 'tool') return shell('./gradlew test');
+    const project = join(skillsAt(request), '..', '..', 'project');
+    setTimeout(() => existsSync(project) && writeFileSync(join(project, 'go'), ''), 300);
+    last();
+    return said('It runs.');
+  };
+
+  /** What two runs a side came to, where `meanwhile` happens in the second with the skill. */
+  const cameWith = async (meanwhile: () => void): Promise<unknown> => {
+    let runs = 0;
+    const { root, home, redo } = await setup({ 'open-gate': leaves(() => (runs += 1) === 2 && meanwhile()) });
+    await redo({ with: skill(join(root, 'drafts'), 'open-gate', 'Tests of this project pass only once the file ready exists.'), times: 2 });
+    // The command that asked for it may have passed its own time by then, and goes on behind.
+    await came(() => redone(home).length > 0, 60_000);
+    return redone(home).map(({ task }) => [task.came, ...task.with.map((run) => (run.unfinished === true ? 'unfinished' : run.tests))]);
+  };
+
+  it.each([['go on', true], ['stand still', false]] as const)('is the time the computer was awake, where timers %s while it sleeps: what one left at work is still waited for', async (_, goOn) => {
+    const its = computer(goOn);
+    expect(await cameWith(() => its.sleeps(8 * 3_600_000))).toEqual([['better', 'passed', 'passed']]);
+  });
+
+  it('is half an hour awake: a run that takes longer is ended, and did not come to its end', async () => {
+    const its = computer(true);
+    expect(await cameWith(() => its.isAwake(31 * 60_000))).toEqual([['worse', 'passed', 'unfinished']]);
+  });
+
+  it('ends with the session that asked, also while one waits for what it left at work', async () => {
+    let let1 = (): void => undefined;
+    const left = new Promise<void>((done) => (let1 = done));
+    let again = false;
+    const { root, home, asks, redo } = await setup({}, { without: (step, request) => (!again ? theHardWay(step, request) : step === 0 ? said('', [{ tool: 'shell', args: { command: 'sleep 60', background: true, wake: true } }]) : (let1(), said('It runs.'))) });
+    again = true;
+    const over = redo({ with: skill(join(root, 'drafts'), 'poems', 'How to write a poem.'), times: 1 });
+    await Promise.race([left, over.then((text) => Promise.reject(new Error(text)))]);
+    await new Promise((done) => setTimeout(done, 500));
+    asks.stop();
+    await over;
+    expect(await came(() => readdirSync(join(home.root, 'copies')).length === 0, 15_000)).toBe(true);
+    expect(redone(home)).toEqual([]);
   });
 });
 

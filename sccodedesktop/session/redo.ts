@@ -272,6 +272,17 @@ const PURSE = { times: 3, least: 60_000, most: 300_000 };
 const RUN_MS = 30 * 60_000;
 /** A command the agent asked to be woken by may end, and it goes on then; one that never ends is not waited for longer. */
 const LEFT_MS = 10 * 60_000;
+/** Both go by in beats. While the computer sleeps the clock on the wall goes on, and on some systems timers do: all that while is one beat. */
+const BEAT_MS = 30_000;
+const afterAwake = (ms: number, act: () => void): NodeJS.Timeout => {
+  let left = ms;
+  const beats = setInterval(() => {
+    if ((left -= BEAT_MS) > 0) return;
+    clearInterval(beats);
+    act();
+  }, BEAT_MS);
+  return beats;
+};
 /** A line of a skill so long (in UTF-8) stands nowhere else by chance; shorter ones may (`npm test`). */
 const LINE_BYTES = 40;
 /** Runs the model service failed in before it is given up. */
@@ -481,27 +492,26 @@ export function openRedo(setup: RedoSetup): Redo {
     const others = readdirSync(copies).map((name) => join(copies, name)).filter((one) => one !== copy.place && !inside(real(task.project), one));
     return [...tried.map((one) => one.folder), ...['skills', 'sessions', 'history', 'derived', 'growth.jsonl', 'redone.jsonl'].map((name) => join(home.root, name)), ...others];
   };
-  /** Until its turn is over, and those that begin by themselves on what it left at work. */
-  const over = async (session: Session, words: string, until: number): Promise<void> => {
-    let end = session.send(words);
+  /** Until its turn is over, and those that begin by themselves on what it left at work; `ended`: it was told to end. */
+  const over = async (session: Session, words: string, ended: AbortSignal): Promise<void> => {
+    await session.send(words);
     for (;;) {
-      await end;
-      const ends = new Promise<void>((done) => {
-        const off = session.on((event) => {
-          if (event.kind !== 'turn' || event.running) return;
-          off();
-          done();
-        });
-      });
       const waits = session.running ? undefined : session.awaits();
-      if (!session.running && waits === undefined) return;
-      const left = Math.max(0, until - Date.now());
-      let timer: NodeJS.Timeout | undefined;
-      const late = new Promise<true>((done) => (timer = setTimeout(() => done(true), waits !== undefined && waits.members === 0 ? Math.min(LEFT_MS, left) : left)));
-      const gaveUp = await Promise.race([ends, late]);
-      clearTimeout(timer);
-      if (gaveUp === true && !session.running) return;
-      end = Promise.resolve({ reason: 'done' });
+      if (!session.running && (waits === undefined || ended.aborted)) return;
+      let off = (): void => undefined;
+      let left: NodeJS.Timeout | undefined;
+      const gaveUp = await new Promise<boolean>((done) => {
+        off = session.on((event) => {
+          if (event.kind === 'turn' && !event.running) done(false);
+        });
+        // A turn at work ends once it is told to.
+        if (waits === undefined) return;
+        ended.addEventListener('abort', () => done(true), { once: true });
+        if (waits.members === 0) left = afterAwake(LEFT_MS, () => done(true));
+      });
+      off();
+      clearInterval(left);
+      if (gaveUp && !session.running) return;
     }
   };
 
@@ -523,14 +533,18 @@ export function openRedo(setup: RedoSetup): Redo {
     const own = usable(findSkills({ home: its, folders: [], project: pathsOf(its, real(copy.project)), user: undefined })).map((skill) => readFileSync(skill.path, 'utf8')).join('\n');
     const session = setup.open({ home: its, by, project: copy.project, outer: home.root, shut: shutTo(copy, task, tried), again: { session: task.session, turn: task.turn, ...(one === undefined ? {} : { with: one.fingerprint }) } });
     atWork.add(its);
-    const stop = (): void => session.stop();
+    const ended = new AbortController();
+    const stop = (): void => {
+      session.stop();
+      ended.abort();
+    };
     signal.addEventListener('abort', stop, { once: true });
-    const late = setTimeout(stop, RUN_MS);
+    const late = afterAwake(RUN_MS, stop);
     try {
       session.setBudget(Math.min(PURSE.most, Math.max(PURSE.least, task.was.tokens * PURSE.times)));
-      if (!signal.aborted) await over(session, moved(task.words, task.names, copy.project), Date.now() + RUN_MS);
+      if (!signal.aborted) await over(session, moved(task.words, task.names, copy.project), ended.signal);
     } finally {
-      clearTimeout(late);
+      clearInterval(late);
       signal.removeEventListener('abort', stop);
       await session.close();
       keepRecords(its, home, setup.session);
