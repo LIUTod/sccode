@@ -126,6 +126,13 @@ describe('git, which would ask an editor', () => {
     expect(existsSync(join(project, '.git', 'index.lock'))).toBe(false);
     const named = await hand.run({ command: `${env}GIT_EDITOR='echo named >' git ${id} commit -a && git log --format=%s` }, context().ctx);
     expect(named.text).toContain('named');
+    // By any of the names git goes by, not only the first of them; one set where these tests run would come before those.
+    vi.stubEnv('GIT_EDITOR', undefined);
+    const amended = `git ${id} commit --amend && git log -1 --format=%s`;
+    expect((await hand.run({ command: `${env}git -c core.editor='echo by-setting >' ${amended.slice(4)}` }, context().ctx)).text).toContain('by-setting');
+    await hand.run({ command: 'git config --unset core.editor' }, context().ctx);
+    expect((await hand.run({ command: `${env}EDITOR='echo by-editor >' ${amended}` }, context().ctx)).text).toContain('by-editor');
+    expect((await hand.run({ command: `${env}export VISUAL='echo by-visual >'; ${amended}` }, context().ctx)).text).toContain('by-visual');
   }, 30_000);
 });
 
