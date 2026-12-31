@@ -183,6 +183,17 @@ describe('what is asked for again and again', () => {
     addSchedule(home, { project: '/work/shop', task: words(1), every: { kind: 'day', at: '09:00' }, budget: 1, timeZone: 'UTC' }, NOW);
     expect(friction(home, NOW, ZONE)).toEqual([]);
   });
+
+  it('not what is offered as a schedule, until the person says no to that', () => {
+    const home = room();
+    const project = home.root;
+    for (const day of [3, 9, 17]) session(home, `2026-12-${String(day).padStart(2, '0')}T08:00:00Z`, [{ words: words(1) }], { project });
+    const [found] = friction(home, NOW, ZONE);
+    keepGrowth(home, { kind: 'offer', at: '2026-12-18T01:00:00Z', id: 'o1', project, task: words(1), every: { kind: 'day', at: '09:00' }, timeZone: 'UTC', budget: 1, seen: found!.seen });
+    expect(friction(home, NOW, ZONE)).toEqual([]);
+    keepGrowth(home, { kind: 'answer', at: '2026-12-18T02:00:00Z', offer: 'o1', yes: false });
+    expect(friction(home, NOW, ZONE)).toEqual([found]);
+  });
 });
 
 describe('dropped by the person', () => {
