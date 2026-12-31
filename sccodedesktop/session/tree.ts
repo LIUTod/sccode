@@ -204,9 +204,20 @@ function notes(setup: TreeSetup, lines: readonly GrowthLine[], stood: ReadonlyMa
   return [...standing, ...out];
 }
 
-function rules(setup: TreeSetup, lines: readonly GrowthLine[]): Branch[] {
+/** When each line of the instructions first came, by the digest of what it says; the history has it. */
+async function camePut({ history }: TreeSetup): Promise<ReadonlyMap<string, string>> {
+  // The latest change first: what an earlier one says stands.
+  return new Map(
+    (await history.changes(EVERY, 'seed.md')).flatMap(({ at, files }) =>
+      files.flatMap((file) => file.lines.flatMap(({ kind, text }) => (kind === 'add' && text.trim() !== '' ? [[lineMark(text), new Date(at).toISOString()] as const] : []))),
+    ),
+  );
+}
+
+function rules(setup: TreeSetup, lines: readonly GrowthLine[], came: ReadonlyMap<string, string>): Branch[] {
   const { home, history, now } = setup;
   const [first, changedAt, cut] = [firstMarks(lines, 'rule'), rewordedAt(lines, 'rule'), cutLines(lines, 'rule')];
+  const isRule = (row: string): boolean => row.trim() !== '' && !row.startsWith('#');
   const rows = rowsIn(seedNow(home));
   const running = trialNow(home)?.id;
   const verdicts = new Map(lines.flatMap((line) => (line.kind === 'verdict' && line.trial !== undefined ? [[line.trial, line] as const] : [])));
@@ -218,15 +229,16 @@ function rules(setup: TreeSetup, lines: readonly GrowthLine[]): Branch[] {
     const verdict = verdicts.get(trial.id);
     const its = { trial, ...(verdict === undefined ? {} : { verdict }) };
     for (const line of trial.lines ?? []) {
+      if (!isRule(line.put ?? line.take ?? '')) continue;
       if (line.put !== undefined) put.set(line.put.trim(), { ...its, ...(line.notes === undefined ? {} : { notes: line.notes }) });
       if (line.take !== undefined && verdict?.to !== 'back') taken.set(line.take.trim(), its);
     }
   }
-  const written = existsSync(home.seed) ? statSync(home.seed).mtime.toISOString() : now().toISOString();
-  const isRule = (row: string): boolean => row.trim() !== '' && !row.startsWith('#');
+  // Written just now, and no change of the history yet; without a history, since when is not known.
+  const written = came.size > 0 && existsSync(home.seed) ? statSync(home.seed).mtime.toISOString() : '';
   const branch = (row: string, state: LimbState): Branch => {
     const its = put.get(row.trim());
-    const at = its?.trial.at ?? written;
+    const at = its?.trial.at ?? came.get(first(row)) ?? written;
     const trial = its?.trial;
     const from = (): readonly LimbSource[] =>
       trial === undefined
@@ -400,7 +412,8 @@ function bringSchedule(home: Home, offer: OfferLine, schedule: Schedule | undefi
 export async function branchesOf(setup: TreeSetup): Promise<Branch[]> {
   await readTurns(setup.home);
   const lines = readGrowth(setup.home);
-  const all = [...rules(setup, lines), ...notes(setup, lines, await stoodIn(setup, lines)), ...(await skills(setup, lines)), ...schedules(setup, lines)];
+  const [came, stood, made] = await Promise.all([camePut(setup), stoodIn(setup, lines), skills(setup, lines)]);
+  const all = [...rules(setup, lines, came), ...notes(setup, lines, stood), ...made, ...schedules(setup, lines)];
   return [...new Map([...all].reverse().map((one) => [one.view.id, one])).values()].reverse();
 }
 

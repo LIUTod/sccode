@@ -1,6 +1,6 @@
 /** What grew here as one tree: which branches there are, how each stands by the facts, cut and put back by the ways there were. */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 
@@ -149,6 +149,19 @@ describe('how a skill stands is read from facts', () => {
     expect(await judgeSkills(home, history, now, proof)).toEqual([]);
   });
 
+  it('the drafting of instructions paused: how the work with it went is shown all the same, and one a redo found worse is out of use', async () => {
+    const { life, home, history, now, one, redone, proof } = setup();
+    life.session('w', at(2), ['write a skill for the release']);
+    await life.skill(at(2, 3), 'release', { 'SKILL.md': skillText('release') }, 'w#1');
+    for (let day = 3; day < 13; day += 1) life.session(`u${String(day)}`, at(day), ['release it', 'and again'], { skill: 'release', use: [1, 2] });
+    keepGrowth(home, { kind: 'paused', at: at(20).toISOString() });
+    const release = await one('release');
+    expect([release.view.state, release.more().proof]).toEqual(['on', { how: 'work', turns: 20, bad: 0 }]);
+    redone.set(skillText('release'), { at: at(21).toISOString(), tasks: [], came: 'worse' });
+    expect(await judgeSkills(home, history, now, proof)).toEqual(['release']);
+    expect((await one('release')).view.state).toBe('cut');
+  });
+
   it('worse, and there was a version before it: that one is back in use', async () => {
     const { life, home, history, one, redone, textOf, proof, now } = setup();
     life.session('s1', at(2), ['one', 'two']);
@@ -255,6 +268,20 @@ describe('cut and put back, nothing lost', () => {
     expect((await limbs()).map(({ name, state }) => [name, state])).toEqual([['First.', 'on'], ['Second.', 'on'], ['Third.', 'on'], ['Fourth.', 'cut']]);
     expect((await detail('Fourth.')).cut).toMatchObject({ by: 'person' });
     expect(await takeBackTrial(home, history, now)).toBe(false);
+  });
+
+  it('a heading that a change taken back had put in is no line to put back; the lines of the person are from when they came', async () => {
+    const { home, history, limbs, one, to } = setup();
+    to(at(2));
+    writeFileSync(home.seed, `${seedNow(home)}- Answer in Chinese.\n`);
+    utimesSync(home.seed, at(2), at(2));
+    await history.keep('the person changed the seed');
+    to(at(21));
+    expect(await beginTrial({ home, history, now: () => at(21) }, `${seedNow(home)}\n## Tone\n- The result first.\n`, { by: 'program', began: 'gathered', why: 'tone' })).toBeUndefined();
+    await takeBackTrial(home, history, () => at(24));
+    utimesSync(home.seed, at(27), at(27));
+    expect((await limbs()).filter(({ kind }) => kind === 'rule').map(({ name, state }) => [name, state])).toEqual([['Answer in Chinese.', 'on'], ['The result first.', 'cut']]);
+    expect((await one('Answer in Chinese.')).view).toMatchObject({ at: at(2).toISOString(), changed: at(2).toISOString() });
   });
 
   it('a skill: turned off and on; one that was removed comes back whole', async () => {
