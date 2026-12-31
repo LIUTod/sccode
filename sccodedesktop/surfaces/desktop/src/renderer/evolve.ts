@@ -21,6 +21,8 @@ export interface TreeView {
   readonly began?: string;
 }
 
+export type Part = 'tree' | 'learning';
+
 interface Evolving {
   /** Undefined until it was asked for; null when the host could not say. */
   readonly tree: TreeView | null | undefined;
@@ -29,10 +31,12 @@ interface Evolving {
   readonly learning: LearningView | null | undefined;
   /** What the last turn of a session used and made, by the session. */
   readonly last: Readonly<Record<string, { readonly turn: number; readonly used: readonly LimbView[]; readonly made: readonly LimbView[] }>>;
+  /** Why the host could not say, as it came. */
+  readonly unread: Readonly<Partial<Record<Part, string | undefined>>>;
   /** What is being done now, by what it is done to; its buttons wait. */
   readonly busy?: string | undefined;
 }
-export const evolve = live<Evolving>({ tree: undefined, details: {}, learning: undefined, last: {} });
+export const evolve = live<Evolving>({ tree: undefined, details: {}, learning: undefined, last: {}, unread: {} });
 
 /** Where the person was in the tree, while the app runs: it is there again when the page is. */
 export const grove = live<{
@@ -48,7 +52,6 @@ export const grove = live<{
   readonly wanted?: string | undefined;
 }>({ sift: 'all', query: '', open: [], whole: [] });
 
-type Part = 'tree' | 'learning';
 /** Views of each on screen: only what is looked at is asked for again. */
 const looking: Record<Part, number> = { tree: 0, learning: 0 };
 /** Asked for in this order: an answer that a later one overtook is not taken. */
@@ -61,12 +64,13 @@ function take(answer: Response): boolean {
   if ('limb' in answer) evolve.set(({ details }) => ({ details: { ...details, [answer.limb.id]: answer.limb } }));
   return 'tree' in answer || 'learning' in answer || 'limb' in answer;
 }
-async function fetchPart(part: Part): Promise<void> {
+export async function fetchPart(part: Part): Promise<void> {
   const mine = (asked[part] += 1);
   const answer = await actions.ask({ kind: part });
   if (mine !== asked[part]) return;
   // What is there stays while the service cannot be reached.
-  if (!take(answer) && evolve.get()[part] === undefined) evolve.set({ [part]: null });
+  const none = !take(answer) && evolve.get()[part] === undefined;
+  evolve.set(({ unread }) => ({ unread: { ...unread, [part]: failure(answer) }, ...(none ? { [part]: null } : {}) }));
 }
 
 export async function fetchLimb(limb: string): Promise<void> {

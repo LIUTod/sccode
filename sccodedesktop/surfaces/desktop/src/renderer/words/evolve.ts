@@ -23,6 +23,7 @@ export const words: Readonly<Record<string, string>> = {
   '会话中的纠正、决定和反复出错的步骤在此长成条目，每条注明来源、验证结果和使用次数。': 'Corrections, decisions and steps that kept failing in sessions grow into entries here, each with its source, its test result and how often it was used.',
   显示的条目: 'Entries shown',
   '全部|limbs': 'All',
+  '自行学习无法读取：{why}': 'Automatic learning cannot be read: {why}',
   搜索进化清单: 'Search the evolution list',
   '搜索|limbs': 'Search',
   '没有匹配的条目。': 'No matching entries.',

@@ -27,6 +27,7 @@ import { Told } from '../told.tsx';
 import { dayName } from '../when.ts';
 import { scrollerOf } from '../windowed.tsx';
 import { Grown } from './grown.tsx';
+import { Unread } from './learning.tsx';
 
 /** As high as a row is (`evolve.css`). */
 const ROW = 48;
@@ -411,7 +412,7 @@ export function Evolved() {
           <Waiting />
         </div>
       ) : tree === null ? (
-        <Empty>{t('无法读取。')}</Empty>
+        <Unread part="tree" />
       ) : (
         <Tree limbs={tree.limbs} began={tree.began} />
       )}

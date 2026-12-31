@@ -4,17 +4,18 @@
  * does not begin. Under it how the notes are kept and tidied (`memory.tsx` gives that part).
  */
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import type { LearningView } from '@sccode/session/protocol';
 
 import { amountOf, budgetWords, grouped, isRound } from '../amounts.ts';
 import { Switch } from '../controls.tsx';
-import { dropWatch, evolve, learnNow, setDayCap, setLearning, stopLearning } from '../evolve.ts';
+import { dropWatch, evolve, fetchPart, learnNow, setDayCap, setLearning, stopLearning, type Part as Held } from '../evolve.ts';
 import { capRefused, learntWords, waitsWords, watchWords } from '../evolvewords.ts';
 import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { NEARLY, tokens } from '../meters.ts';
+import { causeOf } from '../problems.ts';
 import { Part } from '../sections.tsx';
 import { Sentence, useChanges } from '../sentence.tsx';
 import { openSettings } from '../settings/nav.ts';
@@ -84,6 +85,31 @@ export function LearnKey() {
       {busy === 'learn' ? t('正在开始…') : t('立即学习')}
     </button>
   ) : null;
+}
+
+/** What the host could not say, with why; and the way to ask again, but where only another version of it could. */
+export function Unread({ part }: { readonly part: Held }) {
+  const error = evolve.use((now) => now.unread[part]) ?? '';
+  const [asking, setAsking] = useState(false);
+  const why = causeOf(error);
+  const words = why === '' ? t('无法读取。') : part === 'tree' ? t('无法读取：{why}', { why }) : t('自行学习无法读取：{why}', { why });
+  const again = /^there is no request /.test(error) ? null : (
+    <button type="button" className="btn quiet small" disabled={asking} onClick={() => (setAsking(true), void fetchPart(part).then(() => setAsking(false)))}>
+      {t('重试')}
+    </button>
+  );
+  return part === 'tree' ? (
+    <div className="page-none ev-unread" role="status">
+      <p>{words}</p>
+      {again}
+    </div>
+  ) : (
+    <div className="ev-now" role="status">
+      <i className="dot hold" aria-hidden="true" />
+      <span>{words}</span>
+      {again}
+    </div>
+  );
 }
 
 /** How it stands: at work, with its session; or why it does not begin, with the way to what that is about. */
@@ -229,7 +255,7 @@ export function Learning({ failing, keep, keeps, children }: { readonly failing:
           </>
         )}
       </div>
-      {there === undefined ? null : there.on ? (
+      {learning === null ? <Unread part="learning" /> : there === undefined ? null : there.on ? (
         <>
           <div className="ev-stands">
             <DayCap learning={there} />

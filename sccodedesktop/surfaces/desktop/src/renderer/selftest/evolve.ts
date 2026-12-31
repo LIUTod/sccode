@@ -364,7 +364,7 @@ export const walk: AreaWalk = {
       await anew();
       await tree();
       await until(() => present('.ev-record .g-line'), 5000);
-      await step('evolve-failed', [['failed-record', () => text('.ev-page').includes('无法读取。') && present('.ev-record .g-line')]]);
+      await step('evolve-failed', [['failed-record', () => text('.ev-unread') === '无法读取：sccode 后台更新后可用' && present('.ev-record .g-line')]]);
     } finally {
       restore();
       await bridge.call('side.test-still', false);

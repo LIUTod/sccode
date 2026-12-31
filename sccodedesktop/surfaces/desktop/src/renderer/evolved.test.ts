@@ -209,10 +209,21 @@ describe('the tree', () => {
     expect([place.querySelector('.ev-none')!.textContent.startsWith('暂无条目'), all('[role="radio"]')]).toEqual([true, []]);
   });
 
-  it('a service that knows no tree: says so, and the record of changes stands open', async () => {
+  it('a service of an earlier version, which knows no tree: when it can be had, and the record of changes stands open', async () => {
     grown = undefined;
     await open();
-    expect([place.querySelector('.ev-tree'), all('.muted').some((one) => one.textContent === '无法读取。'), place.querySelector('.g-line') !== null]).toEqual([null, true, true]);
+    expect([place.querySelector('.ev-tree'), place.querySelector('.ev-unread')!.textContent, place.querySelector('.g-line') !== null]).toEqual([null, '无法读取：sccode 后台更新后可用', true]);
+  });
+
+  it('one that could not be read: why, and it can be tried again', async () => {
+    refuses = { tree: 'EACCES: permission denied, open' };
+    await open();
+    expect(place.querySelector('.ev-unread')!.textContent).toBe('无法读取：没有访问权限重试');
+    await press(button('重试'));
+    expect([place.querySelector('.ev-unread')!.textContent, button('重试')!.getAttribute('disabled')]).toEqual(['无法读取：没有访问权限重试', null]);
+    refuses = {};
+    await press(button('重试'));
+    expect([place.querySelector('.ev-unread'), names()]).toEqual([null, ['先说结论', '技能 tests', '技能 old']]);
   });
 
   it('every change stands under it, asked for when that is opened', async () => {
@@ -355,10 +366,19 @@ describe('the page of learning', () => {
     ]);
   });
 
-  it('a service that does not learn: the notes are looked after as before', async () => {
+  it('a service of an earlier version, which does not learn: when it can be had; the notes are looked after as before', async () => {
     learning = undefined;
     await open('keep');
-    expect([switches(), place.querySelector('[data-act="tidy"]') !== null, place.querySelector('.ev-now'), place.querySelector('.day-cap')]).toEqual([['自动记录 Agent 笔记 true'], true, null, null]);
+    expect([switches(), place.querySelector('[data-act="tidy"]') !== null, place.querySelector('.ev-now')!.textContent, place.querySelector('.day-cap')]).toEqual([['自动记录 Agent 笔记 true'], true, '自行学习无法读取：sccode 后台更新后可用', null]);
+  });
+
+  it('what could not be read: why, and it can be tried again', async () => {
+    refuses = { learning: 'settings.json is not valid JSON' };
+    await open('keep');
+    expect([place.querySelector('.ev-now')!.textContent, switches().length]).toEqual(['自行学习无法读取：settings.json 不是有效的 JSON重试', 1]);
+    refuses = {};
+    await press(button('重试'));
+    expect([place.querySelector('.ev-now'), switches().length]).toEqual([null, 3]);
   });
 });
 
