@@ -471,14 +471,14 @@ describe('at work', () => {
     ]);
   });
 
-  it('paused by the person: nothing is judged; set going again, it is', async () => {
+  it('paused by the person: how it goes is counted, and nothing is judged by it; set going again, it is', async () => {
     const w = work();
     keepGrowth(w.home, { kind: 'paused', at: '2026-12-01T09:00:00.000Z' });
     const s = w.session();
     await s.turn(...w.write(BROKEN));
     for (let k = 0; k < 4; k += 1) await s.turn(w.run);
     expect(inUse(w.home)).toEqual(['tidy']);
-    expect(await skillsOnTrial(w.home, w.history())).toEqual([]);
+    expect(await skillsOnTrial(w.home, w.history())).toMatchObject([{ skill: 'tidy', used: { turns: 4 } }]);
     keepGrowth(w.home, { kind: 'going', at: '2026-12-02T09:00:00.000Z' });
     await s.turn();
     expect(inUse(w.home)).toEqual([]);

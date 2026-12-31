@@ -123,9 +123,7 @@ interface Counted extends SkillTrial {
 
 /** The skills on trial, how the turns that used each went and how its scripts ran, and which are to go. */
 async function counted(home: Home, history: History | undefined, proof: ProofOf): Promise<Counted[]> {
-  const { aside, drafting } = growthNow(home);
-  // Paused by the person: nothing about how it works is judged.
-  if (drafting === 'paused') return [];
+  const { aside } = growthNow(home);
   const own = (await ownSkills(home, history)).filter(({ skill }) => aside.get(skill)?.former !== undefined || !aside.has(skill));
   if (own.length === 0) return [];
   const turns = personTurns(home).filter(judged);
@@ -226,7 +224,10 @@ export const noticeSkills = (home: Home, history: History | undefined, now: () =
 export function judgeSkills(home: Home, history: History | undefined, now: () => Date, proof: ProofOf = proofOf): Promise<string[]> {
   return alone(home, async () => {
     await noticeChanged(home, history, now);
-    const worse = (await counted(home, history, proof)).filter((one) => one.why !== undefined);
+    // Paused by the person, nothing is judged by how the turns went. Earlier tasks are done again only where the person
+    // or learning, which has a switch of its own, had it done: what that found holds.
+    const paused = growthNow(home).drafting === 'paused';
+    const worse = (await counted(home, history, proof)).filter((one) => one.why === 'redone' || (one.why !== undefined && !paused));
     const harmful = new Set(readGrowth(home).flatMap((line) => (line.kind === 'aside' && line.version !== undefined ? [line.version] : [])));
     for (const { skill, used, others, against: turns, why, own, runs } of worse) {
       const line = { kind: 'aside' as const, id: `a-${randomBytes(4).toString('hex')}`, skill, used, others, against: turns, ...(why === 'worse' || why === undefined ? {} : { why }), ...(own.versions[0] === undefined ? {} : { version: own.versions[0].id }) };
