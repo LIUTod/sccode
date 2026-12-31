@@ -23,7 +23,8 @@ import { openServers, type ServerComing, type Servers } from './servers.ts';
 import { posixShell } from './testing.ts';
 
 describe.runIf(process.env['CI'] !== undefined && process.platform !== 'win32')('a real server', () => {
-  const place = realpathSync(mkdtempSync(join(tmpdir(), 'sccode-sshd-')));
+  // As near the root as a person's own folder is: in the temporary folder of a Mac the way to the open connection is too long for a socket, and there is none to share.
+  const place = realpathSync(mkdtempSync(join(process.platform === 'darwin' ? '/tmp' : tmpdir(), 'sccode-sshd-')));
   /** Two sites there, of which others may come through to the first alone; and a port where nothing listens. */
   const sites: Server[] = [];
   let [open, shut, none] = [0, 0, 0];
@@ -116,7 +117,6 @@ describe.runIf(process.env['CI'] !== undefined && process.platform !== 'win32')(
     expect(readFileSync(join(place, 'came'), 'utf8')).toBe('as it is\n');
   });
 
-  // On macOS the way to this home is too long for a socket, and each signs in for itself, as on Windows.
   test('its ports: many at once; where nothing listens, and where nobody is let through', async () => {
     const one = servers!;
     const get = fetchThere({ server: 'farm', ports: one.forSessions.machine(one.far('farm')!).ports, names: () => [] });
