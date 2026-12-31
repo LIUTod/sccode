@@ -321,16 +321,16 @@ export type Response =
    * A session opened. `member`: it is a member's (`crew.ts`), whose lead's session writes it; the person can read it,
    * speak to it and stop it, and its mode and model are its lead's to choose. `carried`: for a fork, the records of the sessions it carries on from, oldest first, each to be
    * read as standing at `turn`. `folders`: those it works in beside its project, when there are any (`folders.ts`). `servers`: those of the person's it is joined to, by name (`servers.ts`).
-   * `spoken`: what was said to it and is not in its record yet. `unsaved`: why its record could not be written, when something is missing in it. `goalNext`: a goal set while the turn runs, which begins when that ends. `modelNext`: the model chosen that waits for a handoff to be written by the one in use, by its name in the settings; an older service does not say. `live`: of an answer under way, the words so far; what follows is told as it comes.
+   * `spoken`: what was said to it and is not in its record yet. `unsaved`: why its record could not be written, when something is missing in it. `goalNext`: a goal set while the turn runs, which begins when that ends. `live`: of an answer under way, the words so far; what follows is told as it comes.
    */
-  | { readonly id: number; readonly ok: true; readonly session: string; readonly lines: readonly Line[]; /** Of so many before them: the window has those (`open`). */ readonly had?: number; readonly running: boolean; readonly mode: Mode; readonly model: string; readonly window: number; readonly thinking?: Thinking; readonly carried?: readonly Carried[]; readonly folders?: readonly FolderNow[]; readonly servers?: readonly string[]; readonly member?: { readonly lead: string; readonly name: string }; readonly spoken?: readonly Spoken[]; readonly unsaved?: string; readonly goalNext?: NextGoal; readonly modelNext?: string; readonly live?: WordsSoFar }
+  | { readonly id: number; readonly ok: true; readonly session: string; readonly lines: readonly Line[]; /** Of so many before them: the window has those (`open`). */ readonly had?: number; readonly running: boolean; readonly mode: Mode; readonly model: string; readonly window: number; readonly thinking?: Thinking; readonly carried?: readonly Carried[]; readonly folders?: readonly FolderNow[]; readonly servers?: readonly string[]; readonly member?: { readonly lead: string; readonly name: string }; readonly spoken?: readonly Spoken[]; readonly unsaved?: string; readonly goalNext?: NextGoal; readonly live?: WordsSoFar }
   /** Of a session with a long record: the turns at its end, by their lines (`opening.ts`). */
   | { readonly id: number; readonly ok: true; readonly glance: { readonly project: string; readonly lines: readonly Line[] } }
   /** A part of a record; whether others follow. */
   | { readonly id: number; readonly ok: true; readonly part: readonly Line[]; readonly more: boolean }
   /** Another model chosen: its context window. */
   /** The window of the model in use. `waits`: the conversation is too long for the one chosen; the one in use writes a handoff first, and a `model` notice says what came of it. */
-  | { readonly id: number; readonly ok: true; readonly window: number; readonly waits?: true }
+  | { readonly id: number; readonly ok: true; readonly window: number }
   /** The model catalogue: the providers it lists that can be reached, when it was pulled, and why it could not be now. */
   | { readonly id: number; readonly ok: true; readonly catalog: readonly CatalogProvider[]; readonly at?: string; readonly problem?: string }
   /** The session's goal as it stands, after a `goal` request; none when it has none. `mode`: a goal may change it (`auto`). */
@@ -376,8 +376,8 @@ export type Notice =
    * was one sccode learnt in by itself, and no work the person waits for.
    */
   | { readonly notice: 'turn'; readonly session: string; readonly running: boolean; readonly end?: TurnEnd; readonly goesOn?: true; readonly learns?: true }
-  /** A model chosen (`name`) for a conversation too long for it: in use now, with its window, or the one before `stays`, no handoff having been written, or `name` having been removed from the settings meanwhile. */
-  | { readonly notice: 'model'; readonly session: string; readonly name: string; readonly model?: string; readonly window?: number; readonly stays?: 'stopped' | 'failed' | 'removed'; readonly error?: string }
+  /** The model of a session, where the settings of its connection changed or another took its place: the one in use now, with its window. */
+  | { readonly notice: 'model'; readonly session: string; readonly name: string; readonly model: string; readonly window: number }
   /** Words said to it are on their way into its record, or have reached it: those that have not. */
   | { readonly notice: 'spoken'; readonly session: string; readonly spoken: readonly Spoken[] }
   /** A goal was set while a turn runs, and begins when that ends; without `goal`, none waits for it any more. */

@@ -300,8 +300,6 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     counted?: boolean;
     /** Its tab was closed, or no one ever watched it: closed as well once nothing goes on in it (`leaves`). */
     left?: true;
-    /** The model that waited for a handoff when sccode closed, and is not in the settings any more: the person is told once they open the session. */
-    lost?: string;
   }
   const open = new Map<string, Entry>();
   /** Nothing begins by itself (`rest`). */
@@ -593,37 +591,17 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     return chosen?.kind === 'set' && typeof chosen.to === 'string' ? chosen.to : undefined;
   };
   const nameIn = (label: string | undefined): string | undefined => label?.replace(/ \(.*$/, '');
-  /** The one chosen that waits for a handoff: none was taken since, and it was not given up. */
+  /** One that waits in a record from before, when a model was taken only once a handoff was written for it: chosen, and none was since. */
   const modelNextSaid = (lines: readonly Line[]): string | undefined => {
     const last = lines.findLast((line) => line.kind === 'set' && (line.what === 'model' || line.what === 'model-next'));
     return last?.kind === 'set' && last.what === 'model-next' && typeof last.to === 'string' ? nameIn(last.to) : undefined;
   };
-  /** A session goes to another model (`changeModel`); whether that waits for a handoff. What comes of the wait is told. */
-  const goTo = (entry: Entry, name: string, chosen: ModelSettings, isGone: boolean, later = false): boolean => {
+  /** A session goes to another model, from its next question on. */
+  const goTo = (entry: Entry, name: string, chosen: ModelSettings): void => {
     const made = makeWith(name, chosen, entry.thinking);
-    const { session, thinking } = entry;
-    const taken = (): void => {
-      entry.name = name;
-      entry.model = `${name} (${chosen.model})`;
-    };
-    const change = session.changeModel(made.model, labelOf(name, chosen, entry.thinking), made.window, isGone, later);
-    if (change === undefined) taken();
-    void change?.then((how) => {
-      if (how === 'replaced') return;
-      if (how === 'taken') {
-        taken();
-        // Changed while it waited: how hard the session thinks, or the connection's own settings.
-        if (entry.thinking !== thinking || JSON.stringify(modelsNow()?.models[name]) !== JSON.stringify(chosen)) remake(name);
-      }
-      tell({ notice: 'model', session: session.id, ...(how === 'taken' ? { name: entry.name, model: entry.model, window: session.window() } : { name, ...how }) });
-    });
-    return change !== undefined;
-  };
-  /** The one that waited is not in the settings any more: the one in use stays. */
-  const loses = (entry: Entry, name: string): void => {
-    delete entry.lost;
-    entry.session.dropModelNext();
-    tell({ notice: 'model', session: entry.session.id, name, stays: 'removed', error: notThere(name) });
+    entry.session.setModel(made.model, labelOf(name, chosen, entry.thinking), made.window);
+    entry.name = name;
+    entry.model = `${name} (${chosen.model})`;
   };
 
   /**
@@ -719,7 +697,6 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
         if (!unattended) {
           already.watched = true;
           delete already.left;
-          if (already.lost !== undefined) loses(already, already.lost);
         }
         return already;
       }
@@ -860,14 +837,9 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     // One no longer in the settings is written as that session had it: the person chooses here as they do there.
     const label = set === undefined ? said : labelOf(name, set, thinking);
     if (along !== undefined && label !== undefined) opened.setModel(made.model, label, 'window' in made ? made.window : undefined, last === undefined || last === name ? 'person' : 'app');
-    // With no turn begun for it. Where its own was taken away there is none to write the handoff.
     const waited = modelNextSaid(had);
-    if (waited !== undefined && waited !== name) {
-      const its = settings.models[waited];
-      if (its !== undefined) goTo(entry, waited, its, last !== undefined && settings.models[last] === undefined, true);
-      else if (unattended) entry.lost = waited;
-      else loses(entry, waited);
-    }
+    const its = waited === undefined || waited === name ? undefined : settings.models[waited];
+    if (waited !== undefined && its !== undefined) goTo(entry, waited, its);
     // Being worked on when sccode closed, or to be after the turn it stopped in, and not among those taken up again (`carryOn`): it waits for the person.
     if (!unattended && (opened.goal()?.state === 'active' || opened.goalNext() !== undefined)) opened.goalState('paused', NOT_TAKEN_UP);
     return entry;
@@ -1224,25 +1196,12 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     const settings = modelsNow();
     const all = settings?.models ?? {};
     if (all[name] === undefined) gone.add(name);
-    const went = new Set<Entry>();
-    for (const entry of open.values()) {
-      const { session } = entry;
-      const next = nameIn(session.modelNext());
-      if (next === undefined || (next !== name && entry.name !== name)) continue;
-      const its = all[next];
-      if (its === undefined) loses(entry, next);
-      // Between turns it may wait for long: whether it still has to is looked at again. A handoff under way is written to its end.
-      else if (!session.running && !goTo(entry, next, its, all[entry.name] === undefined, true)) {
-        went.add(entry);
-        tell({ notice: 'model', session: session.id, name: next, model: entry.model, window: session.window() });
-      }
-    }
     const to = all[name] !== undefined ? name : name === '' || Object.keys(all).length === 1 ? (settings?.default ?? '') : '';
     const chosen = all[to];
     if (chosen === undefined) return;
     for (const entry of open.values()) {
       const returns = back && to === name && entry.before?.name === name;
-      if ((entry.name !== name && !returns) || went.has(entry)) continue;
+      if (entry.name !== name && !returns) continue;
       if (returns) {
         if (entry.before?.thinking !== undefined) entry.thinking = entry.before.thinking;
         delete entry.before;
@@ -1418,7 +1377,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             const carried = carriedOf(all);
             const its = request.had === undefined || request.had > all.length ? { lines: all } : { lines: all.slice(request.had), had: request.had };
             const beside = session.folders();
-            return { id, ok: true, session: session.id, ...its, running: session.running, mode: session.mode(), model, window: session.window(), ...(thinking === undefined ? {} : { thinking }), ...(carried.length === 0 ? {} : { carried }), ...(beside.length === 0 ? {} : { folders: beside }), ...((its) => (its.length === 0 ? {} : { servers: its }))(session.servers().filter((name) => servers.one(name) !== undefined)), ...(session.spoken().length === 0 ? {} : { spoken: session.spoken() }), ...(session.unsaved() === undefined ? {} : { unsaved: session.unsaved()! }), ...(session.goalNext() === undefined ? {} : { goalNext: session.goalNext()! }), ...(session.modelNext() === undefined ? {} : { modelNext: nameIn(session.modelNext())! }), ...soFar(session.id) };
+            return { id, ok: true, session: session.id, ...its, running: session.running, mode: session.mode(), model, window: session.window(), ...(thinking === undefined ? {} : { thinking }), ...(carried.length === 0 ? {} : { carried }), ...(beside.length === 0 ? {} : { folders: beside }), ...((its) => (its.length === 0 ? {} : { servers: its }))(session.servers().filter((name) => servers.one(name) !== undefined)), ...(session.spoken().length === 0 ? {} : { spoken: session.spoken() }), ...(session.unsaved() === undefined ? {} : { unsaved: session.unsaved()! }), ...(session.goalNext() === undefined ? {} : { goalNext: session.goalNext()! }), ...soFar(session.id) };
           }
           case 'record': {
             const folder = sessionFolder(home, request.session);
@@ -1471,8 +1430,8 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             // A thinking chosen for this session goes with it to the other model.
             const entry = entryOf(request.session);
             delete entry.before;
-            const waits = goTo(entry, request.name, chosen, settings.models[entry.name] === undefined);
-            return { id, ok: true, window: entry.session.window(), ...(waits ? { waits: true as const } : {}) };
+            goTo(entry, request.name, chosen);
+            return { id, ok: true, window: entry.session.window() };
           }
           case 'thinking': {
             const entry = entryOf(request.session);

@@ -496,26 +496,24 @@ describe('a record that cannot be written', () => {
     expect(its.session.unsaved()).toBeUndefined();
   });
 
-  it('a model that waited and was refused is not written after the one taken since', async () => {
+  it('a model that was refused is not written after the one taken since', async () => {
     const small = { ask: () => Promise.reject(new Error('it is not asked')) };
-    for (const refused of [['model-next'], ['model-next', 'model']]) {
-      const its = setup(
-        [
-          () => ({ ...said('Read.'), cost: { in: 50_000, out: 1 } }),
-          () => {
-            its.disk.full = (fact) => fact.kind === 'set' && refused.includes(fact.what);
-            void its.session.changeModel(small, 'small (s)', 32_000);
-            its.session.changeModel(its.model, 'other (o)', 200_000);
-            its.disk.full = () => false;
-            return said('Done.');
-          },
-        ],
-        { modelName: 'main (m)', window: 200_000 },
-      );
-      await its.session.send('Read it.');
-      await its.session.send('Go on.');
-      expect(its.session.lines().flatMap((line) => (line.kind === 'set' ? [`${line.what} ${String(line.to)}`] : []))).toEqual(['model main (m)', 'model other (o)']);
-    }
+    const its = setup(
+      [
+        () => ({ ...said('Read.'), cost: { in: 50_000, out: 1 } }),
+        () => {
+          its.disk.full = (fact) => fact.kind === 'set' && fact.what === 'model';
+          its.session.setModel(small, 'small (s)', 32_000);
+          its.session.setModel(its.model, 'other (o)', 200_000);
+          its.disk.full = () => false;
+          return said('Done.');
+        },
+      ],
+      { modelName: 'main (m)', window: 200_000 },
+    );
+    await its.session.send('Read it.');
+    await its.session.send('Go on.');
+    expect(its.session.lines().flatMap((line) => (line.kind === 'set' ? [`${line.what} ${String(line.to)}`] : []))).toEqual(['model main (m)', 'model other (o)']);
   });
 
   it('what of others could not be written while a turn ran is not what the turn failed of: a goal is told that the model failed', async () => {

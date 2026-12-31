@@ -28,7 +28,7 @@ export const HANDOFF_ASKED =
   'The person asked for your working memory to be set aside now. Write a handoff for yourself to carry on from: what the person asked, what was decided, what you have done and found, what did not work, what is left, and anything you would need to know. ' +
   'Answer with the handoff only, without calling tools. Everything before it will be set aside; the whole record stays on disk, and recall finds anything in it.';
 
-/** What the program says to the model when the person chose one whose window this conversation does not fit. */
+/** The same in older records, from when a model whose window the conversation was over was taken only after the one before had written this. */
 export const HANDOFF_SMALLER =
   'The person chose another model to go on from here, and this conversation is too long for it. Write a handoff for it to carry on from: what the person asked, what was decided, what you have done and found, what did not work, what is left, and anything it would need to know. ' +
   'Answer with the handoff only, without calling tools. Everything before it but the last steps, where they are short, will be set aside; the whole record stays on disk, and recall finds anything in it.';

@@ -443,46 +443,16 @@ describe('the model', () => {
     expect(getState().sessions['a']).toMatchObject({ model: 'b (mb)', thinking: 'low' });
   });
 
-  it('one whose window is too small waits for the handoff: the window keeps the old one, and says so, until the service has changed it', async () => {
+  it('one whose window the conversation is over is there at the press, and nothing is said of it', async () => {
     const { actions, getState } = await opened(['a']);
     const port = attach();
-    const waits = { model: { waits: true } };
     await answers(port, { said: { settings: models('main', 'main', 'b') } });
-    const was = getState().sessions['a']!.model;
-    const choose = async (): Promise<void> => {
-      const chosen = actions.choose('model', 'b', 'a');
-      await settle();
-      await answers(port, { said: waits });
-      await chosen;
-    };
-    await choose();
-    expect(getState().sessions['a']!.model).toBe(was);
-    expect(getState().message?.text).toMatch(/^当前对话接近或超过 b 的上下文上限：先由当前模型压缩为摘要，再切换$/);
-
-    port.give({ notice: 'model', session: 'a', name: 'b', stays: 'stopped' });
-    expect(getState().message?.text).toBe('已停止编写摘要，模型未更换');
-    expect(getState().sessions['a']!.model).toBe(was);
-
-    port.give({ notice: 'model', session: 'a', name: 'b', stays: 'failed', error: 'the key was refused' });
-    expect(getState().problem).toMatchObject({ what: '未能切换模型', note: expect.stringContaining('再次选择 b 时') as string });
-    expect(getState().sessions['a']!.model).toBe(was);
-
-    await choose();
-    port.give({ notice: 'model', session: 'a', name: 'b', model: 'b (mb)', window: 500 });
-    expect(getState().sessions['a']).toMatchObject({ model: 'b (mb)', window: 500 });
-  });
-
-  it('one that still waits when the session is opened: the window says so as when it was chosen; removed meanwhile, it says that', async () => {
-    const { getState } = await opened(['a']);
-    const port = attach();
-    const open = { session: 'a', lines: [{ line: 0, at: '2026-01-01T00:00:00Z', kind: 'session', project: '/work' }, { line: 1, at: '2026-01-01T00:00:01Z', kind: 'turn-start' }], running: false, mode: 'careful', model: 'main (m)', window: 1000 };
-    await answers(port, { said: { settings: models('main', 'main', 'b'), open: { ...open, modelNext: 'b' } } });
-    expect(getState().message?.text).toMatch(/^当前对话接近或超过 b 的上下文上限：先由当前模型压缩为摘要，再切换$/);
-    expect(getState().sessions['a']!.model).toBe('main (m)');
-
-    port.give({ notice: 'model', session: 'a', name: 'b', stays: 'removed', error: 'the model "b" is no longer in the settings' });
-    expect(getState().problem).toMatchObject({ what: '未能切换模型', why: '模型「b」已移除' });
-    expect(getState().problem?.note).toBeUndefined();
+    const chosen = actions.choose('model', 'b', 'a');
+    await settle();
+    await answers(port, { said: { model: { window: 500 } } });
+    await chosen;
+    expect(getState().sessions['a']).toMatchObject({ model: expect.stringMatching(/^b /) as string, window: 500 });
+    expect([getState().message, getState().problem]).toEqual([undefined, undefined]);
   });
 });
 

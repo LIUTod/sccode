@@ -319,135 +319,58 @@ describe('another model chosen while a turn runs', () => {
   });
 });
 
-describe('a model chosen whose window the conversation does not fit', () => {
+describe('a model chosen whose window the conversation is over', () => {
   const long = { cost: { in: 50_000, out: 10 } };
   const refused: Failure = { failure: 'full', message: 'too many tokens' };
-  const noKey: Failure = { failure: 'other', kind: 'key', message: '401 · invalid key' };
 
-  it('the one at work writes the handoff, then the other goes on', async () => {
-    const main = scripted(say('Read.', long), say('Handoff: read.'));
-    const small = scripted(say('On it.'));
-    const { session } = start(main, undefined);
-    await session.send('Read it.');
-    const change = session.changeModel(small, 'other (small)', 32_000);
-    // Until it is taken, the window is told of the one in use.
-    expect(session.window()).toBe(200_000);
-    expect(await change).toBe('taken');
-    expect(session.window()).toBe(32_000);
-    await expect.poll(() => session.running).toBe(false);
-    await session.send('Go on.');
-    expect([main.asked.length, small.asked.length]).toEqual([2, 1]);
-    expect(words(small.asked[0]!)).toContain('Handoff: read.');
-    expect(session.lines().filter((line) => line.kind === 'set' && line.what === 'model').map((line) => line.kind === 'set' && line.to)).toEqual(['main (large)', 'other (small)']);
-    expect(check(session.lines()).broken).toEqual([]);
-  });
-
-  it('one it fits is taken at once', async () => {
-    const main = scripted(say('Read.'));
-    const { session } = start(main, undefined);
-    await session.send('Read it.');
-    expect(session.changeModel(scripted(), 'other (small)', 32_000)).toBeUndefined();
-    expect(session.window()).toBe(32_000);
-  });
-
-  it('while a turn runs: before its next question, the handoff by the one at work', async () => {
-    let change: unknown;
-    const small = scripted(say('Done.'));
-    const main = scripted(say('Ready.', long), async () => {
-      change = session.changeModel(small, 'other (small)', 32_000);
-      return { said: [], calls: [{ tool: 'shell', args: { command: 'echo one' } }], ...long, finish: 'calls' };
-    }, say('Handoff: one printed.'));
-    const { session } = start(main, undefined);
-    await session.send('Hello.');
-    expect(await session.send('Print one.')).toEqual({ reason: 'done' });
-    expect(await change).toBe('taken');
-    expect([main.asked.length, small.asked.length]).toEqual([3, 1]);
-    expect(session.lines().filter((line) => line.kind === 'turn-start')).toHaveLength(2);
-    expect(check(session.lines()).broken).toEqual([]);
-  });
-
-  it('chosen as the last answer of a turn came: after the turn', async () => {
-    let change: unknown;
-    const small = scripted();
-    const main = scripted(say('Ready.', long), async () => {
-      change = session.changeModel(small, 'other (small)', 32_000);
-      return say('Read.', long);
-    }, say('Handoff: read.'));
-    const { session } = start(main, undefined);
-    await session.send('Hello.');
-    await session.send('Read it.');
-    expect(await change).toBe('taken');
-    expect(session.window()).toBe(32_000);
-  });
-
-  it('no handoff could be written: it stays, and the same chosen again is taken and writes it itself, of the conversation in short', async () => {
-    const main = scripted(say('Read.', long), noKey);
+  it('is taken at once; with the next words it writes the handoff itself, of the conversation in short, and goes on', async () => {
+    const main = scripted(say('Read.', long));
     const small = scripted(say('Handoff: read, in short.'), say('On it.'));
     const { session } = start(main, undefined);
     await session.send('Read it.');
-    expect(await session.changeModel(small, 'other (small)', 32_000)).toEqual({ stays: 'failed', error: noKey.message });
-    await expect.poll(() => session.running).toBe(false);
-    expect([session.running, session.window()]).toEqual([false, 200_000]);
-    expect(session.lines().some((line) => line.kind === 'forgot')).toBe(false);
-    expect(session.changeModel(small, 'other (small)', 32_000)).toBeUndefined();
+    session.setModel(small, 'other (small)', 32_000);
+    expect([session.running, session.window()]).toEqual([false, 32_000]);
     expect(await session.send('Go on.')).toEqual({ reason: 'done' });
-    expect([main.asked.length, small.asked.length]).toEqual([2, 2]);
+    expect([main.asked.length, small.asked.length]).toEqual([1, 2]);
     expect(small.asked[0]!.tools).toEqual([]);
     expect(words(small.asked[1]!)).toContain('Handoff: read, in short.');
     expect(check(session.lines()).broken).toEqual([]);
   });
 
-  it('the one before was removed from the settings: the other is taken at the first choice, and writes the handoff itself', async () => {
+  it('while a turn runs: from its next question on, in the same turn', async () => {
+    const small = scripted(say('Handoff: one printed.'), say('Done.'));
+    const main = scripted(say('Ready.', long), async () => {
+      session.setModel(small, 'other (small)', 32_000);
+      return { said: [], calls: [{ tool: 'shell', args: { command: 'echo one' } }], ...long, finish: 'calls' };
+    });
+    const { session } = start(main, undefined);
+    await session.send('Hello.');
+    expect(await session.send('Print one.')).toEqual({ reason: 'done' });
+    expect([main.asked.length, small.asked.length]).toEqual([2, 2]);
+    expect(session.lines().filter((line) => line.kind === 'turn-start')).toHaveLength(2);
+    expect(check(session.lines()).broken).toEqual([]);
+  });
+
+  it('one it leaves room in is asked with the conversation as it is', async () => {
     const main = scripted(say('Read.', long));
-    const small = scripted(say('Handoff: read, in short.'), say('On it.'));
+    const other = scripted(say('On it.'));
     const { session } = start(main, undefined);
     await session.send('Read it.');
-    expect(session.changeModel(small, 'other (small)', 32_000, true)).toBeUndefined();
+    session.setModel(other, 'other (small)', 100_000);
     expect(await session.send('Go on.')).toEqual({ reason: 'done' });
-    expect([main.asked.length, small.asked.length]).toEqual([1, 2]);
-    expect(words(small.asked[1]!)).toContain('Handoff: read, in short.');
+    expect(other.asked).toHaveLength(1);
+    expect(words(other.asked[0]!)).toContain('Read it.');
+    expect(session.lines().some((line) => line.kind === 'forgot')).toBe(false);
   });
 
-  it('one it fits chosen instead, before the handoff is asked for or while it is written: taken at once, and nothing is set aside', async () => {
-    const waits: Step = (_live, signal) => new Promise((done) => signal.addEventListener('abort', () => done({ said: [], calls: [], cost: {}, finish: 'stopped' })));
-    for (const begun of [false, true]) {
-      const main = scripted(say('Read.', long), waits);
-      const { session } = start(main, undefined);
-      await session.send('Read it.');
-      const first = session.changeModel(scripted(), 'other (small)', 32_000);
-      if (begun) await expect.poll(() => main.asked.length).toBe(2);
-      expect(session.changeModel(scripted(), 'third (large)', 200_000)).toBeUndefined();
-      expect(await first).toBe('replaced');
-      await expect.poll(() => session.running).toBe(false);
-      expect(main.asked).toHaveLength(begun ? 2 : 1);
-      expect(session.lines().some((line) => line.kind === 'forgot')).toBe(false);
-      expect(check(session.lines()).broken).toEqual([]);
-    }
-  });
-
-  it('an error thrown while it is written is a failure like any other, once', async () => {
+  it('no handoff could be written there either: the earlier part is set aside, and it goes on', async () => {
     const main = scripted(say('Read.', long));
+    const small = scripted(refused, say('On it.'));
     const { session } = start(main, undefined);
     await session.send('Read it.');
-    expect(await session.changeModel(scripted(), 'other (small)', 32_000)).toMatchObject({ stays: 'failed' });
-    await expect.poll(() => session.running).toBe(false);
-    expect(session.running).toBe(false);
-    expect(main.asked).toHaveLength(2);
-  });
-
-  it('stopped while it is written, it stays; another chosen meanwhile takes its place', async () => {
-    const waits: Step = (_live, signal) => new Promise((done) => signal.addEventListener('abort', () => done({ said: [], calls: [], cost: {}, finish: 'stopped' })));
-    const main = scripted(say('Read.', long), waits, say('Handoff: read.'), waits);
-    const { session } = start(main, undefined);
-    await session.send('Read it.');
-    const first = session.changeModel(scripted(), 'other (small)', 32_000);
-    await expect.poll(() => main.asked.length).toBe(2);
-    session.stop();
-    expect(await first).toEqual({ stays: 'stopped' });
-    await expect.poll(() => session.running).toBe(false);
-    expect(session.window()).toBe(200_000);
-    const second = session.changeModel(scripted(), 'other (small)', 32_000);
-    expect(session.changeModel(scripted(), 'third (large)', 400_000)).toBeUndefined();
-    expect(await second).toBe('replaced');
+    session.setModel(small, 'other (small)', 32_000);
+    expect(await session.send('Go on.')).toEqual({ reason: 'done' });
+    expect(session.lines().find((line) => line.kind === 'forgot')).toMatchObject({ by: 'app' });
+    expect(words(small.asked.at(-1)!)).toContain('Go on.');
   });
 });

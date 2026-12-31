@@ -609,29 +609,6 @@ describe('a session through the host', () => {
     expect(again.lines.findLast((line) => line.kind === 'set' && line.what === 'model')).toMatchObject({ to: 'b (mb)', by: 'person' });
   });
 
-  it('a model whose window the conversation does not fit: the answer says it waits, a notice says what came of it', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'sccode-host-'));
-    made.push(root);
-    mkdirSync(join(root, 'project'));
-    const answers = [(): Answer => ({ ...said('Read.'), cost: { in: 50_000, out: 10 } }), (): Failure => ({ failure: 'other', message: 'the service is down' }), (): Answer => said('Handoff: read.')];
-    const connect = (name: string) => ({ window: name === 'a' ? 200_000 : 32_000, model: { ask: async () => answers.shift()!() } as Model });
-    const notices: Notice[] = [];
-    const host = openHost({ home: join(root, '.sccode'), confinement: notShutIn, connect, shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 }, (notice) => notices.push(notice));
-    hosts.push(host);
-    await host.handle({ id: 1, kind: 'save-settings', models: { default: 'a', models: { a: { protocol: 'anthropic', model: 'ma' }, b: { protocol: 'openai', model: 'mb' }, c: { protocol: 'openai', model: 'mc' } } } });
-    const { session } = (await host.handle({ id: 2, kind: 'open', project: join(root, 'project') })) as Extract<Response, { lines: unknown }>;
-    const turns = (n: number) => until(() => notices.filter((notice) => notice.notice === 'turn' && !notice.running).length === n);
-    const told = () => notices.filter((notice) => notice.notice === 'model');
-    await host.handle({ id: 3, kind: 'send', session, text: 'one' });
-    await turns(1);
-    expect(await host.handle({ id: 4, kind: 'model', session, name: 'b' })).toEqual({ id: 4, ok: true, window: 200_000, waits: true });
-    await turns(2);
-    expect(told()).toEqual([{ notice: 'model', session, name: 'b', stays: 'failed', error: 'the service is down' }]);
-    expect(await host.handle({ id: 5, kind: 'model', session, name: 'c' })).toMatchObject({ waits: true });
-    await turns(3);
-    expect(told()[1]).toEqual({ notice: 'model', session, name: 'c', model: 'c (mc)', window: 32_000 });
-  });
-
   it('how hard the model thinks, per session: made with it, kept across a model switch and a reopening, cleared back to the settings', async () => {
     const root = mkdtempSync(join(tmpdir(), 'sccode-host-'));
     made.push(root);
