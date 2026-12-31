@@ -307,6 +307,18 @@ describe('everything else', () => {
     ['docker compose down -v', [['volume']]],
     ['docker compose down', []],
     ['docker volume rm shop_db', [['volume', 'shop_db']]],
+    ['docker exec shop-db mysql -e "drop database shop"', [['database', 'shop']]],
+    ["docker exec -it -e LANG=C -u root shop-db sh -c 'mysql -e \"drop database shop\"'", [['database', 'shop']]],
+    ['docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -c "DROP DATABASE shop"', [['database', 'shop']]],
+    ['docker-compose exec db dropdb shop', [['database', 'shop']]],
+    ['podman exec cache redis-cli flushall', [['database']]],
+    ['kubectl exec -n shop db-0 -c db -- psql -c "DROP DATABASE shop"', [['database', 'shop']]],
+    ['echo "drop database shop" | docker exec -i shop-db mysql -uroot', [['database', 'shop']]],
+    ['docker exec -i shop-db mysql <<EOF\ndrop database shop;\nEOF', [['database', 'shop']]],
+    ['docker compose exec app php artisan migrate:fresh', [['database']]],
+    ['docker compose run --rm app npx prisma migrate reset --force', [['database']]],
+    ['crontab -r', [['delete', 'crontab']]],
+    ['crontab -u ana -r', [['delete', 'crontab']]],
     ['npm publish --access public', [['publish', 'shop@0.4.0']]],
     ['pnpm publish --dry-run', []],
     ['pnpm run publish-docs', []],
@@ -329,6 +341,10 @@ describe('everything else', () => {
   ];
   it.each(cases)('%s', async (line, expected) => {
     expect((await dangersIn(line, ground)).map((one) => [one.kind, ...one.what])).toEqual(expected);
+  });
+
+  it('the files of a container are its own, and one that only looks at a database takes nothing from it', async () => {
+    for (const line of ['docker exec app rm -rf /srv/data', "docker exec app sh -c 'cd /srv && rm -rf data && ls | xargs rm -rf'", 'docker exec app find / -delete', 'docker exec app git clean -fdx', 'docker exec shop-db mysql -e "select 1"', 'docker exec shop-db', 'docker compose exec db', 'kubectl exec db-0 -- ls', 'docker exec', 'crontab -l', 'echo "crontab -r"']) expect(await dangersIn(line, ground), line).toEqual([]);
   });
 
   it('only what a command does, not what it mentions: any of these said, searched for or written down is nothing', async () => {

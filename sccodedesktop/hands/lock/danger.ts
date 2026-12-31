@@ -370,7 +370,7 @@ const SQL_CLIENTS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Command words that end something on a service, by program: every word given must come, in this order, among the first operands. */
-const ENDS: readonly { readonly program: string; readonly words: readonly string[]; readonly kind: DangerKind; readonly not?: readonly string[]; readonly need?: readonly string[] }[] = [
+const ENDS: readonly { readonly program: string; readonly words: readonly string[]; readonly kind: DangerKind; readonly not?: readonly string[]; readonly need?: readonly string[]; readonly what?: readonly string[] }[] = [
   { program: 'gh', words: ['repo', 'delete'], kind: 'remote' },
   { program: 'gh', words: ['release', 'delete'], kind: 'remote' },
   { program: 'gh', words: ['release', 'create'], kind: 'publish', not: ['--draft', '-d'] },
@@ -398,6 +398,8 @@ const ENDS: readonly { readonly program: string; readonly words: readonly string
   { program: 'docker', words: ['system', 'prune'], kind: 'volume', need: ['--volumes'] },
   { program: 'podman', words: ['volume', 'rm'], kind: 'volume' },
   { program: 'podman', words: ['volume', 'prune'], kind: 'volume' },
+  // All that an account has run at set times, in no file that a snapshot keeps.
+  { program: 'crontab', words: [], kind: 'delete', need: ['-r', '-ri', '-ir'], what: ['crontab'] },
   { program: 'dropdb', words: [], kind: 'database' },
   { program: 'prisma', words: ['migrate', 'reset'], kind: 'database' },
   { program: 'prisma', words: ['db', 'push'], kind: 'database', need: ['--force-reset'] },
@@ -431,6 +433,25 @@ const ENDS: readonly { readonly program: string; readonly words: readonly string
   { program: 'changeset', words: ['publish'], kind: 'publish' },
   { program: 'lerna', words: ['publish'], kind: 'publish' },
 ];
+
+/** What stands before the command in `docker exec` and the like and takes a value. */
+const CONTAINER_TAKES: ReadonlySet<string> = new Set(['-H', '--host', '-c', '--context', '--config', '-l', '--log-level', '-f', '--file', '-p', '--project-name', '--project-directory', '--profile', '--ansi', '--progress', '--parallel', '-e', '--env', '--env-file', '-u', '--user', '-w', '--workdir', '--index', '--detach-keys', '--name', '--label', '-v', '--volume', '--publish', '--entrypoint']);
+/** The words of what a command has run in a container (`docker exec db …`, `docker compose exec db …`, `kubectl exec db -- …`); undefined for one that has nothing run in one. */
+function runInContainer(words: readonly Word[]): readonly Word[] | undefined {
+  const program = programOf(words[0]!.text);
+  if (program === 'kubectl') {
+    const at = words.findIndex(({ text }) => text === '--');
+    return words.slice(1, Math.max(at, 1)).some(({ text }) => text === 'exec') ? words.slice(at + 1) : undefined;
+  }
+  if (!/^(?:docker|podman|nerdctl)(?:-compose)?$/.test(program)) return undefined;
+  const past = (at: number): number => (words[at]?.text.startsWith('-') === true ? past(at + (CONTAINER_TAKES.has(words[at]!.text) ? 2 : 1)) : at);
+  const first = past(1);
+  const composed = program.endsWith('-compose') || words[first]?.text === 'compose';
+  const does = /^(?:compose|container)$/.test(words[first]?.text ?? '') ? past(first + 1) : first;
+  return words[does]?.text === 'exec' || (composed && words[does]?.text === 'run') ? words.slice(past(does + 1) + 1) : undefined;
+}
+/** What works on files, a repository or a device: in a container these are its own. */
+const ITS_OWN = /^(?:rm|unlink|shred|trash-empty|g?find|git|git-filter-repo|bfg|npm|pnpm|yarn|bun|sqlite3|duckdb|mkfs.*|wipefs|dd|diskutil|xargs)$/;
 
 /** Options of package managers and others that take a value, so the value is not taken for the command word. */
 const VALUED: ReadonlySet<string> = new Set(['--filter', '-F', '--dir', '-C', '--prefix', '--cwd', '-w', '--workspace', '--registry', '--tag', '--access', '--otp', '--context', '-n', '--namespace', '--kubeconfig', '--profile', '--region', '-f', '--file', '-p', '--project-name', '--repo', '-R', '--schema', '--config', '-H', '--host', '-U', '--username', '-u', '--user', '-h', '-P', '--port', '-d', '--dbname', '-D', '--database', '--notes', '--notes-file', '--title', '-t', '--target']);
@@ -674,6 +695,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
 
   const judge = async (call: Call, cwd: string | undefined, source: string): Promise<void> => {
     const { program } = call;
+    if (contained && ITS_OWN.test(program) && !(program === 'npm' && call.args[0] === 'unpublish')) return;
     const add = (found: Found): void => void dangers.push({ ...found, start: call.start, end: call.end });
     const wordOf = (value: string | undefined): Word | undefined => (value === undefined ? undefined : call.words[call.args.indexOf(value)]);
     /** The words that are not options, with those whose value is not known. */
@@ -786,7 +808,7 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
       if (one.program !== program || !one.words.every((word, i) => words[i] === word)) continue;
       if (one.not !== undefined && flag(call, ...one.not)) return;
       if (one.need !== undefined && !flag(call, ...one.need)) continue;
-      return add({ kind: one.kind, what: words.slice(one.words.length, one.words.length + 3) });
+      return add({ kind: one.kind, what: one.what ?? words.slice(one.words.length, one.words.length + 3) });
     }
   };
 
@@ -794,6 +816,8 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
   let stays: { readonly key: string; readonly folder: string | undefined } | undefined;
   /** What ran before on the line, but for the going from folder to folder. */
   let passed = '';
+  /** What is read is run in a container. */
+  let contained = false;
 
   /** One command as it stands: assignments and starters taken off, what a shell is given read in its place. */
   const run = async (command: Command, before: Command | undefined, depth: number, source: string, range?: { readonly start: number; readonly end: number }): Promise<void> => {
@@ -882,9 +906,18 @@ export async function dangersIn(line: string, ground: Ground): Promise<Danger[]>
     const end = range?.end ?? command.end;
     // What it is handed through the pipe is known only then.
     const deleter = program === 'xargs' ? args.findIndex((arg) => arg !== undefined && programOf(arg) === 'rm') : -1;
-    if (deleter >= 0 && args.slice(deleter + 1).some((arg) => arg === '--recursive' || /^-[A-Za-z]*[rR]/.test(arg ?? ''))) {
+    if (deleter >= 0 && !contained && args.slice(deleter + 1).some((arg) => arg === '--recursive' || /^-[A-Za-z]*[rR]/.test(arg ?? ''))) {
       const its = before?.then === '|' && programOf(before.words[0]!.text) === 'find' && looksForMadeAgain(before.words.map(({ text }) => text));
       if (!its) dangers.push({ kind: 'delete', start, end, what: [] });
+      return;
+    }
+    // Its files are not told here, but a database is the same from wherever it is reached.
+    const held = runInContainer(words);
+    if (held !== undefined) {
+      const was = contained;
+      contained = true;
+      if (depth < 3) await run({ ...command, words: held }, before, depth + 1, source, { start, end });
+      contained = was;
       return;
     }
     // On another machine the files are its own: what is deleted there is said as it is named, and is in no snapshot.
