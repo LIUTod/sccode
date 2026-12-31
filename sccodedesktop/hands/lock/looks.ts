@@ -168,7 +168,11 @@ const THERE: Readonly<Record<string, Program>> = {
   last: { flags: /^-(?:[adFiRwx]+|n?\d+)$/, takes: /^-n$/ },
   ss: { flags: /^-[Haneomp460tuxlisrWOT]+$/, only: (words) => !words.some(({ text }) => /^-\w*K|^--kill/.test(text)) },
   netstat: { flags: /^-[aeglnoprstuWx46]+$/, most: 0 },
-  ip: { flags: /^-(?:[46brhcdosa]+|br|brief|color|json|j)$/, only: (words) => said(words, /^$/).every((word, at) => (at === 0 ? /^(?:a|addr|address|r|route|l|link|n|neigh)$/.test(word) : /^(?:show|list|ls|dev|up|[\w.:@-]+)$/.test(word) && !/^(?:add|del|delete|set|change|replace|append|flush|save|restore|get)$/.test(word))) },
+  // Its words may be cut short (`ip r a` adds one): only what is written out is known.
+  ip: { flags: /^-(?:[46brhcdosa]+|br|brief|color|json|j)$/, only: (words) => {
+    const [what, does] = said(words, NONE);
+    return does === undefined ? /^[a-z]+$/.test(what ?? '') : /^(?:a|addr|address|r|route|l|link|n|neigh|rule)$/.test(what!) && /^(?:show|list|ls|dev)$/.test(does);
+  } },
   dmesg: { flags: /^-[HkLPrTtwxu]+$|^--(?:human|kernel|ctime|decode|notime|follow|level=.*|since.*)$/, takes: /^-l$/, most: 0 },
   timedatectl: { only: (words) => words.length === 0 || (words.length === 1 && words[0]!.text === 'status') },
   crontab: { flags: /^-l$/, only: ([first, ...more]) => first?.text === '-l' && more.length === 0 },
@@ -252,11 +256,6 @@ const ON_ITS_SERVER: Readonly<Record<string, Program>> = {
   mysqladmin: { flags: /^-(?:[huPS].+|p.*|[vfsrE]+|-(?:verbose|force|silent|relative|vertical|(?:host|user|password|port|socket|protocol|defaults-(?:extra-)?file)(?:=.*)?))$/, takes: ADMIN_TAKES, only: (words) => ((its) => its.length > 0 && its.every((word) => /^(?:status|extended-status|ping|processlist|version|variables)$/.test(word)))(said(words, ADMIN_TAKES)) },
   ufw: { only: ([does, ...more]) => does?.text === 'status' && more.every(({ text }) => /^(?:verbose|numbered)$/.test(text)) },
   ...Object.fromEntries(['iptables', 'ip6tables'].map((program): [string, Program] => [program, { flags: /^(?:-[LSnvx]+|--(?:list|list-rules|numeric|verbose|exact|line-numbers))$/, takes: /^(?:-t|--table)$/, only: (words) => words.some(({ text }) => /^(?:-[nvx]*[LS]|--list)/.test(text)) }])),
-  // Its words may be cut short (`ip r a` adds one): only what is written out is known.
-  ip: { ...THERE['ip']!, only: (words) => {
-    const [what, does] = said(words, NONE);
-    return does === undefined ? /^[a-z]+$/.test(what ?? '') : /^(?:a|addr|address|r|route|l|link|n|neigh|rule)$/.test(what!) && /^(?:show|list|ls|dev)$/.test(does);
-  } },
   ifconfig: { flags: /^-[aslv]$/, most: 1, only: (words) => !words.some(({ text }) => /^(?:up|down)$/.test(text)) },
   mount: { most: 0 },
   sysctl: { flags: /^-(?:[aAbeNnqX]+|-(?:all|names|values|ignore|binary|deprecated))$/, only: (words) => words.length > 0 && !words.some(({ text }) => text.includes('=') || text.includes(UNTOLD)) },
