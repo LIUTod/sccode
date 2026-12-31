@@ -156,10 +156,13 @@ function differs(first: string, other: string): string {
   return [size, ...parts].join('\n');
 }
 
+const MOST_BYTES = 16_384;
 it('the whole request of a first turn, on each system and for a member, is as it stands in the sample', async () => {
   const first = written(await requestOn(MACOS));
   const others: string[] = [];
   const member = { session: 'lead', call: 'c1.1', name: 'api', others: () => [{ name: 'web', task: 'The cart page.' }] };
   for (const [name, shape] of [['Linux', LINUX], ['Windows', WINDOWS], ['a member, on macOS', { ...MACOS, more: { member } }]] as const) others.push(`######## ${name}: what differs\n${differs(first, written(await requestOn(shape)))}`);
+  // What every request carries is paid for with every question: all of it together, not only each part (`request-size.test.ts`).
+  for (const one of [first, ...others]) expect(Number(/^Bytes: ([\d,]+)/m.exec(one)![1]!.replaceAll(',', ''))).toBeLessThanOrEqual(MOST_BYTES);
   await expect(`######## macOS\n${first}\n\n${others.join('\n\n')}\n`).toMatchFileSnapshot('./request-sample.txt');
 });
