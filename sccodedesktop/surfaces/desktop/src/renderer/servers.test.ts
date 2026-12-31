@@ -42,6 +42,13 @@ describe('the servers in the window', () => {
     expect(overIn(view())).toBeUndefined();
   });
 
+  it('that all of them are well is said where each was read; not of one that is on its way in, paused, or cannot be read', async () => {
+    const { needing, togetherWords } = await opened();
+    const said = (...list: ServerView[]): string => togetherWords(list, needing(list));
+    expect([said(), said(view(), view({ name: 'db' })), said(view(), over())]).toEqual(['暂无服务器', '2 台服务器 · 全部正常', '2 台服务器 · 1 台需要处理']);
+    expect([said(view({ state: 'comes' })), said(view(), view({ state: 'off' })), said(view({ unread: 'rights' }))]).toEqual(['1 台服务器', '2 台服务器', '1 台服务器']);
+  });
+
   it('a command that runs on a server is told as that server and the command there', async () => {
     const { askedThere, onServer, servers, sshOf, stepLine } = await opened();
     servers.set({ list: [view(), view({ name: 'db' })] });

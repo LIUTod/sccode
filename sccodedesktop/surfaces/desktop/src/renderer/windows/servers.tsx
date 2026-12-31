@@ -26,7 +26,7 @@ import { openPage } from '../saved.ts';
 import { HeadAdd } from '../sections.tsx';
 import { DOT, loadKnown, lookOf, needing, overIn, overLine, projectFor, serverActions, servers, TONE, useServersNear, type ReadingView, type ServerComing, type ServerView } from '../servers.ts';
 import { Level } from '../servermark.tsx';
-import { aboutOf, ASKED, askLine, askedToLook, lasted, lineOf, linksOf, NAMES, noteWords, projectNames, rate, reachedAt, serviceWords, share, shortWhy, span, triesAgain, unreadWords, troubleTitle, troubleWords, whyWords } from '../serverwords.ts';
+import { aboutOf, ASKED, askLine, askedToLook, lasted, lineOf, linksOf, NAMES, noteWords, projectNames, rate, reachedAt, serviceWords, share, shortWhy, span, togetherWords, triesAgain, unreadWords, troubleTitle, troubleWords, whyWords } from '../serverwords.ts';
 import { useSeconds } from '../still.ts';
 import { useStore } from '../store.ts';
 import { dayAndTime } from '../when.ts';
@@ -43,7 +43,6 @@ export function Servers() {
   useSeconds();
   useServersNear();
   const shown = list.find(({ name }) => name === open) ?? list[0];
-  const needs = needing(list);
   const adds = adding || shown === undefined;
   return (
     <div className={adding || open !== undefined ? 'ext in' : 'ext'} tabIndex={-1}>
@@ -55,7 +54,7 @@ export function Servers() {
             </span>
             <span className="text">
               <b>sccode</b>
-              <small>{list.length === 0 ? t('暂无服务器') : [t('{n} 台服务器', { n: list.length }), needs === 0 ? t('全部正常') : t('{n} 台需要处理', { n: needs })].join(' · ')}</small>
+              <small>{togetherWords(list, needing(list))}</small>
             </span>
           </div>
           <ul className="ext-tree">

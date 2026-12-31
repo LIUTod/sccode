@@ -125,6 +125,12 @@ export function troubleWords({ trouble, readings }: Pick<ServerView, 'trouble' |
   return [...(line === undefined ? [] : [t('阈值 {n}。', { n: share(line) })]), ...(most === undefined ? [] : [t('占用最多：{name}，{n}。', { name: most.name, n: what === 'memory' ? sized(most.of) : share(most.of) })])].join('');
 }
 
+/** How they stand together; `needs`: so many call for the person. That all are well is said once each was read. */
+export const togetherWords = (list: readonly Pick<ServerView, 'state' | 'unread'>[], needs: number): string =>
+  list.length === 0
+    ? t('暂无服务器')
+    : [t('{n} 台服务器', { n: list.length }), ...(needs > 0 ? [t('{n} 台需要处理', { n: needs })] : list.every(({ state, unread }) => state === 'ok' && unread === undefined) ? [t('全部正常')] : [])].join(' · ');
+
 /** The projects that work with it, by name, the one that did last first. */
 export const projectNames = ({ projects }: Pick<ServerView, 'projects'>): string => [...folderNames(projects).values()].join(t('、'));
 /** The address it is known by, and what it is reached by where that is another: `203.0.113.12 · deploy@web-1.example`. */
