@@ -189,7 +189,7 @@ export interface SessionSetup {
   /** Done before a turn can run anything in this project, or in a folder beside it: what has to be known of it as the person left it. */
   readonly before?: (project: string) => Promise<void>;
   /** A task of another session done again, in a copy of its project and with a home of its own that lies in this one, `outer` (`redo.ts`). */
-  readonly again?: { readonly of: NonNullable<SessionFact['again']>; readonly outer: string; /** For a session that learns: no page, and its commands reach no network. */ readonly offline?: true };
+  readonly again?: { readonly of: NonNullable<SessionFact['again']>; readonly outer: string; /** What it is not to find. */ readonly shut: readonly string[]; /** For a session that learns: no page, and its commands reach no network. */ readonly offline?: true };
   /** A new session's: the folders beside its project it begins with (`folders.ts`), as far as they can still be. */
   readonly folders?: readonly string[];
   /** The person's servers (`servers.ts`), of which it works on those it is joined to. */
@@ -891,7 +891,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const { learning } = setup;
   const table = {
     ...(learning === undefined && setup.again?.offline === undefined ? {} : { offline: 'here' as const }),
-    ...placesFor({ project, home: setup.home.root, ...(setup.again === undefined ? {} : { outer: setup.again.outer }), ...(learning === undefined ? {} : { learns: true as const }), ...(far === undefined ? {} : { far: far.place.root }), ...(copy === undefined ? {} : { alsoWritable: gitsPlaces(copy) }) }),
+    ...placesFor({ project, home: setup.home.root, ...(setup.again === undefined ? {} : { outer: setup.again.outer, shut: setup.again.shut }), ...(learning === undefined ? {} : { learns: true as const }), ...(far === undefined ? {} : { far: far.place.root }), ...(copy === undefined ? {} : { alsoWritable: gitsPlaces(copy) }) }),
   };
   /** What is kept of how things were before the turn at work: its snapshot, and what the person changed in the home. Begun with the turn; it never fails. */
   let ready: Promise<unknown> = Promise.resolve();
@@ -1382,12 +1382,12 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
           model: () => next().speaking,
           canSpend: () => canSpend(),
           ...(learning === undefined ? {} : { unasked: true as const }),
-          open({ home, project, outer, again }) {
+          open({ home, project, outer, shut, again }) {
             const its = next();
             const { app, limits, places, modelChoices, face, shell, env, timeZone, user, defaultTimeout, letGoMs, frontMs } = setup;
             const same = Object.fromEntries(Object.entries({ app, limits, places, modelChoices, face, shell, env, timeZone, user, defaultTimeout, letGoMs, frontMs }).filter(([, value]) => value !== undefined));
             // No one to ask, no snapshots: in the copy nothing deleted is a loss.
-            return openSession({ ...same, home, project, again: { of: again, outer, ...(learning === undefined ? {} : { offline: true as const }) }, model: its.model, window: its.window, ...(its.speaking === undefined ? {} : { modelName: its.speaking }), confinement, now: clock, mode: 'ask', snapshots: false, lost: async () => [], purse: () => canSpend() });
+            return openSession({ ...same, home, project, again: { of: again, outer, shut, ...(learning === undefined ? {} : { offline: true as const }) }, model: its.model, window: its.window, ...(its.speaking === undefined ? {} : { modelName: its.speaking }), confinement, now: clock, mode: 'ask', snapshots: false, lost: async () => [], purse: () => canSpend() });
           },
         });
   if (redo !== undefined) libraryHands.push(redo.hand);

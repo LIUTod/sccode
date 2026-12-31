@@ -62,6 +62,8 @@ export interface AsItWas {
   readonly place: string;
   /** Lays it out, and again as it was at first whatever was done in it; gives what in it is not as it was then, in words. */
   lay(signal?: AbortSignal): Promise<readonly string[]>;
+  /** Whether this line stands in a file of it, as it is now. */
+  holds(line: string): Promise<boolean>;
   remove(): Promise<void>;
 }
 
@@ -397,6 +399,8 @@ export async function asItWas(setup: AsItWasSetup): Promise<AsItWas> {
       if (top !== project && repository) notes.push('of the rest of the repository, only what was committed then is there');
       return notes;
     },
+    // By its files, not by the repository: what git ignores is looked through too.
+    holds: async (line) => (await run(folder, 'git', ['grep', '--no-index', '--quiet', '--fixed-strings', '-e', line], { env: { ...LOOK_ENV, GIT_CONFIG_GLOBAL: EMPTY_TO_GIT, GIT_CONFIG_NOSYSTEM: '1' }, timeout: GIT_MS })).code === 0,
     remove: () => away(place),
   };
 }

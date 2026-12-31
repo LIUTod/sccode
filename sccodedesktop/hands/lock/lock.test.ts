@@ -8,7 +8,7 @@ import { dirname, join, parse } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { homeNamed } from './ours.ts';
+import { homeNamed, shutNamed } from './ours.ts';
 import { bwrapArguments, findConfinement, seatbeltProfile, type Confinement } from './confine.ts';
 import { lockOf, type Action, type Ask, type Asking, type Mode } from './lock.ts';
 import { servicePlace } from '@sccode/home/place';
@@ -681,6 +681,27 @@ describe('the lock\'s decisions', () => {
     for (const text of [`Get-Content ${saved} > x`, `Get-Content ${saved}; ls`, `Get-Content ${saved} | Set-Content x`, `Set-Content ${saved} x`, "Get-Content '$env:USERPROFILE\\.sccode\\*'", 'Get-Content $env:USERPROFILE\\.sccode\\keys.json', 'gci $env:USERPROFILE\\.sccode | sls key', `Get-Content (Join-Path ${saved} x)`]) expect([text, names(text, 'powershell')]).toEqual([text, true]);
     for (const text of ["open(os.path.expanduser('~/.sccode/keys.json'))", "(Path.home() / '.sccode' / 'seed.md').write_text('')", `shutil.rmtree('${user}/.sccode')`]) expect([text, names(text)]).toEqual([text, true]);
     for (const text of ['rm ~/.sccode-old/x', 'cat ~/.sccode/skills/a/b.md > x', 'ls ~', 'git commit -m "sccode"', 'cat a.sccode > x']) expect([text, names(text, 'posix')]).toEqual([text, false]);
+  });
+
+  it('what is shut is read by no hand and named by no command, by its path or a pattern that takes it, whatever the mode and with a sandbox or without', async () => {
+    const { project, user } = world();
+    const drafts = join(user, 'drafts');
+    for (const name of ['one', 'two']) mkdirSync(join(drafts, name), { recursive: true });
+    for (const name of ['one', 'two']) writeFileSync(join(drafts, name, 'SKILL.md'), name);
+    const places = placesFor({ project, home: join(user, '.sccode'), user, shut: [join(drafts, 'one')] });
+    const names = (text: string, dialect?: 'posix' | 'powershell'): boolean => shutNamed(text, dialect === undefined ? undefined : { cwd: project, dialect }, places.shut!, user);
+    for (const text of [`cat ${drafts}/one/SKILL.md`, 'cat ~/drafts/one/SKILL.md', 'for f in ~/drafts/*/SKILL.md; do cat "$f"; done', `cd ${drafts} && cat one/SKILL.md`, `cat ${drafts}/{one,two}/*.md`, `ls ${drafts}/o?e`, `cat ${drafts}/[a-p]*/SKILL.md`, `python3 -c "print(open('${drafts}/one/SKILL.md').read())"`]) expect([text, names(text, 'posix')]).toEqual([text, true]);
+    for (const text of [`cat ${drafts}/two/SKILL.md`, `cat ${drafts}/t*/SKILL.md`, `ls ${drafts}`, `cat ${drafts}/one-more/SKILL.md`, 'cat one/SKILL.md', 'git status', "sed -n 's/one/two/p' a.txt"]) expect([text, names(text, 'posix')]).toEqual([text, false]);
+    for (const text of [`open('${drafts}/one/SKILL.md')`, `glob.glob("${drafts}/*/SKILL.md")`]) expect([text, names(text)]).toEqual([text, true]);
+    for (const mode of ['read-only', 'careful', 'ask', 'trust'] as const) {
+      for (const confinement of [working, broken]) {
+        const l = lockOf({ places, confinement, mode: () => mode, ask: async () => true });
+        const no = { allow: false, by: 'protected', note: 'sccode keeps its keys and what its browser holds out of reach.' };
+        expect([mode, await l.check({ kind: 'read', path: join(drafts, 'one', 'SKILL.md') }, signal)]).toEqual([mode, no]);
+        expect([mode, await l.check({ kind: 'run', command: `cat ${drafts}/one/SKILL.md`, unconfined: false, shell: { cwd: project, dialect: 'posix' } }, signal)]).toEqual([mode, no]);
+        expect((await l.check({ kind: 'read', path: join(drafts, 'two', 'SKILL.md') }, signal)).allow).toBe(true);
+      }
+    }
   });
 
   it('an outside service\'s tool that only reads by its name is not asked about in ask; any other is, and in careful both are', async () => {

@@ -73,6 +73,32 @@ function inWords(line: string, shell: { readonly cwd: string; readonly dialect?:
   return named;
 }
 
+/** A part of a path as a shell's pattern takes it. */
+function taken(part: string): RegExp {
+  const all = part.replace(/[.+^$()|\\]/g, '\\$&').replace(/\*+/g, '.*').replace(/\?/g, '.').replace(/\[!/g, '[^').replace(/\{([^{}]*)\}/g, (_, some: string) => `(?:${some.split(',').join('|')})`);
+  try {
+    return new RegExp(`^${all}$`, process.platform === 'linux' ? '' : 'i');
+  } catch {
+    // No pattern after all: the brackets are its own.
+    return new RegExp(`^${escape(part)}$`, process.platform === 'linux' ? '' : 'i');
+  }
+}
+
+/**
+ * Whether a command names one of these places or something in it, by its path or by a pattern that takes it. Not one that
+ * goes through a folder it is in: that is for the system to stop, or to be told by what came back.
+ */
+export function shutNamed(text: string, shell: { readonly cwd: string; readonly dialect?: Dialect } | undefined, shut: readonly string[], user = homedir()): boolean {
+  if (shut.some((place) => inText(text, place, user, false).length > 0)) return true;
+  const parts = shut.map((place) => place.split(sep));
+  // In code a path is a string, and in a command that has code in it too.
+  const strings = [...text.matchAll(/(["'])([^"'\n]*[\\/][^"'\n]*)\1/g)].flatMap(([, , one]) => pathOf({ text: one!, open: false, tilde: one!.startsWith('~') }, shell?.cwd ?? sep, user) ?? []);
+  return [...strings, ...(shell === undefined ? [] : inWords(text, shell, user).map(({ path }) => path))].some((path) => {
+    const named = real(path).split(sep);
+    return parts.some((its) => named.length >= its.length && its.every((part, n) => taken(named[n]!).test(part)));
+  });
+}
+
 /** What a line of PowerShell may begin with that only looks, and what may come after it (`|`): of the last, one finds text in what it is given. */
 const PS_FIRST = /^(?:get-content|gc|cat|type|select-string|sls|get-childitem|gci|ls|dir|get-item|gi|test-path|resolve-path)$/i;
 const PS_LISTS = /^(?:get-childitem|gci|ls|dir|get-item|gi|resolve-path)$/i;

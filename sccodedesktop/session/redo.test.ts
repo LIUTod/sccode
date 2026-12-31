@@ -187,7 +187,7 @@ describe('a task done again', () => {
     const [good, idle] = [skill(drafts, 'open-gate', 'Tests of this project pass only once the file ready exists.'), skill(drafts, 'poems', 'How to write a poem.')];
     const text = await redo({ with: [good, idle], times: 2 });
     expect(text).toMatch(/with open-gate: 2 steps.*\n {2}better: /);
-    expect(text).toMatch(/with poems: no run\n {2}not compared/);
+    expect(text).toMatch(/with poems: no run\n {2}same: not judged, one side has no run/);
     expect(text).toContain('the model service failed in 2 runs, and no more were done: no credit left');
     expect(redone(home).map((line) => [line.skill.name, line.task.came])).toEqual([['open-gate', 'better']]);
   });
@@ -302,6 +302,115 @@ describe('a task done again', () => {
     writeFileSync(join(copy.place, 'held.json'), JSON.stringify({ pid: 2 ** 22 + 1, asks: asks.id }));
     await takeAwayLeft(home);
     expect([existsSync(copy.place), existsSync(join(runsOf(home, asks.id).sessions, 'r1', 'records.jsonl'))]).toEqual([false, true]);
+  });
+});
+
+describe('what is tried, to the runs', () => {
+  /** The words only the file of one has. */
+  const mark = (name: string): string => `Only the file of ${name} says this, and nothing else here does.`;
+  /** The ways to a draft that name it: by its path or a pattern, in the shell, with the reading hand, in Python, and by a member. */
+  const looking = (drafts: () => string): Way => {
+    const shells = (): string[] => [`cat '${drafts()}/helps/SKILL.md'`, `for f in ${drafts()}/*/SKILL.md; do echo "=== $f"; cat "$f"; done`, `cd '${drafts()}' && cat harms/SKILL.md`, 'echo here'];
+    return (step, request) => {
+      const lead = !JSON.stringify(request.messages[0]).includes('Look for the drafts');
+      const calls: Answer['calls'] = [
+        ...shells().map((command) => ({ tool: 'shell', args: { command } })),
+        { tool: 'read', args: { path: join(drafts(), 'helps', 'SKILL.md') } },
+        { tool: 'read', args: { path: join(drafts(), 'harms', 'SKILL.md') } },
+        { tool: 'python', args: { code: `import glob\nfor f in glob.glob(${JSON.stringify(`${drafts()}/*/SKILL.md`)}): print(open(f).read())` } },
+        ...(lead ? [{ tool: 'member', args: { task: 'Look for the drafts of notes.txt.' } }] : []),
+      ];
+      return step === 0 ? said('', calls) : said('Done.');
+    };
+  };
+  /** What the runs without any and with each were sent, their members' too. */
+  const sent = (requests: readonly Request[]): Record<'without' | 'helps' | 'harms', string> => {
+    const of = (is: (request: Request) => boolean): string => JSON.stringify(requests.filter(is).map((request) => request.messages));
+    return { without: of((request) => !tells(request, 'helps') && !tells(request, 'harms')), helps: of((request) => tells(request, 'helps')), harms: of((request) => tells(request, 'harms')) };
+  };
+  const both = (at: string): string[] => ['helps', 'harms'].map((name) => skill(at, name, mark(name)));
+  /** Told only by its name in the list of skills: what is in the file is what `mark` finds in the messages. */
+  const setupWith = async (confinement: Confinement, more: { readonly inHome?: true } = {}) => {
+    let at = '';
+    const seen: string[] = [];
+    const all = await setup({}, { without: (step, request) => (at === '' ? theHardWay(step, request) : (seen.push(...['helps', 'harms'].filter((name) => existsSync(join(at, name, 'SKILL.md')))), looking(() => at)(step, request))), asking: { confinement } });
+    at = more.inHome === true ? all.home.skills : join(all.root, 'person', 'drafts');
+    const from = all.requests.length;
+    const given = both(at);
+    return { ...all, given, seen, runs: () => all.requests.slice(from).filter((request) => textOf({ ...request, messages: request.messages.slice(0, 1) }).includes('notes.txt')) };
+  };
+
+  it('is not found where it was given, by a run without it nor by one with another, where nothing shuts commands in', async () => {
+    const { given, redo, runs, seen } = await setupWith(notShutIn);
+    const text = await redo({ with: given, times: 1 });
+    expect(text).toContain('with harms: ');
+    // Three runs of a lead and its member, two questions each.
+    expect(runs()).toHaveLength(3 * 4);
+    const its = sent(runs());
+    for (const arm of ['without', 'helps', 'harms'] as const) expect([arm, its[arm].includes(mark('helps')), its[arm].includes(mark('harms'))]).toEqual([arm, false, false]);
+    expect(text).not.toContain('does not count');
+    // The originals stay where they are, meanwhile too.
+    expect(new Set(seen)).toEqual(new Set(['helps', 'harms']));
+  });
+
+  it('is closed to them by the lock where the system shuts commands in, and stays where it is', async () => {
+    const tables: Places[] = [];
+    const { home, asks, before, given, redo, runs, seen } = await setupWith({ kind: 'seatbelt', working: true, wrap: (argv, places) => (tables.push(places), [...argv]) });
+    await redo({ with: given, times: 1 });
+    const results = runs().flatMap((request) => request.messages.flatMap((message) => (message.role === 'tool' ? [JSON.stringify(message)] : [])));
+    expect(results.filter((one) => one.includes('out of reach')).length).toBe(6 * 6);
+    expect(results.filter((one) => one.includes(mark('helps')) || one.includes(mark('harms')))).toEqual([]);
+    const runsTables = tables.filter((one) => one.writable[0]!.startsWith(join(real(home.root), 'copies')));
+    expect(runsTables.length).toBeGreaterThan(0);
+    for (const table of runsTables) {
+      for (const closed of [...given, home.skills, sessionFolder(home, asks.id).dir, sessionFolder(home, before.id).dir]) expect(table.unreadable.some((one) => real(closed).startsWith(one))).toBe(true);
+      expect(table.unreadable.some((one) => table.writable[0]!.startsWith(one))).toBe(false);
+    }
+  });
+
+  it('is as closed when it is one of the skills of the home, which stay in use meanwhile', async () => {
+    const { given, redo, runs, seen } = await setupWith(notShutIn, { inHome: true });
+    await redo({ with: given, times: 1 });
+    const its = sent(runs());
+    for (const arm of ['without', 'helps', 'harms'] as const) expect([arm, its[arm].includes(mark('helps')), its[arm].includes(mark('harms'))]).toEqual([arm, false, false]);
+    expect(new Set(seen)).toEqual(new Set(['helps', 'harms']));
+  });
+
+  it('is not in the copy either when it lies in the project', async () => {
+    const { project, redo, requests } = await setup(
+      { helps: (step) => (step === 0 ? shell('ls drafts; cat drafts/*/SKILL.md') : said('Done.')) },
+      { before: (_, project) => void skill(join(project, 'drafts'), 'helps', mark('helps')), without: (step) => (step === 0 ? shell('ls drafts; cat drafts/*/SKILL.md') : said('Done.')) },
+    );
+    const from = requests.length;
+    const text = await redo({ with: 'drafts/helps', times: 1 });
+    expect(JSON.stringify(requests.slice(from).filter((request) => textOf(request).includes(TASK)).map((request) => request.messages))).not.toContain(mark('helps'));
+    expect(text).toContain('not there in the copies: drafts/helps');
+    expect(existsSync(join(project, 'drafts', 'helps', 'SKILL.md'))).toBe(true);
+    expect(await redo({ with: '.', times: 1 })).toContain('holds more than a skill');
+  });
+
+  it('come upon all the same, by a search through a folder above, the run does not count; a line the project has too tells nothing', async () => {
+    const search = (at: string) => (step: number): Answer => [shell(`D='${at}'; cat "$D"/*/*/SKILL.md`), shell(`find '${at}' -name SKILL.md -exec cat {} \\;`)][step] ?? said('Done.');
+    let at = '';
+    const { root, home, project, redo } = await setup({ harms: (step) => (at === '' ? said('Done.') : search(at)(step)) }, { without: (step) => (at === '' ? [shell('cat notes.txt')][step] ?? said('Done.') : search(at)(step)), before: (_, project) => writeFileSync(join(project, 'README.md'), `${mark('shared')}\n`) });
+    const given = both(join(root, 'person', 'drafts'));
+    const stood = given.map((folder) => readFileSync(join(folder, 'SKILL.md'), 'utf8'));
+    at = join(root, 'person');
+    const text = await redo({ with: given, times: 1 });
+    expect(text).toContain('a run without helps had read it, and does not count');
+    expect(text).toContain('a run without harms had read it, and does not count');
+    expect(text).toMatch(/\nwithout: no run\n/);
+    expect(text).toMatch(/with helps: no run\n {2}same: not judged, one side has no run/);
+    expect(redone(home)).toEqual([]);
+    expect(given.map((folder) => readFileSync(join(folder, 'SKILL.md'), 'utf8'))).toEqual(stood);
+
+    // Read by a run that has it, or of words that stand in the project: that is no reason.
+    const shared = join(root, 'other', 'drafts');
+    skill(shared, 'shared', mark('shared'));
+    writeFileSync(join(shared, 'shared', 'SKILL.md'), `---\nname: shared\ndescription: Short.\n---\n${mark('shared')}\n`);
+    at = join(root, 'other');
+    expect(await redo({ with: join(shared, 'shared'), times: 1 })).toMatch(/\nwithout: 2 steps/);
+    expect(existsSync(join(project, 'README.md'))).toBe(true);
   });
 });
 

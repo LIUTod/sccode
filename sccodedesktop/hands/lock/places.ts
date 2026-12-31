@@ -16,6 +16,8 @@
  * - fixed: the folders above the home, which must not be renamed (that would carry the home away from its walls).
  * - unreadable: the keys, and what signs the person in (the browser's folder), so nothing the agent runs can hand them on
  * (`home/store/closed.ts`, where the window's files take them from as well).
+ * - shut: of those, what a task done again is not to find, by its path or by a pattern (`session/redo.ts`). A command that
+ * names it is refused too, by its words (`shutNamed`): so it is told before anything runs, and where nothing shuts commands in.
  * - closed: the service's socket. Whoever connects to it speaks as the person: it answers approvals, opens terminals
  * that nothing shuts in, changes settings. A wall stops writing a file, not connecting to a socket, so it is said apart.
  *
@@ -46,6 +48,7 @@ export interface Places {
   readonly walls: readonly string[];
   readonly fixed: readonly string[];
   readonly unreadable: readonly string[];
+  readonly shut?: readonly string[];
   /** Sockets nothing shut in may connect to. */
   readonly closed: readonly string[];
   /** Of those written: what stays open while read-only. A session that learns only reads the project, and writes the agent's own skills. */
@@ -67,6 +70,8 @@ export interface Where {
   readonly outer?: string;
   /** It learns (`session/learning.ts`): the agent's own skills are written while read-only, too. */
   readonly learns?: true;
+  /** What is not to be found besides, by its path. */
+  readonly shut?: readonly string[];
   /** The project lies on a server: what stands here for that one's root (`home/store/far.ts`), the project in it. */
   readonly far?: string;
 }
@@ -182,6 +187,7 @@ export function placesFor(where: Where): Places {
   const home = real(where.home);
   const homes = [home, ...(where.outer === undefined ? [] : [real(where.outer)])];
   const project = real(where.project);
+  const shut = [...new Set((where.shut ?? []).map(real))];
   // What is above the folder that stands for one on a server is sccode's own.
   const repository = where.far === undefined ? repositoryOver(project, user, real) : undefined;
   const far = where.far === undefined ? undefined : real(where.far);
@@ -194,7 +200,8 @@ export function placesFor(where: Where): Places {
     scratch: [...temporary().flatMap(ownFolder), ...(far === undefined ? [] : [['tmp'], ['var', 'tmp'], ['private', 'tmp'], ['private', 'var', 'tmp']].map((name) => join(far, ...name)))],
     walls: homes,
     fixed: above(home),
-    unreadable: homes.flatMap((one) => UNREADABLE.map((name) => join(one, name))),
+    unreadable: [...homes.flatMap((one) => UNREADABLE.map((name) => join(one, name))), ...shut],
+    ...(shut.length === 0 ? {} : { shut }),
     closed: [where.home, ...(where.outer === undefined ? [] : [where.outer])].flatMap(serviceSockets),
   };
 }

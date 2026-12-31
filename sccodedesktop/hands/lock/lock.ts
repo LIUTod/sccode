@@ -44,7 +44,7 @@ import { beyondProject, keysFar, looksFar, type FarGround } from './farrun.ts';
 import { looksOnly } from './looks.ts';
 import { commandsIn, type Dialect } from './reading.ts';
 import { isOwn } from './opened.ts';
-import { homeNamed } from './ours.ts';
+import { homeNamed, shutNamed } from './ours.ts';
 import { OUTWARD_IN_CODE } from './outward.ts';
 import { describeRule, offersFor, onlyCalls, ruling } from './rules.ts';
 import { holding, keysNamed, keysUnder, type KeysNamed } from './secrets.ts';
@@ -222,6 +222,8 @@ const RULED: Readonly<Partial<Record<Action['kind'], (action: Action, named: (pa
 };
 
 /** What only looks: a file read, an address read, an outside service's tool that only reads. */
+const OUT_OF_REACH: Decision = { allow: false, by: 'protected', note: 'sccode keeps its keys and what its browser holds out of reach.' };
+
 const onlyLooks = (action: Action): boolean => action.kind === 'read' || action.kind === 'fetch' || (action.kind === 'service' && action.reads === true);
 
 /** What cannot be taken back, in words for the model and the record. */
@@ -444,7 +446,7 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
   const decided = async (action: Action, mode: Mode, rules: readonly Rule[], places: Places, signal: AbortSignal, again: boolean, key: PutToPerson, asked?: Extract<Action, { kind: 'run' }>): Promise<Decision> => {
     switch (action.kind) {
       case 'read':
-        if (!readable(action.path, places)) return { allow: false, by: 'protected', note: 'sccode keeps its keys and what its browser holds out of reach.' };
+        if (!readable(action.path, places)) return OUT_OF_REACH;
         if (mode !== 'trust' && holding(action.path)) return key(action, `read a file that holds keys: ${named(action.path)}`, signal);
         return { allow: true, by: 'rule', rule: 'reads' };
       case 'write': {
@@ -531,6 +533,8 @@ function deciding(setup: LockSetup): Omit<Lock, 'check'> & { check(action: Actio
       case 'run': {
         const ground = groundOf(action);
         if (ground !== undefined) return there(ground, action, mode, signal, again, key);
+        const { shut = [] } = places;
+        if (shut.length > 0 && [action.command, ...((asked ?? action).also ?? [])].some((command) => shutNamed(command, action.shell, shut))) return OUT_OF_REACH;
         const far = farOf(asked ?? action);
         const joined = await joining(action, far, mode, rules, signal, action.unconfined ? unlocked(places) : opening(places, action), key);
         if (joined !== undefined) return joined;
