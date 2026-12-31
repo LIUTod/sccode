@@ -459,6 +459,8 @@ describe('with the web open to it', () => {
     await its.host.close();
     rmSync(lock(its.home));
     const again = world({ root: its.root, settings: { web: true } });
+    // It is offered later, and is not said to be there now.
+    expect(its.learnt()[0]!.made).toEqual([]);
     await again.view();
     expect(readFileSync(join(its.home.skills, 'notes', 'SKILL.md'), 'utf8')).toBe(skill('notes'));
     expect(growthNow(its.home).held.size).toBe(0);

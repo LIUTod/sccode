@@ -11,7 +11,7 @@ import { keepGrowth, openHistory, openHome, readGrowth, type AsideLine, type His
 import type { Confinement } from '@sccode/hands';
 import type { Answer, Model, Request } from '@sccode/kernel';
 
-import { judgeSkills, putBack, putBackVersion, skillsOnTrial, writtenIn } from './aside.ts';
+import { bringBack, judgeSkills, noticeSkills, putBack, putBackVersion, skillsOnTrial, writtenIn } from './aside.ts';
 import { layersFor } from './prompt.ts';
 import { openSession, type Session, type SessionSetup } from './session.ts';
 import { findSkills, usable } from './skills.ts';
@@ -53,6 +53,35 @@ function record(home: Home, id: string, from: string, steps: readonly Step[], en
 const inUse = (home: Home): string[] => usable(findSkills({ home, folders: [], user: undefined })).map((skill) => skill.name);
 const times = (step: Step, count: number): Step[] => Array.from({ length: count }, () => step);
 const now = (): Date => new Date('2026-12-20T09:00:00Z');
+
+describe('a version held back, of a skill that was out of use', () => {
+  it('as it was before, and out of use still, whatever looks at what changed in that moment', async () => {
+    const home = setup();
+    const history = openHistory(home);
+    const file = join(home.skills, 'notes', 'SKILL.md');
+    const text = readFileSync(file, 'utf8');
+    const first = (await history.keep(writtenIn(1, 'a')))!;
+    const was: AsideLine = { kind: 'aside', at: '2026-12-19T09:00:00Z', id: 'a-1', skill: 'notes', version: first, used: { turns: 9, bad: 6, undone: 6, stopped: 0, corrected: 0 }, others: { turns: 9, bad: 0, undone: 0, stopped: 0, corrected: 0 } };
+    keepGrowth(home, was);
+    for (const more of ['Two.', 'Three.']) {
+      writeFileSync(file, `${text}\n${more}\n`);
+      await history.keep(writtenIn(1, 'b'));
+      const [, brought] = await Promise.all([noticeSkills(home, history, now), bringBack(home, history, 'notes', first, 'held back', was, now), noticeSkills(home, history, now)]);
+      expect(brought).toHaveProperty('id');
+      await noticeSkills(home, history, now);
+      expect(readFileSync(file, 'utf8')).toBe(text);
+      expect(inUse(home)).toEqual(['mine']);
+    }
+    // Written and put back by whoever wrote it: nothing is left to bring back, and it is out of use as before.
+    writeFileSync(file, `${text}\nFour.\n`);
+    await history.keep(writtenIn(1, 'b'));
+    writeFileSync(file, text);
+    await history.keep(writtenIn(2, 'b'));
+    expect(await bringBack(home, history, 'notes', first, 'held back', was, now)).toHaveProperty('error');
+    await noticeSkills(home, history, now);
+    expect(inUse(home)).toEqual(['mine']);
+  });
+});
 
 describe('a skill the agent wrote', () => {
   it('its uses counted since it was last written; too few say nothing', async () => {

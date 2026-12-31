@@ -20,7 +20,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Line } from '@sccode/home/format';
-import { growthNow, keepGrowth, localZone, readGrowth, type Against, type AsideLine, type History, type Home, type TurnCount, type Version } from '@sccode/home/store';
+import { AS_IT_IS, growthNow, keepGrowth, localZone, readGrowth, type Against, type AsideLine, type History, type Home, type TurnCount, type Version } from '@sccode/home/store';
 import { brokenSince, clearlyWorse, LEAST_USES, MOST_OTHERS, noLongerWorks } from '@sccode/ruler/skills';
 
 import { proofOf, type ProofOf } from './proof.ts';
@@ -238,6 +238,19 @@ export function putBack(home: Home, history: History | undefined, skill: string,
     if (line.former !== undefined && line.version !== undefined) await bring(history, skill, line.version);
     keepGrowth(home, { kind: 'put-back', at: now().toISOString(), skill });
     return true;
+  });
+}
+
+/**
+ * Puts a skill back as a version left it, for what held back the ones after it (`learner.ts`). `was`: it was out of use
+ * then, and is again: that line is kept anew for the version it is now, in one step with it for whoever looks at what changed.
+ */
+export function bringBack(home: Home, history: History, skill: string, version: string, words: string, was: AsideLine | undefined, now: () => Date): ReturnType<History['bring']> {
+  return alone(home, async () => {
+    const brought = await history.bring(`skills/${skill}`, version, words);
+    const is = 'id' in brought ? brought.id : brought.error === AS_IT_IS ? (await history.versions()).get(`skills/${skill}`)?.[0]?.id : undefined;
+    if (was !== undefined && is !== undefined) keepGrowth(home, { ...was, ...(was.former === undefined ? { version: is } : { change: is }), at: now().toISOString() });
+    return brought;
   });
 }
 

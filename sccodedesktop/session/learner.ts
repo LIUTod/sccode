@@ -24,7 +24,7 @@ import { tokensOf, type Line } from '@sccode/home/format';
 import { AS_IT_IS, farAt, growthNow, keepGrowth, readGrowth, readRecord, sessionFolder, type AsideLine, type FoundLine, type History, type Home, type LearningLine, type LearntLine } from '@sccode/home/store';
 import type { TurnEnd } from '@sccode/kernel';
 
-import { turnIn } from './aside.ts';
+import { bringBack, turnIn } from './aside.ts';
 import { dayIn } from './clock.ts';
 import { commandsIn, goesOn } from './doing.ts';
 import { friction, newSince, type Friction } from './friction.ts';
@@ -265,19 +265,19 @@ export function openLearner(setup: LearnerSetup): Learner {
     const found = 'changes found before a skill was held back';
     await history.keep(found);
     if (history.why() !== undefined) return offered;
+    const back = (skill: string, version: string): ReturnType<History['bring']> => bringBack(home, history, skill, version, waitsForYes(skill), asideBefore(skill, session), now);
     for (const [skill, { before }] of its) {
       const over = (): void => keepGrowth(home, { kind: 'held', at: now().toISOString(), session, skill, over: true });
       const folder = join(home.skills, skill);
-      const words = waitsForYes(skill);
       const [last] = (await history.versions()).get(`skills/${skill}`) ?? [];
       // Back by now, or changed or removed by the person meanwhile: that stands.
-      if (last !== undefined && others(last.message, ids)) {
+      if (last !== undefined && last.id !== before && others(last.message, ids)) {
         over();
         continue;
       }
       // Removed by the run: one of its own is gone, one there was before is back.
       if (!existsSync(folder)) {
-        if (before !== undefined && 'error' in (await history.bring(`skills/${skill}`, before, words))) continue;
+        if (before !== undefined && 'error' in (await back(skill, before))) continue;
         over();
         continue;
       }
@@ -286,13 +286,12 @@ export function openLearner(setup: LearnerSetup): Learner {
       const mark = markOf(folder);
       let same = before === last.id;
       if (before === undefined) {
-        await history.own(found, () => history.why() === undefined && rmSync(folder, { recursive: true, force: true }), words);
+        await history.own(found, () => history.why() === undefined && rmSync(folder, { recursive: true, force: true }), waitsForYes(skill));
         if (existsSync(folder)) continue;
       } else if (!same) {
-        const brought = await history.bring(`skills/${skill}`, before, words);
-        if ('id' in brought) asideAgain(skill, session, brought.id);
-        else if (brought.error === AS_IT_IS) same = true;
-        else continue;
+        const brought = await back(skill, before);
+        if ('error' in brought && brought.error !== AS_IT_IS) continue;
+        same = 'error' in brought;
       }
       if (problem === undefined && !same) {
         const line: FoundLine = { kind: 'found', at: now().toISOString(), id: `f-${randomBytes(4).toString('hex')}`, session, skill, name, why: description, version: last.id, ...(mark === undefined ? {} : { mark }), ...(project === undefined ? {} : { project }), pages };
@@ -303,14 +302,12 @@ export function openLearner(setup: LearnerSetup): Learner {
     }
     return offered;
   };
-  /** Set aside before it was written anew there: what is back is that version, and it is out of use as it was. */
-  const asideAgain = (skill: string, session: string, change: string): void => {
+  /** The line it was out of use by before that session began. */
+  const asideBefore = (skill: string, session: string): AsideLine | undefined => {
     const lines = readGrowth(home);
     const began = lines.findIndex((line) => line.kind === 'learning' && line.session === session);
     const was = lines.slice(0, Math.max(0, began)).findLast((line) => (line.kind === 'aside' || line.kind === 'put-back') && line.skill === skill);
-    if (was?.kind !== 'aside') return;
-    const line: AsideLine = was.former === undefined ? { ...was, version: change } : { ...was, change };
-    keepGrowth(home, { ...line, at: now().toISOString() });
+    return was?.kind === 'aside' ? was : undefined;
   };
 
   /** Keeps what came of a run. */
@@ -321,7 +318,9 @@ export function openLearner(setup: LearnerSetup): Learner {
     if (its !== undefined) await wrote(its);
     const pages = began.web ? pagesIn(lines) : [];
     const offered = await offer(session, ids, pages);
-    const made = (await setup.branches()).filter((one) => one.view.state !== 'cut' && ((one.made !== undefined && ids.has(one.made.session)) || (one.view.kind === 'skill' && its?.wrote.has(one.view.id.slice('skill:'.length)) === true))).map((one) => ({ id: one.view.id, name: one.view.name }));
+    // As they were before by now: what it made of those is what is offered.
+    const heldBack = new Set(readGrowth(home).flatMap((line) => (line.kind === 'held' && line.session === session ? [line.skill] : [])));
+    const made = (await setup.branches()).filter((one) => one.view.state !== 'cut' && ((one.made !== undefined && ids.has(one.made.session)) || (one.view.kind === 'skill' && ((skill) => its?.wrote.has(skill) === true && !heldBack.has(skill))(one.view.id.slice('skill:'.length))))).map((one) => ({ id: one.view.id, name: one.view.name }));
     const versions = await history.versions();
     const written = new Set([...(its?.wrote ?? []), ...[...versions].flatMap(([folder, all]) => (all.some((one) => ids.has(turnIn(one.message)?.session ?? '')) ? [folder.slice('skills/'.length)] : []))]);
     const stands = new Set([...made.flatMap((one) => (one.id.startsWith('skill:') ? [one.id.slice('skill:'.length)] : [])), ...offered.map((one) => one.skill)]);
@@ -383,6 +382,9 @@ export function openLearner(setup: LearnerSetup): Learner {
       await loose();
       await readTurns(home);
       const { web: wants, cap } = learningSettings(home);
+      // What is there now is a version: what a page changes is put back to it.
+      await history.keep('changes found before a session to learn in began');
+      const versions = await versionsNow();
       const web = wants && history.why() === undefined;
       const left = cap - spent();
       if (left < LEAST_TOKENS) throw new Error('what learning may use today is spent');
@@ -412,9 +414,6 @@ export function openLearner(setup: LearnerSetup): Learner {
         web,
         left,
       });
-      // What is there now is a version: what a page changes is put back to it.
-      await history.keep('changes found before a session to learn in began');
-      const versions = await versionsNow();
       // Begun by the person meanwhile, or by them asked for: that goes first.
       if (closed || (by === 'app' && busy())) return;
       const its: { run?: Run } = {};
