@@ -157,7 +157,8 @@ export const fits = (summary: SessionSummary, filter: Filter, asking: Asking, un
     case 'failed':
       return hasFailed(summary);
     case 'schedule':
-      return summary.titleBy === 'schedule' || summary.last?.by === 'schedule';
+      // One sccode learns in is begun as a scheduled one is, and is none.
+      return summary.titleBy === 'schedule' || (summary.titleBy !== 'learning' && summary.last?.by === 'schedule');
     case 'deleted':
       return false;
   }
@@ -242,9 +243,9 @@ export const folderNames = (paths: readonly string[]): ReadonlyMap<string, strin
 
 // ---------- the runs of a task
 
-/** Scheduled tasks that ran more than once, by their fold. */
+/** Scheduled tasks that ran more than once, and learning, by their fold. */
 export type Runs = ReadonlyMap<string, readonly SessionSummary[]>;
-export const taskOf = (summary: SessionSummary): string | undefined => (summary.titleBy === 'schedule' ? `runs:${summary.project}\n${summary.title}` : undefined);
+export const taskOf = (summary: SessionSummary): string | undefined => (summary.titleBy === 'schedule' || summary.titleBy === 'learning' ? `runs:${summary.project}\n${summary.title}` : undefined);
 export function runsIn(its: readonly SessionSummary[]): Runs {
   const runs = new Map<string, SessionSummary[]>();
   for (const summary of its) {
@@ -254,6 +255,9 @@ export function runsIn(its: readonly SessionSummary[]): Runs {
   for (const [task, ran] of runs) if (ran.length < 2) runs.delete(task);
   return runs;
 }
+
+/** What a session is that the person did not begin. */
+export const beganBy = (summary: SessionSummary | undefined): string | undefined => (summary?.titleBy === 'learning' ? t('自行学习') : summary?.titleBy === 'schedule' ? t('定时|usage') : undefined);
 
 /** These sessions as rows, in their order; the runs of one task are one row, where its latest stands. */
 export function rowsOf(its: readonly SessionSummary[], runs: Runs, open: Folds, today: boolean, found?: (summary: SessionSummary) => Marked): HistoryItem[] {

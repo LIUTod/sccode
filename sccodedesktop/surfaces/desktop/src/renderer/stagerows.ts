@@ -392,11 +392,13 @@ export function cardOf(given: Parameters<typeof stageOf>[0] & { readonly session
         ? goalPill({ text: goal.text, budget: goal.budget, state: goal.state, from: 0 }, goal.used)
         : live && todo !== undefined
           ? t('待办 {done}/{all}', { done: todo.done, all: todo.all })
-          : doing?.turn?.by === 'schedule'
-            ? t('定时任务')
-            : !live && doing?.behind !== undefined
-              ? doing.jobs! > 1 ? t('{n} 条后台命令', { n: doing.jobs! }) : t('后台命令')
-              : undefined;
+          : doing?.learns !== undefined
+            ? t('自行学习')
+            : doing?.turn?.by === 'schedule'
+              ? t('定时任务')
+              : !live && doing?.behind !== undefined
+                ? doing.jobs! > 1 ? t('{n} 条后台命令', { n: doing.jobs! }) : t('后台命令')
+                : undefined;
   const ended = stage.over ?? summary?.last?.at;
   // Its time goes on while something does; of one that waits with nothing under way, when it came to that.
   const since = live ? stage.since : (doing?.behind?.began ?? (slim ? stage.since : undefined));

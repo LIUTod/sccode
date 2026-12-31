@@ -113,6 +113,7 @@ describe('while the person was away', () => {
         away('night', { turns: [{ n: 1, by: 'schedule', state: 'done', started: 'x', ended: '2026-12-22T19:04:00.000Z', changed: 2 }, { n: 2, by: 'app', state: 'done', started: 'x', ended: '2026-12-22T19:06:00.000Z', changed: 1 }] }),
         away('docs', { turns: [{ n: 1, by: 'schedule', state: 'failed', started: 'x', ended: '2026-12-22T22:00:00.000Z', error: '仓库拒绝访问（403）', changed: 0 }], refused: [refusal(1, 'git push')] }),
         away('goal', { goal: { text: 'g', state: 'out' }, turns: [{ n: 4, by: 'app', state: 'done', started: 'x', ended: '2026-12-22T21:00:00.000Z', changed: 0 }] }),
+        away('learnt', { titleBy: 'learning', turns: [{ n: 1, by: 'schedule', state: 'done', started: 'x', ended: '2026-12-22T18:00:00.000Z', changed: 0 }] }),
         away('none', { turns: [] }),
       ],
       [{ schedule: 's-1', task: '周报草稿', project: '/w/shop', at: '2026-12-22T20:00:00.000Z', noted: '2026-12-23T10:40:00.000Z', why: 'sccode was not running then', times: 2 }],
@@ -122,6 +123,7 @@ describe('while the person was away', () => {
       ['goal', 'unread', 4, '2026-12-22T21:00:00.000Z', '目标 · 已达到上限'],
       ['s-1', 'missed', undefined, '2026-12-22T20:00:00.000Z', '定时 · 错过 2 次：sccode 未运行，已超过 14 小时'],
       ['night', 'ok', 2, '2026-12-22T19:06:00.000Z', '定时 · 已完成，修改 3 个文件'],
+      ['learnt', 'ok', 1, '2026-12-22T18:00:00.000Z', '自行学习 · 已完成'],
     ]);
   });
 });

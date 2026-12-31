@@ -51,12 +51,12 @@ const MOST = 3;
 const RECENT = 5;
 
 /**
- * The latest sessions of a project, for a new one's page: those that can be gone on with there, a schedule's own and
- * those nothing was said in left out; and how many it has in all. `id`: the new one.
+ * The latest sessions of a project, for a new one's page: those that can be gone on with there, a schedule's own, those
+ * sccode learned in and those nothing was said in left out; and how many it has in all. `id`: the new one.
  */
 export function lastOf({ id, project, summaries }: { readonly id: string; readonly project: string; /** Every session, the latest first. */ readonly summaries: readonly SessionSummary[] }): { readonly last: readonly SessionSummary[]; readonly all: number } {
   const here = summaries.filter((one) => one.id !== id && one.archived === undefined && projectOf(one) === project);
-  const ones = here.filter((one) => one.title !== '' && one.titleBy !== 'fork' && one.titleBy !== 'schedule').slice(0, RECENT);
+  const ones = here.filter((one) => one.title !== '' && one.titleBy !== 'fork' && one.titleBy !== 'schedule' && one.titleBy !== 'learning').slice(0, RECENT);
   const cut = ones.find(hasFailed);
   const last = cut === undefined || ones.indexOf(cut) < MOST ? ones.slice(0, MOST) : [...ones.slice(0, MOST - 1), cut];
   return { last, all: here.length };

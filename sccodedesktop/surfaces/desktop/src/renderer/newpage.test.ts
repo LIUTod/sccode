@@ -48,7 +48,7 @@ describe('a new session’s page', () => {
     expect(at(4, 'stopped')).toEqual(['s0', 's1', 's2']);
   });
 
-  it('what is open or at work is listed too; not what was put away, a schedule’s, or what nothing was said in', () => {
-    expect(from([summary('working', { running: true }), summary('away', { archived: '2026-12-22T11:00:00.000Z' }), summary('nightly', { titleBy: 'schedule' }), summary('silent', { title: '' }), summary('fork', { titleBy: 'fork' })])).toEqual([['working'], 4]);
+  it('what is open or at work is listed too; not what was put away, a schedule’s, one sccode learned in, or what nothing was said in', () => {
+    expect(from([summary('working', { running: true }), summary('away', { archived: '2026-12-22T11:00:00.000Z' }), summary('nightly', { titleBy: 'schedule' }), summary('learnt', { titleBy: 'learning' }), summary('silent', { title: '' }), summary('fork', { titleBy: 'fork' })])).toEqual([['working'], 5]);
   });
 });

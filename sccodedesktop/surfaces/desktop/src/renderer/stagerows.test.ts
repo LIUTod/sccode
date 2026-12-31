@@ -104,6 +104,8 @@ describe('a session among all of them', () => {
     expect([said(10), said(4)]).toEqual([['10 个成员排队中', '10 个成员排队中'], ['等待 10 个成员', '等待 10 个成员']]);
     expect([card(turn).rests, card({ jobs: 1, behind: { command: 'node a.mjs', began: SINCE } }).rests]).toEqual(['正在生成回复', undefined]);
     expect(card({ turn: { ...turn.turn, by: 'schedule' } }).fact).toBe('定时任务');
+    // One it learns in is begun as they are, and is none.
+    expect((['app', 'person'] as const).map((learns) => card({ turn: { ...turn.turn, by: 'schedule' }, learns }).fact)).toEqual(['自行学习', '自行学习']);
     const asks = card(turn, { rows: [key(undefined), key('Ada', 'q2')] });
     expect([asks.state, asks.ask?.key, asks.fact]).toEqual(['waiting', 'q1', '另有 1 项待处理']);
   });
