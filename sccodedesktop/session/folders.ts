@@ -12,7 +12,7 @@ import type { Line } from '@sccode/home/format';
 import type { Home } from '@sccode/home/store';
 
 import type { Digests } from './digest.ts';
-import { formerly } from './moved.ts';
+import { formerly } from './foldersknown.ts';
 import { wideOf } from './wide.ts';
 
 /**

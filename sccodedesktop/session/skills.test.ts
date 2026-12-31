@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { openHome, setSkill } from '@sccode/home/store';
 
-import { DESCRIPTION_CHARACTERS, findSkills, NAMES_CHARACTERS, skillsChanged, skillsText, TOLD_CHARACTERS, usable } from './skills.ts';
+import { DESCRIPTION_CHARACTERS, findSkills, type FoundSkill, NAMES_CHARACTERS, skillsChanged, skillsText, TOLD_CHARACTERS, usable } from './skills.ts';
 
 const made: string[] = [];
 afterAll(() => {
@@ -109,10 +109,54 @@ describe('where skills are', () => {
   });
 });
 
+describe('one for a single project', () => {
+  const said = ({ name, description, elsewhere, coveredBy }: FoundSkill): readonly unknown[] => [name, description, elsewhere ?? false, coveredBy !== undefined];
+
+  it('is used in its project and in folders of it, not in another, and stands before the one for all of that name', () => {
+    const { home, repo, project, dir, skill } = setup();
+    skill(join(home.skills, 'deploy'), 'deploy', 'For all.');
+    const bound = skill(join(home.skills, 'shop-deploy'), 'deploy', 'For the shop.', `project: ${repo}\n`);
+    const here = findSkills({ home, folders: [repo, project], user: undefined, project: [project] });
+    expect(here.map(said)).toEqual([
+      ['deploy', 'For the shop.', false, false],
+      ['deploy', 'For all.', false, true],
+    ]);
+    expect(here[0]).toMatchObject({ project: repo, folder: bound });
+    const other = findSkills({ home, folders: [join(dir, 'api')], user: undefined, project: [join(dir, 'api')] });
+    expect(other.map(said)).toEqual([
+      ['deploy', 'For all.', false, false],
+      ['deploy', 'For the shop.', true, false],
+    ]);
+    expect(usable(other).map((one) => one.description)).toEqual(['For all.']);
+    // Looked at from no project, it is there and is not in use.
+    expect(usable(findSkills({ home, folders: [], user: undefined })).map((one) => one.description)).toEqual(['For all.']);
+  });
+
+  it('its project moved, it goes along; the folder\'s name alone will do, a link to it too', () => {
+    const { home, dir, repo, skill } = setup();
+    const now = join(dir, 'repo-2');
+    skill(join(home.skills, 'one'), 'one', 'One.', `project: ${join(dir, 'gone', 'repo')}\n`);
+    skill(join(home.skills, 'two'), 'two', 'Two.', 'project: repo-2\n');
+    symlinkSync(repo, join(dir, 'link'));
+    skill(join(home.skills, 'three'), 'three', 'Three.', `project: "${join(dir, 'link')}/"\n`);
+    const names = (project: readonly string[]): string[] => usable(findSkills({ home, folders: [project[0]!], user: undefined, project })).map((one) => one.name);
+    expect(names([now])).toEqual(['two']);
+    expect(names([now, join(dir, 'gone', 'repo')])).toEqual(['one', 'two']);
+    expect(names([repo])).toEqual(['three']);
+  });
+
+  it('a project\'s own skill that names one is used where it lies', () => {
+    const { repo, project, skill, find } = setup();
+    skill(join(project, '.agents', 'skills', 'near'), 'near', 'Near.', 'project: something-else\n');
+    expect(repo).toBeDefined();
+    expect(usable(find()).map((one) => one.name)).toEqual(['near']);
+  });
+});
+
 describe('what the model is told of them', () => {
   it('each by where it is, with what it is for; none: that it can add its own', () => {
     const { home, user, skill, find } = setup();
-    expect(skillsText(home.skills, find())).toBe(`You have none yet. A skill is a folder with a SKILL.md (front matter: name, description; then how something is done) and any scripts it uses; you can add your own in ${home.skills}.`);
+    expect(skillsText(home.skills, find())).toBe(`You have none yet. A skill is a folder with a SKILL.md (front matter: name, description, and project, its folder, for one of a single project; then how something is done) and any scripts it uses; you can add your own in ${home.skills}.`);
     skill(join(home.skills, 'own'), 'own', 'Does what it does.');
     skill(join(user, '.claude', 'skills', 'folder-name'), 'its-name', 'Shared work.');
     skill(join(user, '.claude', 'skills', 'by-hand'), 'by-hand', 'Only by name.', 'disable-model-invocation: true\n');
@@ -120,7 +164,7 @@ describe('what the model is told of them', () => {
     writeFileSync(join(home.skills, 'broken', 'SKILL.md'), 'no');
     expect(skillsText(home.skills, find())).toBe(
       [
-        'A skill is a folder with a SKILL.md that says how something is done, and any scripts it uses.',
+        'A skill is a folder with a SKILL.md that says how something is done, and any scripts it uses. `project: <folder>` in its front matter keeps it to that project.',
         `In ${home.skills} (yours: you can add and change them):`,
         '- own: Does what it does.',
         `In ${join(user, '.claude', 'skills')} (the person's):`,

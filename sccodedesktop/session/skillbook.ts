@@ -10,7 +10,7 @@ import { skillKey, type History, type Home, type SkillSource, type Version } fro
 
 import { turnIn } from './aside.ts';
 import { skillsView, turnWords, type AsideView, type SkillTrialView, type Words } from './grown.ts';
-import { foldersTo } from './prompt.ts';
+import { foldersTo, pathsOf } from './prompt.ts';
 import { findSkills, type FoundSkill, type SkillPlace } from './skills.ts';
 
 /** A skill as the window shows it. */
@@ -26,6 +26,9 @@ export interface SkillView {
   readonly problem?: string;
   /** Used only when the person names it. */
   readonly named?: true;
+  /** One of the home's for a single project: its folder; `elsewhere`: that is another one than this, where it is not used. */
+  readonly project?: string;
+  readonly elsewhere?: true;
   readonly off?: string;
   /** Set aside since then, having done harm; put back with `skill-back`. */
   readonly aside?: string;
@@ -123,7 +126,7 @@ export interface SkillBookSetup {
 }
 
 export function openSkillBook({ home, history, user, confined }: SkillBookSetup): SkillBook {
-  const found = (project: string | undefined): FoundSkill[] => findSkills({ home, folders: project === undefined ? [] : foldersTo(project), user });
+  const found = (project: string | undefined): FoundSkill[] => findSkills({ home, folders: project === undefined ? [] : foldersTo(project), ...(project === undefined ? {} : { project: pathsOf(home, project) }), user });
   /** A skill by its SKILL.md: only one that is listed, never a way to any other file. */
   const known = (path: string, project: string | undefined): FoundSkill => {
     const one = found(project).find((skill) => skill.path === path);
@@ -171,6 +174,8 @@ export function openSkillBook({ home, history, user, confined }: SkillBookSetup)
           where: shortened(one, project),
           ...(one.problem === undefined ? {} : { problem: one.problem }),
           ...(one.named === undefined ? {} : { named: one.named }),
+          ...(one.project === undefined ? {} : { project: one.project }),
+          ...(one.elsewhere === undefined ? {} : { elsewhere: one.elsewhere }),
           ...(one.off === undefined ? {} : { off: one.off }),
           ...(one.aside === undefined ? {} : { aside: one.aside }),
           ...(harm === undefined ? {} : { harm }),

@@ -109,6 +109,7 @@ export const words: Readonly<Record<string, string>> = {
   'SKILL.md 中的引号没有闭合：{why}。': 'A quotation mark in SKILL.md is not closed: {why}.',
   'SKILL.md 无法读取（{why}）。': 'SKILL.md cannot be read ({why}).',
   '无法使用：{why}': 'Cannot be used: {why}',
+  '未使用：仅用于项目 {name}': 'Not used: only for the project {name}',
   '未使用：同名技能 {where} 优先': 'Not used: the skill with the same name in {where} takes priority',
   已自动停用: 'Turned off automatically',
   '已自动停用：{why}': 'Turned off automatically · {why}',

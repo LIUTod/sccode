@@ -19,9 +19,10 @@ import { sameSentence } from '@sccode/ruler/memory';
 
 import { copyAt } from './copies.ts';
 import { FLOOR } from './floor.ts';
+import { formerly } from './foldersknown.ts';
 import { INSTRUCTION_NAMES, instructedWords } from './instructed.ts';
 import { notesShown, type NotesFile } from './known.ts';
-import { findSkills, skillsChanged, skillsText, type FoundSkill } from './skills.ts';
+import { findSkills, ofProject, skillsChanged, skillsText, type FoundSkill } from './skills.ts';
 import { tidiedSince, type TidyOp } from './tidy.ts';
 import { foundWords, seedHash } from './trial.ts';
 
@@ -304,7 +305,7 @@ export function sectionsOf(layers: Layers): Section[] {
   known('# What you know', [['person', ABOUT.person], ['self', ABOUT.self]]);
   facts('# Where you are', where(s));
   const own = join(s.home, 'skills');
-  skills('# Skills', skillsText(own, s.skills.filter((one) => one.place !== 'project')));
+  skills('# Skills', skillsText(own, s.skills.filter((one) => one.place !== 'project' && one.project === undefined)));
 
   const instructions = s.instructions;
   if (instructions !== undefined) {
@@ -312,8 +313,8 @@ export function sectionsOf(layers: Layers): Section[] {
     for (const file of instructions.files) add(`# Instructions for agents (${file.path})`, file.text, { here: true, file: file.path });
   }
   known('# What you know about this project', [['project', ABOUT.project]], true);
-  const its = s.skills.filter((one) => one.place === 'project');
-  if (its.length > 0) skills('# Skills of this project', skillsText(own, its), true);
+  const its = s.skills.filter(ofProject);
+  if (skillsText(own, its, true) !== '') skills('# Skills of this project', skillsText(own, its, true), true);
   facts(PROJECT, project(s), true);
   facts(NOW, now(s), true);
   return sections;
@@ -645,6 +646,11 @@ export interface Elsewhere {
   readonly git: Surroundings['git'];
   readonly instructions: readonly { readonly path: string; readonly text: string }[];
 }
+/** Every path a project goes by: its own, those it had before, the folder it is a copy of with those above it; on a server, its folder there. */
+export function pathsOf(home: Home, project: string, there?: string): string[] {
+  const of = copyAt(home, project)?.of;
+  return [...foldersTo(project), ...formerly(home, project), ...(of === undefined ? [] : [...foldersTo(of), ...formerly(home, of)]), ...(there === undefined ? [] : [there])];
+}
 /** The layers for a session, read from the home and this computer; what is of the project itself from where it lies (`far`). */
 export function layersFor(home: Home, surroundings: Omit<Surroundings, 'skills' | 'git' | 'instructions'>, user?: string, far?: Elsewhere): Layers {
   const { project } = surroundings;
@@ -662,7 +668,7 @@ export function layersFor(home: Home, surroundings: Omit<Surroundings, 'skills' 
       ...surroundings,
       ...(far === undefined ? {} : { project: far.folder }),
       git: far === undefined ? gitOf(project) : far.git,
-      skills: findSkills({ home, folders: far === undefined ? foldersTo(project) : [], user }),
+      skills: findSkills({ home, folders: far === undefined ? foldersTo(project) : [], project: pathsOf(home, project, far?.folder), user }),
       ...(instructions === undefined ? {} : { instructions }),
     },
   };

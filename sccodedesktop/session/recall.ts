@@ -16,7 +16,7 @@ import { ECHOES, matches, readRecord, saying, sessionFolder, snippetOf, wanted, 
 import type { Hand, HandResult } from '@sccode/kernel';
 
 import type { Earlier } from './found.ts';
-import { formerly } from './moved.ts';
+import { formerly } from './foldersknown.ts';
 import { turnsOf } from './notes.ts';
 import { notesOf, stripComments } from './prompt.ts';
 import { transcript } from './transcript.ts';

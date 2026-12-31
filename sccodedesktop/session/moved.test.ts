@@ -23,7 +23,8 @@ import type { Fact } from '@sccode/home/format';
 import { openHistory, openHome, openSearch, openWriter } from '@sccode/home/store';
 
 import { earlier } from './earlier.ts';
-import { formerly, knowFolder } from './moved.ts';
+import { formerly } from './foldersknown.ts';
+import { knowFolder } from './moved.ts';
 import { projectNotesFile } from './prompt.ts';
 
 const made: string[] = [];

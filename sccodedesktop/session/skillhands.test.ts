@@ -47,6 +47,18 @@ function setup(answer: boolean | 'nobody' = true, mode: Mode = 'ask') {
 }
 
 describe('seen', () => {
+  it('one of the home’s for a single project: used there, listed everywhere with the project it is for', async () => {
+    const { call, book, home, root, project, write } = setup();
+    const its = (name: string, folder: string): string => write(join(home.skills, name), `---\nname: ${name}\ndescription: What ${name} does.\nproject: ${folder}\n---\n`);
+    const [here, there] = [its('here', project), its('there', join(root, 'api'))];
+    expect((await call('list')).text).toContain(`- here: in use, in this project alone. ${here}`);
+    expect((await call('list')).text).toContain(`- there: not used here: it is for the project ${join(root, 'api')} alone. ${there}`);
+    const seen = async (from?: string) => (await book.list(from)).skillList.map(({ name, project: of, elsewhere }) => [name, of, elsewhere]);
+    expect(await seen(project)).toEqual([['here', project, undefined], ['there', join(root, 'api'), true]]);
+    // The window with no project open has both, by the project each is for.
+    expect(await seen()).toEqual([['here', project, true], ['there', join(root, 'api'), true]]);
+  });
+
   it('every one there is, each with why it is not used, and those that were removed', async () => {
     const { call, home, project, user, history, write, skill } = setup();
     expect((await call('list')).text).toBe('No skills.');

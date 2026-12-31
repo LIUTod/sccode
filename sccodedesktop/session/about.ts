@@ -206,7 +206,7 @@ export const TOPICS: readonly Topic[] = [
     name: 'skills',
     says: 'skills, and outside services (MCP)',
     lines: () => [
-      'A skill is a folder with a SKILL.md that says how something is done. They come from sccode\'s home (where you can write some), the project, and .agents/skills and .claude/skills in the person\'s folder. / and its name in the input asks for one.',
+      'A skill is a folder with a SKILL.md that says how something is done. They come from sccode\'s home (where you can write some), the project, and .agents/skills and .claude/skills in the person\'s folder. / and its name in the input asks for one. One in sccode\'s home whose front matter has project: and a folder is told and used in that project alone, also after the folder was moved.',
       '「技能和 MCP 服务 / Skills and MCP servers」 (/skills): the person installs one from a folder or a link, turns each on or off, and removes it; one turned off is no longer told to you.',
       'skill.list has every skill, those turned off or set aside too, with why; with a name, each version of one in sccode\'s home. skill.restore puts a version back, or one that was removed.',
       'Outside services (/mcp) are the person\'s, in every project, and those the project\'s .mcp.json names, once they said yes to them. Their tools are mcp.<service>.<tool> in the library, and one starts when it is first called.',

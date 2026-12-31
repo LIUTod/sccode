@@ -43,7 +43,7 @@ import { programsOf } from './programs.ts';
 import { goalFileIn, goalSaidIn } from './nextgoal.ts';
 import { setAside } from './notes.ts';
 import { LONG, Openings } from './opening.ts';
-import { foldersTo, projectNotesFile } from './prompt.ts';
+import { foldersTo, pathsOf, projectNotesFile } from './prompt.ts';
 import type { RepositoriesSetup } from './repository.ts';
 import { groundHere } from './repositoryground.ts';
 import { findSkills, usable } from './skills.ts';
@@ -573,7 +573,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       ...(self === undefined ? {} : { self }),
       ...(forProject === undefined ? {} : { project: forProject }),
       ...(trial === undefined ? {} : { trial }),
-      skills: usable(findSkills({ home, folders: project === undefined ? [] : foldersTo(project), user: setup.user })).map(({ name, description, path }) => ({ name, description, path })),
+      skills: usable(findSkills({ home, folders: project === undefined ? [] : foldersTo(project), ...(project === undefined ? {} : { project: pathsOf(home, project) }), user: setup.user })).map(({ name, description, path }) => ({ name, description, path })),
       corrections: ((found) => ({ total: found.total, share: found.share, repeated: found.repeated.map((pair) => ({ earlier: pair.earlier.text, later: pair.later.text })) }))(repeatedCorrections(notesIn(home.notes))),
     };
   };

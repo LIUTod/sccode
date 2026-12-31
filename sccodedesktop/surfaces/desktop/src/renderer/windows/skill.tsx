@@ -8,6 +8,7 @@ import { useAnswer } from '../answer.ts';
 import { Switch } from '../controls.tsx';
 import { backSkill, bringVersion, extending, removeSkill, turnSkill } from '../extending.ts';
 import { skillProblem, tail } from '../extendwords.ts';
+import { projectName } from '../foldername.ts';
 import { Against, Said } from '../growthparts.tsx';
 import { trialWords } from '../growthwords.ts';
 import { phrase, t } from '../i18n.ts';
@@ -53,6 +54,7 @@ export function SkillPage({ skill, kept }: { readonly skill: SkillView; readonly
         remove={skill.place !== 'home' ? undefined : { title: t('移除 {name}', { name: skill.name }), text: kept ? t('技能文件夹将被删除，可在「已移除」中恢复。') : t('技能文件夹将被删除，无法恢复。'), yes: t('移除'), run: () => void removeSkill(skill) }}
       />
       <div className="ext-page pair">
+        {skill.elsewhere !== true ? null : <p className="quiet whole" title={skill.project}>{t('未使用：仅用于项目 {name}', { name: projectName(skill.project ?? '') })}</p>}
         {skill.coveredBy === undefined ? null : <p className="quiet whole">{t('未使用：同名技能 {where} 优先', { where: skill.coveredBy })}</p>}
         {opened === null ? null : <Wrong skill={skill} versions={versions} />}
         {skill.harm !== undefined || (skill.trial?.against.length ?? 0) === 0 ? null : (

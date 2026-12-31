@@ -39,7 +39,7 @@ import { openLimits, type Limits } from './limits.ts';
 import { madeIn } from './made.ts';
 import { copyAt, copyFact, copyNews, gitsPlaces, type CopyNote } from './copies.ts';
 import { dropHand, droppedIn, notedIn, rememberHand } from './memory.ts';
-import { formerly } from './moved.ts';
+import { formerly } from './foldersknown.ts';
 import { recallHand, type RecallSetup } from './recall.ts';
 import { scheduleHands } from './schedule.ts';
 import type { Connections } from './connect.ts';

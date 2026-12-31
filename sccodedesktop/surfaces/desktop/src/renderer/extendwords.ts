@@ -6,6 +6,7 @@
 
 import type { Response, ServiceList, ServiceView, ServiceWhy, SkillView } from '@sccode/session/protocol';
 
+import { projectName } from './foldername.ts';
 import { harmWords, trialWords } from './growthwords.ts';
 import { phrase, t } from './i18n.ts';
 import { causeOf } from './problems.ts';
@@ -223,8 +224,9 @@ export function skillProblem(problem: string): string {
 /** One skill in a line: why it is not used, or what it is for. */
 export function skillLine(skill: SkillView): string {
   if (skill.problem !== undefined) return t('无法使用：{why}', { why: skillProblem(skill.problem) });
+  if (skill.elsewhere === true) return t('未使用：仅用于项目 {name}', { name: projectName(skill.project ?? '') });
   if (skill.coveredBy !== undefined) return t('未使用：同名技能 {where} 优先', { where: skill.coveredBy });
   const { harm, trial } = skill;
   const its = harm !== undefined ? (harm.former === undefined ? t('已自动停用：{why}', { why: harmWords(harm) }) : t('已恢复到之前的版本：{why}', { why: harmWords(harm) })) : skill.aside !== undefined ? t('已自动停用') : trial === undefined ? undefined : trialWords(trial);
-  return [skill.off !== undefined ? t('已停用') : its, skill.named === true ? t('仅在消息中写明名称时使用') : undefined, skill.description].filter((part) => part !== undefined).join(' · ');
+  return [skill.off !== undefined ? t('已停用') : its, skill.project === undefined ? undefined : t('仅用于此项目'), skill.named === true ? t('仅在消息中写明名称时使用') : undefined, skill.description].filter((part) => part !== undefined).join(' · ');
 }

@@ -1,6 +1,6 @@
 /** The four layers: each only when it has something, facts read from the home and this computer. */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { release, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -336,11 +336,36 @@ describe('reading the home and the project', () => {
     skill(join(project, '.claude', 'skills'), 'style', 'How code is written here.');
     skill(join(dir, 'person', '.agents', 'skills'), 'mail', 'Write a mail.');
     const text = told(layersFor(home, { ...surroundings, project, home: home.root }, join(dir, 'person')));
-    expect(text).toContain(`# Skills\n\nA skill is a folder with a SKILL.md that says how something is done, and any scripts it uses.\nIn ${home.skills} (yours: you can add and change them):\n- deploy: Ship the site to production.\n`);
+    expect(text).toContain(`# Skills\n\nA skill is a folder with a SKILL.md that says how something is done, and any scripts it uses. \`project: <folder>\` in its front matter keeps it to that project.\nIn ${home.skills} (yours: you can add and change them):\n- deploy: Ship the site to production.\n`);
     expect(text).toContain('- style: How code is written here.');
     expect(text).toContain('- mail: Write a mail.');
     // Without the person's folder, theirs is not read.
     expect(told(layersFor(home, { ...surroundings, project, home: home.root }))).not.toContain('- mail:');
+  });
+
+  it('a skill of the home for one project is told there with what is of that project; the system text is the same in every project', () => {
+    const dir = root();
+    const home = openHome(join(dir, '.sccode'), '');
+    const [shop, api] = [join(dir, 'shop'), join(dir, 'api')];
+    for (const one of [shop, api]) mkdirSync(join(one, '.git'), { recursive: true });
+    const write = (name: string, more: string): void => {
+      mkdirSync(join(home.skills, name));
+      writeFileSync(join(home.skills, name, 'SKILL.md'), `---\nname: ${name}\ndescription: What ${name} does.\n${more}---\n`);
+    };
+    write('all', '');
+    const told = (project: string): { readonly system: string; readonly here: string } => {
+      const sections = sectionsOf(layersFor(home, { ...surroundings, project, home: home.root }));
+      return { system: systemText(sections), here: hereText(sections) };
+    };
+    const before = { shop: told(shop), api: told(api) };
+    write('release', `project: ${shop}\n`);
+    expect(told(shop).system).toBe(before.shop.system);
+    expect(told(api)).toEqual(before.api);
+    expect(told(shop).here).toContain(`# Skills of this project\n\nIn ${home.skills} (yours: you can add and change them):\n- release: What release does.\n`);
+    // Its folder gone: told nowhere, and still there.
+    rmSync(shop, { recursive: true });
+    expect(told(api)).toEqual(before.api);
+    expect(readFileSync(join(home.skills, 'release', 'SKILL.md'), 'utf8')).toContain('What release does.');
   });
 
   it('a skill added while a conversation runs is said alone, not the whole list again', () => {

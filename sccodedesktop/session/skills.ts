@@ -5,13 +5,19 @@
  * ones, because it is sccode's own (what this person and their agent made of it), and a changed copy of a shared skill,
  * which the agent cannot write, would otherwise never count. Only the home's are written; the rest are read.
  *
+ * One of the home's may be for a single project: its front matter names the folder (`project`). It is used and told
+ * there alone, with what is of that project, and before one for all with the same name: what holds in every session
+ * stays the same in each project, and a service's cache of it holds.
+ *
  * Found afresh each time, so a change counts at once; a SKILL.md is read again only when it changed.
  */
 
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 
+import { fromHome, real } from '@sccode/hands';
 import { growthNow, readSkillSettings, skillKey, type Home, type SkillSource } from '@sccode/home/store';
+import { asCompared } from '@sccode/home/within';
 
 import { frontMatter } from './frontmatter.ts';
 
@@ -37,6 +43,10 @@ export interface FoundSkill {
   readonly problem?: string;
   /** Written for the person to name, not for the agent to choose (`disable-model-invocation`). */
   readonly named?: true;
+  /** One of the home's for a single project: its folder, or that one's name, as the front matter says. */
+  readonly project?: string;
+  /** Of these, for another project than the one looked from: not used here. */
+  readonly elsewhere?: true;
   /** Turned off by the person, and since when. */
   readonly off?: string;
   /** Set aside since then: it did harm (`aside.ts`). */
@@ -52,11 +62,13 @@ export interface SkillsWhere {
   readonly home: Home;
   /** The project's folders, from the repository's root down to the project itself. */
   readonly folders: readonly string[];
+  /** The project by every path it goes by: its own, those it had before it was moved, the folder it is a copy of. */
+  readonly project?: readonly string[];
   /** The person's own folder; theirs are not looked at without it. */
   readonly user: string | undefined;
 }
 
-type Read = Pick<FoundSkill, 'name' | 'description' | 'problem' | 'named'>;
+type Read = Pick<FoundSkill, 'name' | 'description' | 'problem' | 'named' | 'project'>;
 const read = new Map<string, { readonly mark: string; readonly skill: Read }>();
 
 /** What a SKILL.md says about itself; read again when its time or size changed. */
@@ -79,6 +91,7 @@ export function readSkill(path: string): Read {
         description,
         ...(description === '' ? { problem: 'it has no description' } : {}),
         ...(text(front.fields['disable-model-invocation']) === 'true' ? { named: true as const } : {}),
+        ...(text(front.fields['project']) === '' ? {} : { project: text(front.fields['project']) }),
       };
     }
     read.set(path, { mark, skill });
@@ -125,6 +138,13 @@ export function skillFolders(root: string): string[] {
   return found;
 }
 
+const folded = (path: string): string => asCompared(real(path));
+/** Whether a skill's `project` is one of these folders: the whole path of one, by any link to it, or its name alone. */
+function isOf(project: string, folders: readonly string[]): boolean {
+  const path = fromHome(project);
+  return isAbsolute(path) ? folders.some((folder) => folded(folder) === folded(path)) : folders.some((folder) => asCompared(basename(folder)) === asCompared(basename(path)));
+}
+
 /** Every skill there is, the nearest place first, by name in each; which is used of two with one name is on them. */
 export function findSkills(where: SkillsWhere): FoundSkill[] {
   const places: { readonly place: SkillPlace; readonly root: string }[] = [
@@ -134,6 +154,7 @@ export function findSkills(where: SkillsWhere): FoundSkill[] {
   ];
   const settings = readSkillSettings(where.home);
   const { aside } = growthNow(where.home);
+  const projects = [...where.folders, ...(where.project ?? [])];
   const found: FoundSkill[] = [];
   /** The file itself, whatever links lead to it: the same skill in two places is one, where it is nearest. */
   const files = new Set<string>();
@@ -155,20 +176,24 @@ export function findSkills(where: SkillsWhere): FoundSkill[] {
       const its = place === 'home' ? aside.get(relative(root, folder)) : undefined;
       // One back as it was before is in use.
       const since = its?.former === undefined ? its?.at : undefined;
-      here.push({ ...readSkill(path), path, folder, place, root, ...(since === undefined ? {} : { aside: since }), ...(set?.off === undefined ? {} : { off: set.off }), ...(set?.from === undefined ? {} : { from: set.from }), ...(set?.at === undefined ? {} : { at: set.at }) });
+      const { project, ...skill } = readSkill(path);
+      const bound = place !== 'home' || project === undefined ? {} : { project, ...(isOf(project, projects) ? {} : { elsewhere: true as const }) };
+      here.push({ ...skill, ...bound, path, folder, place, root, ...(since === undefined ? {} : { aside: since }), ...(set?.off === undefined ? {} : { off: set.off }), ...(set?.from === undefined ? {} : { from: set.from }), ...(set?.at === undefined ? {} : { at: set.at }) });
     }
-    here.sort((a, b) => a.name.localeCompare(b.name));
+    // One for this project is nearer than one for all; those of others come last.
+    const near = ({ project, elsewhere }: FoundSkill): number => (elsewhere === true ? 2 : project === undefined ? 1 : 0);
+    here.sort((a, b) => near(a) - near(b) || a.name.localeCompare(b.name));
     for (const skill of here) {
-      const by = used.get(skill.name);
-      if (skill.off === undefined && skill.aside === undefined && skill.problem === undefined && by === undefined) used.set(skill.name, skill.path);
+      const by = skill.elsewhere === true ? undefined : used.get(skill.name);
+      if (skill.elsewhere === undefined && skill.off === undefined && skill.aside === undefined && skill.problem === undefined && by === undefined) used.set(skill.name, skill.path);
       found.push(by === undefined ? skill : { ...skill, coveredBy: by });
     }
   }
   return found;
 }
 
-/** Those in use: not turned off, not set aside, not covered by a nearer one, and readable. */
-export const usable = (skills: readonly FoundSkill[]): FoundSkill[] => skills.filter((one) => one.off === undefined && one.aside === undefined && one.coveredBy === undefined && one.problem === undefined);
+/** Those in use: for this project, not turned off, not set aside, not covered by a nearer one, and readable. */
+export const usable = (skills: readonly FoundSkill[]): FoundSkill[] => skills.filter((one) => one.elsewhere === undefined && one.off === undefined && one.aside === undefined && one.coveredBy === undefined && one.problem === undefined);
 
 /**
  * How much of the skills the model is told. A description may be 1,024 characters by the format; many people have a
@@ -206,14 +231,19 @@ function shareOf(lengths: readonly number[], room: number): number {
   return DESCRIPTION_CHARACTERS;
 }
 
-/** What the model is told of the skills; `own` is the home's folder of them, where it may add. */
-export function skillsText(own: string, all: readonly FoundSkill[]): string {
+/** Told with a project: its own skills, and the home's that are for it alone. */
+export const ofProject = (skill: FoundSkill): boolean => skill.place === 'project' || (skill.project !== undefined && skill.elsewhere === undefined);
+
+/** What the model is told of the skills; `own` is the home's folder of them, where it may add. `here`: of those of one project, what a skill is having been told with the others. */
+export function skillsText(own: string, all: readonly FoundSkill[], here = false): string {
   const skills = usable(all);
   const listed = skills.filter((one) => one.named !== true);
   const broken = all.filter((one) => one.problem !== undefined && one.off === undefined);
   const lines: string[] = [];
-  if (skills.length === 0) lines.push(`You have none yet. A skill is a folder with a SKILL.md (front matter: name, description; then how something is done) and any scripts it uses; you can add your own in ${own}.`);
-  else lines.push(`A skill is a folder with a SKILL.md that says how something is done, and any scripts it uses.${listed.some((one) => one.place === 'home') ? '' : ` You can add your own in ${own}.`}`);
+  if (here) {
+    // Told with the others.
+  } else if (skills.length === 0) lines.push(`You have none yet. A skill is a folder with a SKILL.md (front matter: name, description, and project, its folder, for one of a single project; then how something is done) and any scripts it uses; you can add your own in ${own}.`);
+  else lines.push(`A skill is a folder with a SKILL.md that says how something is done, and any scripts it uses. \`project: <folder>\` in its front matter keeps it to that project.${listed.some((one) => one.place === 'home') ? '' : ` You can add your own in ${own}.`}`);
   let room = TOLD_CHARACTERS;
   let names = NAMES_CHARACTERS;
   const order: readonly SkillPlace[] = ['home', 'project', 'shared'];

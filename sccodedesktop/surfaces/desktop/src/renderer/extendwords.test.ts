@@ -77,6 +77,8 @@ describe('a skill in a line', () => {
     expect(skillLine(skill({ trial: { ...trial, broke: 2 } }))).toBe('试行中 · 脚本最近 2 轮出错 · 根据提交记录整理版本说明');
     expect(skillLine(skill({ trial: { ...trial, used: { ...harm.used, turns: 8 } } }))).toBe('根据提交记录整理版本说明');
     expect(skillLine(skill({ named: true }))).toBe('仅在消息中写明名称时使用 · 根据提交记录整理版本说明');
+    expect(skillLine(skill({ project: '/work/api', elsewhere: true, description: 'x' }))).toBe('未使用：仅用于项目 api');
+    expect(skillLine(skill({ project: '/work/api', description: 'x' }))).toBe('仅用于此项目 · x');
     expect(skillLine(skill({ coveredBy: '.agents/skills/release-notes/' }))).toBe('未使用：同名技能 .agents/skills/release-notes/ 优先');
     expect(skillLine(skill({ problem: 'it has no description' }))).toBe('无法使用：SKILL.md 中没有 description。');
     expect(skillLine(skill({ problem: 'it cannot be read: EACCES' }))).toBe('无法使用：SKILL.md 无法读取（没有访问权限）。');

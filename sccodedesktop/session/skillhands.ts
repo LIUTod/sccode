@@ -33,9 +33,10 @@ function standing(skill: SkillView): string {
   if (skill.problem !== undefined) return `cannot be used: ${skill.problem}`;
   if (skill.off !== undefined) return `turned off by the person (${minute(skill.off)})`;
   if (skill.aside !== undefined) return `set aside since ${minute(skill.aside)}, having done harm; changed, it is in use again`;
+  if (skill.elsewhere === true) return `not used here: it is for the project ${skill.project!} alone`;
   if (skill.coveredBy !== undefined) return `not used: ${skill.coveredBy} has the same name`;
   if (skill.named === true) return 'in use when the person names it';
-  return 'in use';
+  return skill.project === undefined ? 'in use' : 'in use, in this project alone';
 }
 const lineFor = (skill: SkillView): string => `- ${skill.name}: ${standing(skill)}. ${skill.path}`;
 const versionLine = (version: SkillVersionView): string =>

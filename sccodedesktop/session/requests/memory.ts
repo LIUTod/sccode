@@ -5,7 +5,7 @@ import { changeSettings, localZone, readSettings, type SearchHit } from '@sccode
 
 import type { Edited } from '../byhand.ts';
 import { dayIn } from '../digest.ts';
-import { formerly } from '../moved.ts';
+import { formerly } from '../foldersknown.ts';
 import { notedSince, notesView, openNotebook, type NoteAbout, type NotedReview, type NotesView } from '../notebook.ts';
 import { personalOf, savePersonal, type Personal } from '../personal.ts';
 import { openReviews } from '../reviews.ts';
