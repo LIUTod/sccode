@@ -576,7 +576,20 @@ export function openRedo(setup: RedoSetup): Redo {
     const decision = await setup.lock.check({ kind: 'run', command: `sccode call growth.redo '${JSON.stringify({ session, turn, with: given, times, ...(unrelated ? { unrelated } : {}) })}'`, unconfined: false, ...(setup.unasked === true ? { shell: { cwd: setup.project, dialect: 'posix' as const }, library: true as const } : {}) }, ctx.signal);
     await ctx.gate(toGate(decision));
     if (!decision.allow) throw new Not(decision.note ?? 'it is not allowed now');
-    const copy = await asItWas({ home, run: setup.run, project: task.project, ...task.then, asks: setup.session, ...(setup.person === undefined ? {} : { person: setup.person }) });
+    const another = (): Promise<AsItWas> => asItWas({ home, run: setup.run, project: task.project, ...task.then, asks: setup.session, ...(setup.person === undefined ? {} : { person: setup.person }) });
+    let copy = await another();
+    const unread = new Set<string>();
+    /** Laid out in the same place each time; elsewhere where that is still in use, by what the run before left at work. */
+    const laidOut = async (): Promise<readonly string[]> => {
+      const notes = await layOut(copy, task, tried, ctx.signal).catch(async (error: unknown) => {
+        if (ctx.signal.aborted) throw error;
+        await copy.remove().catch(() => undefined);
+        copy = await another();
+        return layOut(copy, task, tried, ctx.signal);
+      });
+      for (const path of copy.unread) unread.add(path);
+      return notes;
+    };
     try {
       const sides: readonly (Candidate | undefined)[] = [undefined, ...tried];
       const went = new Map<Candidate | undefined, Went[]>(sides.map((side) => [side, []]));
@@ -593,11 +606,11 @@ export function openRedo(setup: RedoSetup): Redo {
         }
         ctx.live(`${String(n + 1)} of ${String(order.length)}: ${side === undefined ? 'without' : `with ${side.name}`}\n`);
         const run = await inTurn(ctx.signal, async () => {
-          for (const note of await layOut(copy, task, tried, ctx.signal)) notes.add(note);
+          for (const note of await laidOut()) notes.add(note);
           const its = await runOnce(copy, task, tried, side, by, ctx.signal);
           if (its.had.length === 0 || ctx.signal.aborted) return its;
           // A line the project has as well was no secret: looked for in it as it was, not as the run left it.
-          await layOut(copy, task, tried, ctx.signal);
+          await laidOut();
           const theirs = async (lines: readonly string[]): Promise<boolean> => (await Promise.all(lines.map((line) => copy.holds(line)))).every(Boolean);
           const had = await Promise.all(its.had.map(async (one) => ((await theirs(one.lines)) ? [] : [one])));
           return { ...its, had: had.flat() };
@@ -622,8 +635,7 @@ export function openRedo(setup: RedoSetup): Redo {
       const some = went.get(undefined)!.length > 0 && tried.some((one) => went.get(one)!.length > 0);
       if (failed >= MOST_FAILED && !some) throw new Not(`the model service failed in ${String(failed)} runs: ${why}`);
       if (failed > 0) notes.add(`the model service failed in ${failed === 1 ? 'a run, which does not count' : `${String(failed)} runs, and no more were done`}: ${why}`);
-      const { size } = copy.unread;
-      if (size > 0) notes.add(`could not be copied, not there (${String(size)}): ${firstOf([...copy.unread].sort(), ', ')}`);
+      if (unread.size > 0) notes.add(`could not be copied, not there (${String(unread.size)}): ${firstOf([...unread].sort(), ', ')}`);
       return answerOf(task, tried, went, unrelated, by.speaking, [...notes]);
     } finally {
       await copy.remove().catch(() => undefined);

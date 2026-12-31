@@ -2,7 +2,7 @@
  * The project once more as it stood when a turn began, for its task to be done again beside it (`redo.ts`): the files
  * from the session's snapshot, on the commit and the branch of then where there is a repository. It lies in sccode's
  * home (`copies/redo-<id>/`), can be laid out anew at the same place, and is taken away at the end; what a program that
- * died left is taken away the next time.
+ * died left, and what could not go as it was in use, is taken away the next time.
  *
  * What git ignores is in no snapshot. It is brought along from the project as it is now, for most tests need some of it
  * (`node_modules`, an environment of Python's, what a build made): shared with the project's by the file system where that
@@ -66,7 +66,7 @@ export interface AsItWas {
   readonly unread: ReadonlySet<string>;
   /** Whether this line stands in a file of it, as it is now. */
   holds(line: string): Promise<boolean>;
-  /** Takes it away, and what is recorded beside it to the session that asked; what of that cannot be moved now stays for the next time (`takeAwayLeft`). */
+  /** Takes it away, and what is recorded beside it to the session that asked; what cannot go now stays for the next time (`takeAwayLeft`). */
   remove(): Promise<void>;
 }
 
@@ -165,7 +165,7 @@ export async function homeFor(place: string, home: Home, session: string): Promi
   }
 }
 
-/** Takes away those whose program died before it did; what was recorded in them, and spent, is kept. */
+/** Takes away those whose program died before it did, or that were in use then; what was recorded in them, and spent, is kept. */
 export async function takeAwayLeft(home: Home): Promise<void> {
   for (const name of await readdir(placeOf(home)).catch(() => [])) {
     if (!NAME.test(name)) continue;
@@ -467,10 +467,11 @@ export async function asItWas(setup: AsItWasSetup): Promise<AsItWas> {
     // By its files, not by the repository: what git ignores is looked through too.
     holds: async (line) => (await run(folder, 'git', ['grep', '--no-index', '--quiet', '--fixed-strings', '-e', line], { env: { ...LOOK_ENV, GIT_CONFIG_GLOBAL: EMPTY_TO_GIT, GIT_CONFIG_NOSYSTEM: '1' }, timeout: GIT_MS })).code === 0,
     async remove() {
-      if (setup.asks === undefined || (await allKept(place, home, setup.asks))) return away(place);
+      const { asks } = setup;
+      const kept = asks === undefined || (await allKept(place, home, asks));
       // Held by no one from now on.
-      writeFileSync(join(place, HELD), JSON.stringify({ asks: setup.asks }));
-      await away(folder);
+      writeFileSync(join(place, HELD), JSON.stringify({ asks }));
+      await away(kept ? place : folder);
     },
   };
 }

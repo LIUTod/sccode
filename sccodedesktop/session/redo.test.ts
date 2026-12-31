@@ -570,9 +570,24 @@ describe('the time a run may take', () => {
   });
 });
 
-describe('the records of the runs, where another program has them open (Windows)', () => {
+describe('what of the runs another program has open (Windows)', () => {
   let letGo = (): void => undefined;
   afterEach(() => letGo());
+  /** The first copy a run was in cannot be taken away any more, nor what it lies in. */
+  const inUse = (): void => {
+    const was = fs.promises.rm;
+    let used: string | undefined;
+    fs.promises.rm = (async (path, options) => {
+      if (/[\\/]redo-[0-9a-f]{8}[\\/]project$/.test(String(path)) && existsSync(path)) used ??= String(path);
+      if (used?.startsWith(String(path)) === true) throw Object.assign(new Error('EBUSY: resource busy or locked, rmdir'), { code: 'EBUSY' });
+      return was(path, options);
+    }) as typeof was;
+    syncBuiltinESMExports();
+    letGo = () => {
+      fs.promises.rm = was;
+      syncBuiltinESMExports();
+    };
+  };
   /** A folder of a run's records cannot be moved, `times` times; nor can a home that has one be taken away. Gives how often it was tried. */
   const heldOpen = (times: number): (() => number) => {
     const was = fs.renameSync;
@@ -596,7 +611,19 @@ describe('the records of the runs, where another program has them open (Windows)
     return { ...its, given: skill(join(root, 'drafts'), 'open-gate', 'Tests of this project pass only once the file ready exists.') };
   };
 
-  it('for a moment: they are read where they are, and brought home before it ends', async () => {
+  it('the copy, by what a run left at work: the next one is laid out elsewhere, all are compared, and the next cleaning takes it away', async () => {
+    const { home, asks, redo, given } = await tries();
+    inUse();
+    expect(await redo({ with: given, times: 2 })).toContain('better: tests passed in 2 of 2 without it, in 2 of 2 with it');
+    expect([places(home).length, listSessions(runsOf(home, asks.id)).length]).toEqual([1, 4]);
+    await takeAwayLeft(home);
+    expect(places(home)).toHaveLength(1);
+    letGo();
+    await takeAwayLeft(home);
+    expect(places(home)).toEqual([]);
+  });
+
+  it('their records, for a moment: they are read where they are, and brought home before it ends', async () => {
     const { home, asks, redo, given } = await tries();
     // Of the last run too, which none comes after.
     const tried = heldOpen(0);
@@ -609,7 +636,7 @@ describe('the records of the runs, where another program has them open (Windows)
     expect([left(home), listSessions(runsOf(home, asks.id)).length, redone(home, fingerprintOf(given)).length]).toEqual([[], 8, 2]);
   });
 
-  it('all the while: what the runs came to is compared, kept and counted all the same, none finds the one before, and the next cleaning brings them home', async () => {
+  it('their records, all the while: what the runs came to is compared, kept and counted all the same, none finds the one before, and the next cleaning brings them home', async () => {
     let of: Home | undefined;
     // The last run, one without the skill, looks for it in what the two before it left.
     const looks: Way = (step, request) => {
