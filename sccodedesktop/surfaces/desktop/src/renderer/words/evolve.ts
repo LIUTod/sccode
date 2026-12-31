@@ -91,7 +91,7 @@ export const words: Readonly<Record<string, string>> = {
   '停止|learn': 'Stop',
   '空闲时回看会话和笔记，把反复出错的步骤和重复的做法写成技能或笔记；重做以前的任务来验证，结果变差的自动裁剪': 'When idle, looks back at sessions and notes, and turns steps that kept failing and repeated ways of working into skills or notes. Earlier tasks are done again to test them, and what makes them worse is pruned automatically',
   允许上网查找: 'Allow looking on the web',
-  '优先读取官方文档、GitHub、开发者社区、博客和论文。搜索词不含项目名、代码和个人信息；找到的列在工作台的「建议」，采用后才使用': 'Reads official documentation, GitHub, developer communities, blogs and papers first. Searches contain no project names, code or personal information. What is found is listed under Suggestions on the workbench and used only once accepted',
+  '使用没有登录信息的浏览器；含文件路径、邮箱、密钥或登录链接的搜索不会发出。已要求模型优先查阅官方文档、GitHub、开发者社区、博客和论文，搜索时不带项目名和代码。找到的列在工作台的「建议」，采用后才使用': 'Uses a browser with no sign-ins; a search that holds a file path, an email address, a key or a sign-in link is not sent. The model is asked to look first at official documentation, GitHub, developer communities, blogs and papers, and to leave project names and code out of its searches. What is found is listed under Suggestions on the workbench and used only once accepted',
   '自行学习每天最多使用的 token': 'Tokens automatic learning may use in a day',
   '正在使用电池，接通电源后开始。': 'On battery; starts when plugged in.',
   '无法确定是否接通电源，不会自动开始。': 'Cannot tell whether the computer is plugged in; does not start by itself.',

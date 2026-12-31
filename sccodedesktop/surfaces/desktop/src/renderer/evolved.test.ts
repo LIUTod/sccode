@@ -229,6 +229,16 @@ describe('the page of learning', () => {
     expect(all('.part-foot').map((one) => one.textContent)).toEqual(['自行学习已关闭：在用的条目继续使用；空闲时不再回看会话、编写技能。']);
   });
 
+  it('of the web: what is held to, apart from what the model is only asked for', async () => {
+    await open('keep');
+    const said = place.querySelector('[data-act="web"] small')!.textContent;
+    expect(said.split('。')).toEqual([
+      '使用没有登录信息的浏览器；含文件路径、邮箱、密钥或登录链接的搜索不会发出',
+      '已要求模型优先查阅官方文档、GitHub、开发者社区、博客和论文，搜索时不带项目名和代码',
+      '找到的列在工作台的「建议」，采用后才使用',
+    ]);
+  });
+
   it('is begun and stopped by the person, and says that it is at work', async () => {
     await open('keep');
     await press(button('立即学习'));
