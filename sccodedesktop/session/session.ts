@@ -2975,6 +2975,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       following = { model: another, window: itsWindow ?? DEFAULT_WINDOW, speaking: modelOf(label) };
       chosen = label;
       if (running === undefined) takeUp();
+      // The one it goes on from may be waited for up to ten minutes: the question is asked of this one instead.
+      else if (askNow !== undefined) breakOff?.abort();
       set('model', label, by);
       waitsOn();
     },

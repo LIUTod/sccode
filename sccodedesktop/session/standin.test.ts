@@ -137,6 +137,28 @@ describe('a connection that keeps failing', () => {
     expect(main.asked).toHaveLength(2);
   });
 
+  it('another model chosen while a busy one is waited for answers at once, not after the wait', async () => {
+    let waits!: () => void;
+    const waiting = new Promise<void>((done) => (waits = done));
+    const busy: Model = {
+      ask: (_request, signal, live, wait) =>
+        new Promise((done) => {
+          live({ kind: 'retry', attempt: 1, since: '2026-01-01T10:00:00.000Z', inMs: 30_000, why: 'overloaded', reason: '529 · Overloaded' });
+          wait?.(() => undefined);
+          signal.addEventListener('abort', () => done({ said: [], calls: [], cost: {}, finish: 'stopped' }), { once: true });
+          waits();
+        }),
+    };
+    const other = scripted(say('Here.'));
+    const { session } = start(busy, undefined);
+    const turn = session.send('hello');
+    await waiting;
+    session.setModel(other, 'other (small)', 200_000, 'person');
+    expect(await turn).toMatchObject({ reason: 'done' });
+    expect(other.asked).toHaveLength(1);
+    expect(check(session.lines())).toMatchObject({ broken: [], unfinished: false });
+  });
+
   /** The network is away: neither is reached, however often it is asked, until `back` of these questions; then `answer`. */
   const outOfReach = (since: string, tries: number, answer?: Answer): Step => async (live, signal) => {
     for (let attempt = 1; attempt <= tries; attempt += 1) {
