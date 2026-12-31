@@ -4,6 +4,7 @@
  * stay beside them, to be read and copied.
  */
 
+import { amountIn } from './amounts.ts';
 import { getPrefs } from './prefs.ts';
 import { t } from './i18n.ts';
 
@@ -69,7 +70,7 @@ const KNOWN: readonly Known[] = [
   [/^it cannot be put back here$/, () => t('该条目不能在此处恢复'), 'whole'],
   [/^it cannot be taken out here$/, () => t('该条目不能在此处裁剪'), 'whole'],
   [/^it is not in use already$/, () => t('该条目已不在使用'), 'whole'],
-  [/^the tokens a day are a whole number$/, () => t('每日上限须为大于 0 的整数'), 'whole'],
+  [/^the tokens a day are a whole number of at least ([\d,]+)/, (found) => t('每日上限至少为 {n} token，即一次学习所需的用量', { n: amountIn(Number(found[1]!.replaceAll(',', ''))) }), 'whole'],
   [/^sccode is closing$/, () => t('sccode 正在退出'), 'whole'],
   // The service still at work is of a version before this window's.
   [/^there is no request \S+$/, () => t('sccode 后台更新后可用'), 'whole'],

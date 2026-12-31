@@ -283,7 +283,7 @@ describe('the page of learning', () => {
     await open('keep');
     const said = place.querySelector('[data-act="web"] small')!.textContent;
     expect(said.split('。')).toEqual([
-      '使用没有登录信息的浏览器；含文件路径、邮箱、密钥或登录链接的搜索不会发出',
+      '使用没有登录信息的浏览器；搜索词或网址中有项目或用户文件夹的路径、邮箱地址、可识别的密钥或登录链接时，不会发出',
       '已要求模型优先查阅官方文档、GitHub、开发者社区、博客和论文，搜索时不带项目名和代码',
       '找到的列在工作台的「建议」，采用后才使用',
     ]);

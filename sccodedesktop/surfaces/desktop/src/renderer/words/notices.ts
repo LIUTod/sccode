@@ -59,7 +59,6 @@ export const words: Readonly<Record<string, string>> = {
   该条目不能在此处恢复: 'the entry cannot be restored here',
   该条目不能在此处裁剪: 'the entry cannot be pruned here',
   该条目已不在使用: 'the entry is no longer in use',
-  '每日上限须为大于 0 的整数': 'the daily limit is a whole number above 0',
   'sccode 正在退出': 'sccode is closing',
   'sccode 后台更新后可用': 'available once sccode’s background process is updated',
   未能清除缓存: 'Could not clear the caches',
