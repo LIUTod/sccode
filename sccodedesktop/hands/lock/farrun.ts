@@ -54,6 +54,30 @@ const SHELLS: ReadonlySet<string> = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh',
 const NO_ONES = /^\/(?:(?:private\/)?(?:tmp|var\/tmp|var\/folders)|dev\/(?:null|stdin|stdout|stderr|fd|shm|tty))(?:\/|$)/;
 /** What only takes the files it names into the shell, or says something of them. */
 const TAKES_ONLY: ReadonlySet<string> = new Set(['source', '.', 'export', 'local', 'readonly', 'declare', 'set', 'unset', 'echo', 'printf', 'test', '[', '[[', 'for', 'case', 'select', 'exit', 'return', 'wait', 'true', 'false']);
+/** Options that say where a program writes, or in which folder it works: the path stands behind one in the same word, or is the next. */
+const INTO: Readonly<Record<string, RegExp>> = {
+  dd: /^of=(.*)$/s,
+  curl: /^(?:-[#0-46afgGhiIjJklLMnNOpqRsSvVZ:]*[ocD]|--(?:cookie-jar|dump-header|trace|trace-ascii|stderr)(?:=|$))(.*)$/s,
+  wget: /^(?:-(?:n[cdHpv]|[46bcdEFHkKLmNpqrSvx])*[OPoa]|--(?:append-output|save-cookies)(?:=|$))(.*)$/s,
+  tar: /^(?:-[A-Za-z]*?C|-[A-Za-z]*c[A-Za-z]*f)(.*)$/s,
+  unzip: /^-[A-Za-z]*?d(.*)$/s,
+  sort: /^-[bdfghiMnrRsuVz]*o(.*)$/s,
+  patch: /^-[do](.*)$/s,
+  composer: /^(?:-d|--working-dir(?:=|$))(.*)$/s,
+  cmake: /^-B(.*)$/s,
+  mysqldump: /^-r(.*)$/s,
+  pg_dump: /^(?:-f|--file(?:=|$))(.*)$/s,
+  'ssh-keygen': /^-f(.*)$/s,
+  ...Object.fromEntries(['cp', 'mv', 'install', 'ln'].map((program) => [program, /^-[abcCdDfiHlLnpPrRsuvxZT]*t(.*)$/s])),
+  ...Object.fromEntries(['7z', '7za', '7zr', 'gcc', 'g++', 'cc', 'c++', 'clang', 'clang++', 'ld', 'rustc', 'go'].map((program) => [program, /^-o=?(.*)$/s])),
+  ...Object.fromEntries(['make', 'gmake'].map((program) => [program, /^-C(.*)$/s])),
+  ...Object.fromEntries(['npm', 'pnpm', 'yarn', 'bun'].map((program) => [program, /^(?:-C|--(?:prefix|cwd)(?:=|$))(.*)$/s])),
+};
+/** The names such options have in any program. */
+const INTO_ANY = /^--(?:out(?:put)?(?:-?(?:file|dir|path|document|directory))?|dest(?:ination)?|dir|directory(?:-prefix)?|target-dir(?:ectory)?|install-dir|dist-dir|result-file|log-?file)(?:=(.*))?$/is;
+const AS_KEEPER = /^(?:sudo|doas)$/;
+/** Options that make the log of the machine smaller, or put it elsewhere. */
+const KEEPS_LOG = /^--(?:vacuum-\w+(?:=.*)?|rotate|flush|sync|(?:smart-)?relinquish-var|setup-keys|update-catalog)$/;
 /** Of a command's variables, no more ways than these to stand together are gone through: with more, they are as unknown. */
 const MOST_WAYS = 1_000;
 /** What a package manager installs for everyone on the machine. */
@@ -119,6 +143,11 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
       return outside(pathThere({ text: at < 0 ? begins : posix.dirname(`${begins}x`), open: false, tilde: begins.startsWith('~') }, cwd, user));
     };
     const beside = sentTo(besides(source, all), 0, source.length);
+    /** What is sent to a file between two commands: by a whole loop, a shell of its own, or no program at all. */
+    const sendsBetween = (after: number, before: number, stood: (start: number) => string): void => {
+      for (const { word, start } of beside) if (start >= after && start < before && ways([word]).some((known) => leaves(word, known, stood(start)))) found.push(range ?? { start, end: word.end });
+    };
+    sendsBetween(0, all[0]?.start ?? source.length, () => from);
     for (const [at, command] of all.entries()) {
       const key = command.within.join('.');
       if (!stands.has(key)) stands.set(key, stands.get(command.within.slice(0, -1).join('.')) ?? from);
@@ -142,9 +171,10 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
           const set = assigned(word, state, user, cwd);
           if (set !== undefined) sets.set(set.name, [...(sets.get(set.name) ?? values.get(set.name) ?? []), MADE_THERE.test(source.slice(word.start + set.name.length + 1, word.end)) ? '/tmp/made' : set.value]);
         };
-        if (its.some(({ text: one }, n) => /^(?:sudo|doas)$/.test(programOf(one)) && its.slice(0, n).every((word) => /^\w+=/.test(word.text) || /^(?:env|nohup|time|nice|command|exec)$/.test(word.text)))) {
+        const keeper = startedIn(its, AS_KEEPER);
+        if (AS_KEEPER.test(programOf(keeper[0]?.text ?? ''))) {
           // Asked with the keeper's rights, and only to look.
-          if (looksFar(written(its, source), { ...ground, cwd }) === undefined) found.push(mark);
+          if (looksFar(written(keeper, source), { ...ground, cwd }) === undefined) found.push(mark);
           continue;
         }
         const words = asService(startedIn(its));
@@ -180,13 +210,14 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
         if (/^(?:export|local|readonly|declare|typeset)$/.test(program)) command.words.forEach(remember);
         if (TAKES_ONLY.has(program)) continue;
         const texts = rest.map(({ text: one }) => one);
-        if (MACHINE.has(program) || program.startsWith('mkfs') || programs(program, texts, source) || (DATABASE.has(program) && !onlyAsks(program, texts, command.input))) {
+        if (depth < 3) for (const started of startsForEach(program, rest)) run(written(started, source, false), cwd, mark, depth + 1);
+        if (MACHINE.has(program) || program.startsWith('mkfs') || programs(program, texts, source) || (program === 'journalctl' && texts.some((one) => KEEPS_LOG.test(one))) || (DATABASE.has(program) && !onlyAsks(program, texts, command.input))) {
           found.push(mark);
           continue;
         }
         const operands = rest.filter(({ text: one, bare }) => !(bare && one.startsWith('-')) && (!/^\w+:\/\//.test(one)));
-        const into = TO_LAST.has(program) ? rest.flatMap((word, n) => (word.text === '-t' || word.text === '--target-directory' ? (rest[n + 1] ?? []) : word.text.startsWith('--target-directory=') ? { ...word, text: word.text.slice(19) } : [])) : [];
-        const named = into.length > 0 ? into : TO_LAST.has(program) ? operands.slice(-1) : operands;
+        const into = intoOf(program, rest, source);
+        const named = TO_LAST.has(program) ? (into.length > 0 ? into : operands.slice(-1)) : [...operands, ...into];
         // Where nothing is named, it works where it stands.
         if (outside(cwd) || named.some((word) => !word.open && (/^(?:\/|\.\.(?:\/|$))|\/\.\.(?:\/|$)/.test(word.text) || word.tilde) && leaves(word, known, cwd)) || (into.length > 0 ? into : writesIn(program, rest, operands)).some((word) => word.open && leaves(word, known, cwd))) found.push(mark);
       }
@@ -195,18 +226,45 @@ export function beyondProject(line: string, ground: FarGround): readonly Mark[] 
         past.set(key, cwd);
         stands.set(key, goes.find(outside) ?? goes[0]!);
       }
-      // What a whole loop or a shell of its own sends to a file, once it stands where that one began.
-      for (const { word, start } of beside) {
-        if (start < command.start || start >= (all[at + 1]?.start ?? Infinity)) continue;
+      // Behind a shell of its own it stands where that one began.
+      sendsBetween(command.start, all[at + 1]?.start ?? source.length, (start) => {
         const closed = source.slice(endOf(source, command), start).split(')').length - 1;
-        const its = stands.get(command.within.slice(0, Math.max(0, command.within.length - closed)).join('.')) ?? from;
-        if (ways([word]).some((known) => leaves(word, known, its))) found.push(range ?? { start, end: word.end });
-      }
+        return stands.get(command.within.slice(0, Math.max(0, command.within.length - closed)).join('.')) ?? from;
+      });
     }
     return true;
   };
   if (!run(line, ground.cwd, undefined, 0)) return [{ start: 0, end: line.length }];
   return found.filter((one, n) => found.findIndex(({ start, end }) => start === one.start && end === one.end) === n);
+}
+
+/** What the options of a command say it writes to, or works in. */
+const intoOf = (program: string, rest: readonly Word[], source: string): readonly Word[] =>
+  rest.flatMap((word, n) => {
+    // `tar czf a.tgz`: its first word is one of options, dash or not.
+    const text = program === 'tar' && n === 0 && !word.text.startsWith('-') ? `-${word.text}` : word.text;
+    const found = (Object.hasOwn(INTO, program) ? INTO[program]!.exec(text) : null) ?? INTO_ANY.exec(text);
+    if (found === null) return [];
+    const path = found[1] ?? '';
+    if (path === '' && !word.open) return rest[n + 1] ?? [];
+    const option = text.slice(0, text.length - path.length);
+    const at = source.slice(word.start, word.end).indexOf(option);
+    return { ...word, text: path, tilde: path.startsWith('~'), start: at < 0 ? word.start : word.start + at + option.length };
+  });
+
+/** What a command starts for each thing it is handed or finds, as words. */
+function startsForEach(program: string, rest: readonly Word[]): readonly (readonly Word[])[] {
+  if (program === 'xargs') {
+    const at = rest.findIndex(({ text }, n) => !text.startsWith('-') && !/^-[InPLsdEaJRS]$/.test(rest[n - 1]?.text ?? ''));
+    return at < 0 ? [] : [rest.slice(at)];
+  }
+  if (program !== 'find') return [];
+  return rest.flatMap(({ text }, n) => {
+    if (!/^-(?:exec|ok)(?:dir)?$/.test(text)) return [];
+    const its = rest.slice(n + 1);
+    const to = its.findIndex((word) => word.text === ';' || word.text === '+');
+    return [to < 0 ? its : its.slice(0, to)];
+  });
 }
 
 /** Of a command's words, those it writes to. */
@@ -224,10 +282,11 @@ function writesIn(program: string, rest: readonly Word[], operands: readonly Wor
   return takes === undefined ? [] : operands.filter((word) => !takes.test(rest[rest.indexOf(word) - 1]?.text ?? ''));
 }
 
-/** Words as a line again, with their values in them. */
-const written = (words: readonly Word[], source: string): string =>
+/** Words as a line again, with their values in them; one that only the shell there knows is said to be that, or left as it is written. */
+const written = (words: readonly Word[], source: string, untold = true): string =>
   words
     .map((word) => {
+      if (word.open && !untold) return source.slice(word.start, word.end);
       const text = word.open ? `${word.text.replace(/\$\{[^}]*\}/g, UNTOLD)}${word.only ? '' : UNTOLD}` : word.text;
       if (word.tilde) return source.slice(word.start, word.end);
       return (word.pattern ? /^[\w@%+=:,./*?[\]{}-]+$/ : /^[\w@%+=:,./-]+$/).test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;

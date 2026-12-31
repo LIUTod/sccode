@@ -271,14 +271,14 @@ const SHELLS: ReadonlySet<string> = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh',
 export const GOES = /^(?:cd|chdir|sl|set-location|pushd|push-location|popd|pop-location)$/;
 const SETS = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
-/** A command as it is written, without the assignments before it and the programs that only start it. */
-export function startedIn(all: readonly Word[]): readonly Word[] {
+/** A command as it is written, without the assignments before it and the programs that only start it; from one that is `until`, where one of them is. */
+export function startedIn(all: readonly Word[], until?: RegExp): readonly Word[] {
   let words = all;
   while (words.length > 0 && SETS.test(words[0]!.text)) words = words.slice(1);
   for (;;) {
     const program = programOf(words[0]?.text ?? '');
     const valued = STARTERS[program];
-    if (valued === undefined) return words;
+    if (valued === undefined || until?.test(program) === true) return words;
     let next = 1;
     while (next < words.length && (words[next]!.text.startsWith('-') || SETS.test(words[next]!.text))) next += valued.has(words[next]!.text) ? 2 : 1;
     if (/^g?timeout$/.test(program)) next += 1;
