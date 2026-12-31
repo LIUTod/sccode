@@ -1,6 +1,6 @@
 /** Skills the agent wrote, judged by the turns that used them and by how their scripts ran: taken out of use when they do harm, and put back. */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -13,6 +13,7 @@ import type { Answer, Model, Request } from '@sccode/kernel';
 
 import { bringBack, judgeSkills, noticeSkills, putBack, putBackVersion, skillsOnTrial, writtenIn } from './aside.ts';
 import { layersFor } from './prompt.ts';
+import { fingerprintOf } from './redo.ts';
 import { openSession, type Session, type SessionSetup } from './session.ts';
 import { findSkills, usable } from './skills.ts';
 import { pastSession, posixShell } from './testing.ts';
@@ -113,6 +114,44 @@ describe('a skill set aside while nothing could be kept', () => {
     await history.keep('changes found at the first look');
     await noticeSkills(home, history, now);
     expect(inUse(home).sort()).toEqual(['mine', 'notes']);
+  });
+});
+
+describe('a skill earlier tasks went worse with', () => {
+  /** What the redo keeps of a task done again with the skill as it is now. */
+  const redone = (home: Home, at: string, turn: number, came: 'better' | 'same' | 'worse'): void =>
+    appendFileSync(join(home.root, 'redone.jsonl'), `${JSON.stringify({ at, skill: { name: 'notes', fingerprint: fingerprintOf(join(home.skills, 'notes')) }, task: { words: 'a task', session: 'a', turn, without: [], with: [], came }, why: [], by: 'a', runs: { without: [], with: [] } })}\n`);
+  const on = (day: number) => (): Date => new Date(Date.UTC(2026, 11, day));
+
+  it.each(['same', 'better'] as const)('put back by the person, it stays whatever else is done again and comes out %s; worse once more, it is out of use again', async (later) => {
+    const home = setup();
+    record(home, 'a', '2026-12-01T09:00:00Z', ['write']);
+    redone(home, on(2)().toISOString(), 1, 'worse');
+    expect(await judgeSkills(home, undefined, on(3))).toEqual(['notes']);
+    expect(await putBack(home, undefined, 'notes', on(4))).toBe(true);
+    redone(home, on(5)().toISOString(), 2, later);
+    expect(await judgeSkills(home, undefined, on(6))).toEqual([]);
+    expect(inUse(home).sort()).toEqual(['mine', 'notes']);
+    redone(home, on(7)().toISOString(), 3, 'worse');
+    redone(home, on(8)().toISOString(), 4, later);
+    expect(await judgeSkills(home, undefined, on(9))).toEqual(['notes']);
+    expect(inUse(home)).toEqual(['mine']);
+  });
+
+  it('written otherwise it is in use, and out of use once it is as it was then: that was not the person', async () => {
+    const home = setup();
+    const file = join(home.skills, 'notes', 'SKILL.md');
+    const was = readFileSync(file, 'utf8');
+    record(home, 'a', '2026-12-01T09:00:00Z', ['write']);
+    redone(home, on(2)().toISOString(), 1, 'worse');
+    expect(await judgeSkills(home, undefined, on(3))).toEqual(['notes']);
+    record(home, 'b', '2026-12-04T09:00:00Z', ['write']);
+    writeFileSync(file, `${was}\nOtherwise.\n`);
+    expect(await judgeSkills(home, undefined, on(5))).toEqual([]);
+    expect(inUse(home).sort()).toEqual(['mine', 'notes']);
+    writeFileSync(file, was);
+    expect(await judgeSkills(home, undefined, on(6))).toEqual(['notes']);
+    expect(inUse(home)).toEqual(['mine']);
   });
 });
 

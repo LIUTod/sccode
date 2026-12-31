@@ -9,7 +9,8 @@ import type { Home } from '@sccode/home/store';
 import { fingerprintOf, redone } from './redo.ts';
 import type { LimbProof } from './requests/learning.ts';
 
-export type Redone = Omit<Extract<LimbProof, { readonly how: 'redone' }>, 'how'>;
+/** `worse`: when a task last went so with it, which is not when it was last tried (`at`). */
+export type Redone = Omit<Extract<LimbProof, { readonly how: 'redone' }>, 'how'> & { readonly worse?: string };
 
 /** What a skill's folder holds, as one mark; undefined when it cannot be read, or holds more than a skill does. */
 export function markOf(folder: string): string | undefined {
@@ -26,7 +27,8 @@ export function proofBy(home: Home, mark: string): Redone | undefined {
   const last = all.at(-1);
   if (last === undefined) return undefined;
   const came = all.map((one) => one.task.came);
-  return { at: last.at, tasks: all.map((one) => one.task), came: came.includes('worse') ? 'worse' : came.includes('better') ? 'better' : 'same' };
+  const worse = all.findLast((one) => one.task.came === 'worse')?.at;
+  return { at: last.at, tasks: all.map((one) => one.task), came: worse !== undefined ? 'worse' : came.includes('better') ? 'better' : 'same', ...(worse === undefined ? {} : { worse }) };
 }
 
 /** The same for a skill's folder as it is now. */

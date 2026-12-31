@@ -131,10 +131,13 @@ async function counted(home: Home, history: History | undefined, proof: ProofOf)
   const turns = personTurns(home).filter(judged);
   const ran = skillsRan(home);
   const lines = readGrowth(home);
-  /** Earlier tasks went worse with exactly this version. One the person put back since is theirs to keep. */
+  /** Earlier tasks went worse with exactly this version. One the person put back since is theirs to keep, until a task goes worse with it anew. */
   const worseRedone = (skill: string): boolean => {
     const its = proof(home, join(home.skills, skill));
-    return its?.came === 'worse' && !lines.some((line) => line.kind === 'put-back' && line.skill === skill && line.at > its.at);
+    if (its?.came !== 'worse') return false;
+    const since = its.worse ?? its.at;
+    // Written otherwise and then as it was again, it was put back by no one.
+    return !lines.some((line) => line.kind === 'put-back' && line.changed !== true && line.skill === skill && line.at > since);
   };
   return own
     .sort((a, b) => a.skill.localeCompare(b.skill))
