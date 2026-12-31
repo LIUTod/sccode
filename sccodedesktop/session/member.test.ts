@@ -1,6 +1,6 @@
 /** Members: tasks given to agents of their own, at the same time, under the lead's stop and purse. */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -93,6 +93,16 @@ describe('members', () => {
     expect(memberAsk.tools.map((tool) => tool.name)).toEqual(['shell', 'python', 'read', 'write', 'edit', 'ask', 'remember', 'recall']);
     expect(asked.find((request) => !isMember(request))!.tools.map((tool) => tool.name)).toContain('member');
     void readFileSync;
+  });
+
+  it('with a browser apart, a member\'s pages are in it too, and the person\'s is not touched', async () => {
+    const lead = (request: Request): Answer => (request.messages.some((one) => one.role === 'tool') ? said('Read.') : said('', [{ tool: 'member', args: { task: 'Read one page.' } }]));
+    const usual = setup(lead, () => said('Read.'));
+    const apart = setup(lead, () => said('Read.'), { cleanBrowser: true });
+    for (const { session } of [usual, apart]) await session.send('Read a page.');
+    const kept = ({ home }: typeof usual): string[] => readdirSync(join(home.root, 'browser'));
+    expect(kept(usual)).toEqual([]);
+    expect(kept(apart)).toEqual(['clean']);
   });
 
   it('more than there is room for wait in line, are shown so, and begin in order as others end; one stopped there never asks', async () => {

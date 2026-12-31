@@ -13,7 +13,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, thereIn, type ToolDeclaration, type Read, type ShownPage, type SnapshotFact } from '@sccode/home/format';
 import { farAt, mend, openHistory, openWriter, readRecord, rulesNow, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
-import { badArguments, browserHands, type Browsing, carryingHands, defaultShell, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
+import { badArguments, browserHands, Browsing, carryingHands, defaultShell, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
 import { withoutWritten } from '@sccode/model/written';
 
@@ -152,6 +152,8 @@ export interface SessionSetup {
   readonly from?: { readonly session: string; readonly turn: number; readonly line?: number };
   /** A member's: its lead's pages in the browser, among which it opens its own. */
   readonly browsing?: Browsing;
+  /** Its pages are opened in a browser apart, which has none of the person's sign-ins: for work no one asked for (its members' too). */
+  readonly cleanBrowser?: true;
   /** The outside services as the person's window has them: what it can do with one, the agent can (`servicehands.ts`). */
   readonly connections?: Connections;
   /** Who on this computer draws pictures (`drawing.ts`); none, and nothing is said of pictures. */
@@ -911,9 +913,16 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     },
   });
   const env = setup.env === undefined ? {} : { env: setup.env };
+  /** The browser's folders: closed to commands, left out of copies, and cleared with all that is within them. */
+  const clean = setup.cleanBrowser === undefined ? [] : ['clean'];
+  const profile = join(setup.home.root, 'browser', ...clean);
+  const profileThere = pagesThere === undefined ? profile : join(pagesThere.profile, ...clean);
+  /** Pages no one is shown: what is looked for and read by the way. Those of a project on a server are reached from there. */
+  const pagesUnseen = new Browsing({ profile, ...env });
+  const pagesUnseenThere = pagesThere === undefined ? pagesUnseen : new Browsing({ profile: profileThere, through: pagesThere.through, ...env });
   // The library: hands that live in sccode, called from code through the sccode command (`hands/library.ts`).
   const libraryHands: Hand[] = [
-    webFetchHand({ files: folder.files, lock, ...(pagesThere === undefined ? {} : { fetch: pagesThere.fetch }) }),
+    webFetchHand({ files: folder.files, lock, browsing: pagesUnseenThere, ...(pagesThere === undefined ? {} : { fetch: pagesThere.fetch }) }),
     ...scheduleHands({ home: setup.home, project: belongs, lock, now, ...(setup.timeZone === undefined ? {} : { timeZone: setup.timeZone }) }),
     // A goal is the person's, on the session they work with: a member's turns are part of its lead's.
     // The person asks the session they work with what sccode can do, not a member.
@@ -969,7 +978,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const browser = browserHands({
     lock,
     files: folder.files,
-    profile: pagesThere?.profile ?? join(setup.home.root, 'browser'),
+    profile: profileThere,
     ...(pagesThere === undefined ? {} : { through: pagesThere.through }),
     window: setup.face === 'window',
     ...(setup.env === undefined ? {} : { env: setup.env }),
@@ -984,8 +993,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   });
   libraryHands.push(...browser.hands);
   // Looked for in the same browser, on pages apart from the session's.
-  const webSearch = webSearchHand({ lock, files: folder.files, profile: join(setup.home.root, 'browser'), ...(setup.env === undefined ? {} : { env: setup.env }) });
-  libraryHands.push(webSearch.hand);
+  libraryHands.push(webSearchHand({ lock, files: folder.files, profile, browsing: pagesUnseen, ...env }).hand);
   // Terminals (`hands/terminal/`): this session's own, and the person's to read. A member reads them, and opens none.
   const terminals = setup.terminals ?? new Terminals();
   // One opened before a server is joined goes there as well once it is.
@@ -3042,7 +3050,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       python.close();
       shell.close();
       await ownRuns.close();
-      await webSearch.close();
+      await Promise.all([pagesUnseen, pagesUnseenThere].map((pages) => pages.end()));
       await browser.close();
       services.close();
       stopHearingTerminals();

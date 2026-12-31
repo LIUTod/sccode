@@ -13,10 +13,12 @@ import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 import { AGENT } from '@sccode/home/identity';
 
 import { Browsing, type BrowsingSetup } from './browser/browsing.ts';
+import type { Page } from './browser/page.ts';
 import { fenced } from './fence.ts';
 import { toGate } from './gate.ts';
 import type { Lock } from './lock/lock.ts';
 import { firstOf } from './output.ts';
+import { onUnseen } from './unseen.ts';
 
 export interface EngineSpec {
   readonly name: string;
@@ -175,6 +177,8 @@ export interface SearchSetup extends BrowsingSetup {
   readonly engines?: readonly EngineSpec[];
   /** False: as where this computer has no browser. */
   readonly browser?: false;
+  /** The browser it looks in, shared with what else opens pages no one is shown; one of its own without it. */
+  readonly browsing?: Browsing;
 }
 
 /** What came of asking one engine: what it found, or what kept it from being read. */
@@ -182,7 +186,7 @@ type Came = { readonly found: readonly Found[] } | { readonly why: string };
 
 export interface SearchHand {
   readonly hand: Hand;
-  /** Closes the pages it has open. */
+  /** Ends its own browsing; one it shares is for whoever made it to end. */
   close(): Promise<void>;
 }
 
@@ -190,20 +194,9 @@ export function webSearchHand(setup: SearchSetup): SearchHand {
   const get = setup.fetch ?? fetch;
   const engines = setup.engines ?? Object.values(ENGINES);
   /** Pages of its own: no one is shown them, and they have no numbers among the session's. */
-  const browsing = new Browsing(setup);
-  const agent = browsing.agent({ lock: setup.lock, files: setup.files });
+  const browsing = setup.browsing ?? new Browsing(setup);
 
-  const inBrowser = async (engine: EngineSpec, address: string, ctx: HandContext): Promise<Came | undefined> => {
-    const page = await browsing.open(agent).catch(() => undefined);
-    // The browser does not start here: as if there were none.
-    if (page === undefined) return undefined;
-    // Stopped while the browser started: nothing is opened any more.
-    if (ctx.signal.aborted) {
-      browsing.close(page.number);
-      return { why: 'its page was closed' };
-    }
-    const stop = (): void => browsing.close(page.number);
-    ctx.signal.addEventListener('abort', stop, { once: true });
+  const lookedAt = async (page: Page, engine: EngineSpec, address: string, ctx: HandContext): Promise<Came> => {
     try {
       const end = performance.now() + ENGINE_MS;
       const went = await page.go(address, ENGINE_MS);
@@ -230,10 +223,12 @@ export function webSearchHand(setup: SearchSetup): SearchHand {
       }
     } catch (error) {
       return { why: `could not be read (${error instanceof Error ? error.message : String(error)})` };
-    } finally {
-      ctx.signal.removeEventListener('abort', stop);
-      browsing.close(page.number);
     }
+  };
+  const inBrowser = async (engine: EngineSpec, address: string, ctx: HandContext): Promise<Came | undefined> => {
+    const came = await onUnseen(browsing, { lock: setup.lock, files: setup.files }, ctx.signal, (page) => lookedAt(page, engine, address, ctx));
+    // One that does not start here: as if there were none.
+    return came === 'none' ? undefined : came === 'stopped' ? { why: 'its page was closed' } : came;
   };
 
   const byRequest = async (query: string, ctx: HandContext): Promise<Came> => {
@@ -319,5 +314,5 @@ export function webSearchHand(setup: SearchSetup): SearchHand {
       return { ok: answered > 0, text: [none, ...kept, ...(browser ? ['A search page opened with browser.open is shown to the person, who can answer what it asks of them.'] : [])].join('\n') };
     },
   };
-  return { hand, close: () => browsing.end() };
+  return { hand, close: async () => void (setup.browsing === undefined && (await browsing.end())) };
 }

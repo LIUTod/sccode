@@ -12,6 +12,7 @@ import { patience } from '../../limits.ts';
 import { browserHands, findBrowser, type BrowserHands, type BrowserSetup } from '../browser.ts';
 import { lockOf, type Action, type Mode } from '../lock/lock.ts';
 import { placesFor, real } from '../lock/places.ts';
+import type { Browsing } from './browsing.ts';
 import { chromeFor } from './chrome.ts';
 
 /** Where the browser cannot run its own sandbox (this machine's test environment, a container), the person's switch is passed on. */
@@ -115,31 +116,49 @@ export function serve(routes: Readonly<Record<string, Route>>): Promise<string> 
   });
 }
 
-export type Answer = string | { readonly status?: number; readonly type?: string; readonly body?: string; /** Only after so many ms. */ readonly after?: number } | 'refused';
-/**
- * A page whose requests are answered in the browser itself: a site of any name, whatever it answers, with no connection
- * made. The page is opened blank first; an address with no answer gives 404, `refused` a connection turned away. What
- * each request said with it is kept, in the list this gives.
- */
-export async function answered({ call, browser, profile }: Pick<World, 'call' | 'browser' | 'profile'>, answers: Readonly<Record<string, Answer>>): Promise<Readonly<Record<string, string>>[]> {
-  const asked: Readonly<Record<string, string>>[] = [];
-  const blank = await call('open', { url: 'about:blank' });
-  if (!blank.ok) throw new Error(blank.text);
+type Given = string | { readonly status?: number; readonly type?: string; readonly body?: string; /** Where it leads instead. */ readonly location?: string; /** Only after so many ms. */ readonly after?: number } | 'refused';
+export type Answer = Given | (() => Given);
+/** Answers what a page asks for in the browser itself; each request's headers go to `asked`. */
+async function answers({ profile, target, answers: its, asked }: { readonly profile: string; readonly target: string; readonly answers: Readonly<Record<string, Answer>>; readonly asked: Readonly<Record<string, string>>[] }): Promise<void> {
   const { cdp } = await chromeFor({ found: { name: 'browser', path: executable! }, profile, env });
-  const { sessionId } = (await cdp.send('Target.attachToTarget', { targetId: browser.browsing.page(1)!.target, flatten: true })) as { sessionId: string };
+  const { sessionId } = (await cdp.send('Target.attachToTarget', { targetId: target, flatten: true })) as { sessionId: string };
   cdp.hear(sessionId, (method, params) => {
     if (method !== 'Fetch.requestPaused') return;
     const { requestId, request } = params as { requestId: string; request: { url: string; headers: Record<string, string> } };
     asked.push(Object.fromEntries(Object.entries(request.headers).map(([name, value]) => [name.toLowerCase(), value])));
     const url = new URL(request.url);
-    const given = answers[`${url.host}${url.pathname}`] ?? answers[url.pathname] ?? { status: 404, type: 'text/plain', body: 'none' };
+    const answer = its[`${url.host}${url.pathname}`] ?? its[url.pathname] ?? { status: 404, type: 'text/plain', body: 'none' };
+    const given = typeof answer === 'function' ? answer() : answer;
     if (given === 'refused') return cdp.tell('Fetch.failRequest', { requestId, errorReason: 'ConnectionRefused' }, sessionId);
-    const { status = 200, type = 'text/html; charset=utf-8', body = '', after = 0 } = typeof given === 'string' ? { body: `<!doctype html><meta charset="utf-8">${given}` } : given;
-    const answer = (): void => cdp.tell('Fetch.fulfillRequest', { requestId, responseCode: status, responseHeaders: [{ name: 'content-type', value: type }], body: Buffer.from(body).toString('base64') }, sessionId);
-    if (after === 0) answer();
-    else setTimeout(answer, after).unref();
+    const { status = 200, type = 'text/html; charset=utf-8', body = '', after = 0, location } = typeof given === 'string' ? { body: `<!doctype html><meta charset="utf-8">${given}` } : given;
+    const goes = (): void => cdp.tell('Fetch.fulfillRequest', { requestId, responseCode: status, responseHeaders: [{ name: 'content-type', value: type }, ...(location === undefined ? [] : [{ name: 'location', value: location }])], body: Buffer.from(body).toString('base64') }, sessionId);
+    if (after === 0) goes();
+    else setTimeout(goes, after).unref();
   });
   await cdp.send('Fetch.enable', { patterns: [{ urlPattern: 'http*' }] }, sessionId);
+}
+/** The same for every page these open from here on. */
+export function answeredIn(browsing: Browsing, profile: string, its: Readonly<Record<string, Answer>>): Readonly<Record<string, string>>[] {
+  const asked: Readonly<Record<string, string>>[] = [];
+  const open = browsing.open.bind(browsing);
+  browsing.open = async (by) => {
+    const page = await open(by);
+    await answers({ profile, target: page.target, answers: its, asked });
+    return page;
+  };
+  return asked;
+}
+
+/**
+ * A page whose requests are answered in the browser itself: a site of any name, whatever it answers, with no connection
+ * made. The page is opened blank first; an address with no answer gives 404, `refused` a connection turned away. What
+ * each request said with it is kept, in the list this gives.
+ */
+export async function answered({ call, browser, profile }: Pick<World, 'call' | 'browser' | 'profile'>, its: Readonly<Record<string, Answer>>): Promise<Readonly<Record<string, string>>[]> {
+  const asked: Readonly<Record<string, string>>[] = [];
+  const blank = await call('open', { url: 'about:blank' });
+  if (!blank.ok) throw new Error(blank.text);
+  await answers({ profile, target: browser.browsing.page(1)!.target, answers: its, asked });
   return asked;
 }
 

@@ -3,16 +3,24 @@
  * its main part, without the scripts, styles and navigation `curl` would bring along. An entry of the library: code
  * calls it with `sccode call web.fetch '{"url": …}'`. Reading the web is allowed by rule; the person's network
  * settings (a proxy) apply as they do to everything sccode sends.
+ *
+ * Asked for plainly first: that takes a moment, and most pages are read so. Many sites turn away what is no browser,
+ * and some pages are written by their scripts: those are read in the browser, on a page no one is shown. Of the 50
+ * pages five searches gave, a plain request read 32 and the two together 45. What asks for proof that a person is
+ * there is not answered: it is said, and what came is given.
  */
 
 import type { Hand, HandResult } from '@sccode/kernel';
 import { AGENT } from '@sccode/home/identity';
 
+import type { Browsing } from './browser/browsing.ts';
+import type { Page } from './browser/page.ts';
 import { fenced } from './fence.ts';
 import { toGate } from './gate.ts';
 import { keep } from './keep.ts';
 import type { Lock } from './lock/lock.ts';
 import { firstOf } from './output.ts';
+import { onUnseen } from './unseen.ts';
 
 export interface WebSetup {
   /** The session's `files/`: a long page is kept whole here. */
@@ -21,11 +29,34 @@ export interface WebSetup {
   readonly fetch?: typeof fetch;
   /** Asked before an address is reached (careful asks; the other modes read). Without one, reading is allowed by rule. */
   readonly lock?: Pick<Lock, 'check'>;
+  /** The browser, for a page a plain request is not given; read by the request alone without it. */
+  readonly browsing?: Browsing;
 }
 
 export const PAGE_BYTES = 5 * 1024 * 1024;
 export const PAGE_CHARACTERS = 40_000;
 const TIMEOUT_MS = 30_000;
+/** How long the browser may take over a page, from when it has one for it. */
+const BROWSER_MS = 25_000;
+/** How long a page that is refused, asks for a person or has next to no words is looked at once it is loaded: some let a browser on after a moment. */
+const LOOKS_MS = 8_000;
+const LOOK_MS = 400;
+/**
+ * The words of a page are all there once none has come for so long, whatever else of it is still on its way: pictures,
+ * advertising, counting. A page no one is shown has its timers held to one a second.
+ */
+const WORDS_MS = 1_500;
+/** Next to none are taken for all of them only then: what says it is loading, or looks at the browser, goes on. */
+const STANDS_MS = 3_000;
+/** Pages read in the browser at once: one takes far more of the computer than a request does. */
+const AT_ONCE = 3;
+/** With fewer characters than this beside its title, and scripts in it, a page has its words still to come. */
+const NEXT_TO_NOTHING = 120;
+/**
+ * What is answered to a program and not to a browser, as sites and what guards them use it: 403 mostly; 401, 405, 406,
+ * 429 and 503 for the same; 520 to 529 and 999, their own. That something is not there (404, 410) or failed (500, 502) is so for both.
+ */
+const turnedAway = (status: number): boolean => [401, 403, 405, 406, 429, 503, 999].includes(status) || (status >= 520 && status <= 529);
 /**
  * How far into an HTML page its `<meta>` character set is looked for. The HTML standard looks at the first 1 KB;
  * pages with a long head (comments, inline styles) put it later, and browsers keep looking.
@@ -204,8 +235,77 @@ export function readableText(html: string, base: string): string {
   return title === '' ? text : `# ${title}\n\n${text}`;
 }
 
+/** How much there is to read beside the title. */
+const wordsIn = (text: string): number => text.replace(/^# .*\n*/, '').trim().length;
+
+/** At most so many at a time: the others wait, each until it is given a place or is stopped; undefined for one stopped meanwhile. */
+function atMost(many: number): <T>(signal: AbortSignal, work: () => Promise<T>) => Promise<T | undefined> {
+  let free = many;
+  const waiting: (() => void)[] = [];
+  return async (signal, work) => {
+    if (free > 0) free -= 1;
+    else {
+      const given = await new Promise<boolean>((done) => {
+        const place = (): void => (signal.removeEventListener('abort', stop), done(true));
+        const stop = (): void => (waiting.splice(waiting.indexOf(place), 1), done(false));
+        waiting.push(place);
+        signal.addEventListener('abort', stop, { once: true });
+        if (signal.aborted) stop();
+      });
+      if (!given) return undefined;
+    }
+    try {
+      return await work();
+    } finally {
+      const next = waiting.shift();
+      if (next === undefined) free += 1;
+      else next();
+    }
+  };
+}
+
+type Read = { readonly url: string; readonly text: string } | { readonly why?: string };
+
+/** The page as the browser has it, once it is there; else why it could not be read, or nothing when it has no more words than `had`. */
+async function readIn(page: Page, address: string, had: number): Promise<Read> {
+  const end = performance.now() + BROWSER_MS;
+  const left = (): number => Math.max(0, end - performance.now());
+  const went = await page.go(address, BROWSER_MS);
+  if ('why' in went) return { why: `the browser could not reach it: ${went.why}` };
+  if ('download' in went) return {};
+  // Its load is over; again for a page it goes on to by itself.
+  let over = end;
+  let of: number | undefined;
+  const loads = (): void => {
+    const its = (of = page.document);
+    over = end;
+    void page.settle(left()).then(() => void (its === of && (over = Math.min(end, performance.now() + LOOKS_MS))), () => undefined);
+  };
+  let stood = { text: '', since: performance.now() };
+  for (;;) {
+    if (page.error !== undefined) return { why: `the browser could not read it: ${page.error}` };
+    if (page.gone || page.dialog !== undefined) return {};
+    if (of !== page.document) loads();
+    const asks = await page.asks();
+    const status = await page.status();
+    const refused = status >= 400;
+    const last = performance.now() >= over;
+    if (!asks && !refused) {
+      const html = String((await page.run(`document.documentElement.outerHTML.slice(0, ${String(PAGE_BYTES)})`, Math.max(2000, left())).catch(() => '')) ?? '');
+      const text = readableText(html, page.url);
+      const words = wordsIn(text);
+      if (text !== stood.text) stood = { text, since: performance.now() };
+      const enough = words >= NEXT_TO_NOTHING;
+      if ((enough || words > had) && (last || performance.now() - stood.since >= (enough ? WORDS_MS : STANDS_MS))) return { url: page.url, text };
+    }
+    if (last) return asks ? { why: 'in the browser it asks for proof that a person is there' } : refused ? { why: `the browser was answered ${String(status)}` } : {};
+    await new Promise((done) => setTimeout(done, LOOK_MS));
+  }
+}
+
 export function webFetchHand(setup: WebSetup): Hand {
   const get = setup.fetch ?? fetch;
+  const inTurn = atMost(AT_ONCE);
   return {
     name: 'web.fetch',
     description: `Fetch a web page or file over http(s). A page comes back as its readable text (headings, paragraphs, lists, code, links); plain text and JSON as they are. More than ${String(PAGE_CHARACTERS)} characters: the whole is kept in a file and the start comes back.`,
@@ -247,7 +347,8 @@ export function webFetchHand(setup: WebSetup): Hand {
       const bytes = await bodyUpTo(response, PAGE_BYTES).catch(() => null);
       if (bytes === null) return { ok: false, text: ctx.signal.aborted ? 'Not fetched: stopped.' : 'Not fetched: the page broke off while it was read.' };
       if (bytes === undefined) return { ok: false, text: `Not fetched: more than this reads (${String(PAGE_BYTES)} bytes).` };
-      const status = response.ok ? '' : ` (the server answered ${String(response.status)} ${response.statusText})`;
+      const answered = `${String(response.status)} ${response.statusText}`.trim();
+      const status = response.ok ? '' : ` (the server answered ${answered})`;
       const where = response.url !== '' && response.url !== address.href ? `${response.url} (from ${address.href})` : address.href;
       if (!/^(text\/|application\/(json|xml|xhtml\+xml|javascript)|[^;]*\+json)/i.test(type) && type !== '') {
         return { ok: response.ok, text: `${where}: ${type}, ${String(bytes.length)} bytes — not text${status}.` };
@@ -256,12 +357,25 @@ export function webFetchHand(setup: WebSetup): Hand {
       const begins = (start: string): boolean => /^\s*<(!doctype html|html)/i.test(start);
       const page = /html/i.test(type) || begins(bytes.subarray(0, 1024).toString('latin1'));
       const body = new TextDecoder(charsetOf(bytes, type, page)).decode(bytes);
-      const text = page || begins(body) ? readableText(body, response.url || address.href) : body;
+      const isPage = page || begins(body) || bytes.length === 0;
+      const text = isPage ? readableText(body, response.url || address.href) : body;
       // The page's words, framed as the page's (`fence.ts`); where it came from, before the frame.
-      if (text.length <= PAGE_CHARACTERS) return { ok: response.ok, text: `${where}${status}\n\n${fenced(`the page ${where}`, text)}` };
-      const kept = keep(setup.files, text, '.md');
-      const start = firstOf(text, PAGE_CHARACTERS);
-      return { ok: response.ok, text: `${where}${status}\n\n${fenced(`the page ${where}`, start)}\n\n[… ${String(text.length - start.length)} more characters; the whole page is in ${kept.absolute}]`, file: kept.path };
+      const told = (ok: boolean, from: string, how: string, words: string): HandResult => {
+        if (words.length <= PAGE_CHARACTERS) return { ok, text: `${from}${how}\n\n${fenced(`the page ${from}`, words)}` };
+        const kept = keep(setup.files, words, '.md');
+        const start = firstOf(words, PAGE_CHARACTERS);
+        return { ok, text: `${from}${how}\n\n${fenced(`the page ${from}`, start)}\n\n[… ${String(words.length - start.length)} more characters; the whole page is in ${kept.absolute}]`, file: kept.path };
+      };
+      const had = wordsIn(text);
+      const why = !isPage ? undefined : turnedAway(response.status) ? `a plain request was answered ${answered}` : response.ok && had < NEXT_TO_NOTHING && /<script\b/i.test(body) ? 'its scripts write it' : undefined;
+      const { browsing } = setup;
+      if (why === undefined || browsing?.found() === undefined) return told(response.ok, where, status, text);
+      const read = await inTurn(ctx.signal, () => onUnseen(browsing, { files: setup.files, lock: setup.lock as Lock }, ctx.signal, (shown) => readIn(shown, address.href, response.ok ? had : 0)));
+      if (ctx.signal.aborted || read === undefined || read === 'stopped') return { ok: false, text: 'Not fetched: stopped.' };
+      if (read === 'none') return told(response.ok, where, status, text);
+      if ('text' in read) return told(true, read.url === address.href ? address.href : `${read.url} (from ${address.href})`, ` (read in the browser; ${why})`, read.text);
+      const said = [...(response.ok ? [] : [`the server answered ${answered}`]), ...(read.why === undefined ? [] : [read.why])];
+      return told(response.ok, where, said.length === 0 ? '' : ` (${said.join('; ')})`, text);
     },
   };
 }

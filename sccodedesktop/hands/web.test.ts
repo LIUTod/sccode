@@ -4,11 +4,16 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
+import { atLeast, patience } from '../limits.ts';
+import { browserOn } from './browser.ts';
+import { Browsing } from './browser/browsing.ts';
+import { answeredIn, type Answer } from './browser/testing.ts';
 import { fenced } from './fence.ts';
 import type { HandContext } from '@sccode/kernel';
 
+import { takeAway } from './testing.ts';
 import { PAGE_BYTES, PAGE_CHARACTERS, readableText, webFetchHand } from './web.ts';
 
 const made: string[] = [];
@@ -120,7 +125,7 @@ describe('web.fetch', () => {
     const zip = await webFetchHand({ files: files(), fetch: page('PK\u0003\u0004', 'application/zip') }).run({ url: 'https://x.example/a.zip' }, context().ctx);
     expect(zip.text).toBe('https://x.example/a.zip: application/zip, 4 bytes — not text.');
     const missing = await webFetchHand({ files: files(), fetch: page('no such page', 'text/plain', 404) }).run({ url: 'https://x.example/nope' }, context().ctx);
-    expect(missing).toMatchObject({ ok: false, text: `https://x.example/nope (the server answered 404 )\n\n${fenced('the page https://x.example/nope', 'no such page')}` });
+    expect(missing).toMatchObject({ ok: false, text: `https://x.example/nope (the server answered 404)\n\n${fenced('the page https://x.example/nope', 'no such page')}` });
   });
 
   it('a long page: the start, and the whole kept in a file', async () => {
@@ -148,6 +153,158 @@ describe('web.fetch', () => {
     expect((await hand.run({ url: 'file:///etc/passwd' }, context().ctx)).text).toBe('Only http and https addresses: file: is not one.');
     expect((await hand.run({ url: 'not a url' }, context().ctx)).text).toBe('Give an http or https address.');
     expect((await hand.run({ url: 'https://nowhere.example/' }, context().ctx)).text).toBe('Not fetched: ENOTFOUND.');
+  });
+});
+
+const browser = browserOn();
+describe.skipIf(browser === undefined)('a page a plain request is not given', () => {
+  const open: Browsing[] = [];
+  const profiles: string[] = [];
+  afterEach(async () => {
+    await Promise.all(open.splice(0).map((one) => one.end()));
+    await takeAway(profiles.splice(0));
+  });
+  /** A browser of its own, where these addresses are answered. */
+  const pages = (answers: Readonly<Record<string, Answer>>): Browsing => {
+    const profile = mkdtempSync(join(tmpdir(), 'sccode-web-pages-'));
+    profiles.push(profile);
+    const its = new Browsing({ profile, env: { SCCODE_BROWSER_NO_SANDBOX: process.env['SCCODE_BROWSER_NO_SANDBOX'] }, found: browser! });
+    open.push(its);
+    answeredIn(its, profile, answers);
+    return its;
+  };
+  /** What a plain request is answered. */
+  const plain = (status: number, statusText: string, body: string): typeof fetch => (async () => new Response(body, { status, statusText, headers: { 'content-type': 'text/html' } })) as typeof fetch;
+  const refused = plain(403, 'Forbidden', '<head><title>Forbidden</title></head>No.');
+  const html = (status: number, body: string): Answer => ({ status, body: `<!doctype html><meta charset="utf-8">${body}` });
+  const SITE = 'https://site.example';
+  /** Enough to read that it is taken for the whole at once. */
+  const LONG = 'It is told here at some length, so that there is no doubt that these are the words of the page. '.repeat(2).trim();
+  const fetched = (browsing: Browsing, path: string, get = refused, its = context()) => webFetchHand({ files: files(), fetch: get, browsing }).run({ url: `${SITE}${path}` }, its.ctx);
+
+  it('turned away, it is read in the browser, and says so; asked once, no page left', async () => {
+    const browsing = pages({ '/post': `<title>Post</title><nav>Home</nav><main><h1>Tests</h1><p>Start the <a href="/db">database</a> first.</p><p>${LONG}</p></main>` });
+    const its = context();
+    expect(await fetched(browsing, '/post', refused, its)).toMatchObject({ ok: true, text: `${SITE}/post (read in the browser; a plain request was answered 403 Forbidden)\n\n${fenced(`the page ${SITE}/post`, `# Post\n\n# Tests\n\nStart the [database](${SITE}/db) first.\n\n${LONG}`)}` });
+    expect(its.gates).toHaveLength(1);
+    expect(browsing.size).toBe(0);
+  }, atLeast(30_000));
+
+  it('one its scripts write is read once it is written, a short one too', async () => {
+    const app = '<head><title>App</title></head><div id="root"></div><noscript>This app needs JavaScript.</noscript><script>setTimeout(() => { root.innerHTML = "<h1>Orders</h1><p>Three are open.</p>"; }, 300)</script>';
+    const result = await fetched(pages({ '/app': app }), '/app', plain(200, 'OK', app));
+    expect(result.ok).toBe(true);
+    expect(result.text).toContain(`${SITE}/app (read in the browser; its scripts write it)\n`);
+    expect(result.text).toContain('# Orders\n\nThree are open.');
+  }, atLeast(30_000));
+
+  it('one whose words are all there is read then, whatever else of it is still on its way; not while they are being written', async () => {
+    const late = { type: 'text/javascript', after: 60_000 };
+    const written = `<title>Long</title><main id="root"><p>${LONG}</p></main><script>let n = 0; const on = setInterval(() => { root.insertAdjacentHTML('beforeend', '<p>Part ' + (n += 1) + '.</p>'); if (n === 3) clearInterval(on); }, 300)</script><script src="/late.js"></script>`;
+    const browsing = pages({ '/first': `<p>${LONG}</p>`, '/long': written, '/late.js': late });
+    await fetched(browsing, '/first');
+    const at = performance.now();
+    const { text } = await fetched(browsing, '/long');
+    expect(text).toContain('Part 3.');
+    expect(performance.now() - at).toBeLessThan(patience(18_000, 9000));
+  }, atLeast(40_000));
+
+  it('one that looks at the browser for a moment, and goes on by itself, is waited for', async () => {
+    let asked = 0;
+    const doc = (): Exclude<Answer, () => unknown> => ((asked += 1) < 2 ? { status: 503, body: '<!doctype html><title>Just a moment...</title><p>Checking that you are not a robot</p><script>setTimeout(() => location.reload(), 900)</script>' } : `<title>Doc</title><p>How it is done. ${LONG}</p>`);
+    const result = await fetched(pages({ '/doc': doc }), '/doc');
+    expect(result.ok).toBe(true);
+    expect(result.text).toContain('How it is done.');
+  }, atLeast(30_000));
+
+  it('one that asks for a person there too: what came is given, with why, and nothing on it is answered', async () => {
+    let pressed = 0;
+    const browsing = pages({ '/wall': html(403, `<title>Check</title><p>Verify you are human</p><input type="checkbox" onclick="fetch('/pressed')">`), '/pressed': () => ((pressed += 1), '') });
+    const result = await fetched(browsing, '/wall');
+    expect(result.ok).toBe(false);
+    expect(result.text).toContain(`${SITE}/wall (the server answered 403 Forbidden; in the browser it asks for proof that a person is there)\n`);
+    expect(pressed).toBe(0);
+    expect(browsing.size).toBe(0);
+  }, atLeast(40_000));
+
+  it('turned away there too, or with no more to read there: as the plain request had it', async () => {
+    const small = '<head><title>Small</title></head><p>That is all.</p><script>1</script>';
+    const browsing = pages({ '/no': html(403, '<title>No</title><p>Members only.</p>'), '/small': small });
+    const [no, had] = await Promise.all([fetched(browsing, '/no', plain(403, 'Forbidden', '<p>Members only.</p>')), fetched(browsing, '/small', plain(200, 'OK', small))]);
+    expect(no.ok).toBe(false);
+    expect(no.text).toContain('(the server answered 403 Forbidden; the browser was answered 403)');
+    expect(no.text).toContain('Members only.');
+    expect(had).toMatchObject({ ok: true, text: `${SITE}/small\n\n${fenced(`the page ${SITE}/small`, '# Small\n\nThat is all.')}` });
+  }, atLeast(40_000));
+
+  it('one the browser cannot reach either says why', async () => {
+    expect((await fetched(pages({ '/gone': 'refused' }), '/gone')).text).toMatch(/\(the server answered 403 Forbidden; the browser could not reach it: .*CONNECTION_REFUSED/);
+  }, atLeast(30_000));
+
+  it('where the page went on to another address, that one is told too', async () => {
+    const result = await fetched(pages({ '/old': { status: 302, location: '/new' }, '/new': `<title>New</title><p>${LONG}</p>` }), '/old');
+    expect(result.text).toContain(`${SITE}/new (from ${SITE}/old) (read in the browser;`);
+  }, atLeast(30_000));
+
+  it('stopped meanwhile, it ends at once and leaves no page', async () => {
+    const browsing = pages({ '/slow': { body: 'late', after: 60_000 } });
+    const stop = new AbortController();
+    const asked = fetched(browsing, '/slow', refused, context(stop.signal));
+    await new Promise((done) => setTimeout(done, 1500));
+    const at = performance.now();
+    stop.abort();
+    expect(await asked).toEqual({ ok: false, text: 'Not fetched: stopped.' });
+    expect(performance.now() - at).toBeLessThan(500);
+    await new Promise((done) => setTimeout(done, 1000));
+    expect(browsing.size).toBe(0);
+  }, atLeast(30_000));
+
+  it('one that shows a notice is read, and what it opens is closed with it', async () => {
+    const browsing = pages({ '/pops': `<title>Pops</title><p>Some words. ${LONG}</p><script>alert("Buy"); window.open("about:blank")</script>` });
+    expect((await fetched(browsing, '/pops')).text).toContain('Some words.');
+    await new Promise((done) => setTimeout(done, 500));
+    expect(browsing.size).toBe(0);
+  }, atLeast(30_000));
+
+  it('many asked for at once are read a few at a time, and one still waiting can be stopped', async () => {
+    let [now, most] = [0, 0];
+    const browsing = pages(Object.fromEntries(Array.from({ length: 6 }, (_, n) => [`/${String(n)}`, `<title>N</title><p>Page ${String(n)}. ${LONG}</p>`])));
+    const opening = browsing.open;
+    browsing.open = async (by) => ((most = Math.max(most, (now += 1))), opening(by));
+    const leaving = browsing.leave.bind(browsing);
+    browsing.leave = (agent) => ((now -= 1), leaving(agent));
+    const hand = webFetchHand({ files: files(), fetch: refused, browsing });
+    const stop = new AbortController();
+    const all = Promise.all(Array.from({ length: 6 }, (_, n) => hand.run({ url: `${SITE}/${String(n)}` }, context(n === 3 ? stop.signal : undefined).ctx)));
+    setTimeout(() => stop.abort(), 50);
+    const texts = (await all).map(({ text }) => text!);
+    for (const n of [0, 1, 2, 4, 5]) expect(texts[n]).toContain(`Page ${String(n)}.`);
+    expect(texts[3]).toBe('Not fetched: stopped.');
+    expect(most).toBe(3);
+  }, atLeast(60_000));
+});
+
+describe('when the browser is not asked', () => {
+  /** Opened, it says so. */
+  const watched = (found: object | undefined = {}) => {
+    const opened: string[] = [];
+    const browsing = { found: () => found, agent: () => ({}), leave: () => undefined, open: async () => (opened.push('x'), Promise.reject(new Error('opened'))) } as unknown as Browsing;
+    return { opened, browsing };
+  };
+  const from = (browsing: Browsing, get: typeof fetch) => webFetchHand({ files: files(), fetch: get, browsing }).run({ url: 'https://x.example/' }, context().ctx);
+  it('one that is not there, a server that failed, one with its text, a short one without scripts, what is no page', async () => {
+    const { opened, browsing } = watched();
+    for (const [get, ok] of [[page('<p>Gone.</p><script>1</script>', undefined, 404), false], [page('<p>Broken.</p><script>1</script>', undefined, 500), false], [page(`<script>1</script><p>${'Read this. '.repeat(20)}</p>`), true], [page('<p>Short.</p>'), true], [page('{"message":"No key."}', 'application/json', 403), false], [page('', 'text/plain'), true]] as const) expect((await from(browsing, get)).ok).toBe(ok);
+    expect(opened).toEqual([]);
+  });
+  it('without a browser on this computer, or with one that does not start, as the plain request had it', async () => {
+    const as = { ok: false, text: `https://x.example/ (the server answered 403)\n\n${fenced('the page https://x.example/', 'No.')}` };
+    const none = watched(undefined);
+    expect(await from({ ...none.browsing, found: () => undefined } as Browsing, page('<p>No.</p>', undefined, 403))).toEqual(as);
+    expect(none.opened).toEqual([]);
+    const { opened, browsing } = watched();
+    expect(await from(browsing, page('<p>No.</p>', undefined, 403))).toEqual(as);
+    expect(opened).toHaveLength(1);
   });
 });
 
