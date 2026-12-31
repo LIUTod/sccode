@@ -82,12 +82,13 @@ button.ev-from:hover { text-decoration: underline; text-underline-offset: 3px; t
 .ev-off svg { flex: none; width: 16px; height: 16px; color: var(--fg-3); }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* It grows once, from the root up; an opened bough unfolds. */
-  .ev-row:not([data-row="late"]) { animation: ev-up var(--t-slide) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 36ms); }
-  .ev-row:not([data-row="late"]) .ev-branch > * { animation: ev-out var(--t-slide) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 36ms + 60ms); transform-origin: 56px 45px; }
-  .ev-row[data-row="in"] { animation: none; }
-  .ev-row[data-row="in"] > span { animation: ev-up var(--t-slide) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 24ms); }
-  .ev-row[data-row="in"] .ev-branch > * { animation-delay: calc(var(--i, 0) * 24ms); }
+  /* It grows once, from the root up, as the page is entered; what is changed, opened or looked for after that is there at once. */
+  .ev-tree[data-grows] { --ev-pace: calc(var(--t-slide) * 0.18); }
+  .ev-tree[data-grows] .ev-row:not([data-row="late"]) { animation: ev-up var(--t-slide) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * var(--ev-pace)); }
+  .ev-tree[data-grows] .ev-row:not([data-row="late"]) .ev-branch > * { animation: ev-out var(--t-slide) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * var(--ev-pace) + var(--t-slide) * 0.3); transform-origin: 56px 45px; }
+  .ev-tree[data-grows] .ev-row[data-row="in"] { animation: none; }
+  .ev-tree[data-grows] .ev-row[data-row="in"] > span { animation: ev-up var(--t-slide) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * var(--t-slide) * 0.12); }
+  .ev-tree[data-grows] .ev-row[data-row="in"] .ev-branch > * { animation-delay: calc(var(--i, 0) * var(--t-slide) * 0.12); }
   .ev-detail { animation: ev-open var(--t-open) var(--ease-out); }
 }
 @keyframes ev-up { from { opacity: 0; transform: translateY(8px); } }

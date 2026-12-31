@@ -272,7 +272,7 @@ function walk(event: KeyboardEvent<HTMLElement>): void {
   all[event.key === 'Home' ? 0 : event.key === 'End' ? all.length - 1 : Math.min(all.length - 1, Math.max(0, at + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus();
 }
 
-function Rows({ rows, began, found }: { readonly rows: readonly TreeRow[]; readonly began: string | undefined; readonly found: boolean }) {
+function Rows({ rows, began, found, grows, settled }: { readonly rows: readonly TreeRow[]; readonly began: string | undefined; readonly found: boolean; /** Still growing, as the page is entered. */ readonly grows: boolean; readonly settled: () => void }) {
   const at = grove.use((now) => now.at?.id);
   const on = grove.use((now) => now.on);
   const open = grove.use((now) => now.open);
@@ -291,11 +291,18 @@ function Rows({ rows, began, found }: { readonly rows: readonly TreeRow[]; reado
     its?.scrollIntoView({ block: 'center' });
     grove.set({ wanted: undefined });
   }, [target, wanted]);
+  // It has grown once the last of its branches stands.
+  useEffect(() => {
+    if (!grows) return;
+    let here = true;
+    void Promise.allSettled(box.current?.getAnimations({ subtree: true }).map((one) => one.finished) ?? []).then(() => here && settled());
+    return () => void (here = false);
+  }, [grows]);
   const its = at === undefined ? [] : rows.filter(({ left, right }) => left?.id === at || right?.id === at);
   const opened = (its.find((row) => row.on === on) ?? its[0])?.key;
   const boughs = !found && rows.some((row) => row.bough !== undefined);
   return (
-    <div className="ev-tree" ref={box} role="group" aria-label={t('进化清单')} onKeyDown={walk}>
+    <div className="ev-tree" ref={box} role="group" aria-label={t('进化清单')} data-grows={grows || undefined} onKeyDown={walk} onClickCapture={settled}>
       <div className="ev-sides">
         <span>{boughs ? '' : t('记住的')}</span>
         <i>{t('今天')}</i>
@@ -318,6 +325,9 @@ const SIFTS: readonly Sift[] = ['all', 'on', 'trying', 'cut'];
 
 function Tree({ limbs, began }: { readonly limbs: readonly LimbView[]; readonly began: string | undefined }) {
   const { sift, query, open, whole, wanted, at } = grove.use((now) => now);
+  // Only as the page is entered: from the first thing done here on, what is shown is there at once.
+  const [grows, setGrows] = useState(true);
+  const settled = (): void => setGrows(false);
   const typed = useDeferredValue(query);
   const words = useMemo(() => wordsOf(typed), [typed]);
   const now = useMemo(() => new Date(), [limbs]);
@@ -338,7 +348,7 @@ function Tree({ limbs, began }: { readonly limbs: readonly LimbView[]; readonly 
   if (limbs.length === 0)
     return (
       <>
-        <div className="ev-tree ev-new">
+        <div className="ev-tree ev-new" data-grows="true">
           <div className="ev-sides">
             <span />
             <i>{t('今天')}</i>
@@ -367,19 +377,19 @@ function Tree({ limbs, began }: { readonly limbs: readonly LimbView[]; readonly 
       <header className="ev-head">
         <p>{t('会话中的纠正、决定和反复出错的步骤在此长成条目，每条注明来源、验证结果和使用次数。')}</p>
         <div className="ev-sift">
-          <Segmented label={t('显示的条目')} value={sift} onChange={(to) => grove.set({ sift: to, at: undefined })} options={SIFTS.map((value) => ({ value, name: name(value), count: count(value) }))} />
-          {limbs.length > MANY || query !== '' ? <FindField className="ev-find" label={t('搜索进化清单')} value={query} onChange={(to) => grove.set({ query: to, at: undefined })} field={{ placeholder: t('搜索|limbs') }} /> : null}
+          <Segmented label={t('显示的条目')} value={sift} onChange={(to) => (settled(), grove.set({ sift: to, at: undefined }))} options={SIFTS.map((value) => ({ value, name: name(value), count: count(value) }))} />
+          {limbs.length > MANY || query !== '' ? <FindField className="ev-find" label={t('搜索进化清单')} value={query} onChange={(to) => (settled(), grove.set({ query: to, at: undefined }))} field={{ placeholder: t('搜索|limbs') }} /> : null}
         </div>
       </header>
       {rows.length === 0 ? (
         <div className="page-none">
           <p>{t('没有匹配的条目。')}</p>
-          <button type="button" className="btn quiet small" onClick={() => grove.set({ sift: 'all', query: '' })}>
+          <button type="button" className="btn quiet small" onClick={() => (settled(), grove.set({ sift: 'all', query: '' }))}>
             {t('清除条件')}
           </button>
         </div>
       ) : (
-        <Rows key={`${sift} ${String(words.length > 0)}`} rows={rows} began={since} found={words.length > 0} />
+        <Rows key={`${sift} ${String(words.length > 0)}`} rows={rows} began={since} found={words.length > 0} grows={grows} settled={settled} />
       )}
     </>
   );

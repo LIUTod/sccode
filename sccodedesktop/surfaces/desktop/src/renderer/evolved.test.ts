@@ -1,5 +1,8 @@
 /** The tree and the page of learning, drawn: what is asked of the host, what is shown of its answers, and what stays when it has none. */
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { createElement } from 'react';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -98,6 +101,38 @@ beforeEach(() => {
 });
 
 describe('the tree', () => {
+  it('grows once, as the page is entered: over with its last branch, or with the first thing done; then all is there at once', async () => {
+    const grows = (): boolean => place.querySelector('.ev-tree')!.getAttribute('data-grows') !== null;
+    const usual = Kit.prototype.getAnimations;
+    const moving = (finished: Promise<unknown>): void => void Object.assign(Kit.prototype, { getAnimations: () => [{ finished, finish: () => undefined }] });
+    try {
+      let over = (): void => undefined;
+      moving(new Promise<void>((done) => (over = done)));
+      await open();
+      expect(grows()).toBe(true);
+      await act(async () => over());
+      await settle();
+      expect(grows()).toBe(false);
+      moving(new Promise(() => undefined));
+      for (const does of [() => all('.ev-sift [role="radio"], .ev-sift button').at(-1), () => tip('tests')]) {
+        await open();
+        expect(grows()).toBe(true);
+        await press(does());
+        expect(grows()).toBe(false);
+        // Another set of branches is another drawing of the tree, and no other growing.
+        await press(all('.ev-sift [role="radio"], .ev-sift button')[0]);
+        expect(grows()).toBe(false);
+      }
+    } finally {
+      Object.assign(Kit.prototype, { getAnimations: usual });
+    }
+    // What moves in it moves only while it grows: a mark that changes later is changed at once.
+    const sheet = readFileSync(join(import.meta.dirname, 'styles/evolve.css'), 'utf8');
+    const rules = [...sheet.matchAll(/^\s*([^\s@{}/][^{}]*)\{([^{}]*)\}/gm)].filter(([, on, does]) => /\.ev-(?:row|branch)\b/.test(on!) && /\banimation\b/.test(does!));
+    expect(rules.length).toBeGreaterThan(0);
+    expect(rules.filter(([, on]) => !on!.includes('.ev-tree[data-grows]')).map(([, on]) => on)).toEqual([]);
+  });
+
   it('stands by the days its branches began, with how many are in each state, and the day it began at its root', async () => {
     await open();
     expect(names()).toEqual(['先说结论', '技能 tests', '技能 old']);

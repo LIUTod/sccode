@@ -37,6 +37,9 @@ export function broken(name: string, value: string): string | undefined {
     // The first time of each part is how long it takes; one of 400ms or more says that something fades, not that it answers.
     return value.split(/,(?![^(]*\))/).every((part) => { const [, size, unit] = /(?<![\w.-])(\d*\.?\d+)(ms|s)\b/.exec(part) ?? []; const ms = Number(size ?? 0) * (unit === 's' ? 1000 : 1); return part.includes('var(--t-') || ms <= 20 || ms >= 400; }) ? undefined : 'time';
   }
+  // One thing after another goes by the three times too; before its time (below 0) and well after it are not a pace.
+  if (/^(?:transition|animation)-delay$/.test(name))
+    return [...value.matchAll(/(?<![\w.])(-?\d*\.?\d+)(ms|s)\b/g)].every(([, size, unit]) => { const ms = Number(size) * (unit === 's' ? 1000 : 1); return ms <= 0 || ms >= 400; }) ? undefined : 'time';
   return undefined;
 }
 
