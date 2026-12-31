@@ -23,7 +23,7 @@ describe('a task done again, without a skill and with it', () => {
 
   it('is the same when the sides are apart by less than a third, however alike the runs of each are', () => {
     expect(judgeRedo([run(20, 90_000), run(20, 90_000)], [run(16, 72_000), run(16, 72_000)]).came).toBe('same');
-    expect(judgeRedo([run(20, 90_000)], [run(15, 70_000)]).came).toBe('same');
+    expect(judgeRedo([run(20, 90_000), run(20, 90_000)], [run(15, 70_000), run(15, 70_000)]).came).toBe('same');
   });
 
   it('is the same when one count speaks for it and another against', () => {
@@ -37,9 +37,9 @@ describe('a task done again, without a skill and with it', () => {
   });
 
   it('is worse when it does not come to its end with it', () => {
-    const { came, why } = judgeRedo([run(20, 90_000)], [run(40, 200_000, { unfinished: true })]);
+    const { came, why } = judgeRedo([run(20, 90_000), run(21, 95_000)], [run(40, 200_000, { unfinished: true }), run(20, 91_000)]);
     expect(came).toBe('worse');
-    expect(why[0]).toBe('tests passed in 1 of 1 without it, in 0 of 1 with it (1 did not come to an end)');
+    expect(why[0]).toBe('tests passed in 2 of 2 without it, in 1 of 2 with it (1 did not come to an end)');
   });
 
   it('is better when the tests failed each time without it and passed each time with it, whatever it took', () => {
@@ -92,7 +92,8 @@ describe('a task done again, without a skill and with it', () => {
 
   it('counts only the runs that went right: one that broke off early is not a quick one', () => {
     expect(judgeRedo([run(20, 90_000), run(3, 9_000, { tests: 'failed' })], [run(19, 88_000), run(4, 9_000, { tests: 'failed' })]).came).toBe('same');
-    expect(judgeRedo([run(20, 90_000, { tests: 'failed' })], [run(5, 20_000, { tests: 'failed' })]).came).toBe('same');
+    const failed = { tests: 'failed' } as const;
+    expect(judgeRedo([run(20, 90_000, failed), run(20, 90_000, failed)], [run(5, 20_000, failed), run(5, 20_000, failed)]).came).toBe('same');
   });
 
   it('owes nothing to a skill that was never opened: only how it ended counts', () => {
@@ -104,12 +105,24 @@ describe('a task done again, without a skill and with it', () => {
   });
 
   it('says nothing where one side has no run', () => {
-    expect(judgeRedo([], [run(8, 38_000)])).toEqual({ came: 'same', why: ['one side has no run'] });
+    expect(judgeRedo([], [run(8, 38_000)])).toEqual({ came: 'same', why: ['not judged: one side has no run'], open: true });
   });
 
   it('does not judge sides of different numbers of runs', () => {
-    expect(judgeRedo([run(7, 36_000)], [run(3, 13_000), run(2, 12_500)])).toEqual({ came: 'same', why: ['1 run without it and 2 with it: not judged'] });
-    expect(judgeRedo([run(7, 36_000), run(7, 36_000)], [run(3, 13_000, { tests: 'failed' })])).toEqual({ came: 'same', why: ['2 runs without it and 1 with it: not judged'] });
+    expect(judgeRedo([run(7, 36_000)], [run(3, 13_000), run(2, 12_500)])).toEqual({ came: 'same', why: ['not judged: 1 run without it and 2 with it'], open: true });
+    expect(judgeRedo([run(7, 36_000), run(7, 36_000)], [run(3, 13_000, { tests: 'failed' })])).toEqual({ came: 'same', why: ['not judged: 2 runs without it and 1 with it'], open: true });
+  });
+
+  it('does not judge one run a side, neither for the skill nor against it', () => {
+    const open = { came: 'same', why: ['not judged: one run a side'], open: true };
+    for (const [without, withIt] of [
+      [run(12, 80_000), run(7, 50_000)],
+      [run(12, 80_000, { tests: 'failed' }), run(12, 80_000)],
+      [run(7, 50_000), run(12, 80_000)],
+      [run(7, 50_000), run(7, 50_000, { tests: 'failed' })],
+      [run(7, 50_000), run(7, 50_000, { unfinished: true })],
+    ] as const) for (const about of [{}, { opened: false }, { other: true }]) expect(judgeRedo([without], [withIt], about)).toEqual(open);
+    expect(judgeRedo([run(12, 80_000), run(12, 80_000)], [run(7, 50_000), run(7, 50_000)])).not.toHaveProperty('open');
   });
 
   it('on a task the skill is not about, it can only do harm', () => {
@@ -118,7 +131,9 @@ describe('a task done again, without a skill and with it', () => {
     expect(came).toBe('same');
     expect(why).toContain('steps 20, 21 → 8, 9: fewer');
     expect(why.at(-1)).toBe('the skill is not about this task, so less is no gain');
-    expect(judgeRedo([run(9, 40_000, { tests: 'failed' })], [run(9, 40_000)], { other: true }).came).toBe('same');
+    const failed = [run(9, 40_000, { tests: 'failed' }), run(9, 40_000, { tests: 'failed' })];
+    expect(judgeRedo(failed, [run(9, 40_000), run(9, 40_000)]).came).toBe('better');
+    expect(judgeRedo(failed, [run(9, 40_000), run(9, 40_000)], { other: true }).came).toBe('same');
     expect(judgeRedo(quick, slow, { other: true }).came).toBe('worse');
     expect(judgeRedo(quick, [run(8, 38_000, { tests: 'failed' }), run(9, 40_000)], { other: true }).came).toBe('worse');
     expect(together([judgeRedo(slow, quick, { other: true }).came])).toBe('same');
@@ -180,7 +195,6 @@ function called(runs: number, share: number, tasks = 20_000): { readonly better:
 
 describe('what the judgement can tell', () => {
   it.each([
-    [1, 0.2, 0.28, 0.63, 0.87, 0.74],
     [2, 0.05, 0.14, 0.55, 0.87, 0.7],
     [3, 0.01, 0.12, 0.45, 0.83, 0.61],
   ])('with %i runs a side, these are the numbers said', (runs, better, worse, third, half, more) => {
@@ -190,5 +204,9 @@ describe('what the judgement can tell', () => {
     near(called(runs, 2 / 3).better, third);
     near(called(runs, 0.5).better, half);
     near(called(runs, 1.5).worse, more);
+  });
+
+  it('with one run a side, nothing is said of any', () => {
+    for (const share of [0.5, 1, 1.5]) expect(called(1, share, 200)).toEqual({ better: 0, worse: 0 });
   });
 });

@@ -7,24 +7,23 @@
  * those that failed with it may have failed there unseen, and nothing is said; where more of its runs passed them, what
  * they took more does not count. Between runs that went right, the failed steps, the steps and the tokens count: each
  * only when the two sides are further apart than the runs of either side are among themselves, and by a third at least
- * (failed steps: by two), since one run says nothing of its own spread. Counts that point both ways decide nothing.
+ * (failed steps: by two), since so few runs say little of their spread. Counts that point both ways decide nothing.
  *
  * A task the skill is not about is there to show harm: it went the same or worse, never better. What it took less there
  * is chance, or something the skill does that no one asked of it. Sides of different numbers of runs (the purse ran out,
- * one did not count) are not judged.
+ * one did not count) are not judged, nor is one run a side: how far apart two runs of the same thing are, it does not say.
  *
  * What that can tell, and what it cannot (computed in the test, not measured: steps spread by 16% and tokens by 20%, as
  * the bench's runs of one task do, one failed step to a run, tests failing by themselves once in 25):
  *
  *   runs a side   changes nothing        takes a third less     takes half        takes half as much again
  *                 called better / worse  called better          called better     called worse
- *   1             20% / 28%              63%                    87%               74%
  *   2              5% / 14%              55%                    87%               70%
  *   3              1% / 12%              45%                    83%               61%
  *
- * So one run a side is close to a guess, and two tell a skill that halves the work from one that does nothing. A useless
- * one is thrown out as harmful more often than it is kept as good: that costs another try, the other way about would
- * leave it in use. A small gain is mostly not seen: "same" means no clear difference, not that there is none.
+ * So two runs a side tell a skill that halves the work from one that does nothing. A useless one is thrown out as harmful
+ * more often than it is kept as good: that costs writing it anew, the other way about would leave it in use. A small gain
+ * is mostly not seen: "same" means no clear difference, not that there is none.
  */
 
 /** One way a task went, as the ruler counted it. */
@@ -83,10 +82,12 @@ export interface About {
   /** The task is none the skill is about. */
   readonly other?: boolean;
 }
-/** Which way a task went better, and the facts it is judged by. */
-export function judgeRedo(without: readonly RunCount[], withIt: readonly RunCount[], about: About = {}): { readonly came: Came; readonly why: readonly string[] } {
-  if (without.length === 0 || withIt.length === 0) return { came: 'same', why: ['one side has no run'] };
-  if (without.length !== withIt.length) return { came: 'same', why: [`${String(without.length)} ${without.length === 1 ? 'run' : 'runs'} without it and ${String(withIt.length)} with it: not judged`] };
+/** Which way a task went better, and the facts it is judged by. `open`: there were too few runs to say, which counts as the same. */
+export function judgeRedo(without: readonly RunCount[], withIt: readonly RunCount[], about: About = {}): { readonly came: Came; readonly why: readonly string[]; readonly open?: true } {
+  const open = (why: string) => ({ came: 'same', why: [`not judged: ${why}`], open: true }) as const;
+  if (without.length === 0 || withIt.length === 0) return open('one side has no run');
+  if (without.length !== withIt.length) return open(`${String(without.length)} ${without.length === 1 ? 'run' : 'runs'} without it and ${String(withIt.length)} with it`);
+  if (without.length === 1) return open('one run a side');
   const { came, why } = compared(without, withIt, about.opened ?? true);
   return about.other === true && came === 'better' ? { came: 'same', why: [...why, 'the skill is not about this task, so less is no gain'] } : { came, why };
 }

@@ -542,37 +542,40 @@ export function openRedo(setup: RedoSetup): Redo {
     const without = went.get(undefined)!;
     const at = now().toISOString();
     const model = setup.model();
+    /** What came of each, in words. */
+    const verdicts: string[] = [];
     const lines = tried.map((one): RedoneLine => {
       const its = went.get(one)!;
       const opened = its.some((run) => run.opened);
-      const { came, why } = judgeRedo(without.map((run) => run.count), its.map((run) => run.count), { opened, other: unrelated });
+      const { came, why, open } = judgeRedo(without.map((run) => run.count), its.map((run) => run.count), { opened, other: unrelated });
       const words = cut(task.words, 500);
+      verdicts.push(`${open === true ? '' : `${came}: `}${why.join('; ')}`);
       return { at, skill: { name: one.name, fingerprint: one.fingerprint }, task: { words, session: task.session, turn: task.turn, ...(opened && !unrelated ? {} : { other: true as const }), without: without.map((run) => run.count), with: its.map((run) => run.count), came }, why, ...(model === undefined ? {} : { model }), by: setup.session, runs: { without: without.map((run) => run.id), with: its.map((run) => run.id) } };
     });
-    const judged = lines.filter((line) => line.task.without.length > 0 && line.task.with.length > 0);
-    for (const line of judged) keep(home, line);
+    const done = lines.filter((line) => line.task.without.length > 0 && line.task.with.length > 0);
+    for (const line of done) keep(home, line);
     const refused = [...new Set([...went.values()].flat().flatMap((run) => run.refused))];
     const runs = (all: readonly Went[], skill = false): string => (all.length === 0 ? 'no run' : all.map((run) => `${told(run.count)}${skill ? (run.opened ? ', opened' : ', not opened') : ''}`).join('; '));
     const text = [
       `"${cut(task.words.replace(/\s+/g, ' '), 200)}" (turn ${String(task.turn)} of ${task.session}; as it went then: ${told(task.was)})`,
       `without: ${runs(without)}`,
-      ...tried.map((one, n) => `with ${one.name}: ${runs(went.get(one)!, true)}\n  ${judged.includes(lines[n]!) ? `${lines[n]!.task.came}: ${lines[n]!.why.join('; ')}` : `same: not judged, ${lines[n]!.why.join('; ')}`}`),
+      ...tried.map((one, n) => `with ${one.name}: ${runs(went.get(one)!, true)}\n  ${verdicts[n]!}`),
       ...(refused.length === 0 ? [] : [`refused in the copies, so not done again: ${firstOf(refused, ' | ')}`]),
       ...notes,
     ].join('\n');
-    return { ok: judged.length > 0, text, data: lines } as HandResult;
+    return { ok: done.length > 0, text, data: lines } as HandResult;
   };
 
   const hand: Hand = {
     name: 'growth.redo',
-    description: 'Redoes an earlier turn\'s task in project copies, with and without a skill. The copies are the project as it stood then; steps, tokens and tests are compared, and the comparison is kept for that version of the skill.',
+    description: 'Redoes an earlier turn\'s task in project copies, with and without a skill. The copies are the project as it stood then; steps, tokens and tests are compared, and kept for that version of the skill.',
     parameters: {
       type: 'object',
       properties: {
         session: { type: 'string' },
         turn: { type: 'integer' },
         with: { type: ['string', 'array'], description: 'A folder with a SKILL.md, anywhere; or up to four.' },
-        times: { type: 'integer', description: 'Runs a side, 1 to 3; 2 by default.' },
+        times: { type: 'integer', description: 'Runs a side, 1 to 3; 2 by default. 1 is not judged.' },
         unrelated: { type: 'boolean', description: 'true: a task the skill is not about, to see that it does no harm there. It comes out the same or worse, never better.' },
       },
       required: ['session', 'turn', 'with'],

@@ -152,12 +152,24 @@ describe('a task done again', () => {
     const { home, redo, requests } = await setup({ 'old-way': opens('old-way', ['./gradlew test', 'chmod 644 gradlew; sh gradlew test', './gradlew test']) });
     const [bad, idle] = [skill(drafts, 'old-way', 'When tests cannot read the config, change its permissions.'), skill(drafts, 'poems', 'How to write a poem.')];
     const before = requests.length;
-    const text = await redo({ with: [bad, idle], times: 1 });
+    const text = await redo({ with: [bad, idle], times: 2 });
     expect(text).toMatch(/with old-way: .*\n {2}worse: /);
     expect(text).toMatch(/with poems: .*not opened\n {2}same: /);
     expect([redone(home, fingerprintOf(bad)), redone(home, fingerprintOf(idle))].map(([line]) => [line!.task.came, line!.task.other])).toEqual([['worse', undefined], ['same', true]]);
-    // One run without serves both: 5 questions, then 5 and 5, and two of the session that asked.
-    expect(requests.length - before).toBe(5 + 5 + 5 + 2);
+    // The runs without serve both: 5 questions, then 5 and 5, twice, and two of the session that asked.
+    expect(requests.length - before).toBe(2 * (5 + 5 + 5) + 2);
+  });
+
+  it('once a side, it is not judged, and kept as such: neither for the skill nor against it', async () => {
+    const drafts = mkdtempSync(join(tmpdir(), 'sccode-draft-'));
+    made.push(drafts);
+    const { home, redo } = await setup({ 'open-gate': opens('open-gate', ['echo more >> notes.txt; : > ready; ./gradlew test']), 'old-way': opens('old-way', ['./gradlew test', 'chmod 644 gradlew; sh gradlew test', './gradlew test']) });
+    const [good, bad] = [skill(drafts, 'open-gate', 'Tests of this project pass only once the file ready exists.'), skill(drafts, 'old-way', 'When tests cannot read the config, change its permissions.')];
+    const text = await redo({ with: [good, bad], times: 1 });
+    expect(text).toMatch(/with open-gate: 2 steps .*, opened\n {2}not judged: one run a side\n/);
+    expect(text).toMatch(/with old-way: .*, opened\n {2}not judged: one run a side/);
+    expect(redone(home).map((line) => [line.skill.name, line.task.came, line.why, line.task.with.length])).toEqual([['open-gate', 'same', ['not judged: one run a side'], 1], ['old-way', 'same', ['not judged: one run a side'], 1]]);
+    expect([cameOf(home, fingerprintOf(good)), cameOf(home, fingerprintOf(bad))]).toEqual(['same', 'same']);
   });
 
   it('a session that learns has it done though it is read-only itself; its runs have no page, and their commands no network', async () => {
@@ -168,7 +180,7 @@ describe('a task done again', () => {
       const tables: Places[] = [];
       const confinement: Confinement = { ...notShutIn, ...(working ? { kind: 'seatbelt', working, offline: true } : {}), wrap: (argv, places) => (tables.push(places), [...argv]) };
       const { home, redo, requests } = await setup({ 'open-gate': opens('open-gate', ['echo more >> notes.txt; : > ready; ./gradlew test']) }, { asking: { learning: { by: 'app', web: false, pages: { opened: false } }, mode: 'read-only', confinement } });
-      const text = await redo({ with: good, times: 1 });
+      const text = await redo({ with: good, times: 2 });
       expect([working, text]).toEqual([working, expect.stringMatching(/\n {2}better: /)]);
       expect(redone(home, fingerprintOf(good))).toHaveLength(1);
       const runs = requests.filter((request) => tells(request, 'open-gate'));
@@ -183,7 +195,7 @@ describe('a task done again', () => {
     made.push(drafts);
     const good = skill(drafts, 'open-gate', 'Tests of this project pass only once the file ready exists.');
     const { home, redo } = await setup({ 'open-gate': opens('open-gate', ['echo more >> notes.txt; : > ready; ./gradlew test']) });
-    const text = await redo({ with: good, times: 1, unrelated: true });
+    const text = await redo({ with: good, times: 2, unrelated: true });
     expect(text).toMatch(/opened\n {2}same: .*so less is no gain/);
     expect(redone(home).map((line) => [line.task.came, line.task.other])).toEqual([['same', true]]);
     expect(cameOf(home, fingerprintOf(good))).toBe('same');
@@ -192,17 +204,19 @@ describe('a task done again', () => {
   it('the service gives out halfway: what was done by then is compared and kept, and the rest is said', async () => {
     const drafts = mkdtempSync(join(tmpdir(), 'sccode-draft-'));
     made.push(drafts);
-    let gone = false;
-    const { home, redo } = await setup({
-      'open-gate': (step, request) => opens('open-gate', ['echo more >> notes.txt; : > ready; ./gradlew test'])(step, request),
-      poems: () => ((gone = true), { failure: 'other', message: 'no credit left' }),
-    }, { without: (step, request) => (gone ? { failure: 'other', message: 'no credit left' } : theHardWay(step, request)) });
+    // The task as it was first done; then without, open-gate, poems, and the other way about.
+    let run = 0;
+    const until = (way: Way): Way => (step, request) => {
+      if (step === 0) run += 1;
+      return run === 4 || run === 8 ? { failure: 'other', message: 'no credit left' } : way(step, request);
+    };
+    const { home, redo } = await setup({ 'open-gate': until(opens('open-gate', ['echo more >> notes.txt; : > ready; ./gradlew test'])), poems: until(theHardWay) }, { without: until(theHardWay) });
     const [good, idle] = [skill(drafts, 'open-gate', 'Tests of this project pass only once the file ready exists.'), skill(drafts, 'poems', 'How to write a poem.')];
-    const text = await redo({ with: [good, idle], times: 2 });
+    const text = await redo({ with: [good, idle], times: 3 });
     expect(text).toMatch(/with open-gate: 2 steps.*\n {2}better: /);
-    expect(text).toMatch(/with poems: no run\n {2}same: not judged, one side has no run/);
+    expect(text).toMatch(/with poems: .*, not opened\n {2}not judged: 2 runs without it and 1 with it/);
     expect(text).toContain('the model service failed in 2 runs, and no more were done: no credit left');
-    expect(redone(home).map((line) => [line.skill.name, line.task.came])).toEqual([['open-gate', 'better']]);
+    expect(redone(home).map((line) => [line.skill.name, line.task.came])).toEqual([['open-gate', 'better'], ['poems', 'same']]);
   });
 
   it('a run has what is known now, and neither the sessions that were nor a skill of the same name', async () => {
@@ -444,7 +458,7 @@ describe('what is tried, to the runs', () => {
     expect(text).toContain('a run without helps had read it, and does not count');
     expect(text).toContain('a run without harms had read it, and does not count');
     expect(text).toMatch(/\nwithout: no run\n/);
-    expect(text).toMatch(/with helps: no run\n {2}same: not judged, one side has no run/);
+    expect(text).toMatch(/with helps: no run\n {2}not judged: one side has no run/);
     expect(redone(home)).toEqual([]);
     expect(given.map((folder) => readFileSync(join(folder, 'SKILL.md'), 'utf8'))).toEqual(stood);
 
