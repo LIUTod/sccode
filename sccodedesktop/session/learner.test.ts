@@ -1,12 +1,12 @@
 /** Learning by itself: when it begins, what the session is told and can do, when it makes way, and what is kept of it. */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
-import type { Confinement } from '@sccode/hands';
+import type { Confinement, Places } from '@sccode/hands';
 import { growthNow, keepGrowth, openHistory, openHome, readGrowth, readRecord, readSchedules, readShelf, sessionFolder, type LearntLine } from '@sccode/home/store';
 import type { Answer, Request as ModelRequest } from '@sccode/kernel';
 
@@ -335,7 +335,7 @@ describe('what it can do', () => {
           '# What there is for it',
           `- The project here is ${project}. It is only read, and so is every other folder. What can be written: your skills in ${home.skills}, notes on the project (remember, environment; note.drop), and the temporary folder, for drafts.`,
           '- A skill written there is told to the sessions that begin after this one; with `project:` in its front matter, to those of that project alone.',
-          '- The person has not opened the web for this: no page can be searched for or read, and commands reach no network.',
+          '- The person has not opened the web for this: no page can be searched for or read. Commands reach no network.',
           '- 400,000 tokens are left for it today; it ends when they are spent, and as soon as the person begins something.',
           '- That there is nothing to learn is an answer too.',
         ].join('\n'),
@@ -372,7 +372,7 @@ describe('with the web open to it', () => {
   it('a skill written before a page was read is in use; one written after waits for the person\'s yes', async () => {
     const { home, learnt, found, address, ask, sessionsBegun, view, asked, results } = await online((at, home) => [write(home, 'own', skill('own')), page(at), write(home, 'notes', skill('notes')), said('Two.')]);
     expect(results(sessionsBegun()[0]!)[1]).toContain('Group them by kind.');
-    expect(textsOf(asked[0]!).find((text) => text.startsWith('This is idle time'))).toContain('The web can be searched and read, in a browser without the person\'s sign-ins.');
+    expect(textsOf(asked[0]!).find((text) => text.startsWith('This is idle time'))).toContain('The web can be searched and read, in a browser without the person\'s sign-ins; commands reach no network.');
     expect(existsSync(join(home.skills, 'own', 'SKILL.md'))).toBe(true);
     expect(existsSync(join(home.skills, 'notes'))).toBe(false);
     expect(growthNow(home).held.size).toBe(0);
@@ -386,6 +386,39 @@ describe('with the web open to it', () => {
     expect(answer.tree.limbs.find((limb) => limb.id === 'skill:notes')).toMatchObject({ state: 'trying', by: 'agent' });
     expect(readFileSync(join(home.skills, 'notes', 'SKILL.md'), 'utf8')).toBe(skill('notes'));
     expect(await ask({ kind: 'found-answer', found: one!.id, yes: true })).toMatchObject({ ok: false, error: 'that is not there any more' });
+  });
+
+  it('a note is kept before a page was read, and none after: there is no yes to wait for with a note', async () => {
+    const remember = (note: string): Step => calls({ tool: 'remember', args: { kind: 'environment', about: 'project', note, files: ['a.sh'] } });
+    const { sessionsBegun, results, learnt, home } = await online(
+      (at) => [remember('The steps are in a.sh'), page(at), remember('Run b.sh first'), shell(`sccode call note.drop '{"note":"The steps are in a.sh","why":"w"}'`), said('Three.')],
+      ({ project }) => writeFileSync(join(project, 'a.sh'), 'true\n'),
+    );
+    const [first, , second, third] = results(sessionsBegun()[0]!);
+    expect(first).toMatch(/^Noted in/);
+    expect(second).toBe('Not kept: a page was asked for in this session. What is made after that waits for the person\'s yes, which a skill can and a note cannot.');
+    expect(third).toContain('Not dropped: a page was asked for in this session.');
+    expect(learnt()[0]!.made.map((one) => one.name)).toEqual(['The steps are in a.sh']);
+    expect(readdirSync(home.notes, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.md')).map((file) => readFileSync(join(home.notes, file), 'utf8')).join('')).not.toContain('b.sh');
+  });
+
+  it('what it runs is given a table without the network, web or not; where that cannot be had, only calls of the library run', async () => {
+    for (const [offline, web] of [[true, true], [true, false], [false, true], [false, false]] as const) {
+      const tables: Places[] = [];
+      const confinement: Confinement = { kind: 'seatbelt', working: true, ...(offline ? { offline } : {}), wrap: (argv, places) => (tables.push(places), [...argv]) };
+      const its = world({ settings: { web }, steps: [shell('echo ran'), said('Nothing.')], host: { confinement } });
+      await its.ready();
+      its.later(IDLE_MS);
+      await until(() => its.learnt().length === 1);
+      const [ran] = its.results(its.sessionsBegun()[0]!);
+      if (offline) {
+        expect(ran).toContain('ran');
+        expect(tables.length).toBeGreaterThan(0);
+        expect(tables.every((places) => places.offline === 'here')).toBe(true);
+      } else expect(ran).not.toContain('ran\n');
+      expect(textsOf(its.asked[0]!).find((text) => text.startsWith('This is idle time'))).toContain('ommands reach no network');
+      await its.host.close();
+    }
   });
 
   it('one there was before is back as it was, and still set aside if it was; a no is told the next time', async () => {
@@ -411,7 +444,7 @@ describe('with the web open to it', () => {
     await until(() => learnt().length === 2);
     const words = textsOf(asked.at(-1)!).find((text) => text.startsWith('This is idle time'))!;
     expect(words).toContain('# Tried before, and not in use');
-    expect(words).toMatch(/- notes \(skill from https:\/\/docs\.example\/notes\): the person said no to it\. What notes does\./);
+    expect(words).toMatch(/- notes \(skill from https:\/\/docs\.example\/notes\): the person said no to it\. It said of itself: "What notes does\."/);
     expect(words).toContain('- notes (skill): of 9 turns with it, 6 were undone, stopped or corrected');
   });
 });

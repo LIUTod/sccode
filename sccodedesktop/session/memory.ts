@@ -27,6 +27,8 @@ export interface MemorySetup {
   readonly disk?: Disk;
   /** Done once what was in the home before the turn is kept, or once the signal ends the wait: a note is a change of its own. */
   readonly ready?: (signal: AbortSignal) => Promise<void>;
+  /** Why no note is written or let go of now. */
+  readonly shut?: () => string | undefined;
 }
 
 /** What the files a note names hold, for a project that lies elsewhere. */
@@ -74,6 +76,8 @@ export function rememberHand(setup: MemorySetup): Hand {
     async run(raw, ctx): Promise<HandResult> {
       await setup.ready?.(ctx.signal);
       if (ctx.signal.aborted) return { ok: false, text: 'Not kept: stopped before it began.' };
+      const shut = setup.shut?.();
+      if (shut !== undefined) return { ok: false, text: `Not kept: ${shut}` };
       const checked = checkNote(raw, { ...(await readFrom(setup.disk, raw)), home: setup.home, project: setup.project, session: setup.session, lines: setup.lines(), today: setup.today(), ...(setup.places === undefined ? {} : { places: setup.places }) });
       if ('why' in checked) return { ok: false, text: `Not kept: ${checked.why}` };
       const { note } = checked;
@@ -91,7 +95,7 @@ export function rememberHand(setup: MemorySetup): Hand {
  * wrote, or corrected it in, is theirs: they are asked. Nothing is lost by it: the line goes where tidying puts those it
  * retires, and the history takes the change back.
  */
-export function dropHand(setup: Pick<MemorySetup, 'home' | 'project' | 'history' | 'now' | 'ready'> & { readonly lock: Lock }): Hand {
+export function dropHand(setup: Pick<MemorySetup, 'home' | 'project' | 'history' | 'now' | 'ready' | 'shut'> & { readonly lock: Lock }): Hand {
   return {
     name: 'note.drop',
     description: 'Take out a note that no longer holds. The person sees it and can put it back; one they wrote, or a correction of theirs, goes only with their yes.',
@@ -106,6 +110,8 @@ export function dropHand(setup: Pick<MemorySetup, 'home' | 'project' | 'history'
       const { note, why } = raw as { note?: unknown; why?: unknown };
       if (typeof note !== 'string' || squash(note) === '') return { ok: false, text: 'Not dropped: give the note.' };
       if (typeof why !== 'string' || squash(why) === '') return { ok: false, text: 'Not dropped: say why.' };
+      const shut = setup.shut?.();
+      if (shut !== undefined) return { ok: false, text: `Not dropped: ${shut}` };
       const { found, theirs } = linesOfNote(filesOf(setup), note);
       if (found.length === 0) return { ok: false, text: 'Not dropped: no note told in this project says this word for word; recall shows them as they stand.' };
       const text = readNote(found[0]!.row)?.text ?? found[0]!.row.replace(/^[-*] /, '');

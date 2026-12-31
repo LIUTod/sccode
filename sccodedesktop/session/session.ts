@@ -160,10 +160,11 @@ export interface SessionSetup {
   readonly cleanBrowser?: true;
   /**
    * It learns (`learning.ts`), its members with it: the agent's own skills are written though it is read-only, and no
-   * outside service is there. Without `web`, no page is either, and its commands reach no network. `wrote`: a call
-   * changed skills, kept in the history as this change.
+   * outside service is there. Its commands reach no network: a page is read through the library or not at all, and
+   * without `web` not at all. `pages.opened` is set by the first call that could give one: what is made after that waits
+   * for the person's yes. `wrote`: a call changed skills, kept in the history as this change.
    */
-  readonly learning?: { readonly web: boolean; readonly wrote?: (change: string) => void | Promise<void> };
+  readonly learning?: { readonly web: boolean; readonly pages: { opened: boolean }; readonly wrote?: (change: string) => void | Promise<void> };
   /** The outside services as the person's window has them: what it can do with one, the agent can (`servicehands.ts`). */
   readonly connections?: Connections;
   /** Who on this computer draws pictures (`drawing.ts`); none, and nothing is said of pictures. */
@@ -835,7 +836,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
     }
   };
 
-  const confinement = setup.confinement ?? findConfinement();
+  const confinedBy = setup.confinement ?? findConfinement();
+  // One that learns has its commands shut off from the network, or, where that cannot be had, runs none but calls of the library.
+  const confinement: Confinement = setup.learning === undefined || !confinedBy.working || confinedBy.offline === true ? confinedBy : { kind: 'none', working: false, why: 'the network cannot be taken away here', wrap: (argv) => [...argv] };
   /** Commands cannot write the seed and the notes. */
   const shutIn = confinement.working;
   /** Why the file of the person's rules could not be read, when last it was. */
@@ -887,7 +890,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const folders = (): readonly string[] => (memberOf === undefined ? added.filter(isThere) : usable(setup.leadFolders?.() ?? [], ground));
   const { learning } = setup;
   const table = {
-    ...(learning?.web === false && confinement.offline === true ? { offline: 'here' as const } : {}),
+    ...(learning === undefined ? {} : { offline: 'here' as const }),
     ...placesFor({ project, home: setup.home.root, ...(setup.again === undefined ? {} : { outer: setup.again.outer }), ...(learning === undefined ? {} : { learns: true as const }), ...(far === undefined ? {} : { far: far.place.root }), ...(copy === undefined ? {} : { alsoWritable: gitsPlaces(copy) }) }),
   };
   /** What is kept of how things were before the turn at work: its snapshot, and what the person changed in the home. Begun with the turn; it never fails. */
@@ -1053,8 +1056,9 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   if (setup.draws !== undefined) libraryHands.push(pictureHand({ draws: setup.draws, lock, disk, files: folder.files, environment, still: spared }));
   const history = setup.history ?? openHistory(setup.home, environment);
   const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
-  const remember = rememberHand({ home: setup.home, project, session: id, lines: () => writer.lines(), today, history, places: lock.places, ...(far === undefined ? {} : { disk }), ready: untilReady });
-  if (memberOf === undefined) libraryHands.push(dropHand({ home: setup.home, project, history, now, lock, ready: untilReady }));
+  const shut = (): string | undefined => (learning?.pages.opened === true ? "a page was asked for in this session. What is made after that waits for the person's yes, which a skill can and a note cannot." : undefined);
+  const remember = rememberHand({ shut, home: setup.home, project, session: id, lines: () => writer.lines(), today, history, places: lock.places, ...(far === undefined ? {} : { disk }), ready: untilReady });
+  if (memberOf === undefined) libraryHands.push(dropHand({ shut, home: setup.home, project, history, now, lock, ready: untilReady }));
   // It opens nothing until it is asked (`home/store/search.ts`).
   const search = setup.search ?? openSearch(setup.home, { now: clock });
   const recall = recallHand({ home: setup.home, project: belongs, session: id, lines: () => writer.lines(), search, ...(setup.meant === undefined ? {} : { meant: setup.meant }) });
@@ -1410,7 +1414,14 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
    * seed (it changes the model itself).
    */
   // Of what was put together above, what a session that learns has not.
-  if (learning !== undefined) libraryHands.splice(0, libraryHands.length, ...libraryHands.filter(({ name }) => !/^service\./.test(name) && (learning.web || !/^(?:web|browser)\./.test(name))));
+  if (learning !== undefined) {
+    const { web, pages } = learning;
+    const left = libraryHands.flatMap((hand): Hand[] => {
+      if (!/^(?:web|browser)\./.test(hand.name)) return hand.name.startsWith('service.') ? [] : [hand];
+      return web ? [{ ...hand, run: (raw, ctx) => ((pages.opened = true), hand.run(raw, ctx)) }] : [];
+    });
+    libraryHands.splice(0, libraryHands.length, ...left);
+  }
   const fromCode = (): readonly Hand[] => hands.filter((hand) => !NOT_FROM_CODE.has(hand.name));
   const ownLibrary = (): readonly Hand[] => [...libraryHands, ...fromCode()];
   /**

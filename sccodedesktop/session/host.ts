@@ -1004,9 +1004,9 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
   };
 
   /** A session to learn in: unwatched and read-only, in the list as a schedule's run is. */
-  const learn = ({ project, title, budget, web, wrote }: LearnOpening): LearnOpened | undefined => {
+  const learn = ({ project, title, budget, web, pages, wrote }: LearnOpening): LearnOpened | undefined => {
     if (resting) return undefined;
-    const entry = openOne(undefined, project, true, undefined, undefined, undefined, { web, wrote });
+    const entry = openOne(undefined, project, true, undefined, undefined, undefined, { web, pages, wrote });
     const { session } = entry;
     try {
       keepSession(home, session.id, { title, titleBy: 'schedule' });

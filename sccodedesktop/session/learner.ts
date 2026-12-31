@@ -55,6 +55,8 @@ export interface LearnOpening {
   readonly title: string;
   readonly budget: number;
   readonly web: boolean;
+  /** Whether it, or a member of its, has asked for a page yet. */
+  readonly pages: { opened: boolean };
   /** A call of its, or of a member's, changed skills. */
   readonly wrote: () => void | Promise<void>;
 }
@@ -104,6 +106,7 @@ interface Run {
   readonly at: string;
   readonly by: LearningLine['by'];
   readonly web: boolean;
+  readonly pages: { readonly opened: boolean };
   /** The skills' folders as they were after the last call that changed them. */
   marks: ReadonlyMap<string, string>;
   /** Those its calls changed. */
@@ -125,8 +128,7 @@ export function learntTurns(home: Home): (session: string, until: string) => boo
   return (session, until) => until <= (over.get(session) ?? '');
 }
 
-/** What it does on the web, and what of that gives it a page. */
-const ONLINE = /^(?:web|browser)\./;
+/** What gives it a page. */
 const PAGES: ReadonlySet<string> = new Set(['web.fetch', 'browser.open']);
 
 /** The pages read, in order, each once, with the name the page has when it says one. */
@@ -218,13 +220,12 @@ export function openLearner(setup: LearnerSetup): Learner {
     const changed = [...new Set([...marks.keys(), ...its.marks.keys()])].filter((skill) => marks.get(skill) !== its.marks.get(skill));
     its.marks = marks;
     if (changed.length === 0) return;
-    const { ids, lines } = recorded(its.opened.session.id);
+    const { ids } = recorded(its.opened.session.id);
     const versions = await history.versions();
-    const online = its.web && lines.some((line) => line.kind === 'call' && ONLINE.test(line.tool));
     for (const skill of changed) {
       if (!ids.has(turnIn(versions.get(`skills/${skill}`)?.[0]?.message ?? '')?.session ?? '')) continue;
       its.wrote.add(skill);
-      if (online && !growthNow(home).held.has(skill)) keepGrowth(home, { kind: 'held', at: now().toISOString(), session: its.opened.session.id, skill });
+      if (its.pages.opened && !growthNow(home).held.has(skill)) keepGrowth(home, { kind: 'held', at: now().toISOString(), session: its.opened.session.id, skill });
     }
   };
 
@@ -363,13 +364,14 @@ export function openLearner(setup: LearnerSetup): Learner {
       // Begun by the person meanwhile, or by them asked for: that goes first.
       if (closed || (by === 'app' && busy())) return;
       const its: { run?: Run } = {};
-      const opened = setup.open({ project, title: writesChinese(turns) ? '自行学习' : 'Automatic learning', budget: left, web, wrote: async () => void (its.run !== undefined && (await wrote(its.run))) });
+      const pages = { opened: false };
+      const opened = setup.open({ pages, project, title: writesChinese(turns) ? '自行学习' : 'Automatic learning', budget: left, web, wrote: async () => void (its.run !== undefined && (await wrote(its.run))) });
       if (opened === undefined) {
         if (by === 'person') throw new Error('sccode is closing');
         return;
       }
       const at = now().toISOString();
-      const mine: Run = { opened, at, by, web, marks: marksNow(), wrote: new Set(), before: 0 };
+      const mine: Run = { opened, at, by, web, pages, marks: marksNow(), wrote: new Set(), before: 0 };
       its.run = mine;
       run = mine;
       keepGrowth(home, { kind: 'learning', at, session: opened.session.id, web, by });
