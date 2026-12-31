@@ -6,7 +6,7 @@
  * It begins by itself while nothing runs, some time after the person's last turn, when the account (`friction.ts`)
  * holds something that came since it was last looked at, on mains power, and with enough of the day's tokens left. It
  * makes way: a turn of the person's anywhere ends it, and the same account is begun with again then. Asked for by the
- * person it begins at once, and goes on beside their work until they stop it.
+ * person it begins at once, and goes on beside their work until they stop it. Turned off, either ends.
  *
  * One mechanism, one product, so that nothing is done twice: a correction a draft of the standing instructions was made
  * from is not new here (`Friction.drafted`), a task a schedule does or is offered for is not in the account, and a
@@ -107,6 +107,8 @@ interface Run {
   readonly opened: LearnOpened;
   readonly at: string;
   readonly by: LearningLine['by'];
+  /** Whether learning by itself was turned on when that was last looked at. */
+  on: boolean;
   readonly web: boolean;
   readonly pages: { readonly opened: boolean };
   /** The skills' folders as they were after the last call that changed them. */
@@ -379,14 +381,18 @@ export function openLearner(setup: LearnerSetup): Learner {
   const begin = async (by: LearningLine['by']): Promise<void> => {
     if (run !== undefined || beginning) return;
     beginning = true;
+    const { on: wasOn } = learningSettings(home);
     try {
       await settled();
       await loose();
       await readTurns(home);
-      const { web: wants, cap } = learningSettings(home);
       // What is there now is a version: what a page changes is put back to it.
       await history.keep('changes found before a session to learn in began');
       const versions = await versionsNow();
+      const branches = await setup.branches();
+      // The switches as they are by now. Turned off meanwhile, or something begun by the person: that goes first.
+      const { on, web: wants, cap } = learningSettings(home);
+      if (closed || (wasOn && !on) || (by === 'app' && busy())) return;
       const web = wants && history.why() === undefined;
       const left = cap - spent();
       if (left < LEAST_TOKENS) throw new Error('what learning may use today is spent');
@@ -397,7 +403,6 @@ export function openLearner(setup: LearnerSetup): Learner {
       const since = before?.began ?? '';
       const turns = personTurns(home);
       const back = turns.filter((turn) => turn.at > (before?.began ?? new Date(now().getTime() - 30 * 86_400_000).toISOString()));
-      const branches = await setup.branches();
       const refused = new Set(readGrowth(home).flatMap((line) => (line.kind === 'found-answer' && !line.yes ? [line.found] : [])));
       const waiting = new Set(openFound(home).map((line) => line.id));
       const words = learnWords({
@@ -416,8 +421,6 @@ export function openLearner(setup: LearnerSetup): Learner {
         web,
         left,
       });
-      // Begun by the person meanwhile, or by them asked for: that goes first.
-      if (closed || (by === 'app' && busy())) return;
       const its: { run?: Run } = {};
       const pages = { opened: false };
       const opened = setup.open({ pages, project, by, title: writesChinese(turns) ? '自行学习' : 'Automatic learning', budget: left, web, wrote: async () => void (its.run !== undefined && (await wrote(its.run))) });
@@ -426,7 +429,7 @@ export function openLearner(setup: LearnerSetup): Learner {
         return;
       }
       const at = now().toISOString();
-      const mine: Run = { opened, at, by, web, pages, versions, marks: marksNow(), wrote: new Set(), before: 0 };
+      const mine: Run = { opened, at, by, on, web, pages, versions, marks: marksNow(), wrote: new Set(), before: 0 };
       its.run = mine;
       run = mine;
       keepGrowth(home, { kind: 'learning', at, session: opened.session.id, web, by });
@@ -486,12 +489,14 @@ export function openLearner(setup: LearnerSetup): Learner {
     set() {
       if (run === undefined || run.settling !== undefined) return;
       const { on, web, cap } = learningSettings(home);
-      // Turned off, it ends; so does one that is on the web when that is closed to it, and begins again without.
-      if (!on && run.by === 'app') return stop('person');
+      // Turned off, it ends, whoever began it; so does one that is on the web when that is closed to it, and begins again without.
+      const turnedOff = run.on && !on;
+      run.on = on;
+      if (turnedOff) return stop('off');
       if (!web && run.web) return stop('way');
       const { session } = run.opened;
       const left = cap - spent();
-      if (left <= 0) return stop('person');
+      if (left <= 0) return stop('off');
       run.before = spentIn(run);
       session.setBudget(left);
     },

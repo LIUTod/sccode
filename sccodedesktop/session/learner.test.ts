@@ -244,17 +244,60 @@ describe('making way', () => {
     expect((await other.view()).waits).toBe('battery');
   });
 
-  it('turned off, or its tokens lowered under what it spent, it ends', async () => {
-    const { ready, later, learnt, ask, sessionsBegun, view } = world({ steps: [() => ({ ...shell('sccode list about'), cost: { in: 70_000, out: 0 } }), held().step] });
+  it('turned off, or its tokens lowered under what it spent, it ends, whoever began it; the same account is begun with again', async () => {
+    const spends = (): Step => () => ({ ...shell('sccode list about'), cost: { in: 70_000, out: 0 } });
+    const { ready, later, learnt, ask, sessionsBegun, view, asked } = world({ steps: [spends(), held().step, spends(), held().step, spends(), held().step] });
     await ready();
     later(IDLE_MS);
-    await until(async () => (await view()).spent === 70_000);
+    await until(() => asked.length === 2);
     // Lowered, and still above: it goes on with what is left.
     await ask({ kind: 'learning-set', cap: 90_000 });
     expect(await view()).toMatchObject({ running: sessionsBegun()[0], spent: 70_000 });
     await ask({ kind: 'learning-set', on: false });
     await until(() => learnt().length === 1);
-    expect(learnt()[0]).toMatchObject({ ended: 'stopped', stopped: 'person', tokens: 70_000 });
+    expect(learnt()[0]).toMatchObject({ by: 'app', ended: 'stopped', stopped: 'off', tokens: 70_000 });
+
+    // One the person asked for spends no more either.
+    await ask({ kind: 'learning-set', on: true, cap: 400_000 });
+    await until(() => asked.length === 4);
+    await ask({ kind: 'learn-stop' });
+    await until(() => learnt().length === 2);
+    expect((await view()).waits).toBe('nothing');
+    await ask({ kind: 'learn-now' });
+    await until(() => asked.length === 6);
+    await ask({ kind: 'learning-set', on: false });
+    await until(() => learnt().length === 3);
+    expect(learnt()[2]).toMatchObject({ by: 'person', ended: 'stopped', stopped: 'off', tokens: 70_000 });
+  });
+
+  it('its tokens lowered under what it spent end it as turning it off does', async () => {
+    const { ready, later, learnt, ask, view, sessionsBegun } = world({ steps: [() => ({ ...shell('sccode list about'), cost: { in: 70_000, out: 0 } }), held().step] });
+    await ready();
+    later(IDLE_MS);
+    await until(async () => (await view()).spent === 70_000);
+    await ask({ kind: 'learning-set', cap: 65_000 });
+    await until(() => learnt().length === 1);
+    expect(learnt()[0]).toMatchObject({ ended: 'stopped', stopped: 'off' });
+    await ask({ kind: 'learning-set', cap: 400_000 });
+    await until(() => sessionsBegun().length === 2);
+  });
+
+  it('turned off while one is made ready, none begins; one asked for with it off goes on when its tokens change', async () => {
+    const { ready, learnt, ask, view, sessionsBegun } = world({ steps: [held().step] });
+    await ready();
+    const begins = ask({ kind: 'learn-now' });
+    await ask({ kind: 'learning-set', on: false, web: true });
+    await begins;
+    expect([sessionsBegun(), (await view()).running]).toEqual([[], undefined]);
+    // The web as it is by then.
+    const again = ask({ kind: 'learn-now' });
+    await ask({ kind: 'learning-set', web: false });
+    await again;
+    await ask({ kind: 'learning-set', cap: 300_000 });
+    expect((await view()).running).toBe(sessionsBegun()[0]);
+    await ask({ kind: 'learn-stop' });
+    await until(() => learnt().length === 1);
+    expect(learnt()[0]).toMatchObject({ by: 'person', web: false, stopped: 'person' });
   });
 
   it('the program stopped in the middle: it is not gone on with, and what it held back is let go of', async () => {
