@@ -15,6 +15,7 @@ import type { Answer, Failure, Model, Request } from '@sccode/kernel';
 import { atLeast } from '../limits.ts';
 import { asItWas, runsOf, takeAwayLeft } from './asitwas.ts';
 import { openDigests } from './digest.ts';
+import { file as foldersFile } from './foldersknown.ts';
 import { cameOf, fingerprintOf, redone } from './redo.ts';
 import { repositories } from './repository.ts';
 import { APP_SEED, openSession, type Session, type SessionSetup } from './session.ts';
@@ -49,9 +50,10 @@ type Way = (step: number, request: Request) => Answer | Failure;
 const theHardWay: Way = (step) => [shell('echo more >> notes.txt; ./gradlew test'), shell('./gradlew test'), shell('cat gradlew'), shell(': > ready; ./gradlew test')][step] ?? said('Done: 3 passed.');
 const opens = (name: string, then: readonly string[]): Way => (step, request) => (step === 0 ? shell(`cat '${skillsAt(request)}/${name}/SKILL.md'`) : then[step - 1] === undefined ? said('Done.') : shell(then[step - 1]!));
 
-const skill = (at: string, name: string, says: string): string => {
+/** `of`: the project it is for alone. */
+const skill = (at: string, name: string, says: string, of?: string): string => {
   mkdirSync(join(at, name), { recursive: true });
-  writeFileSync(join(at, name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${says}\n---\n\n# ${name}\n\n${says}\n`);
+  writeFileSync(join(at, name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${says}\n${of === undefined ? '' : `project: ${of}\n`}---\n\n# ${name}\n\n${says}\n`);
   return join(at, name);
 };
 
@@ -227,6 +229,37 @@ describe('a task done again', () => {
     expect(run.join('\n')).not.toContain(JSON.stringify(project).slice(1, -1) + '.');
     expect(run.join('\n')).toContain('redo-');
     expect(existsSync(join(home.skills, 'open-gate', 'SKILL.md'))).toBe(true);
+  });
+
+  it('to a run the copy is the project: a skill for that one alone is told of there, by whatever path it names it, and one for another is not', async () => {
+    const paths = { before: '', link: '' };
+    const { root, home, project, redo, requests } = await setup(
+      { 'open-gate': opens('open-gate', ['echo more >> notes.txt; : > ready; ./gradlew test']) },
+      {
+        before: (home, project) => {
+          const root = join(project, '..');
+          paths.link = join(root, 'link');
+          symlinkSync(project, paths.link, 'junction');
+          // Where it was before it was moved, as a home knows it.
+          paths.before = join(root, 'earlier', 'shop');
+          writeFileSync(foldersFile(home), JSON.stringify({ [project]: { is: '1 1', was: [paths.before] } }));
+          for (const [name, of] of [['of-its-path', project], ['of-its-link', paths.link], ['of-its-former', paths.before], ['of-its-name', 'project']] as const) skill(home.skills, name, `How ${name} is done.`, of);
+          skill(home.skills, 'of-another', 'How that is done.', join(root, 'other'));
+        },
+      },
+    );
+    for (const [n, of] of [project, paths.link, paths.before].entries()) {
+      const from = requests.length;
+      const text = await redo({ with: skill(join(root, 'drafts', String(n)), 'open-gate', 'Tests of this project pass only once the file ready exists.', of), times: 1 });
+      expect([of, text]).toEqual([of, expect.stringMatching(/with open-gate: 2 steps .*, opened\n/)]);
+      const runs = requests.slice(from).filter((request) => textOf({ ...request, messages: request.messages.slice(0, 1) }).includes('notes.txt'));
+      for (const side of [true, false]) {
+        const its = runs.filter((request) => tells(request, 'open-gate') === side);
+        expect(its.length).toBeGreaterThan(0);
+        for (const request of its) expect(['of-its-path', 'of-its-link', 'of-its-former', 'of-its-name', 'of-another'].filter((name) => tells(request, name))).toEqual(['of-its-path', 'of-its-link', 'of-its-former', 'of-its-name']);
+      }
+    }
+    expect(redone(home)).toHaveLength(3);
   });
 
   it('what reaches beyond this computer is refused there, asks no one, and is said', async () => {

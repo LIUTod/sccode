@@ -38,7 +38,8 @@ import { outcomes } from '@sccode/ruler/outcomes';
 import { judgeRedo, together, type Came, type RedoneTask, type RunCount } from '@sccode/ruler/redo';
 
 import { asItWas, away, keepRecords, runsOf, type AsItWas } from './asitwas.ts';
-import { projectNotesFile } from './prompt.ts';
+import { file as foldersFile, type Folder } from './foldersknown.ts';
+import { pathsOf, projectNotesFile } from './prompt.ts';
 import type { Run } from './repositoryground.ts';
 import type { Session } from './session.ts';
 import { findSkills, readSkill, usable } from './skills.ts';
@@ -370,13 +371,16 @@ export function openRedo(setup: RedoSetup): Redo {
     for (const [from, to] of [[join(home.notes, 'person.md'), join(its.notes, 'person.md')], [join(home.notes, 'self.md'), join(its.notes, 'self.md')], [projectNotesFile(home, task.project), projectNotesFile(its, copy.project)]] as const) {
       if (existsSync(from)) writeFileSync(to, moved(readFileSync(from, 'utf8'), names, copy.project));
     }
+    // To a run the copy is the project: what is for this one alone names it by a path it goes by here.
+    const paths = [...new Set([...names, ...names.flatMap((one) => pathsOf(home, one))])];
+    writeFileSync(foldersFile(its), JSON.stringify({ [real(copy.project)]: { is: '', was: paths } satisfies Folder }));
     // A link stays one: what it leads to is judged by the run's own lock, when it is read.
     const kept = { recursive: true, dereference: false, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE };
     const laid = async (from: string, to: string): Promise<void> => {
       // Where the system lets no link be made (Windows), the rest without them.
       await cp(from, to, kept).catch(() => cp(from, to, { ...kept, filter: async (one) => !(await lstat(one)).isSymbolicLink() })).catch(() => undefined);
     };
-    for (const skill of usable(findSkills({ home, folders: [], user: undefined }))) {
+    for (const skill of usable(findSkills({ home, folders: [], project: paths, user: undefined }))) {
       if (skill.place !== 'home' || tried.some((other) => other.name === skill.name || other.folder === real(skill.folder))) continue;
       await laid(real(skill.folder), join(its.skills, relative(home.skills, skill.folder)));
     }
@@ -436,7 +440,7 @@ export function openRedo(setup: RedoSetup): Redo {
 
   const runOnce = async (copy: AsItWas, task: Task, tried: readonly Candidate[], one: Candidate | undefined, signal: AbortSignal): Promise<Went> => {
     const its = await homeIn(copy.place, copy, task, tried, one);
-    const own = usable(findSkills({ home: its, folders: [], user: undefined })).map((skill) => readFileSync(skill.path, 'utf8')).join('\n');
+    const own = usable(findSkills({ home: its, folders: [], project: pathsOf(its, real(copy.project)), user: undefined })).map((skill) => readFileSync(skill.path, 'utf8')).join('\n');
     const session = setup.open({ home: its, project: copy.project, outer: home.root, shut: shutTo(copy, task, tried), again: { session: task.session, turn: task.turn, ...(one === undefined ? {} : { with: one.fingerprint }) } });
     atWork.add(its);
     const stop = (): void => session.stop();
