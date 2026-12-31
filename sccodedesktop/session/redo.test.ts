@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
-import { real, type Confinement } from '@sccode/hands';
+import { real, type Confinement, type Places } from '@sccode/hands';
 import { check } from '@sccode/home/format';
 import { listSessions, openHome, readRecord, sessionFolder, type Home } from '@sccode/home/store';
 import type { Answer, Failure, Model, Request } from '@sccode/kernel';
@@ -156,6 +156,24 @@ describe('a task done again', () => {
     expect([redone(home, fingerprintOf(bad)), redone(home, fingerprintOf(idle))].map(([line]) => [line!.task.came, line!.task.other])).toEqual([['worse', undefined], ['same', true]]);
     // One run without serves both: 5 questions, then 5 and 5, and two of the session that asked.
     expect(requests.length - before).toBe(5 + 5 + 5 + 2);
+  });
+
+  it('a session that learns has it done though it is read-only itself; its runs have no page, and their commands no network', async () => {
+    for (const working of [true, false]) {
+      const drafts = mkdtempSync(join(tmpdir(), 'sccode-draft-'));
+      made.push(drafts);
+      const good = skill(drafts, 'open-gate', 'Tests of this project pass only once the file ready exists.');
+      const tables: Places[] = [];
+      const confinement: Confinement = { ...notShutIn, ...(working ? { kind: 'seatbelt', working, offline: true } : {}), wrap: (argv, places) => (tables.push(places), [...argv]) };
+      const { home, redo, requests } = await setup({ 'open-gate': opens('open-gate', ['echo more >> notes.txt; : > ready; ./gradlew test']) }, { asking: { learning: { web: false, pages: { opened: false } }, mode: 'read-only', confinement } });
+      const text = await redo({ with: good, times: 1 });
+      expect([working, text]).toEqual([working, expect.stringMatching(/\n {2}better: /)]);
+      expect(redone(home, fingerprintOf(good))).toHaveLength(1);
+      const runs = requests.filter((request) => tells(request, 'open-gate'));
+      expect(runs.length).toBeGreaterThan(0);
+      for (const request of runs) expect(toldOf(request)).not.toMatch(/\b(?:web\.fetch|web\.search|browser\.open)\b/);
+      if (working) expect(tables.length > 0 && tables.every((places) => places.offline === 'here')).toBe(true);
+    }
   });
 
   it('the service gives out halfway: what was done by then is compared and kept, and the rest is said', async () => {

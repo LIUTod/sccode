@@ -1381,6 +1381,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
           ...(setup.user === undefined ? {} : { person: setup.user }),
           model: () => next().speaking,
           canSpend: () => canSpend(),
+          ...(learning === undefined ? {} : { unasked: true as const }),
           open({ home, project, outer, again }) {
             const its = next();
             const { app, limits, places, modelChoices, face, shell, env, timeZone, user, defaultTimeout, letGoMs, frontMs } = setup;

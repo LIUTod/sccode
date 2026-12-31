@@ -124,6 +124,8 @@ export interface RunOpening {
   readonly again: NonNullable<SessionFact['again']>;
 }
 export interface RedoSetup {
+  /** Asked for by a session that learns: no one is there to say yes, and it is only read-only for the rest. */
+  readonly unasked?: true;
   readonly home: Home;
   /** The session that asks. */
   readonly session: string;
@@ -375,7 +377,7 @@ export function openRedo(setup: RedoSetup): Redo {
     for (const one of given) wanted.push(await candidateOf(one, ctx));
     if (new Set(wanted.map((one) => basename(one.folder))).size < wanted.length) throw new Not('two of the skills have folders of one name');
     // In a session where each command waits for the person's yes, so does all of this, once.
-    const decision = await setup.lock.check({ kind: 'run', command: `sccode call growth.redo '${JSON.stringify({ session, turn, with: given, times })}'`, unconfined: false }, ctx.signal);
+    const decision = await setup.lock.check({ kind: 'run', command: `sccode call growth.redo '${JSON.stringify({ session, turn, with: given, times })}'`, unconfined: false, ...(setup.unasked === true ? { shell: { cwd: setup.project, dialect: 'posix' as const }, library: true as const } : {}) }, ctx.signal);
     await ctx.gate(toGate(decision));
     if (!decision.allow) throw new Not(decision.note ?? 'it is not allowed now');
     const copy = await asItWas({ home, run: setup.run, project: task.project, ...task.then, asks: setup.session, ...(setup.person === undefined ? {} : { person: setup.person }) });

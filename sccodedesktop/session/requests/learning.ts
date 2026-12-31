@@ -215,7 +215,7 @@ export function learning(parts: LearningParts): HostArea<Requests, Answers> {
         return [];
       }
     };
-    const files = [growthFile(home), home.seed, ...notes(home.notes), ...notes(join(home.notes, 'projects')), join(home.root, 'schedules.json'), join(home.root, 'skill-settings'), home.skills, ...skillFolders(home.skills).map((folder) => join(folder, 'SKILL.md'))];
+    const files = [growthFile(home), join(home.root, 'redone.jsonl'), home.seed, ...notes(home.notes), ...notes(join(home.notes, 'projects')), join(home.root, 'schedules.json'), join(home.root, 'skill-settings'), home.skills, ...skillFolders(home.skills).map((folder) => join(folder, 'SKILL.md'))];
     return files.map((file) => ((stat) => (stat === undefined ? '-' : `${String(stat.size)} ${String(stat.mtimeMs)}`))(statSync(file, { throwIfNoEntry: false }))).join(',');
   };
   /** The tree as the last face that asked saw it: only then is it told that it changed. */
