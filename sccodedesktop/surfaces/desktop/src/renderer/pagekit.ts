@@ -342,9 +342,10 @@ export function openPage(): Page {
     HTMLIFrameElement: class {},
     innerWidth: 1000,
     innerHeight: 760,
-    // Those there are when they are asked for: a test's own clock takes their place.
-    ...Object.fromEntries((['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] as const).map((name) => [name, (...given: readonly unknown[]): unknown => {
-      const timer: unknown = Reflect.apply(globalThis[name], globalThis, given);
+    // Those there are when they are asked for: a test's own clock takes their place. Once this window is gone, nothing it was to do later is done.
+    ...Object.fromEntries((['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] as const).map((name) => [name, (first: unknown, ...given: readonly unknown[]): unknown => {
+      const does = typeof first === 'function' ? (...its: readonly unknown[]): unknown => ((globalThis as { readonly window?: unknown }).window === window ? Reflect.apply(first, undefined, its) : undefined) : first;
+      const timer: unknown = Reflect.apply(globalThis[name], globalThis, [does, ...given]);
       if (name.startsWith('set')) timers.add(timer as NodeJS.Timeout);
       return timer;
     }])),

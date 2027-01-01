@@ -493,7 +493,7 @@ async function one(step: Walk['step']): Promise<void> {
   click('[data-act="all-days"]');
   await until(() => all('.runs .run').length > 5, 3000);
   await step('task-runs', [
-    ['task-runs-said', () => along && /近 30 天：.*次已完成，1 次失败，1 次错过/.test(words('.part-head > p')) && /测试全部通过/.test(words('.runs .run')) && all('.runs .run .time.r').some((one) => /38\.4k|3\.8 万/.test(one.textContent ?? ''))],
+    ['task-runs-said', () => along && /近 30 天：.*次已完成，1 次失败，1 次错过/.test(words('.part-head > p')) && all('.runs .run').some((one) => /测试全部通过/.test(one.textContent ?? '')) && all('.runs .run .time.r').some((one) => /38\.4k|3\.8 万/.test(one.textContent ?? ''))],
     ['task-one-aligned', () => lined()],
     ['task-late', () => all('.runs .run').some((one) => /错过：sccode 未运行，已超过 14 小时/.test(one.textContent ?? ''))],
   ]);

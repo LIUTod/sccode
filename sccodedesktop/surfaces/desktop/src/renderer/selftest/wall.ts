@@ -253,14 +253,13 @@ export const walk: AreaWalk = {
     // Over the input: what waits to be sent, and a question on the side.
     typeIn('side: slow command');
     keyIn('Enter');
-    await until(() => present('.turn-line') && running(), 8000);
+    // Words sent before the first question to the model go with it; they wait once its command runs.
+    await until(() => running() && /sleep 20/.test(document.querySelector('.turn-line')?.textContent ?? ''), 8000);
     typeIn('改完以后再跑一次测试');
     keyIn('Enter');
     await until(() => present('.queue-ground'), 3000);
     await pause(500);
-    // Read at once: what waits joins the turn before long, and is gone from here.
-    const same = lifted('.queue-ground');
-    await step('wall-queue', [await words(500), ['wall-queue-same', () => same], ...talk]);
+    await step('wall-queue', [await words(500), ['wall-queue-same', () => lifted('.queue-ground')], ...talk]);
     await until(() => !running(), 60_000);
 
     await sizeTo(1440, 900);
