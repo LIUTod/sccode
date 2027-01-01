@@ -14,6 +14,7 @@ end the program this one runs inside and all with it (bwrap), it comes only as a
 """
 
 import ast
+import importlib.machinery
 import json
 import os
 import select
@@ -101,7 +102,37 @@ class Library:
         return self._ask({"name": name, "args": {} if args is None else args})
 
 
-namespace["sccode"] = Library()
+library = namespace["sccode"] = Library()
+
+
+class Imported:
+    """`import sccode` gives the library that is there already.
+
+    A module of that name comes before it, the project's own or one installed: code run here imports what it would
+    import as a script of the project. A plain folder of that name is no such module; what is in it can be imported as
+    before (`sccode.part`).
+    """
+
+    def find_spec(self, name, path=None, target=None):
+        if name != "sccode":
+            return None
+        others = (finder.find_spec(name, path, target) for finder in sys.meta_path if finder is not self and hasattr(finder, "find_spec"))
+        found = next((spec for spec in others if spec is not None), None)
+        if found is not None and found.loader is not None:
+            return found
+        spec = importlib.machinery.ModuleSpec(name, self)
+        if found is not None:
+            spec.submodule_search_locations = found.submodule_search_locations
+        return spec
+
+    def create_module(self, _spec):
+        return library
+
+    def exec_module(self, _module):
+        pass
+
+
+sys.meta_path.insert(0, Imported())
 
 
 def report(error):

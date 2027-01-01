@@ -185,6 +185,48 @@ describe.skipIf(findPython(process.env) === undefined)('sccode, from Python', ()
   });
 });
 
+describe.skipIf(findPython(process.env) === undefined)('sccode, imported in Python', () => {
+  /** A Python in a project with these files in it. */
+  const within = (name: string, files: Readonly<Record<string, string>>) => {
+    const place = join(root, name);
+    for (const [path, text] of Object.entries({ 'README.md': name, ...files })) {
+      mkdirSync(dirname(join(place, path)), { recursive: true });
+      writeFileSync(join(place, path), text);
+    }
+    const hand = pythonHand({ lock: lockOf({ places: placesFor({ project: place, home }), confinement, mode: () => 'ask', ask: async () => false }), project: place, files: join(root, 'files'), env: process.env, library });
+    let calls = 0;
+    return { hand, run: async (code: string) => await hand.run({ code }, context(`c${String((calls += 1))}.1`)) };
+  };
+
+  it('is the one that is there already, however it is imported, after Python began anew too', async () => {
+    const { hand, run } = within('imports', {});
+    try {
+      const code = 'was = sccode\nimport sccode\nfrom sccode import call\nimport sccode as library\nsccode is was, library is was, call("web.search", {"q": "a"})["text"], sccode.call("web.search", {"q": "b"})["text"], [one["name"] for one in sccode.list("web")]';
+      const given = { ok: true, text: "(True, True, 'found a', 'found b', ['web.search'])" };
+      expect(await run(code)).toEqual(given);
+      // Put away under that name or not, an import gives it.
+      expect(await run('sccode = 1\nimport sccode\nsccode.call("web.search", {"q": "c"})["text"]')).toEqual({ ok: true, text: "'found c'" });
+      expect((await run('import os\nos._exit(3)')).ok).toBe(false);
+      expect(await run(code)).toEqual(given);
+    } finally {
+      hand.close();
+    }
+  });
+
+  it('a module of that name in the project comes first, as in a script of its own; a plain folder of that name does not', async () => {
+    const own = within('own-module', { 'sccode/__init__.py': 'here = "the project\'s"', 'sccode/part.py': 'deep = 1' });
+    const plain = within('plain-folder', { 'sccode/part.py': 'deep = 2' });
+    try {
+      expect(await own.run('sccode.call("web.search", {"q": "a"})["text"]')).toEqual({ ok: true, text: "'found a'" });
+      expect(await own.run('import sccode\nfrom sccode.part import deep\nsccode.here, deep')).toEqual({ ok: true, text: '("the project\'s", 1)' });
+      expect(await plain.run('import sccode\nfrom sccode.part import deep\nsccode.call("web.search", {"q": "b"})["text"], deep')).toEqual({ ok: true, text: "('found b', 2)" });
+    } finally {
+      own.hand.close();
+      plain.hand.close();
+    }
+  });
+});
+
 describe('closing', () => {
   it('removes the channel and the command, even with a connection that never says anything', async () => {
     const other = await openLibrary({ list: () => [], call: async () => 'no' }, { place: join(root, 'closing') });

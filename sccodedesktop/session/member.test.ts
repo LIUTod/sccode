@@ -362,6 +362,15 @@ describe('members', () => {
     expect(seen).not.toContain('c1.1.1');
     expect(lead[0]!.system).toContain('member: your own tools, from code');
   });
+
+  it('a member\'s Python imports the library as the lead\'s does, with what there is for it', async () => {
+    const { session, asked } = setup(
+      (request) => (request.messages.length > 2 ? said('Done.') : said('', [{ tool: 'member', args: { task: 'List them.' } }])),
+      (request) => (request.messages.some((message) => message.role === 'assistant') ? said('Listed.') : said('', [{ tool: 'python', args: { code: 'from sccode import list as entries\nprint([one["name"] for one in entries("web")])' } }])),
+    );
+    expect(await session.send('What is there?')).toEqual({ reason: 'done' });
+    expect(JSON.stringify(asked.filter(isMember).at(-1)!.messages)).toContain("'web.fetch'");
+  });
 });
 
 describe('members not waited for', () => {
