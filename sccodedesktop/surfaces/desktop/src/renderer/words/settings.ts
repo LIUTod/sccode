@@ -91,7 +91,7 @@ export const words: Readonly<Record<string, string>> = {
   始终禁止: 'Always blocked',
   '任何权限模式下都不执行': 'Not run in any permission mode',
   '新会话|section': 'New sessions',
-  '可在每个会话的输入框中更改': 'Can be changed in the input box of each session',
+  '在会话输入框中的更改用于该项目的新会话，「完全放行」除外': 'A change in a session’s input box applies to new sessions in that project, except “Full access”',
   '关闭窗口后完成当前一轮；目标和定时任务仅在窗口打开时运行': 'After the window closes, the current turn is finished; goals and scheduled tasks run only while a window is open',
   后台运行: 'Background',
   '无|background': 'None',

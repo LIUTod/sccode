@@ -1,6 +1,6 @@
 /** The host, through the protocol a face speaks: settings, sessions, notices, questions. */
 
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 
 import type { Fact } from '@sccode/home/format';
 import { VERSION } from '@sccode/home/identity';
@@ -73,6 +73,24 @@ describe('a window found to be smaller than it is said to be', () => {
     const told = notices.find((notice) => notice.notice === 'model');
     expect(told).toMatchObject({ session, name: 'main', model: 'main (m)' });
     expect((told as { window?: number }).window).toBeLessThan(80_000);
+  });
+});
+
+describe('a new session in a folder that was renamed', () => {
+  it('comes with the paths the folder had, for what a face keeps by them; not one another project has now, and not for a session of before', async () => {
+    const { ask, project: made } = setup();
+    await ask({ kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'openai', model: 'm' } } }, keys: { main: 'sk' } });
+    type Opened = Response & { readonly session: string; readonly formerly?: readonly string[] };
+    const project = realpathSync.native(made);
+    const renamed = join(project, '..', 'renamed');
+    expect(await ask({ kind: 'open', project })).not.toHaveProperty('formerly');
+    renameSync(project, renamed);
+    expect((await ask<Opened>({ kind: 'open', project: renamed })).formerly).toEqual([project]);
+    mkdirSync(project);
+    expect(await ask({ kind: 'open', project })).not.toHaveProperty('formerly');
+    const again = await ask<Opened>({ kind: 'open', project: renamed });
+    expect(again).not.toHaveProperty('formerly');
+    expect(await ask({ kind: 'open', session: again.session })).not.toHaveProperty('formerly');
   });
 });
 

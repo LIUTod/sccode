@@ -39,6 +39,14 @@ export const walk: AreaWalk = {
     'bad-page-said': '第 2 條寫著缺什麼，第 1 條還在列表裡',
     'mended': '改好了：頂上那條沒有了，不再請求批准',
     'mended-quiet': '沒有提示，也沒有卡片，一輪做完',
+    'next-mode': '在會話裡選了「完全放行」，同一項目的新會話',
+    'next-tier': '從「自动」開始，一出現就是，沒有先顯示別的',
+    'next-page': '設置 → 權限：新會話的默認，寫明會話裡更改以後怎樣',
+    'next-said': '默認沒有變，說明那一行完整',
+    'next-narrow': '同一行：480 寬、淺色、英文',
+    'next-fits': '沒有東西出界',
+    'next-default': '在設置裡另選以後，同一項目的新會話',
+    'next-all': '從設置裡的那一檔開始',
     'allowed-none': '全部收回：會話裡一條也沒有了',
     'allowed-gone': '再打開菜單，沒有這一段',
   },
@@ -158,5 +166,38 @@ export const walk: AreaWalk = {
     await until(running, 5000);
     await until(() => ((asks += card() === '' ? 0 : 1), !running()), 40_000);
     await step('mended', [['mended-quiet', () => asks === 0 && !banner().includes('规则')]]);
+
+    // The permission of this one was full access: what the next begins in, read at each change of the page.
+    const begun = async (): Promise<readonly string[]> => {
+      const [before, shown] = [getState().active, [] as string[]];
+      const look = (): void => {
+        const now = document.querySelector('.pick.mode .now')?.textContent ?? '';
+        if (getState().active !== before && shown.at(-1) !== now) shown.push(now);
+      };
+      const watch = new MutationObserver(look);
+      watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+      await actions.newSession(bridge.selftestProject);
+      await pause(300);
+      watch.disconnect();
+      look();
+      return shown;
+    };
+    const next = await begun();
+    await step('next-mode', [['next-tier', () => next.join() === '自动']]);
+    openSettings('permissions', 'mode');
+    await until(() => present('[data-row="mode"]'), 5000);
+    const row = (): HTMLElement | null => document.querySelector('[data-row="mode"]');
+    await step('next-page', [['next-said', () => row()?.querySelector('[aria-checked="true"]')?.textContent === '默认' && row()?.textContent?.includes('用于该项目的新会话') === true]]);
+    setPrefs({ theme: 'light', language: 'en' });
+    await sizeTo(480);
+    await pause(300);
+    await step('next-narrow', [['next-fits', () => document.documentElement.scrollWidth <= innerWidth && all('[data-row="mode"] *').every((one) => one.getBoundingClientRect().right <= innerWidth)]]);
+    setPrefs({ language: 'zh' });
+    await sizeTo();
+    for (const tier of ['自动', '默认']) [...(row()?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])].find((one) => one.textContent === tier)?.click();
+    actions.closePanel();
+    const after = await begun();
+    await step('next-default', [['next-all', () => after.join() === '默认']]);
+    setPrefs({ theme: 'dark' });
   },
 };

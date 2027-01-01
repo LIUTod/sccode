@@ -135,6 +135,8 @@ export interface Defaults {
   readonly model?: string | undefined;
   readonly thinking?: Thinking | undefined;
   readonly mode: Mode;
+  /** By project, where the person chose one in a session of it: its new ones begin in that. Gone when `mode` is chosen anew. */
+  readonly modes?: Readonly<Record<string, Mode>> | undefined;
 }
 
 export interface State {
@@ -367,6 +369,36 @@ const inSession = (what: string, session: string): string => {
 
 const remember = (project: string): void => set({ projects: [project, ...state.projects.filter((known) => known !== project)] });
 
+/**
+ * The person chose a permission in a session: new ones of its project begin in it, from now on and after a crash too.
+ * Full access is given to that one alone, and new ones begin in the tier before it, unless it is what all begin in. Not
+ * from a member's, a scheduled run's or one sccode learns in, whose permission is about that work.
+ */
+function keepMode(id: string, mode: Mode): void {
+  const its = state.summaries.find((one) => one.id === id);
+  const project = tabOf(state)(id);
+  if (project === undefined || state.sessions[id]?.member !== undefined || its?.learning === true || its?.titleBy === 'schedule' || its?.last?.by === 'schedule') return;
+  const next = mode === 'trust' && state.defaults.mode !== 'trust' ? 'ask' : mode;
+  set({ defaults: { ...state.defaults, modes: { ...state.defaults.modes, [project]: next } } });
+  saveNow();
+}
+/** How often a permission was chosen for all new sessions: one chosen in a session before that, and taken after it, is not its project's. */
+let forAll = 0;
+/** What was kept for a project's folder by a path it had before is its own. */
+function keepMoved(project: string, formerly: readonly string[] = []): void {
+  const { modes = {}, ...defaults } = state.defaults;
+  const from = modes[project] === undefined ? formerly.find((path) => modes[path] !== undefined) : undefined;
+  if (from === undefined) return;
+  const { [from]: its, ...others } = modes;
+  set({ defaults: { ...defaults, modes: { ...others, [project]: its! } } });
+}
+/** The permission a new session is to have: one chosen in it stays; that of another it is to be like; else what new ones of its project begin in. */
+function modeOfNew({ lines, mode }: { readonly lines: readonly Line[]; readonly mode: Mode }, like?: SessionState): Mode {
+  if (lines.some((line) => line.kind === 'set' && line.what === 'permission')) return mode;
+  const head = lines.find((line) => line.kind === 'session');
+  return like?.mode ?? (head?.kind === 'session' ? state.defaults.modes?.[projectOf(head)] : undefined) ?? state.defaults.mode;
+}
+
 // ---------- talking to the host
 
 const client = connectClient({
@@ -557,15 +589,16 @@ async function take(id: string, answer: Response): Promise<string | undefined> {
     set({ ...(gone ? { tabs: state.tabs.filter((tab) => tab !== id) } : {}), ...(state.active === id && (gone || state.sessions[id] === undefined) ? { active: BENCH } : {}) });
     return error;
   }
-  set({ sessions: { ...state.sessions, [id]: fromOpen(answer, state.sessions[id]?.unread ?? false) } });
-  // What is known of it besides its record may be from before the service came back.
-  if (state.members[id] !== undefined) void actions.refreshMembers(id);
-  for (const listener of whenRead) listener(id);
   // Nothing was done in it yet (a conversation brought in, a new one left as it was): it begins as a new one does. One
   // carried on from another session goes on with what that one had.
   const head = answer.lines[0];
   const carriedOn = head?.kind === 'session' && head.from != null && 'session' in head.from;
-  if (!answer.running && !carriedOn && !answer.lines.some((line) => line.kind === 'turn-start')) await asNew(id, answer);
+  const begins = !answer.running && !carriedOn && !answer.lines.some((line) => line.kind === 'turn-start');
+  set({ sessions: { ...state.sessions, [id]: { ...fromOpen(answer, state.sessions[id]?.unread ?? false), ...(begins ? { mode: modeOfNew(answer) } : {}) } } });
+  // What is known of it besides its record may be from before the service came back.
+  if (state.members[id] !== undefined) void actions.refreshMembers(id);
+  for (const listener of whenRead) listener(id);
+  if (begins) await asNew(id, answer);
   return undefined;
 }
 
@@ -578,24 +611,45 @@ async function openNew(project: string): Promise<Extract<Response, { lines: unkn
   }
   // By the folder's own name, as the record has it: a link to it is the same project.
   const head = answer.lines[0];
-  remember(head?.kind === 'session' ? projectOf(head) : project);
+  const its = head?.kind === 'session' ? projectOf(head) : project;
+  remember(its);
+  keepMoved(its, answer.formerly);
   return answer;
 }
 
 /**
  * What new sessions start with, where it is not what the session has and no one chose that in it; `like` another
  * session, what that one has. Sent all at once, before anything can be pressed in it: what the person chooses comes
- * after it, and holds.
+ * after it, and holds. Its permission is shown from the first moment as it is to be (`modeOfNew`); not taken, it is as
+ * the service has it.
  */
-async function asNew(id: string, answer: { readonly lines: readonly Line[]; readonly mode: Mode; readonly model: string; readonly thinking?: Thinking | undefined }, like?: SessionState): Promise<void> {
+async function asNew(id: string, answer: { readonly lines: readonly Line[]; readonly mode: Mode; readonly model: string; readonly thinking?: Thinking | undefined }, like?: SessionState, mode = modeOfNew(answer, like)): Promise<void> {
   const chosen = new Set(answer.lines.flatMap((line) => (line.kind === 'set' ? [line.what] : [])));
   const { gone } = modelIn(state, like?.id ?? id);
-  const { thinking, mode } = like ?? state.defaults;
+  const { thinking } = like ?? state.defaults;
   await Promise.all([
-    like !== undefined && !gone && modelName(like.model) !== modelName(answer.model) ? actions.choose('model', modelName(like.model), id) : undefined,
-    !chosen.has('model') && !gone && (like === undefined ? thinking !== undefined : thinking !== answer.thinking) ? actions.choose('thinking', thinking ?? null, id) : undefined,
-    !chosen.has('permission') && mode !== answer.mode ? actions.choose('mode', mode, id) : undefined,
+    like !== undefined && !gone && modelName(like.model) !== modelName(answer.model) ? put('model', modelName(like.model), id) : undefined,
+    !chosen.has('model') && !gone && (like === undefined ? thinking !== undefined : thinking !== answer.thinking) ? put('thinking', thinking ?? null, id) : undefined,
+    mode !== answer.mode ? put('mode', mode, id).then((took) => took || patchSession(id, { mode: answer.mode })) : undefined,
   ]);
+}
+
+/** One of the three choices put to a session; false, and it is said why, where it was not taken. */
+async function put(pick: Pick, value: string | null, session: string): Promise<boolean> {
+  const answer =
+    pick === 'model'
+      ? await askOf({ kind: 'model', session, name: value ?? '' })
+      : pick === 'thinking'
+        ? await askOf({ kind: 'thinking', session, level: value as Thinking | null })
+        : await askOf({ kind: 'mode', session, mode: value as Mode });
+  const problem = failure(answer);
+  if (problem !== undefined) {
+    fail(inSession(pick === 'model' ? t('未能切换模型') : pick === 'thinking' ? t('未能更改思考强度') : t('未能更改权限'), session), problem);
+    return false;
+  }
+  const model = state.settings?.models[value ?? ''];
+  patchSession(session, pick === 'model' ? { model: `${value ?? ''} (${model?.model ?? ''})`, ...('window' in answer ? { window: answer.window } : {}) } : pick === 'thinking' ? { thinking: (value ?? undefined) as Thinking | undefined } : { mode: value as Mode });
+  return true;
 }
 
 /** Areas that ask the host for something of their own once connected, and again after it came back. */
@@ -822,7 +876,7 @@ export const actions = {
     if (!behind && (from !== undefined || typedIn(BENCH))) takeOver(from ?? BENCH, id);
     if (!behind) going += 1;
     const open = state.panels[state.active];
-    const sessions = { ...state.sessions, [id]: fromOpen(answer) };
+    const sessions = { ...state.sessions, [id]: { ...fromOpen(answer), mode: modeOfNew(answer, like) } };
     set({ sessions, tabs: withTab(id, undefined, sessions), ...(behind ? {} : { ...front(id), panels: { ...state.panels, [state.active]: open === undefined || !wide(open.tool) ? open : open.under } }) });
     await asNew(id, answer, like);
     return id;
@@ -849,7 +903,7 @@ export const actions = {
     const why = answer.mode === mode ? undefined : failure(await ask({ kind: 'mode', session: id, mode }));
     fail(t('未能更改权限'), why);
     // The permission is its own; how hard it thinks is as in any new one.
-    if (why === undefined) await asNew(id, { ...answer, mode: state.defaults.mode });
+    if (why === undefined) await asNew(id, answer, undefined, answer.mode);
     const apart = why !== undefined || server === undefined ? undefined : failure(await ask({ kind: 'session-servers', session: id, join: server, only: true }));
     fail(t('未能接入服务器'), apart);
     const said = why === undefined && apart === undefined && (await actions.send(text, [], id));
@@ -1017,25 +1071,20 @@ export const actions = {
   /**
    * The three choices in the input: for the session in front, or (on the workbench) for new sessions, whose model is the
    * settings' default. A model chosen
-   * closes its menu; a level or a permission leaves it open, so the slide to the new place can be seen.
+   * closes its menu; a level or a permission leaves it open, so the slide to the new place can be seen. A permission
+   * chosen in a session is its project's from then on (`keepMode`), until one is chosen for all new sessions.
    */
   async choose(pick: Pick, value: string | null, session: string = state.active): Promise<void> {
     if (pick === 'model') set({ pop: undefined });
     if (session === BENCH && pick === 'model') return fail(t('未能切换模型'), await setDefaultModel(value ?? ''));
     if (session === BENCH) {
-      set({ defaults: { ...state.defaults, ...(pick === 'thinking' ? { thinking: (value ?? undefined) as Thinking | undefined } : { mode: value as Mode }) } });
+      const { modes, ...defaults } = state.defaults;
+      if (pick === 'mode') forAll += 1;
+      set({ defaults: pick === 'thinking' ? { ...state.defaults, thinking: (value ?? undefined) as Thinking | undefined } : { ...defaults, mode: value as Mode } });
       return;
     }
-    const answer =
-      pick === 'model'
-        ? await askOf({ kind: 'model', session, name: value ?? '' })
-        : pick === 'thinking'
-          ? await askOf({ kind: 'thinking', session, level: value as Thinking | null })
-          : await askOf({ kind: 'mode', session, mode: value as Mode });
-    const problem = failure(answer);
-    if (problem !== undefined) return fail(inSession(pick === 'model' ? t('未能切换模型') : pick === 'thinking' ? t('未能更改思考强度') : t('未能更改权限'), session), problem);
-    const model = state.settings?.models[value ?? ''];
-    patchSession(session, pick === 'model' ? { model: `${value ?? ''} (${model?.model ?? ''})`, ...('window' in answer ? { window: answer.window } : {}) } : pick === 'thinking' ? { thinking: (value ?? undefined) as Thinking | undefined } : { mode: value as Mode });
+    const before = forAll;
+    if ((await put(pick, value, session)) && pick === 'mode' && before === forAll) keepMode(session, value as Mode);
   },
 
   /** Sets a session's goal with its budget, the one in front unless another is named; begun at once, or when the turn running now ends. `auto`: worked on in `ask` where the session is `careful`, which it goes back to after. `check`: a command that passes when it is reached. */

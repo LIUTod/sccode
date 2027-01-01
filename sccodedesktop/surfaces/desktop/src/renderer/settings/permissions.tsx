@@ -1,5 +1,5 @@
 /**
- * 权限: the tier new sessions start in, what was allowed for the sessions open now, and the person's rules:
+ * 权限: the tier new sessions start in where none was chosen in a session of their project, what was allowed for the sessions open now, and the person's rules:
  * what need not be asked again, and what is never done. One taken away can be put back; one added by hand is checked by the host before it is kept.
  */
 
@@ -31,7 +31,7 @@ export const permissionControls = {
     const mode = useStore((state) => state.defaults.mode);
     const shutIn = useShutIn();
     return (
-      <Row id="mode" query={query ?? ''} note={query === undefined ? t('可在每个会话的输入框中更改') : modeNote(mode, shutIn)}>
+      <Row id="mode" query={query ?? ''} note={query === undefined ? t('在会话输入框中的更改用于该项目的新会话，「完全放行」除外') : modeNote(mode, shutIn)}>
         <Segmented<Mode> label={t('权限模式')} options={TIERS.map((tier) => ({ value: tier, name: t(MODES[tier].name) }))} value={mode} onChange={(next) => void actions.choose('mode', next, BENCH)} />
       </Row>
     );

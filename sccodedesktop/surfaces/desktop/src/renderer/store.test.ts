@@ -456,6 +456,138 @@ describe('the model', () => {
   });
 });
 
+describe('the permission new sessions begin in', () => {
+  let made = 0;
+  /** Opened with this default; the service opens new ones in `ask`, and says what was asked of it. */
+  const began = async (mode: string, more: object = {}) => {
+    kept.set('sccode.window', JSON.stringify({ tabs: [], used: [], defaults: { mode, ...more } }));
+    return window();
+  };
+  const window = async () => {
+    vi.resetModules();
+    const store = await import('./store.ts');
+    const port = attach();
+    await answers(port);
+    /** A new session of a project: what its permission shows as it comes to the front, and what it has when all was answered. */
+    const fresh = async (project: string, head: object = {}, more: object = {}): Promise<{ readonly id: string; readonly shown: readonly unknown[]; readonly told: readonly unknown[] }> => {
+      const id = `${project}#${String((made += 1))}`;
+      const shown: unknown[] = [];
+      const told: unknown[] = [];
+      const off = store.subscribe(() => ((its) => its !== undefined && shown.at(-1) !== its.mode && shown.push(its.mode))(store.getState().sessions[id]));
+      const begun = store.actions.newSession(project);
+      await answers(port, { said: { open: { session: id, lines: [{ line: 0, at: '2026-01-01T00:00:00Z', kind: 'session', project, from: null, ...head }], running: false, mode: 'ask', model: 'main (m)', window: 1000, ...more } }, wrong: (one) => void (one.kind === 'mode' && told.push((one as unknown as { mode: string }).mode)) });
+      await begun;
+      off();
+      return { id, shown, told };
+    };
+    const press = async (mode: string, session?: string, wrong?: string): Promise<void> => {
+      const pressed = store.actions.choose('mode', mode, session);
+      await answers(port, { wrong: () => wrong });
+      await pressed;
+    };
+    const begins = async (project: string, head?: object, more?: object): Promise<unknown> => (await fresh(project, head, more)).shown;
+    return { ...store, port, fresh, press, begins };
+  };
+
+  it('is what the person last chose in a session of that project, from the first moment it is seen; another project’s is the default; kept as the window is opened again', async () => {
+    const { press, fresh, begins } = await began('careful');
+    expect(await fresh('/work')).toMatchObject({ shown: ['careful'], told: ['careful'] });
+    await press('ask');
+    expect(await fresh('/work')).toMatchObject({ shown: ['ask'], told: [] });
+    expect(await begins('/other')).toEqual(['careful']);
+    // To and fro: the last holds.
+    const one = (await fresh('/work')).id;
+    await Promise.all(['careful', 'ask', 'careful', 'ask', 'careful', 'ask'].map((mode) => press(mode, one)));
+    expect(await begins('/work')).toEqual(['ask']);
+    // Written down at the press: a window gone the next moment has it.
+    const again = await window();
+    expect(await again.begins('/work')).toEqual(['ask']);
+    expect(await again.begins('/other')).toEqual(['careful']);
+  });
+
+  it('full access is for that session alone: the next begins in the tier before it, unless full access is the default', async () => {
+    const { press, begins } = await began('careful');
+    await begins('/work');
+    await press('trust');
+    expect(await begins('/work')).toEqual(['ask']);
+    const open = await began('trust');
+    await open.begins('/work');
+    await open.press('careful');
+    expect(await open.begins('/work')).toEqual(['careful']);
+    await open.press('trust');
+    expect(await open.begins('/work')).toEqual(['trust']);
+  });
+
+  it('a default chosen later holds for every project', async () => {
+    const { actions, port, press, begins, BENCH } = await began('careful');
+    await begins('/work');
+    await press('ask');
+    await press('trust', BENCH);
+    expect(await begins('/work')).toEqual(['trust']);
+    await press('careful', BENCH);
+    expect(await begins('/work')).toEqual(['careful']);
+    // And what is chosen in a session after that, for its project again.
+    await press('ask');
+    expect([await begins('/work'), await begins('/other')]).toEqual([['ask'], ['careful']]);
+    // Also where the service takes the one of a session only after it.
+    const pressed = actions.choose('mode', 'ask');
+    await press('careful', BENCH);
+    await answers(port);
+    await pressed;
+    expect(await begins('/work')).toEqual(['careful']);
+  });
+
+  it('what the program sets, what was not taken, and what is chosen for a scheduled run, where sccode learns and in a member’s are not the person’s choice for the project', async () => {
+    const { actions, port, fresh, press, begins, getState } = await began('careful');
+    const { id } = await fresh('/work');
+    await press('ask', id, 'the disk is full');
+    expect(getState().sessions[id]?.mode).toBe('careful');
+    const goal = actions.setGoal('Green.', {}, true, id);
+    await answers(port, { said: { goal: { goal: {}, mode: 'ask' } } });
+    await goal;
+    expect(getState().sessions[id]?.mode).toBe('ask');
+    port.give({ notice: 'fact', session: id, line: { line: 1, at: '2026-01-01T00:00:01Z', kind: 'set', what: 'permission', to: 'ask', by: 'app' } });
+    const apart = actions.beginApart('/work', 'Look.', 'ask');
+    await answers(port, { said: { open: { session: 'apart', lines: [{ line: 0, at: '2026-01-01T00:00:00Z', kind: 'session', project: '/work', from: null }], mode: 'careful' } } });
+    await apart;
+    const summary = { project: '/work', title: 'x', updated: '2026-01-01T00:00:00Z', running: false, turn: 1 };
+    for (const [run, more] of [['nightly', { titleBy: 'schedule' }], ['renamed', { titleBy: 'person', last: { n: 1, by: 'schedule', state: 'done', at: '2026-01-01T00:00:00Z' } }], ['learns', { learning: true }]] as const) {
+      port.give({ notice: 'listed', session: run, summary: { id: run, ...summary, ...more } });
+      await press('ask', run);
+    }
+    const member = actions.open('member');
+    await answers(port, { said: { open: { session: 'member', member: { lead: id, name: 'api' } } } });
+    await member;
+    await press('ask', 'member');
+    expect(await begins('/work')).toEqual(['careful']);
+  });
+
+  it('one the service does not take is not shown as if it had been', async () => {
+    const { actions, port, getState } = await began('careful');
+    const begun = actions.newSession('/work');
+    await answers(port, { said: { open: { session: 'new', lines: [{ line: 0, at: '2026-01-01T00:00:00Z', kind: 'session', project: '/work', from: null }], mode: 'ask' } }, wrong: ({ kind }) => (kind === 'mode' ? 'the disk is full' : undefined) });
+    await begun;
+    expect(getState().sessions['new']?.mode).toBe('ask');
+    expect(getState().problem).toMatchObject({ what: '未能更改权限' });
+  });
+
+  it('a copy made for a session is its project’s; a folder renamed since keeps its own; a session chosen on the workbench counts like one in a tab', async () => {
+    const { begins, press, port, getState } = await began('careful');
+    await begins('/home/.sccode/copies/work-1', { copy: { of: '/work', branch: 'b', base: 'c' } });
+    await press('ask');
+    expect(await begins('/work')).toEqual(['ask']);
+    expect(await begins('/home/.sccode/copies/work-2', { copy: { of: '/work', branch: 'b2', base: 'c' } })).toEqual(['ask']);
+    expect(await begins('/store', {}, { formerly: ['/shop', '/work'] })).toEqual(['ask']);
+    expect(getState().defaults.modes).toEqual({ '/store': 'ask' });
+    // One chosen by the new path holds, also where it is the default.
+    await press('careful');
+    expect(await begins('/store', {}, { formerly: ['/shop', '/work'] })).toEqual(['careful']);
+    port.give({ notice: 'listed', session: 'listed', summary: { id: 'listed', project: '/far', title: 'x', updated: '2026-01-01T00:00:00Z', running: false, turn: 1 } });
+    await press('ask', 'listed');
+    expect(await begins('/far')).toEqual(['ask']);
+  });
+});
+
 describe('questions of the model', () => {
   const put = (question: number, more: object = {}): object => ({ notice: 'question', question, session: 'a', kind: 'answer', text: `question ${String(question)}`, ...more });
 

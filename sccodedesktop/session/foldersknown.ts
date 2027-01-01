@@ -42,5 +42,7 @@ export function identity(path: string): string | undefined {
 
 /** The paths a project's folder had before the one it has. */
 export const formerly = (home: Home, project: string): readonly string[] => known(home)[project]?.was ?? [];
+/** Those of them no other project has now: what someone keeps by one of these is about this one still. */
+export const formerlyAlone = (home: Home, project: string): readonly string[] => ((all) => (all[project]?.was ?? []).filter((path) => all[path] === undefined))(known(home));
 /** Where the folder that had this path is now; the path itself while it is there, or when nothing else is known. */
 export const nowAt = (home: Home, path: string): string => (existsSync(path) ? path : (Object.entries(known(home)).find(([, folder]) => folder.was?.includes(path) === true)?.[0] ?? path));

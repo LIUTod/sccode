@@ -38,6 +38,7 @@ import { machineHere } from './machine.ts';
 import { hostedSearch } from './hosted.ts';
 import { looksByItself, meant } from './meant.ts';
 import { copyAt, lastNote } from './copies.ts';
+import { formerlyAlone } from './foldersknown.ts';
 import { knowFolder } from './moved.ts';
 import { repositoriesThere } from './farrepository.ts';
 import { programsOf } from './programs.ts';
@@ -1381,7 +1382,8 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             const carried = carriedOf(all);
             const its = request.had === undefined || request.had > all.length ? { lines: all } : { lines: all.slice(request.had), had: request.had };
             const beside = session.folders();
-            return { id, ok: true, session: session.id, ...its, running: session.running, mode: session.mode(), model, window: session.window(), ...(thinking === undefined ? {} : { thinking }), ...(carried.length === 0 ? {} : { carried }), ...(beside.length === 0 ? {} : { folders: beside }), ...((its) => (its.length === 0 ? {} : { servers: its }))(session.servers().filter((name) => servers.one(name) !== undefined)), ...(session.spoken().length === 0 ? {} : { spoken: session.spoken() }), ...(session.unsaved() === undefined ? {} : { unsaved: session.unsaved()! }), ...(session.goalNext() === undefined ? {} : { goalNext: session.goalNext()! }), ...soFar(session.id) };
+            const formerly = request.session !== undefined || all[0]?.kind !== 'session' ? [] : formerlyAlone(home, belongsTo(all[0]));
+            return { id, ok: true, session: session.id, ...its, ...(formerly.length === 0 ? {} : { formerly }), running: session.running, mode: session.mode(), model, window: session.window(), ...(thinking === undefined ? {} : { thinking }), ...(carried.length === 0 ? {} : { carried }), ...(beside.length === 0 ? {} : { folders: beside }), ...((its) => (its.length === 0 ? {} : { servers: its }))(session.servers().filter((name) => servers.one(name) !== undefined)), ...(session.spoken().length === 0 ? {} : { spoken: session.spoken() }), ...(session.unsaved() === undefined ? {} : { unsaved: session.unsaved()! }), ...(session.goalNext() === undefined ? {} : { goalNext: session.goalNext()! }), ...soFar(session.id) };
           }
           case 'record': {
             const folder = sessionFolder(home, request.session);

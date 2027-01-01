@@ -23,6 +23,8 @@ export async function run(): Promise<void> {
   // One area that breaks does not take the others with it.
   const through = async (name: string): Promise<void> => {
     try {
+      // What is chosen in a session is its project's from then on: each area begins as if none had been.
+      await actions.choose('mode', getState().defaults.mode, BENCH);
       await AREA_WALKS[name]?.run(walk);
     } catch (error) {
       failed(name, error instanceof Error ? (error.stack ?? error.message) : String(error));

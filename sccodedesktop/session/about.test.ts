@@ -71,6 +71,7 @@ describe('what sccode tells of itself', () => {
 
   it.each([
     ['work', 'when something goes to the background, and by whom', /waited 2 minutes for, a command, Python or a member, .* by itself; with 「转到后台 \/ Move to background」 the person/],
+    ['modes', 'what a new session begins in', /has what they last chose in a session of its project, 「自动 \/ Auto」 where that was 「完全放行 \/ Full access」; else the one for new sessions in 「设置 \/ Settings」, which is 「默认 \/ Default」 until they choose/],
     ['tasks', 'when the next turn of a goal begins', /at once, unless .* 30 minutes at most\. .* after 5 to 30 minutes\./],
     ['tasks', 'what has one that stands still go on', /with \/goal\. An answer in the conversation alone does not move it\./],
     ['conversation', 'what an export has, and what is taken out of it', /what did not get done\. Keys, .* some may be missed; e-mail addresses stay\./],

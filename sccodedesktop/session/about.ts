@@ -139,7 +139,7 @@ export const TOPICS: readonly Topic[] = [
     name: 'modes',
     says: 'what asks the person first, the four modes, rules, what no mode opens',
     lines: ({ mode }) => [
-      `The mode now is 「${MODE_NAMES[mode()]}」. Only the person changes it: 「权限 / Permission」 beside the input or /permissions, at once; for new sessions in 「设置 / Settings」. Without a choice of theirs one begun in the window is in 「${MODE_NAMES.careful}」.`,
+      `The mode now is 「${MODE_NAMES[mode()]}」. Only the person changes it: 「权限 / Permission」 beside the input or /permissions, at once. One begun in the window has what they last chose in a session of its project, 「${MODE_NAMES.ask}」 where that was 「${MODE_NAMES.trust}」; else the one for new sessions in 「设置 / Settings」, which is 「${MODE_NAMES.careful}」 until they choose, and chosen there is for every project.`,
       `「${MODE_NAMES.careful}」: every change, command, act on a page, line typed into a program and address reached asks first, unless a rule of theirs answers. Reading files does not, nor, where the system shuts commands in, do commands that only look.`,
       `「${MODE_NAMES.ask}」: work in the project does not ask, nor does looking at what is beyond this computer. What writes outside the project, runs outside the system's lock, changes something beyond this computer (a push, another machine, an MCP server) or is set up to run later does.`,
       `「${MODE_NAMES.trust}」: nothing asks but a project's own MCP servers and a server of the person's, the first time.`,
