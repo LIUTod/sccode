@@ -2559,6 +2559,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       if (wroteNone.size === 0) notBefore = 0;
       // An undo the person asked for before these words is done first: the turn goes on from where it leaves things.
       await undoing;
+      browser.turn(true);
       // The library's channel is open before the first command can want it.
       await opening;
       settle();
@@ -2644,6 +2645,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         takeUp();
         if (servicesWait) services.restart();
         servicesWait = false;
+        browser.turn(false);
       }
       const its = writer.lines().slice(from);
       /** It broke at the record, not beside it, as where a command of the person's could not be written: what is missing there is told, and nothing follows by itself, as it would meet the same. */
@@ -3094,6 +3096,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         budgetShown = 100;
         // What went badly under a seed or with a skill on trial counts at once: the session opened next is not to begin under it.
         await quietly(judgeSkills(setup.home, history, now).then(() => judgeTrial(setup.home, history, now)));
+        browser.browsing.filesMoved();
         return undone;
       } finally {
         done();
@@ -3111,6 +3114,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         const { changed, part, ...said } = await takingBack(files)(what);
         if (changed.length === 0) return said;
         write({ kind: 'restore', by: 'person', changed, ...(part === undefined ? {} : { part }) });
+        browser.browsing.filesMoved();
         return { ...said, line: writer.lines().at(-1)!.line };
       } finally {
         done();
@@ -3125,6 +3129,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         await before;
         const result = await editing(files, what);
         if (result.change !== undefined) session.edited(result.change);
+        browser.browsing.filesMoved();
         return result;
       } finally {
         done();

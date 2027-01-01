@@ -51,6 +51,8 @@ export interface PageView {
   /** What it asks and waits for. */
   readonly dialog?: Dialog;
   readonly files?: { readonly several: boolean };
+  /** Its files have changed since it was loaded, and it was not loaded again: something was put in on it (`entered`), or its own file is gone. */
+  readonly behind?: 'entered' | 'gone';
   /** It asks for proof that a person is there, and an agent met it. */
   readonly proof?: true;
   /** It wants a user name and password (HTTP authentication): the site that does. */
@@ -193,6 +195,8 @@ interface Entry {
   /** When an agent last did something on it, and when the person's hands last did; 0: never. */
   worked: number;
   handled: number;
+  /** Which of its documents the person's hands were on last. */
+  handledOn?: number;
   /** Its first address is on its way: whether it is kept is decided by whoever opened it. */
   opening: boolean;
   /** It asked for proof that a person is there, or does now. */
@@ -282,6 +286,8 @@ export class Browsing implements Owner, Keeper {
   #counted = 0;
   readonly #downloads = new Map<string, FileView & { readonly agent: Agent | undefined; readonly told: boolean }>();
   #working: { page: number; now: number } | undefined;
+  /** The agents a turn of which runs. */
+  readonly #atWork = new Set<Agent>();
   #telling: NodeJS.Timeout | undefined;
   #sleep: NodeJS.Timeout | undefined;
   #frame = 0;
@@ -318,6 +324,7 @@ export class Browsing implements Owner, Keeper {
   leave(agent: Agent): void {
     for (const [number, entry] of this.#entries) if (entry.by === agent) this.close(number);
     this.#agents.delete(agent);
+    this.#atWork.delete(agent);
   }
   get #lead(): Agent | undefined {
     return [...this.#agents].find((agent) => agent.name === undefined);
@@ -704,6 +711,35 @@ export class Browsing implements Owner, Keeper {
     if (by.news.length > NEWS) by.news.shift();
   }
 
+  // ---------- pages loaded from files of this computer
+
+  /** A turn of an agent's begins, or is over: what it changed by then is what its pages are to show. */
+  atWork(agent: Agent, on: boolean): void {
+    if (on) this.#atWork.add(agent);
+    else {
+      this.#atWork.delete(agent);
+      this.filesMoved();
+    }
+  }
+  /**
+   * Files of this computer may be others than pages were loaded from: those pages are loaded again, each once, where
+   * they were scrolled to. Not while the session's agent is at work, which changes one file after another; not the pages
+   * of a member at work; and none while they are in the person's hands. Nothing is watched: this is asked when a turn is
+   * over, when files were put back, and when someone begins to look.
+   */
+  filesMoved(): void {
+    for (const entry of this.#entries.values()) {
+      const { page } = entry;
+      const { number } = page;
+      const its = (): Agent[] => [...this.#agents].filter((agent) => agent.recent.includes(number));
+      const may = (): boolean => this.#held === undefined && ![...this.#atWork].some((agent) => agent.name === undefined || agent.recent.includes(number)) && !this.#steps.some((step) => step.state === 'running' && step.page === number);
+      if (!may()) continue;
+      void page.follow(may, () => entry.handledOn === page.document).then((again) => {
+        if (again) for (const agent of its()) this.#news(agent, `Page ${String(number)} was loaded again: its files had changed.`);
+      });
+    }
+  }
+
   // ---------- which page is in front
 
   /** Whether the front follows what this one does: the session's own agent's doings; a member's stay in the background. */
@@ -812,6 +848,7 @@ export class Browsing implements Owner, Keeper {
     }
     this.#cast();
     this.#changed();
+    this.filesMoved();
   }
   /** That the person had the pages, and where the one in front is now. */
   hadThem({ since, until }: Held): string {
@@ -951,6 +988,7 @@ export class Browsing implements Owner, Keeper {
     if (entry === undefined || (this.#held === undefined && this.#busy(entry))) return undefined;
     if (uses) {
       entry.handled = clock();
+      entry.handledOn = entry.page.document;
       if (number === this.#front.page) this.#front = use(this.#front, entry.handled);
       this.#did(number, 'used');
     }
@@ -1042,7 +1080,9 @@ export class Browsing implements Owner, Keeper {
       }
     }
     this.#cast();
-    if (comes) for (const number of this.#seen()) this.page(number)?.redraw();
+    if (!comes) return;
+    for (const number of this.#seen()) this.page(number)?.redraw();
+    this.filesMoved();
   }
   /** Nobody is there any more (the windows are gone). */
   unwatched(): void {
@@ -1217,6 +1257,7 @@ export class Browsing implements Owner, Keeper {
         used: new Date(used).toISOString(),
         ...(page.dialog === undefined ? {} : { dialog: page.dialog }),
         ...(page.chooser === undefined ? {} : { files: { several: page.chooser.several } }),
+        ...(page.behind === undefined ? {} : { behind: page.behind }),
         ...(proof === undefined || proof.end === 'on' || (proof.end !== undefined && (proof.part !== undefined || proof.document !== page.document)) ? {} : { proof: true as const }),
         ...(page.auth === undefined ? {} : { signIn: page.auth }),
       })),

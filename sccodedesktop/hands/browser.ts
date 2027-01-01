@@ -76,6 +76,8 @@ export interface BrowserHands {
   readonly hands: readonly Hand[];
   /** The session's pages. */
   readonly browsing: Browsing;
+  /** A turn of this agent's begins (true), or is over: pages loaded from files that changed meanwhile are loaded again then. */
+  turn(running: boolean): void;
   /** Closes this agent's pages; with its own session's, the browser ends with the last page. */
   close(): Promise<void>;
 }
@@ -1131,6 +1133,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
   return {
     hands,
     browsing,
+    turn: (running) => browsing.atWork(agent, running),
     async close() {
       if (setup.browsing === undefined) await browsing.end();
       else browsing.leave(agent);

@@ -118,6 +118,8 @@ export const words: Readonly<Record<string, string>> = {
   '手动操作中，{time} 起': 'Manual control since {time}',
   '交还': 'Hand back',
   '点击画面或「接手」后转为手动操作，Agent 暂停': 'Click the page or “Take over” for manual control; the agent pauses',
+  '文件已更改；页面中有未保存的内容，未重新加载': 'Files changed; not reloaded, as the page has unsaved input',
+  '文件已不存在，显示的是此前的内容': 'The file no longer exists; its earlier content is shown',
   '{n} 号页': 'Page {n}',
   '正在{what}': '{what}',
   '接手': 'Take over',

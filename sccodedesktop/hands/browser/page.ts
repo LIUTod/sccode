@@ -7,7 +7,7 @@
  * password, a script that never ends, a server that never replies) is a state of the page, told as it is.
  */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import type { Cdp, Params } from './cdp.ts';
@@ -148,6 +148,16 @@ const PNG_POINTS = 500_000;
 /** In how many moves the pointer goes from one place to another while it drags. */
 const DRAG_STEPS = 14;
 
+/** How a file of this computer stands, without reading it: another state of it says another thing. Empty: it is not there. */
+function stateOf(path: string): string {
+  try {
+    const { mtimeMs, size, ino } = statSync(path);
+    return [mtimeMs, size, ino].join(' ');
+  } catch {
+    return '';
+  }
+}
+
 /** Asked, and nothing came for so long (ms). */
 class Unanswered extends Error {
   constructor(ms: number) {
@@ -196,6 +206,11 @@ export class Page {
   /** What went wrong on it since that document was loaded. */
   readonly problems = new Problems((url, why) => this.#keeper.meant(url, why));
   layout: Layout = { ...VIEW, scale: 1 };
+  /**
+   * Files of this computer it was loaded from are others now, and it stays as it is: something was put in on it, or its
+   * own file is not there any more (`follow`).
+   */
+  behind: 'entered' | 'gone' | undefined;
 
   #loading = false;
   #ready = 0;
@@ -243,6 +258,9 @@ export class Page {
   #guarded = false;
   /** The last local file it asked for and did not get. */
   #refused: string | undefined;
+  /** The local files its document asked for, its own first, each as it stood when it first did; `#filesNext`: of one on its way. */
+  #files = new Map<string, string>();
+  #filesNext: Map<string, string> | undefined;
   /** A user name and password the person gave, for one asking. */
   #credentials: { readonly user: string; readonly password: string } | undefined;
 
@@ -354,6 +372,9 @@ export class Page {
         this.#within.clear();
         this.chooser = undefined;
         this.icon = undefined;
+        this.behind = undefined;
+        this.#files = this.#filesNext ?? new Map();
+        this.#filesNext = undefined;
         // A picture of the page before it was being taken: it never comes, and what stands here now is left as large as that was drawn.
         if (this.#taking !== undefined) {
           this.#lay();
@@ -498,16 +519,24 @@ export class Page {
         return;
       }
       case 'Fetch.requestPaused': {
-        const { requestId, request, frameId } = params as { requestId: string; request: { url: string; method: string }; frameId: string };
+        const { requestId, request, frameId, resourceType } = params as { requestId: string; request: { url: string; method: string }; frameId: string; resourceType: string };
         if (this.#asking === 'reload' && frameId === this.target) {
           this.#asking = request.method === 'POST' ? 'form' : 'address';
           this.#wake();
           if (this.#asking === 'form') return this.#tell('Fetch.failRequest', { requestId, errorReason: 'Aborted' }, session);
         }
-        if (request.url.startsWith('file:') && !this.#mayRead(request.url)) {
-          this.#refused = request.url;
-          this.#tell('Fetch.failRequest', { requestId, errorReason: 'AccessDenied' }, session);
-        } else this.#tell('Fetch.continueRequest', { requestId }, session);
+        if (request.url.startsWith('file:')) {
+          if (!this.#mayRead(request.url)) {
+            this.#refused = request.url;
+            return this.#tell('Fetch.failRequest', { requestId, errorReason: 'AccessDenied' }, session);
+          }
+          const path = fileURLToPath(new URL(request.url));
+          const state = stateOf(path);
+          if (resourceType === 'Document' && frameId === this.target) this.#filesNext = new Map([[path, state]]);
+          // That the next document has come may be told after the first files it asks for.
+          else for (const files of [this.#files, this.#filesNext]) if (files !== undefined && !files.has(path)) files.set(path, state);
+        }
+        this.#tell('Fetch.continueRequest', { requestId }, session);
         return;
       }
       case 'Fetch.authRequired': {
@@ -884,6 +913,69 @@ export class Page {
       if (this.#guarded) this.#guard(this.#session);
       else this.#tell('Fetch.disable');
     }
+  }
+
+  #following: Promise<boolean> | undefined;
+  /**
+   * Loads it again, scrolled where it was, when files of this computer it was loaded from have changed since; true when
+   * it did. `may`: whether nothing else is at it just then; `theirs`: what was put in on it is the person's, and not to
+   * be lost. One look comes after another: what changes while it loads is seen by the next. With none before it, it begins
+   * at once: whoever wants the page from now on waits for it.
+   */
+  follow(may: () => boolean, theirs: () => boolean): Promise<boolean> {
+    const look = (): Promise<boolean> => this.#follow(may, theirs).catch(() => false);
+    const now: Promise<boolean> = (this.#following === undefined ? look() : this.#following.then(look)).finally(() => {
+      if (this.#following === now) this.#following = undefined;
+    });
+    this.#following = now;
+    return now;
+  }
+  async #follow(may: () => boolean, theirs: () => boolean): Promise<boolean> {
+    // Let go of, it is loaded as its files are then when it is next wanted.
+    if (this.#away !== undefined) return false;
+    if (this.#returning !== undefined) await this.#returning;
+    const free = (): boolean => may() && !this.gone && this.#away === undefined && this.dialog === undefined && this.chooser === undefined && this.url.startsWith('file:');
+    if (!free()) return false;
+    let behind: Page['behind'];
+    if ([...this.#files].some(([path, state]) => stateOf(path) !== state)) {
+      const [own = ''] = this.#files.keys();
+      if (stateOf(own) === '') behind = this.error === undefined ? 'gone' : undefined;
+      else if (theirs() && (await this.#entered())) behind = 'entered';
+      else if (!free()) return false;
+      else {
+        const again = await this.#loadAgain();
+        if (again === 'loaded') return true;
+        if (again === 'stays') behind = 'entered';
+      }
+    }
+    if (behind !== this.behind) {
+      this.behind = behind;
+      this.#keeper.changed(this);
+    }
+    return false;
+  }
+  /** Whether something was put in on it, or in a frame of it, since it was loaded. */
+  async #entered(): Promise<boolean> {
+    const said = await Promise.all([...this.#worlds.keys()].map((frame) => this.#ask(frame, 'sccode.holds()', 3000).catch(() => false)));
+    return said.includes('entered');
+  }
+  /** Whoever wants it meanwhile waits for it (`here`). One that asks not to be left stays, and no one is asked about it. */
+  #loadAgain(): Promise<'loaded' | 'stays' | 'unanswered'> {
+    const load = async (): Promise<'loaded' | 'stays' | 'unanswered'> => {
+      const { document } = this;
+      const loaded = (): boolean => this.document !== document;
+      this.#leaving = true;
+      this.#tell('Page.reload');
+      await this.until(() => loaded() || !this.#leaving || this.gone, LOAD_MS);
+      const stays = !this.#leaving;
+      this.#leaving = false;
+      if (!loaded()) return stays ? 'stays' : 'unanswered';
+      await this.settle();
+      return 'loaded';
+    };
+    const now = load();
+    this.#returning = now.then(() => undefined, () => undefined).finally(() => (this.#returning = undefined));
+    return now;
   }
   /** It is being loaded again, and how the browser asks for it is looked at first: not known yet, by an address, or by sending a form. */
   #asking: 'reload' | 'address' | 'form' | undefined;
@@ -1347,7 +1439,7 @@ export class Page {
    * forward to, or a page that asks not to be left.
    */
   async letGo(): Promise<boolean> {
-    const wanted = (): boolean => this.#awake !== false || this.gone || this.#loading || this.dialog !== undefined || this.chooser !== undefined;
+    const wanted = (): boolean => this.#awake !== false || this.#returning !== undefined || this.gone || this.#loading || this.dialog !== undefined || this.chooser !== undefined;
     if (wanted() || !this.#came || this.#away !== undefined || this.error !== undefined || !/^(?:https?|file):/.test(this.url)) return false;
     const { currentIndex, entries } = (await this.#reply(this.#cdp.send('Page.getNavigationHistory', {}, this.#session), ANSWER_MS)) as { currentIndex: number; entries: { id: number; url: string; transitionType?: string }[] };
     const here = entries[currentIndex];

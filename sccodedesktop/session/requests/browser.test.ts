@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { real, type BrowserView, type Confinement } from '@sccode/hands';
+import { hashOf, real, type BrowserView, type Confinement } from '@sccode/hands';
 import type { Line } from '@sccode/home/format';
 import type { Answer, Model, Request as ModelRequest } from '@sccode/kernel';
 
@@ -165,6 +165,39 @@ describe.skipIf(!works)('a page the person asks for', () => {
     expect((await view()).pages[0]!.unseen).toBe(true);
     const shown = (await lines()).flatMap((line) => (line.kind === 'result' && line.shown !== undefined ? [line.shown] : []));
     expect(shown).toEqual([1, 2].map(() => ({ page: 1, url: expect.stringMatching(/^file:.*\/one\.html$/) as unknown, title: 'One' })));
+  }, 120_000);
+});
+
+describe.skipIf(!works)('a page of the project, its files changed', () => {
+  it('shows what a turn made of them, what an undo and a redo put back, and what the person saved or took back themselves', async () => {
+    const page = (words: string): string => `<!doctype html><title>${words}</title><link rel="stylesheet" href="style.css"><h1>${words}</h1>`;
+    let during = '';
+    const its = await setup({ 'index.html': page('Lamps'), 'style.css': 'h1 { color: red }' }, async ({ messages }) => {
+      const answered = messages.filter((message) => message.role === 'tool').length;
+      const call = [{ tool: 'read', args: { path: 'index.html' } }, { tool: 'write', args: { path: 'index.html', content: page('Chairs') } }][answered];
+      if (call !== undefined) return { said: [], calls: [call], cost: {}, finish: 'calls' };
+      // It is still at work: the page is not touched under its hands.
+      await new Promise((done) => setTimeout(done, 300));
+      during = await title();
+      return said('Done.');
+    });
+    const { ask, session, view, open } = its;
+    const title = async (): Promise<string> => (await view()).pages[0]!.title;
+    const shows = (words: string): Promise<true> => until(async () => (await title()) === words);
+    await open('index.html');
+    await shows('Lamps');
+    await ask({ kind: 'send', session, text: 'Make them chairs.' });
+    await shows('Chairs');
+    expect(during).toBe('Lamps');
+    await ask({ kind: 'undo', session, to: 0 });
+    await shows('Lamps');
+    await ask({ kind: 'undo', session, to: 1 });
+    await shows('Chairs');
+    const { edited } = await ask<{ edited: { why?: string } }>({ kind: 'save-file', session, path: 'index.html', text: page('Tables'), was: hashOf(Buffer.from(page('Chairs'))) });
+    expect(edited.why).toBeUndefined();
+    await shows('Tables');
+    await ask({ kind: 'take-back', session, what: { path: 'index.html', to: 'before', force: true } });
+    await shows('Lamps');
   }, 120_000);
 });
 

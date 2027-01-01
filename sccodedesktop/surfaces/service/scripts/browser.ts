@@ -17,6 +17,10 @@ const BOOKING = `<!doctype html><html lang="zh"><meta charset="utf-8"><title>示
 /** A page the agent makes and shows. */
 const LIST = '<!doctype html><html lang="zh"><meta charset="utf-8"><title>商品清单</title><style>body{margin:0;padding:40px;font:15px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:#1c2430;background:#f5f7fa}li{padding:6px 0}</style><h1>商品清单</h1><ul><li>台灯 ¥129.00</li><li>书架 ¥499.00</li><li>地毯 ¥259.00</li></ul></html>';
 
+/** The same page as it is changed later: with a field at a place the walk knows, then with another title too. */
+const SEARCHED = LIST.replace('<title>商品清单', '<title>商品清单（可搜索）').replace('</h1>', '</h1><input aria-label="搜索商品" placeholder="搜索商品" style="position:absolute;left:240px;top:44px;width:280px;height:40px;padding:0 12px;border:1px solid #cfd7e2;border-radius:8px;font:inherit">').replace('</ul>', '<li>挂钟 ¥89.00</li></ul>');
+const RENAMED = SEARCHED.replace('<title>商品清单（可搜索）', '<title>家居清单').replace('<h1>商品清单', '<h1>家居清单');
+
 /** A site's check that a person is there, before its prices: its button is pressed by the walk's own mouse. Made up; its place is known. */
 const CHECK = '<!doctype html><html lang="zh"><meta charset="utf-8"><title>安全验证</title><style>*{box-sizing:border-box}body{margin:0;font:15px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:#1c2430;background:#f5f7fa}main{position:absolute;left:40px;top:40px;width:560px;height:260px;padding:28px;background:#fff;border:1px solid #e3e8ef;border-radius:12px}h1{margin:0 0 8px;font-size:22px}p{margin:0}a{position:absolute;left:28px;top:170px;width:200px;height:48px;display:grid;place-items:center;border:1px solid #cfd7e2;border-radius:8px;background:#fff;color:inherit;text-decoration:none}</style><main class="captcha"><h1>shop.example</h1><p>请完成人机验证后继续访问。</p><a href="price.html">确认</a></main></html>';
 const PRICES = '<!doctype html><html lang="zh"><meta charset="utf-8"><title>示例价格</title><style>body{margin:0;padding:40px;font:15px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:#1c2430;background:#f5f7fa}</style><h1>台灯</h1><p>售价 ¥129.00，有货。</p></html>';
@@ -46,6 +50,8 @@ export const script: Script = (request, kit) => {
     if (step === 2) return Promise.resolve(kit.call([command('show', { page: 1 })]));
     return kit.say('商品清单页已完成，包含三件商品和价格。');
   }
+  const changes = asked.includes('给商品清单页加上搜索框') ? SEARCHED : asked.includes('把商品清单页改名为家居清单') ? RENAMED : undefined;
+  if (changes !== undefined) return step === 0 ? Promise.resolve(kit.call([{ tool: 'write', args: { path: 'out/清单.html', content: changes } }])) : kit.say('商品清单页已更改。');
   if (asked.includes('再次展示商品清单页')) {
     return step === 0 ? Promise.resolve(kit.call([command('show', { page: 1 })])) : kit.say('商品清单页在浏览器最前。');
   }

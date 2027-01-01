@@ -211,7 +211,7 @@ export function BrowserWindow({ session: id }: { readonly session: string }) {
   if (view === undefined) return <div className="browser" />;
   if (view.browser === undefined) return <Nothing title={t('未找到可用的浏览器')} more={t('安装 Chrome、Edge、Chromium 或 Brave 后可在此使用')} />;
   const mine = shown?.own === true && view.held === undefined;
-  const its = shown === undefined || mine ? undefined : standing(view, shown, session);
+  const its = shown === undefined || (mine && shown.behind === undefined) ? undefined : standing(view, shown, session, mine);
   const other = <AtWork view={view} shown={shown?.page} onGo={choose} />;
   const steps = <Steps steps={view.steps} held={view.held !== undefined} several={view.pages.length > 1} deck={fills} />;
   return (
@@ -888,8 +888,8 @@ function SignIn({ page, session }: { readonly page: PageView; readonly session: 
 
 // ---------- what the agent does there
 
-/** Who has the pages, in words, and the key that hands them over; `insists`: the person has something to do. */
-function standing(view: BrowserView, page: PageView, session: string): { readonly said: ReactNode; readonly key: ReactNode; readonly insists: boolean } {
+/** Who has the pages, in words, and the key that hands them over; `insists`: the person has something to do. On a page of the person's own (`mine`): only that it is behind its files. */
+function standing(view: BrowserView, page: PageView, session: string, mine: boolean): { readonly said: ReactNode; readonly key: ReactNode; readonly insists: boolean } {
   if (view.held !== undefined)
     return {
       insists: true,
@@ -914,13 +914,13 @@ function standing(view: BrowserView, page: PageView, session: string): { readonl
         {page.proof === true ? (
           <span className="held-word">{t('网页要求人工验证，需接手完成')}</span>
         ) : doing === undefined ? (
-          <span className="time">{t('点击画面或「接手」后转为手动操作，Agent 暂停')}</span>
+          <span className="time">{page.behind === 'entered' ? t('文件已更改；页面中有未保存的内容，未重新加载') : page.behind === 'gone' ? t('文件已不存在，显示的是此前的内容') : t('点击画面或「接手」后转为手动操作，Agent 暂停')}</span>
         ) : (
           <span title={doing.ref}>{`${view.pages.length > 1 ? `${t('{n} 号页', { n: page.page })} · ` : ''}${t('正在{what}', { what: `${doing.what}${doing.name ?? ''}` })}`}</span>
         )}
       </span>
     ),
-    key: (
+    key: mine ? null : (
       <button type="button" className="btn primary small" data-act="take" onClick={() => void deed(session, { what: 'take' })}>
         {t('接手')}
       </button>

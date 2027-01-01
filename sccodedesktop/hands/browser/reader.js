@@ -888,8 +888,8 @@
       if (at?.matches?.('input,textarea') || at?.isContentEditable) typedIn.add(at);
       return at?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clip, bubbles: true, cancelable: true, composed: true })) ?? true;
     },
-    /** Whether something would be lost were it loaded again: what was put in here, or something heard that plays. */
-    holds: () => entered || [...document.querySelectorAll('audio,video')].some((one) => !one.paused && !one.ended && !one.muted),
+    /** What would be lost were it loaded again: what was put in here, or something heard that plays; else false. */
+    holds: () => (entered ? 'entered' : [...document.querySelectorAll('audio,video')].some((one) => !one.paused && !one.ended && !one.muted) && 'plays'),
     icon() {
       const link = [...document.querySelectorAll('link[rel~="icon"],link[rel="shortcut icon"],link[rel="apple-touch-icon"]')].find((one) => one.href !== '');
       return link?.href ?? (/^https?:$/.test(location.protocol) ? new URL('/favicon.ico', location.href).href : '');

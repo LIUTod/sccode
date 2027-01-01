@@ -157,6 +157,60 @@ async function asked({ step }: Walk): Promise<void> {
 }
 
 /**
+ * The page the agent made stands in the window while the agent changes its file: the window shows it anew once the turn is
+ * over, and as it was after an undo. With words the person put in on it, it stays, and the line under it says so.
+ */
+async function follows({ step }: Walk): Promise<void> {
+  await actions.newSession(bridge.selftestProject);
+  const session = getState().active;
+  const ask = async (what: string): Promise<void> => {
+    void actions.send(what);
+    await until(running, 5000);
+    await until(() => (approveAll(), !running()), 30_000);
+  };
+  await ask('制作商品清单页并展示');
+  click('.tools [data-tool="browser"]');
+  await until(() => drawn() && titleIs('商品清单'), 8000);
+  await ask('给商品清单页加上搜索框');
+  const anew = await titled('商品清单（可搜索）');
+  await until(() => front()?.state === 'ready' && drawn(), 5000);
+  await pause(300);
+  await step('brow-follow', [
+    ['brow-follow-anew', () => anew && !/文件已/.test(words('.bstatus'))],
+    ['brow-follow-told', () => view()?.pages.length === 1],
+  ]);
+  // The first press takes the pages and is not the page's; the next goes into the field.
+  await pressAt(300, 64);
+  await until(() => view()?.held !== undefined, 3000);
+  await pressAt(300, 64);
+  await type('lamp');
+  await pause(300);
+  click('[data-act="give-back"]');
+  await until(() => view()?.held === undefined, 3000);
+  await ask('把商品清单页改名为家居清单');
+  await until(() => front()?.behind === 'entered', 8000);
+  await pause(300);
+  const kept: [string, () => boolean][] = [['brow-follow-kept', () => titleIs('商品清单（可搜索）') && words('.bstatus').includes('文件已更改；页面中有未保存的内容，未重新加载')], ['brow-follow-in', inWindow]];
+  await step('brow-follow-stays', kept);
+  setPrefs({ theme: 'light' });
+  await until(() => matchMedia('(prefers-color-scheme: light)').matches, 3000);
+  await sizeTo(480);
+  await pause(300);
+  await step('brow-follow-narrow', kept);
+  await sizeTo();
+  setPrefs({ theme: 'system' });
+  click('.browser [data-act="reload"]');
+  const renamed = await titled('家居清单');
+  await step('brow-follow-reloaded', [['brow-follow-own-hand', () => renamed && front()?.behind === undefined && !/文件已/.test(words('.bstatus'))]]);
+  await actions.ask({ kind: 'undo', session, to: 1 });
+  const back = await titled('商品清单');
+  await pause(300);
+  await step('brow-follow-undone', [['brow-follow-as-before', () => back && drawn()]]);
+  press('Escape');
+  await until(() => !present('.panel.is-browser'), 3000);
+}
+
+/**
  * The agent makes a page and shows it while the browser window is closed: nothing opens by itself, its mark lights, and
  * the conversation offers it, on the file's own row and, shown again later, on one of its own. Closed since, it is opened anew.
  */
@@ -857,6 +911,17 @@ export const walk: AreaWalk = {
     'brow-under': '支付頁在訂單詳情下面',
     'brow-gone': '打不開的頁面劃掉並寫原因',
     'brow-split': '兩頁同時看',
+    'brow-follow': 'Agent 改了開著的網頁的文件：一輪結束後畫面換成新的',
+    'brow-follow-anew': '標題和內容是改後的，狀態行沒有別的話',
+    'brow-follow-told': '還是原來那一頁，沒有多開',
+    'brow-follow-stays': '人在頁上填了字以後文件又變了：不重新載入',
+    'brow-follow-kept': '頁面是原來的，狀態行寫明文件已更改、未重新載入',
+    'brow-follow-in': '沒有伸出窗口',
+    'brow-follow-narrow': '同上，淺色，窄窗口',
+    'brow-follow-reloaded': '人按了重新載入',
+    'brow-follow-own-hand': '是改後的頁，狀態行那句話沒有了',
+    'brow-follow-undone': '退回到第一輪',
+    'brow-follow-as-before': '畫面是第一輪的頁',
     'brow-two': '兩張畫面',
     'brow-elsewhere': '人看著 1 號，Agent 在別的頁：一行提示',
     'brow-elsewhere-said': '寫明在幾號頁、在做什麼',
@@ -883,6 +948,7 @@ export const walk: AreaWalk = {
     const { step, failed } = walk;
     await asked(walk);
     await shows(walk);
+    await follows(walk);
     await proves(walk);
     await pointing(walk);
     await agentPointer(walk);
