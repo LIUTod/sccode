@@ -199,11 +199,16 @@ export type Folded<R, B> = { readonly row: R } | { readonly line: readonly Part<
  * the person added, a question, a command of the person's) all of it is one line. `beside` rows (what is
  * noted of a step, members that go on) stand under that line. Fewer than two steps say more as they are, with all that
  * was thought around them where nothing was said between. Nothing is folded after the last words, nor in a turn in which
- * the model said none.
+ * the model said none. The last words are all the model said since it last did something: a summary that came with a note
+ * it kept, or with the to-do list marked done, is of them.
  */
 export function folded<R extends { readonly part?: Part<B> | undefined }, B>(rows: readonly R[], beside: (row: R) => boolean): readonly Folded<R, B>[] {
   let last = rows.findLastIndex((row) => row.part?.kind === 'words');
-  while (last > 0 && rows[last]!.part?.kind === 'words' && (rows[last]!.part as { readonly on?: boolean }).on === true) last -= 1;
+  for (let at = last - 1; at >= 0; at -= 1) {
+    const part = rows[at]!.part;
+    if (part === undefined || ('calls' in part && !part.calls.every(({ tool }) => tool === 'remember'))) break;
+    if (part.kind === 'words') last = at;
+  }
   const found: Folded<R, B>[] = [];
   let run: R[] = [];
   let from = 0;

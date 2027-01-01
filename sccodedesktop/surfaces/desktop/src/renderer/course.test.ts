@@ -103,6 +103,16 @@ describe('what is folded of a turn', () => {
     expect(seen(other('person'), row(words('w1')), row(steps('s1', ...two)), row(words('w2')), row(steps('s2', call('c', 'shell'))), row(words('end')), row(words('end/2', 0, true)))).toEqual(['person', '[w1 s1 w2 s2]', 'end', 'end/2']);
   });
 
+  it('leaves the whole of the answer open: words with no work after them but thinking and notes are of it', () => {
+    // A to-do list marked done with the summary is no row at all: between them there is nothing, or only thinking.
+    expect(seen(row(steps('s', ...two)), row(words('summary')), row(words('end')))).toEqual(['[s]', 'summary', 'end']);
+    expect(seen(row(words('w')), row(steps('s', ...two)), row(words('summary')), row(words('summary/2', 0, true)), row(thought('t')), row(words('end')))).toEqual(['[w s]', 'summary', 'summary/2', 't', 'end']);
+    expect(seen(row(steps('s', ...two)), row(words('summary')), row(steps('kept', call('k', 'remember'))), row(words('end')))).toEqual(['[s]', 'summary', 'kept', 'end']);
+    // What was done after words makes them words on the way, and so do words of the person's.
+    expect(seen(row(steps('s', ...two)), row(words('w')), row(steps('more', call('c', 'shell'), call('k', 'remember'))), row(words('end')))).toEqual(['[s w more]', 'end']);
+    expect(seen(row(steps('s', ...two)), row(words('w')), other('added'), row(words('end')))).toEqual(['[s w]', 'added', 'end']);
+  });
+
   it('leaves what is not the agent\'s work in its place, a line on each side of it', () => {
     expect(seen(row(steps('s1', ...two)), other('added'), row(words('w')), row(steps('s2', ...two)), row(words('end')))).toEqual(['[s1]', 'added', '[w s2]', 'end']);
   });
