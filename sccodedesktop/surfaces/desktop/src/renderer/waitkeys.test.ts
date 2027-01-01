@@ -53,8 +53,10 @@ it('with the list of names open over the words, Enter takes the name and is mark
     await hears('input', field);
     return field;
   };
-  await type('not here');
+  // Enter approves while the input is empty; with words in it, it sends them, and the send key says so.
   expect(kbds().some((one) => one.includes('Enter'))).toBe(true);
+  await type('not here');
+  expect(kbds().some((one) => one.includes('Enter'))).toBe(false);
   const field = await type('do as in @');
   const marked = kbds();
   await hears('keydown', field, { key: 'Enter', keyCode: 13 });
