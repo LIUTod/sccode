@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
 import type { Lock } from '../../../../hands/lock/lock.ts';
-import { openHome } from '../../../../home/store/index.ts';
+import { addSchedule, openHome } from '../../../../home/store/index.ts';
 import { goalHands } from '../../../../session/goal.ts';
 import { scheduleHands } from '../../../../session/schedule.ts';
 
@@ -37,9 +37,10 @@ describe('a goal or a task that is asked for, as the card shows it', () => {
   // The session's own sentence, whatever it is by now; the card is asked with the lock's words before it.
   const lock = { check: async (action: { what: string }) => (asked.push(`set up work that runs when no one is watching: ${action.what}`), { allow: true, by: 'person' }) } as unknown as Lock;
   const project = '/work/shop, in the shed';
+  const home = openHome(join(root, 'home'), '');
   const hands = [
     ...goalHands({ lock, project, current: () => undefined, set: () => undefined, check: async () => 'none', verdict: () => undefined }),
-    ...scheduleHands({ home: openHome(join(root, 'home'), ''), project, lock, now: () => new Date(2026, 11, 17, 10), timeZone: 'Asia/Shanghai' }),
+    ...scheduleHands({ home, project, lock, now: () => new Date(2026, 11, 17, 10), timeZone: 'Asia/Shanghai' }),
   ];
   const shown = async (name: string, args: object): Promise<string> => {
     asked.length = 0;
@@ -63,19 +64,26 @@ describe('a goal or a task that is asked for, as the card shows it', () => {
       [{ kind: 'hour', minute: 5 }, '每小时第 5 分'], [{ kind: 'day', at: '09:00' }, '每天 09:00'], [{ kind: 'week', day: 7, at: '18:30' }, '每周日 18:30'], [{ kind: 'once', at: '2026-12-31T09:00' }, '仅一次，2026-12-31 09:00'],
       [{ kind: 'rule', rule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0' }, '工作日 09:00'], [{ kind: 'rule', rule: 'FREQ=MONTHLY;BYDAY=MO;BYMONTHDAY=1;BYHOUR=9;BYMINUTE=0' }, 'FREQ=MONTHLY;BYDAY=MO;BYMONTHDAY=1;BYHOUR=9;BYMINUTE=0'],
     ];
-    for (const [every, when] of whens) expect(await shown('schedule.add', { task: '检查依赖的更新', every, budget: 200_000 })).toBe(`任务：检查依赖的更新\n时间：${when}\n每次的用量上限：20 万 token\n项目：${project}`);
+    for (const [every, when] of whens) expect(await shown('schedule.add', { task: '检查依赖的更新', every, budget: 200_000 })).toBe(`任务：检查依赖的更新\n时间：${when}\n权限：自动\n每次的用量上限：20 万 token\n项目：${project}`);
     setPrefs({ language: 'en' });
-    expect(await shown('schedule.add', { task: 'Check for updates', every: { kind: 'week', day: 1, at: '09:00' }, budget: 200_400 })).toBe(`Task: Check for updates\nTime: Every Mon at 09:00\nLimit per run: 200.4K tokens\nProject: ${project}`);
+    expect(await shown('schedule.add', { task: 'Check for updates', every: { kind: 'week', day: 1, at: '09:00' }, budget: 200_400 })).toBe(`Task: Check for updates\nTime: Every Mon at 09:00\nPermission: Auto\nLimit per run: 200.4K tokens\nProject: ${project}`);
   });
 
   it('a task that is there already: also what it was, where that is another', async () => {
     const add = hands.find((hand) => hand.name === 'schedule.add')!;
     const made = await add.run({ task: '检查依赖（每周）', every: { kind: 'day', at: '09:00' }, budget: 200_000 }, { signal: new AbortController().signal, call: 'c1', gate: () => undefined, live: () => undefined });
     const id = /^Scheduled (\S+):/.exec(made.text!)![1]!;
-    expect(await shown('schedule.change', { id, budget: 300_000 })).toBe(`任务：检查依赖（每周）\n时间：每天 09:00\n每次的用量上限：30 万 token（原为 20 万 token）\n项目：${project}`);
-    expect(await shown('schedule.change', { id, task: '检查依赖并更新', every: { kind: 'day', at: '08:00' } })).toBe(`任务：检查依赖并更新\n原任务：检查依赖（每周）\n时间：每天 08:00（原为 每天 09:00）\n每次的用量上限：30 万 token\n项目：${project}`);
+    expect(await shown('schedule.change', { id, budget: 300_000 })).toBe(`任务：检查依赖（每周）\n时间：每天 09:00\n权限：自动\n每次的用量上限：30 万 token（原为 20 万 token）\n项目：${project}`);
+    expect(await shown('schedule.change', { id, task: '检查依赖并更新', every: { kind: 'day', at: '08:00' } })).toBe(`任务：检查依赖并更新\n原任务：检查依赖（每周）\n时间：每天 08:00（原为 每天 09:00）\n权限：自动\n每次的用量上限：30 万 token\n项目：${project}`);
     await hands.find((hand) => hand.name === 'schedule.change')!.run({ id, paused: true }, { signal: new AbortController().signal, call: 'c1', gate: () => undefined, live: () => undefined });
-    expect(await shown('schedule.change', { id, paused: false })).toBe(`任务：检查依赖并更新\n时间：每天 08:00\n原状态：已暂停\n每次的用量上限：30 万 token\n项目：${project}`);
+    expect(await shown('schedule.change', { id, paused: false })).toBe(`任务：检查依赖并更新\n时间：每天 08:00\n原状态：已暂停\n权限：自动\n每次的用量上限：30 万 token\n项目：${project}`);
+    // One the person set to read only stays so, whatever else of it is changed.
+    const reads = addSchedule(home, { project, task: '检查链接', every: { kind: 'day', at: '09:00' }, budget: 200_000, mode: 'read-only' }, new Date(2026, 11, 17, 10));
+    expect(await shown('schedule.change', { id: reads.id, budget: 300_000 })).toBe(`任务：检查链接\n时间：每天 09:00\n权限：只读\n每次的用量上限：30 万 token（原为 20 万 token）\n项目：${project}`);
+  });
+
+  it('one asked for by a service from before the permission was said: all else of it', () => {
+    expect(askedFor('set up work that runs when no one is watching: every day at 09:00 in /p, each run spending at most 200000 tokens: x').subject).toBe('任务：x\n时间：每天 09:00\n每次的用量上限：20 万 token\n项目：/p');
   });
 
   it('one that reads otherwise is shown as it is', () => {

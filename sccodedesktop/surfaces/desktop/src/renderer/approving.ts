@@ -9,6 +9,7 @@ import { everyIn, everyWords } from './every.ts';
 import { shownPath } from './foldername.ts';
 import { phrase, t } from './i18n.ts';
 import { intoTerminal, keyOf, pageAct, ruleWords, serverIn, unwatched, type KeyWhat, type PageAct, type Unwatched, type Uses } from './keyed.ts';
+import { MODES } from './modes.ts';
 import type { Question } from './store.ts';
 
 export type Danger = NonNullable<Question['dangers']>[number];
@@ -109,13 +110,14 @@ const whenSaid = (when: string): string => {
 const usesSaid = ({ tokens: most, turns, minutes }: Uses): string =>
   [...(most === undefined ? [] : [budgetWords(most)]), ...(turns === undefined ? [] : [t('{n} 轮', { n: turns })]), ...(minutes === undefined ? [] : [t('{n} 分钟', { n: minutes })])].join(t('、')) || t('不限');
 /** A goal or a task in the window's words: what is to be done, then a line for each thing that goes with it. Only those lines begin at the edge, whatever the agent wrote. */
-export function unwatchedSaid({ kind, project, what, uses, check, when, was }: Unwatched): string {
+export function unwatchedSaid({ kind, project, what, uses, check, when, mode, was }: Unwatched): string {
   const line = (name: string, value: string, had = value): string => t('{what}：{why}', { what: name, why: had === value ? value : t('{value}（原为 {was}）', { value, was: had }) }).replaceAll('\n', '\n  ');
   return [
     line(kind === 'goal' ? t('目标') : t('任务'), what),
     ...(was === undefined || was.what === what ? [] : [line(t('原任务'), was.what)]),
     ...(when === undefined ? [] : [line(t('时间'), whenSaid(when), was && whenSaid(was.when))]),
     ...(was?.paused === true ? [line(t('原状态'), t('已暂停'))] : []),
+    ...(mode === undefined ? [] : [line(t('权限'), t(MODES[mode].name))]),
     line(kind === 'goal' ? t('用量上限') : t('每次的用量上限'), usesSaid(uses), was && usesSaid(was.uses)),
     ...(check === undefined ? [] : [line(t('完成检查'), check)]),
     line(t('项目|usage'), shownPath(project)),

@@ -2,7 +2,7 @@
 
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -12,6 +12,7 @@ import type { Answer, HandContext, Model } from '@sccode/kernel';
 
 import { openHost, type Host } from './host.ts';
 import type { Notice } from './protocol.ts';
+import { MODE_NAMES } from './prompt.ts';
 import { scheduleHands } from './schedule.ts';
 import { APP_SEED } from './session.ts';
 import { posixShell, until } from './testing.ts';
@@ -51,7 +52,7 @@ describe('setting schedules up', () => {
     const { ctx, gates } = context();
     const result = await add.run({ task: 'Check for dependency updates.', every: { kind: 'day', at: '09:00' } }, ctx);
     expect(result.text).toMatch(/^Scheduled s-[0-9a-f]{6}: every day at 09:00 \(.+\), in .*, each run spending at most 200000 tokens\. First run: .+\.$/);
-    expect(asked).toEqual([`set up work that runs when no one is watching: every day at 09:00 in ${project}, each run spending at most 200000 tokens: Check for dependency updates.`]);
+    expect(asked).toEqual([`set up work that runs when no one is watching: every day at 09:00 in ${project}, each run in auto mode, spending at most 200000 tokens: Check for dependency updates.`]);
     expect(gates).toMatchObject([{ allow: true, by: 'person' }]);
     expect(readSchedules(home)).toMatchObject([{ task: 'Check for dependency updates.', every: { kind: 'day', at: '09:00' }, budget: 200_000, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }]);
     expect((await list.run({}, context().ctx)).text).toMatch(/^s-[0-9a-f]{6} · every day at 09:00 · .* · Check for dependency updates\.$/);
@@ -120,7 +121,7 @@ describe('changing one', () => {
     const { ctx, gates } = context();
     const result = await change.run({ id, every: { kind: 'day', at: '05:30' }, budget: 300_000 }, ctx);
     expect(result).toEqual({ ok: true, text: `Changed ${id}: every day at 05:30 (${ZONE}), in ${project}, each run spending at most 300000 tokens. Next run: Friday 2026-12-18 05:30.` });
-    expect(asked).toEqual([`set up work that runs when no one is watching: every day at 05:30 in ${project}, each run spending at most 300000 tokens: Run the tests. (${id}, until now every day at 03:00, at most 200000 tokens: Run the tests.)`]);
+    expect(asked).toEqual([`set up work that runs when no one is watching: every day at 05:30 in ${project}, each run in auto mode, spending at most 300000 tokens: Run the tests. (${id}, until now every day at 03:00, at most 200000 tokens: Run the tests.)`]);
     expect(gates).toMatchObject([{ allow: true, by: 'person' }]);
     expect(readSchedules(home)).toMatchObject([{ id, name: 'Night', task: 'Run the tests.', every: { kind: 'day', at: '05:30' }, budget: 300_000, last: '2026-12-17T03:00:00.000Z', changed: expect.any(String) as unknown }]);
     expect(readRuns(home, { schedule: id })).toHaveLength(1);
@@ -210,6 +211,38 @@ describe('the host runs them', () => {
     await until(() => notices.some((notice) => notice.notice === 'question'));
     expect(notices.some((notice) => notice.notice === 'question')).toBe(true);
     await host.handle({ id: 5, kind: 'stop', session: id });
+  });
+
+  it('one nobody chose a permission for: in 「自动 / Auto」, as setting it up says: reading, writing and commands in the project are done, what needs a yes is not', async () => {
+    const dir = root();
+    const project = join(dir, 'project');
+    mkdirSync(project);
+    // No folder of this computer's: the temporary one, where the tests are, may be written.
+    const outside = resolve('/', 'sccode-no-such-folder', 'made.txt');
+    const calls = [
+      { tool: 'write', args: { path: 'made.txt', content: 'x\n' } },
+      { tool: 'read', args: { path: 'made.txt' } },
+      { tool: 'shell', args: { command: 'cp made.txt copied.txt' } },
+      { tool: 'write', args: { path: outside, content: 'x\n' } },
+      { tool: 'shell', args: { command: 'git push origin main' } },
+    ];
+    const answers: Answer[] = [...calls.map((call): Answer => ({ said: [], calls: [call], cost: { in: 10, out: 1 }, finish: 'calls' })), { said: [{ type: 'text', text: 'Done.' }], calls: [], cost: { in: 10, out: 1 }, finish: 'end' }];
+    const model: Model = { ask: async () => answers.shift() ?? { failure: 'other', message: 'the script ran out' } };
+    const notices: Notice[] = [];
+    const host = openHost({ home: join(dir, '.sccode'), confinement: notShutIn, connect: () => ({ model }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 }, (notice) => notices.push(notice));
+    hosts.push(host);
+    await host.handle({ id: 1, kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
+    addSchedule(host.home, { project, task: 'Check the dependencies.', every: { kind: 'day', at: '09:00' }, budget: 5000 }, new Date(2026, 11, 16, 12));
+    await host.tick(new Date(2026, 11, 17, 9, 1));
+    const ran = notices.find((notice) => notice.notice === 'scheduled');
+    await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
+    const { lines } = readRecord(sessionFolder(host.home, ran?.notice === 'scheduled' ? ran.session! : ''));
+    expect(lines.flatMap((line) => (line.kind === 'gate' ? [line.allow ? 'done' : line.rule] : []))).toEqual(['done', 'done', 'done', 'no-one-to-ask', 'no-one-to-ask']);
+    expect([existsSync(join(project, 'copied.txt')), existsSync(outside)]).toEqual([true, false]);
+    expect(notices.some((notice) => notice.notice === 'question')).toBe(false);
+    const { add } = hands('ask', true);
+    expect(add.description).toContain(`in 「${MODE_NAMES.ask}」`);
+    expect(add.description).toMatch(/reading, writing and running commands in the project are done without asking; what needs the person's yes \(.+\) is not done, and is recorded/);
   });
 
   it('one the person set read-only: its session is read-only from the first turn on, and nothing is written', async () => {

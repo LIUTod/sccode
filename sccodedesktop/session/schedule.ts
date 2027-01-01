@@ -8,6 +8,8 @@ import { addSchedule, badEvery, between, changeSchedule, DEFAULT_RUN_BUDGET, las
 import type { Decision, Lock } from '@sccode/hands';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
+import { MODE_NAMES } from './prompt.ts';
+
 const DAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 /** When it runs, in words. */
@@ -84,6 +86,9 @@ function lastRan({ due, at, session, end }: ScheduleRun): string {
   return `last ran ${localMinute(new Date(due ?? at))}${how} (session ${session!})`;
 }
 
+/** The permission its runs have, and what they may spend, as the person is asked; the window reads it back into its parts (`keyed.ts`). */
+const eachRun = (mode: Schedule['mode'], budget: number): string => `each run in ${mode ?? 'auto'} mode, spending at most ${String(budget)} tokens`;
+
 /** `every`, as the hands that take one describe it. */
 const EVERY = '{"kind":"hour","minute":15} | {"kind":"day","at":"09:00"} | {"kind":"week","day":1,"at":"09:00"} (1 is Monday) | {"kind":"once","at":"2026-12-18T09:00"} | {"kind":"rule","rule":"FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0"}';
 
@@ -111,7 +116,7 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
   const add: Hand = {
     name: 'schedule.add',
     description:
-      `Set up a task to run on a schedule in this project, on the clock of the person's time zone (kept with it): every hour, day or week, once, or a calendar rule (RFC 5545: FREQ HOURLY, DAILY, WEEKLY or MONTHLY; INTERVAL, BYDAY, BYMONTHDAY, BYHOUR, BYMINUTE, COUNT, UNTIL). A run more than 12 hours late (sccode was not running) is not made; it is noted as missed. Each run is a new session that no one watches: what needs a yes is refused and recorded. Each run may spend at most budget tokens (${String(DEFAULT_RUN_BUDGET)} by default). Needs the person's yes.`,
+      `Set up a task to run on a schedule in this project, on the clock of the person's time zone (kept with it): every hour, day or week, once, or a calendar rule (RFC 5545: FREQ HOURLY, DAILY, WEEKLY or MONTHLY; INTERVAL, BYDAY, BYMONTHDAY, BYHOUR, BYMINUTE, COUNT, UNTIL). A run more than 12 hours late (sccode was not running) is not made; it is noted as missed. Each run is a new session in 「${MODE_NAMES.ask}」 that no one watches: reading, writing and running commands in the project are done without asking; what needs the person's yes (writing outside it, changing something beyond this computer, what cannot be taken back) is not done, and is recorded. Each run may spend at most budget tokens (${String(DEFAULT_RUN_BUDGET)} by default). Needs the person's yes.`,
     parameters: {
       type: 'object',
       properties: {
@@ -136,7 +141,7 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
       if (bad !== undefined) return { ok: false, text: `Not scheduled: ${bad}` };
       const budget = typeof args.budget === 'number' && args.budget > 0 ? Math.floor(args.budget) : DEFAULT_RUN_BUDGET;
       const when = describeEvery(every);
-      const decision = await setup.lock.check({ kind: 'unattended', what: `${when} in ${setup.project}, each run spending at most ${String(budget)} tokens: ${args.task.trim()}` }, ctx.signal);
+      const decision = await setup.lock.check({ kind: 'unattended', what: `${when} in ${setup.project}, ${eachRun(undefined, budget)}: ${args.task.trim()}` }, ctx.signal);
       if (ctx.signal.aborted) return { ok: false, text: 'Not scheduled: stopped.' };
       await recordGate(ctx, decision);
       if (!decision.allow) return { ok: false, text: `Not scheduled. ${decision.note ?? 'The lock said no.'}` };
@@ -185,7 +190,7 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
       const is = { every: every ?? had.every, budget: budget ?? had.budget, task: task ?? had.task };
       const spending = `each run spending at most ${String(is.budget)} tokens`;
       if ((task !== undefined && task !== had.task) || every !== undefined || is.budget > had.budget || (paused === false && had.paused !== undefined)) {
-        const decision = await setup.lock.check({ kind: 'unattended', what: `${describeEvery(is.every)} in ${setup.project}, ${spending}: ${is.task} (${had.id}, until now ${had.paused === undefined ? '' : 'paused, '}${describeEvery(had.every)}, at most ${String(had.budget)} tokens: ${had.task})` }, ctx.signal);
+        const decision = await setup.lock.check({ kind: 'unattended', what: `${describeEvery(is.every)} in ${setup.project}, ${eachRun(had.mode, is.budget)}: ${is.task} (${had.id}, until now ${had.paused === undefined ? '' : 'paused, '}${describeEvery(had.every)}, at most ${String(had.budget)} tokens: ${had.task})` }, ctx.signal);
         if (ctx.signal.aborted) return not('stopped.');
         await recordGate(ctx, decision);
         if (!decision.allow) return { ok: false, text: `Not changed. ${decision.note ?? 'The lock said no.'}` };
