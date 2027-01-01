@@ -5,13 +5,13 @@
  * paid for, and leads away. So the words any request has count for nothing, and what is left must mostly be there.
  */
 
-import { parts, pieces, type Piece, type Search } from '@sccode/home/store';
+import { parts, pieces, type Piece, type Search, type SessionLine } from '@sccode/home/store';
 
-import type { Earlier } from './found.ts';
+import { lineOf, type Earlier } from './found.ts';
 
-/** At most this many sessions, each at the turn most alike. */
+/** At most this many sessions, each at one place in it. */
 export const MOST_EARLIER = 3;
-/** Of the weight of what a request is about (a rare word weighs more), a turn must hold this much. */
+/** Of the weight of what a request is about (a rare word weighs more), a turn must hold this much, and the words of it that are told. */
 const SHARE = 0.5;
 /** A long request says more than its subject. The other way round then: this much of what the earlier session began with is in it. */
 const HELD = 0.6;
@@ -42,6 +42,12 @@ const COMMON_EN: ReadonlySet<string> = new Set(
   ).split(' '),
 );
 
+/**
+ * Words that ask how something went. They help to tell which session is meant, where a word more or less decides
+ * (`COMMON`), and say nothing of where in it: every turn has its end.
+ */
+const WENT = /最[后後]|[后後][来來]|[当當][时時]|\b(?:finally|eventually|ended|in the end|end up)\b/giu;
+
 const HAN = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}]/u;
 
 /** What a request is about: its pieces (`pieces.ts`) but for the words any request has, each with where it stands. */
@@ -64,42 +70,64 @@ function subject(text: string): Piece[] {
 }
 export const topic = (text: string): string[] => [...new Set(subject(text).map((piece) => piece.text))];
 
+/** How much of the weight of what is asked about is in what is shared, and how many characters that comes to (a word of letters 2, a name in code 4). */
+function sharing(text: string, about: readonly Piece[], shared: ReadonlySet<string>, weights: ReadonlyMap<string, number>): { readonly share: number; readonly common: number } {
+  /** The characters of the request that what they share covers, and what its words of letters come to. */
+  const covered = new Set<number>();
+  const words = new Map<string, number>();
+  for (const piece of about) {
+    if (!shared.has(piece.text)) continue;
+    if (HAN.test(piece.text)) for (let at = piece.from; at < piece.to; at += 1) covered.add(at);
+    else words.set(piece.text, parts(text.slice(piece.from, piece.to)).length > 0 ? 4 : 2);
+  }
+  let held = 0;
+  let whole = 0;
+  const counted = new Set<string>();
+  for (const piece of about) {
+    if (counted.has(piece.text)) continue;
+    // Two characters where one word ends and the next begins (`录超` in 登录超时), both words shared: nothing is missing.
+    if (!shared.has(piece.text) && HAN.test(piece.text) && covered.has(piece.from) && covered.has(piece.to - 1)) continue;
+    counted.add(piece.text);
+    const weight = weights.get(piece.text) ?? 0;
+    whole += weight;
+    if (shared.has(piece.text)) held += weight;
+  }
+  return { share: whole === 0 ? 0 : held / whole, common: covered.size + [...words.values()].reduce((sum, one) => sum + one, 0) };
+}
+
+/**
+ * Where in an earlier session to read on, and the words there that say why: the one thing said that is nearest to what
+ * is asked. Where nothing said holds enough of it, the session from its beginning (`whole`), by what the person said in
+ * it turn by turn: words about something else would lead away.
+ */
+export function placeIn(search: Search, text: string, session: string, whole: () => SessionLine | undefined): Earlier | undefined {
+  const where = subject(text.replace(WENT, (one) => ' '.repeat(one.length)));
+  const about = where.length === 0 ? subject(text) : where;
+  const { hits: [near], weights } = search.nearest([...new Set(about.map((piece) => piece.text))], session);
+  if (near !== undefined && sharing(text, about, near.shared, weights).share >= SHARE) {
+    return { session, turn: near.turn, day: near.at.slice(0, 10), who: near.who === 'person' ? 'person' : 'agent', text: near.snippet.text };
+  }
+  const its = whole();
+  return its === undefined ? undefined : { session, turn: its.words[0]!.n, day: its.at.slice(0, 10), who: 'person', text: lineOf(its) };
+}
+
 /** The earlier sessions that are clearly about what these words are about, the most alike first; none when none is. */
 export function earlier(search: Search, text: string, where: { readonly project: string | readonly string[]; readonly session: string }): Earlier[] {
   const about = subject(text);
   if (about.length === 0) return [];
   const { hits, weights } = search.like([...new Set(about.map((piece) => piece.text))], { project: where.project, except: where.session, limit: 30 });
-  const best = new Map<string, { readonly hit: Earlier; readonly share: number }>();
+  const best = new Map<string, number>();
   for (const hit of hits) {
     if (best.has(hit.session)) continue;
-    /** The characters of the request that what they share covers, and what its words of letters come to. */
-    const covered = new Set<number>();
-    const words = new Map<string, number>();
-    for (const piece of about) {
-      if (!hit.shared.has(piece.text)) continue;
-      if (HAN.test(piece.text)) for (let at = piece.from; at < piece.to; at += 1) covered.add(at);
-      else words.set(piece.text, parts(text.slice(piece.from, piece.to)).length > 0 ? 4 : 2);
-    }
-    const common = covered.size + [...words.values()].reduce((sum, one) => sum + one, 0);
-    let held = 0;
-    let whole = 0;
-    const counted = new Set<string>();
-    for (const piece of about) {
-      if (counted.has(piece.text)) continue;
-      // Two characters where one word ends and the next begins (`录超` in 登录超时), both words shared: nothing is missing.
-      if (!hit.shared.has(piece.text) && HAN.test(piece.text) && covered.has(piece.from) && covered.has(piece.to - 1)) continue;
-      counted.add(piece.text);
-      const weight = weights.get(piece.text) ?? 0;
-      whole += weight;
-      if (hit.shared.has(piece.text)) held += weight;
-    }
-    const share = whole === 0 ? 0 : held / whole;
+    const { share, common } = sharing(text, about, hit.shared, weights);
     const began = topic(hit.began);
     const inside = began.filter((word) => weights.has(word)).length / Math.max(1, began.length);
-    if (!((common >= COMMON && share >= SHARE) || (common >= HELD_COMMON && inside >= HELD))) continue;
-    best.set(hit.session, { share: Math.max(share, inside), hit: { session: hit.session, turn: hit.turn, day: hit.at.slice(0, 10), who: hit.who === 'person' ? 'person' : 'agent', text: hit.snippet.text } });
+    if ((common >= COMMON && share >= SHARE) || (common >= HELD_COMMON && inside >= HELD)) best.set(hit.session, Math.max(share, inside));
   }
-  const all = [...best.values()].sort((a, b) => b.share - a.share);
-  const top = all[0]?.share ?? 0;
-  return all.filter((one) => one.share >= top * BESIDE).slice(0, MOST_EARLIER).map((one) => one.hit);
+  const all = [...best].sort((a, b) => b[1] - a[1]);
+  const top = all[0]?.[1] ?? 0;
+  return all
+    .filter(([, share]) => share >= top * BESIDE)
+    .slice(0, MOST_EARLIER)
+    .flatMap(([session]) => placeIn(search, text, session, () => search.sessions({ project: where.project, except: where.session }).find((one) => one.session === session)) ?? []);
 }

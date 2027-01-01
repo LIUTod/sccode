@@ -95,6 +95,11 @@ export interface Search {
   find(typed: string, options?: SearchOptions): SearchFound;
   /** The turns of a project's own sessions (not its members') where the person or the agent used the most of these words, whole pieces as `pieces.ts` gives them. */
   like(words: readonly string[], options: { readonly project: string | readonly string[]; readonly except?: string; readonly limit?: number }): Alike;
+  /**
+   * Where in one session these words stand nearest: the turn with the one thing said that holds the most of them by
+   * weight, the person's words before the agent's, and which of them it holds. Not what a turn holds here and there.
+   */
+  nearest(words: readonly string[], session: string): Alike;
   /** A project's own sessions (not its members') in which the person said something, the earliest first. */
   sessions(options: { readonly project: string | readonly string[]; readonly except?: string }): readonly SessionLine[];
   /** Whether records are being read now, and how many of how many are; `problem`: why there is no index. */
@@ -120,6 +125,8 @@ const LASTING = 0.35;
 const HALF_DAYS = 60;
 const UNDONE = 0.3;
 const SNIPPET = 160;
+/** For the nearest place in a session: what the agent said holds a third more of the words than what the person did before it is nearer. */
+const AGENTS = 0.75;
 /** How many of the newest matches are weighed against each other; enough of them, and wider ones are not looked for. */
 const NEWEST = 80;
 /** How long the reading thread stays with nothing to read (ms). */
@@ -292,42 +299,35 @@ export function openSearch(home: Home, { file = join(home.derived, 'search.db'),
     return WEIGHT[who] * (LASTING + (1 - LASTING) * 0.5 ** (days / HALF_DAYS)) * (turn.undone === 1 ? UNDONE : 1);
   };
 
-  /**
-   * A turn as it is shown, read back from its record: who said the most of what was looked for, and the words around
-   * it. Undefined when its record is gone, or (for `all`) when not everything looked for stands in it after all.
-   */
-  const shown = (session: SessionRow, turn: TurnRow, looked: readonly Wanted[], all: boolean): SearchHit | undefined => {
-    let best: { who: SaidBy; text: string; found: ReturnType<typeof matches>; many: number } | undefined;
-    const met = new Set<number>();
-    const use = (who: SaidBy, text: string): void => {
-      const small = fold(text);
-      // A name's parts are inside its whole, so a text without any of the first pieces holds nothing.
-      if (!looked.some((one) => small.includes(one.pieces[0]!))) return;
-      const found = matches(text, looked);
-      for (const one of found) met.add(one.of);
-      const many = new Set(found.map((one) => one.of)).size;
-      if (many > (best?.many ?? 0)) best = { who, text, found, many };
-    };
+  /** What was said in a turn, read back from its record, until `use` has enough of it; false when its record is gone, or no longer what was read. */
+  const readBack = (session: SessionRow, turn: TurnRow, use: (who: SaidBy, text: string) => boolean): boolean => {
     let fd: number | undefined;
     try {
       for (const [who, from, length] of (JSON.parse(turn.places) as Place[]).sort((a, b) => ORDER[a[0]] - ORDER[b[0]])) {
-        if (who === 'i') use('imported', broughtIn(home, session.id, session.brought ?? ''));
+        let text: string | undefined;
+        if (who === 'i') text = broughtIn(home, session.id, session.brought ?? '');
         else {
           fd ??= openSync(sessionFolder(home, session.id).records, 'r');
           const bytes = Buffer.alloc(length);
           readSync(fd, bytes, 0, length, from);
-          const what = saying(JSON.parse(bytes.toString('utf8')) as Fact);
-          if (what !== undefined) use(SAID_BY[who], what.text);
+          text = saying(JSON.parse(bytes.toString('utf8')) as Fact)?.text;
         }
-        if (best?.many === looked.length) break;
+        if (text !== undefined && use(SAID_BY[who], text)) break;
       }
+      return true;
     } catch {
-      // The record is gone, or no longer what was read.
-      return undefined;
+      return false;
     } finally {
       if (fd !== undefined) closeSync(fd);
     }
-    if (best === undefined || (all && met.size < looked.length)) return undefined;
+  };
+  /** What stands of what is looked for in a text; a name's parts are inside its whole, so a text without any of the first pieces holds nothing. */
+  const standing = (text: string, looked: readonly Wanted[]): ReturnType<typeof matches> => {
+    const small = fold(text);
+    return looked.some((one) => small.includes(one.pieces[0]!)) ? matches(text, looked) : [];
+  };
+  /** A turn as it is shown, by one thing said in it and what was found there. */
+  const hitOf = (session: SessionRow, turn: TurnRow, { who, text, found }: { readonly who: SaidBy; readonly text: string; readonly found: ReturnType<typeof matches> }): SearchHit => {
     const lead = session.lead === null ? undefined : (sql('select * from sessions where id = ?').get(session.lead) as SessionRow | undefined);
     const began = (lead ?? session).title;
     const title = titled(session.lead ?? session.id);
@@ -339,10 +339,26 @@ export function openSearch(home: Home, { file = join(home.derived, 'search.db'),
       project: (sql('select path from projects where num = ?').get(session.project) as { path: string }).path,
       turn: turn.n,
       at: turn.at,
-      who: best.who,
-      snippet: snippetOf(best.text, best.found),
+      who,
+      snippet: snippetOf(text, found),
       ...(turn.undone === 1 ? { undone: true as const } : {}),
     };
+  };
+  /**
+   * A turn by who said the most of what was looked for, and the words around it. Undefined when its record is gone, or
+   * (for `all`) when not everything looked for stands in it after all.
+   */
+  const shown = (session: SessionRow, turn: TurnRow, looked: readonly Wanted[], all: boolean): SearchHit | undefined => {
+    let best: { who: SaidBy; text: string; found: ReturnType<typeof matches>; many: number } | undefined;
+    const met = new Set<number>();
+    const read = readBack(session, turn, (who, text) => {
+      const found = standing(text, looked);
+      for (const one of found) met.add(one.of);
+      const many = new Set(found.map((one) => one.of)).size;
+      if (many > (best?.many ?? 0)) best = { who, text, found, many };
+      return best?.many === looked.length;
+    });
+    return !read || best === undefined || (all && met.size < looked.length) ? undefined : hitOf(session, turn, best);
   };
 
   return {
@@ -438,6 +454,32 @@ export function openSearch(home: Home, { file = join(home.derived, 'search.db'),
           if (hit !== undefined) hits.push({ ...hit, shared: new Set(which.map((at) => given[at]!)) });
         }
         return { hits, weights: new Map(given.map((word, at) => [word, weights[at]!])) };
+      }, none);
+    },
+    nearest(given, id) {
+      const none: Alike = { hits: [], weights: new Map() };
+      return sound<Alike>(() => {
+        const session = sql('select * from sessions where id = ?').get(id) as SessionRow | undefined;
+        if (session === undefined || given.length === 0) return none;
+        const turns = turnsKept();
+        const weights = given.map((word) => rarity(word, turns));
+        const looked = given.map((word): Wanted => ({ pieces: [word], begins: false }));
+        const asked = `{person agent} : (${given.map((word) => phrase([word], false)).join(' OR ')})`;
+        const rows = sql('select rowid from said where said match ? and rowid in (select row from turns where session = ? and undone = 0) order by rowid desc limit ?').all(asked, session.num, NEWEST) as { rowid: number }[];
+        let best: { turn: TurnRow; who: SaidBy; text: string; found: ReturnType<typeof matches>; which: ReadonlySet<number>; much: number } | undefined;
+        // The latest first: of turns as near as each other, that one.
+        for (const turn of rows.flatMap(({ rowid }) => turnRow(rowid) ?? [])) {
+          readBack(session, turn, (who, text) => {
+            if (who === 'tool') return true;
+            const found = standing(text, looked);
+            const which = new Set(found.map((one) => one.of));
+            const much = (who === 'person' ? 1 : AGENTS) * weights.reduce((sum, weight, of) => (which.has(of) ? sum + weight : sum), 0);
+            // Of the agent's words in one turn, the last: what came of it, not what it said on the way.
+            if (much > (best?.much ?? 0) || (much === best?.much && turn === best.turn && who === 'agent' && best.who === who)) best = { turn, who, text, found, which, much };
+            return false;
+          });
+        }
+        return { hits: best === undefined ? [] : [{ ...hitOf(session, best.turn, best), shared: new Set([...best.which].map((at) => given[at]!)) }], weights: new Map(given.map((word, at) => [word, weights[at]!])) };
       }, none);
     },
     sessions({ project, except }) {

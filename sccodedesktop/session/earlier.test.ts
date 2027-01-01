@@ -30,14 +30,14 @@ const temp = (): string => {
   return root;
 };
 
-function wrote(home: Home, project: string, id: string, day: number, turns: readonly (readonly [string, string])[], more: Partial<Extract<Fact, { kind: 'session' }>> = {}): void {
+function wrote(home: Home, project: string, id: string, day: number, turns: readonly (readonly [string, string | readonly string[]])[], more: Partial<Extract<Fact, { kind: 'session' }>> = {}): void {
   const folder = sessionFolder(home, id);
   mkdirSync(folder.files, { recursive: true });
   const at = (n: number): string => new Date(Date.UTC(2026, 10, day, 8, n)).toISOString();
   const facts: Fact[] = [{ kind: 'session', at: at(0), format: 1, id, project, app: 'test', parent: null, from: null, ...more }];
   turns.forEach(([person, agent], k) => {
     const n = k + 1;
-    facts.push({ kind: 'turn-start', at: at(n), n, after: k, by: 'person' }, { kind: 'said', at: at(n), who: 'person', text: person }, { kind: 'said', at: at(n), who: 'agent', text: agent }, { kind: 'turn-end', at: at(n), n, reason: 'done' });
+    facts.push({ kind: 'turn-start', at: at(n), n, after: k, by: 'person' }, { kind: 'said', at: at(n), who: 'person', text: person }, ...[agent].flat().map((text): Fact => ({ kind: 'said', at: at(n), who: 'agent', text })), { kind: 'turn-end', at: at(n), n, reason: 'done' });
   });
   writeFileSync(folder.records, facts.map(writeLine).join(''));
 }
@@ -164,6 +164,46 @@ describe('told to the model', () => {
     expect(back[0]!.text).toMatch(/^登录接口偶尔超时，.*…$/);
     expect(back[1]!.text).toBe('Fixed: a · b');
     expect(foundOf('Working memory: about 62% in use')).toBeUndefined();
+  });
+});
+
+/** One session of several turns, each with what the agent said as it went and at its end: the words asked about are in three of them. */
+const LEDGER: readonly (readonly [string, readonly string[]])[] = [
+  ['本月合计把退款也算进去了，改一下', ['先看合计是怎么算的。', '改好了：退款不再计入「本月合计」，补了一条测试。']],
+  ['记一笔的时候金额要能写小数', ['金额现在最多两位小数。']],
+  ['加一个「导出 CSV」按钮，Excel 打开中文不能乱码', ['先看页面上哪里放得下。']],
+  ['不要按钮了，页面上放成一个链接就行', ['换成链接，再看一遍页面。', '「导出 CSV」做好了，是「本月合计」旁边的一个链接，文件开头带 BOM，Excel 打开中文正常。']],
+  ['提交一下', ['提交好了。']],
+  ['加一个每月预算，超了要标红', ['页面三种情况都对。收掉临时的服务、页面和文件，最后再跑一遍测试。', '每月预算做好了，超了的月份标红。还没有提交，和导出 CSV 放在一起共 7 个文件。']],
+];
+
+describe('where in the session', () => {
+  const world = async (turns: readonly (readonly [string, readonly string[]])[]): Promise<Search> => {
+    const home = openHome(join(temp(), '.sccode'), '');
+    wrote(home, PROJECT, 'ledger', 1, turns);
+    const search = openSearch(home, { now: () => new Date('2026-12-23T00:00:00Z') });
+    searches.push(search);
+    await search.refresh();
+    return search;
+  };
+  const at = { project: PROJECT, session: 'new' };
+
+  it('the turn nearest to what was asked, and the words there that say so: not a later one that only names it beside', async () => {
+    const search = await world(LEDGER);
+    expect(earlier(search, '上次导出那个最后是怎么做的', at)).toEqual([{ session: 'ledger', turn: 3, day: '2026-11-01', who: 'person', text: '加一个「导出 CSV」按钮，Excel 打开中文不能乱码' }]);
+    // What only the agent said: where it said it, in the words that hold the most of it.
+    expect(earlier(search, '本月合计旁边的链接点了没反应', at)).toMatchObject([{ turn: 4, who: 'agent', text: expect.stringContaining('「本月合计」旁边的一个链接') as string }]);
+    expect(earlier(search, '每月预算标红的颜色太深', at)).toMatchObject([{ turn: 6, who: 'person', text: '加一个每月预算，超了要标红' }]);
+  });
+
+  it('asked about in turns as alike as each other: the last of them', async () => {
+    const search = await world([['登录接口超时', ['看过了。']], ['先不管它', ['好。']], ['登录接口超时，再看', ['重试改成两次。']]]);
+    expect(earlier(search, '登录接口超时', at)).toMatchObject([{ turn: 3, who: 'person' }]);
+  });
+
+  it('only scattered over what was said in a turn, no words of it hold the subject: the session itself, by the person’s own words', async () => {
+    const search = await world([['看看页面', ['好。']], ['整理一下', ['先看报表。', '再看导出。', '然后是权限。', '缓存也清了。']]]);
+    expect(earlier(search, '报表导出权限缓存', at)).toEqual([{ session: 'ledger', turn: 1, day: '2026-11-01', who: 'person', text: '看看页面 / 整理一下' }]);
   });
 });
 

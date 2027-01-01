@@ -10,7 +10,8 @@ import { writeLine, type Fact } from '@sccode/home/format';
 import { changeSettings, openHome, openSearch, sessionFolder, type Home, type Search } from '@sccode/home/store';
 import type { Answer, Failure, Model, Request } from '@sccode/kernel';
 
-import { candidates, lineOf, looksByItself, meant, MEANT_ASKED, numbersIn } from './meant.ts';
+import { lineOf } from './found.ts';
+import { candidates, looksByItself, meant, MEANT_ASKED, numbersIn } from './meant.ts';
 
 const made: string[] = [];
 const searches: Search[] = [];
@@ -68,6 +69,13 @@ describe('what the model is given and what it answers', () => {
       { session: 'day', turn: 1, day: '2026-09-03', who: 'person', text: '以后别随便什么时候都上线，定个规矩 / 就周二和周四上午' },
     ]);
     expect(cost).toEqual({ in: 900, out: 12 });
+  });
+
+  it('of a session named, the turn nearest to the new words, by the words there; the session as a whole where none of its turns is near', async () => {
+    const { search } = await world([['ledger', '2026-11-04', ['本月合计把退款也算进去了，改一下', '加一个「导出 CSV」按钮，Excel 打开中文不能乱码', '不要按钮了，页面上放成一个链接就行', '加一个每月预算，超了要标红'], PROJECT, []]]);
+    const told = async (text: string) => (await meant(answers('[1]').model, search, text, AT, signal)).found;
+    expect(await told('上次导出那个最后是怎么做的')).toEqual([{ session: 'ledger', turn: 2, day: '2026-11-04', who: 'person', text: '加一个「导出 CSV」按钮，Excel 打开中文不能乱码' }]);
+    expect(await told('导出报表怎么这么慢，几千条要等半分钟')).toEqual([{ session: 'ledger', turn: 1, day: '2026-11-04', who: 'person', text: '本月合计把退款也算进去了，改一下 / 加一个「导出 CSV」按钮，Excel 打开中文不能乱码 / 不要按钮了，页面上放成一个链接就行 / 加一个每月预算，超了要标红' }]);
   });
 
   it('nothing found: an empty list, words in its place, numbers that are not there, no answer; what it cost is still told', async () => {

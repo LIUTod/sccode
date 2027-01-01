@@ -4,6 +4,8 @@
  * when, and what was said there. Whether they matter is the model's to judge.
  */
 
+import type { SessionLine } from '@sccode/home/store';
+
 export interface Earlier {
   readonly session: string;
   readonly turn: number;
@@ -11,6 +13,19 @@ export interface Earlier {
   readonly day: string;
   readonly who: 'person' | 'agent';
   readonly text: string;
+}
+
+/** Characters of a session's line that are the person's words. */
+const LINE = 110;
+/** The person's words in a session on one line: how each turn began, as many turns as fit. */
+export function lineOf(one: SessionLine): string {
+  let line = '';
+  for (const { text } of one.words) {
+    const next = line === '' ? text : `${line} / ${text}`;
+    if (next.length > LINE) return `${next.slice(0, (next.charCodeAt(LINE - 2) & 0xfc00) === 0xd800 ? LINE - 2 : LINE - 1)}…`;
+    line = next;
+  }
+  return line;
 }
 
 /** All of it together is at most this long: a hint of where to look, not the conversation again. */

@@ -9,8 +9,8 @@
 import { readSettings, type Home, type Search, type SessionLine } from '@sccode/home/store';
 import type { Cost, Model } from '@sccode/kernel';
 
-import { MOST_EARLIER, topic } from './earlier.ts';
-import type { Earlier } from './found.ts';
+import { MOST_EARLIER, placeIn, topic } from './earlier.ts';
+import { lineOf, type Earlier } from './found.ts';
 import { DEFAULT_WINDOW } from './session.ts';
 
 /**
@@ -21,8 +21,6 @@ export const MOST_LINES = 1000;
 /** What a line comes to, in tokens, and the part of the model's window the lines may take. */
 const LINE_TOKENS = 36;
 const OF_WINDOW = 1 / 4;
-/** Characters of a line that are the person's words. */
-const LINE = 110;
 const WORDS = 2000;
 
 const ASK = [
@@ -33,17 +31,6 @@ const ASK = [
 
 /** Told apart by the fake model of the window's trials. */
 export const MEANT_ASKED = ASK;
-
-/** The person's words in a session on one line: how each turn began, as many turns as fit. */
-export function lineOf(one: SessionLine): string {
-  let line = '';
-  for (const { text } of one.words) {
-    const next = line === '' ? text : `${line} / ${text}`;
-    if (next.length > LINE) return `${next.slice(0, (next.charCodeAt(LINE - 2) & 0xfc00) === 0xd800 ? LINE - 2 : LINE - 1)}…`;
-    line = next;
-  }
-  return line;
-}
 
 /** Files named in a line. */
 const FILES = 2;
@@ -90,12 +77,5 @@ export async function meant(model: Model, search: Search, text: string, where: {
   const answer = await model.ask({ system, tools: [], messages: [{ role: 'user', who: 'person', parts: [{ type: 'text', text: text.slice(0, WORDS) }], source: { session: 'meant', line: 0 } }] }, signal, () => undefined);
   if ('failure' in answer) return { found: [], ...(answer.cost === undefined ? {} : { cost: answer.cost }) };
   const numbers = numbersIn(answer.said.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join(''), given.length);
-  /** Where to read on: the turn that shares the most words with the new ones, or the first. */
-  const near = numbers.length === 0 ? [] : search.like(topic(text), { project: where.project, except: where.session, limit: 60 }).hits;
-  const found = numbers.map((at): Earlier => {
-    const one = given[at]!;
-    const turn = near.find((hit) => hit.session === one.session)?.turn ?? one.words[0]!.n;
-    return { session: one.session, turn, day: one.at.slice(0, 10), who: 'person', text: lineOf(one) };
-  });
-  return { found, cost: answer.cost };
+  return { found: numbers.flatMap((at) => placeIn(search, text, given[at]!.session, () => given[at]!) ?? []), cost: answer.cost };
 }

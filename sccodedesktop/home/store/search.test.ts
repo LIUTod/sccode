@@ -200,6 +200,28 @@ describe('what comes first', () => {
   });
 });
 
+describe('the nearest place in one session', () => {
+  it('by the one thing said that holds the most of the words, not by what a turn holds here and there; what was undone and what tools printed are no place', async () => {
+    const { home, search } = world();
+    wrote(home, 's1', { day: '2026-12-20' }, [
+      { person: '加一个导出按钮', agent: '加好了。' },
+      { person: '换成链接', agent: '导出是一个链接了。' },
+      { person: '加预算', agent: '预算好了。', shell: ['echo 导出链接', '导出链接'] },
+      { person: '导出链接换个颜色', agent: '换好了。' },
+      { undo: 3, person: '提交', agent: '好了，导出也在里面。' },
+    ]);
+    wrote(home, 's2', { day: '2026-12-21' }, [{ person: '导出链接' }]);
+    await search.refresh();
+    const near = (...words: string[]): string => ((its) => `${places(its.hits).join()}: ${[...(its.hits[0]?.shared ?? [])].join(' ')}`)(search.nearest(words, 's1'));
+    expect(near('导出')).toBe('s1#1 person: 导出');
+    expect(near('导出', '链接')).toBe('s1#2 agent: 导出 链接');
+    expect(near('预算')).toBe('s1#3 person: 预算');
+    expect(near('颜色')).toBe(': ');
+    expect(search.nearest(['导出'], 'gone').hits).toEqual([]);
+    expect(search.nearest([], 's1').hits).toEqual([]);
+  });
+});
+
 describe('where', () => {
   it('one project or every one; a member’s work is found under its lead; what was undone says so and comes last', async () => {
     const { home, search } = world();
