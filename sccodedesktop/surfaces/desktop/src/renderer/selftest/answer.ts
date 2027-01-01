@@ -500,7 +500,7 @@ async function questions({ step }: Walk): Promise<void> {
   const head = (): string => one('.capsule .ask .q-head')?.textContent ?? '';
   const right = (selector: string): number => one(selector)?.getBoundingClientRect().right ?? -99;
   await step('answer-question', [
-    ['answer-question-skip', () => { const [skip, card] = [one('.capsule .ask [data-act="skip"]')?.getBoundingClientRect(), one('.capsule .ask')?.getBoundingClientRect()]; return skip !== undefined && card !== undefined && right('.capsule .ask') - skip.right < 60 && skip.top - card.top < 16; }],
+    ['answer-question-skip', () => { const [skip, card] = [one('.capsule .ask [data-act="skip"]')?.getBoundingClientRect(), one('.capsule .ask')?.getBoundingClientRect()]; return skip !== undefined && card !== undefined && right('.capsule .ask') - skip.right < 88 && skip.top - card.top < 16; }],
     ['answer-question-first', () => !head().includes('本轮第')],
     ['answer-question-options', () => all('.capsule .ask .opt').length === 2],
   ]);
@@ -542,7 +542,7 @@ async function awayFrom({ step }: Walk): Promise<void> {
 
 export const walk: AreaWalk = {
   titles: {
-    'answer-question': '提問：選項和「跳过」', 'answer-question-skip': '「跳过 Esc」在右上角，旁邊是收起', 'answer-question-first': '第一個不寫第幾個', 'answer-question-options': '兩個選項',
+    'answer-question': '提問：選項和「跳过」', 'answer-question-skip': '「跳过 Esc」在右上角，旁邊是停止和收起', 'answer-question-first': '第一個不寫第幾個', 'answer-question-options': '兩個選項',
     'answer-question-second': '同一輪再問一次', 'answer-question-nth': '寫著「本轮第 2 个问题」', 'answer-question-kept': '上一問和回答留在對話裡', 'answer-member-asks': '成員請求批准', 'answer-member-named': '寫著是哪個成員',
     'answer-words': '回答：腳註的號、數字列靠右、寬表右邊漸隱', 'answer-marks': '腳註按出現的次序編號', 'answer-numbers-right': '全是數字的列靠右，時間不算', 'answer-wide-fades': '只有寬表漸隱',
     'answer-notes': '點腳註：到末尾的說明', 'answer-note-seen': '說明在眼前，焦點在上面', 'answer-notes-two': '兩條說明在末尾', 'answer-note-back': '點 ↩ 回到正文',

@@ -16,7 +16,10 @@ afterEach(cleanUp);
 
 const AS = 'JSON.stringify([innerWidth, innerHeight, devicePixelRatio, screen.width, matchMedia("(pointer: coarse)").matches, matchMedia("(hover: none)").matches, matchMedia("(max-width: 600px)").matches])';
 const PHONE = JSON.stringify([390, 844, 2, 390, true, true, true]);
-const USUAL = JSON.stringify([1280, 720, 1, 1920, false, false, false]);
+/** Whether the computer has nothing that hovers, a mouse or the like: then its pages say so at every size. */
+let hoverless = false;
+const wide = (width: number, height: number): string => JSON.stringify([width, height, 1, 1920, false, hoverless, false]);
+const usual = (): string => wide(1280, 720);
 const SHOP = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Shop</title><style>*{margin:0}nav{display:block}.menu{display:none}@media (max-width:600px){nav{display:none}.menu{display:block;position:absolute;left:300px;top:20px;width:60px;height:40px}}</style><nav>All the lamps</nav><button class="menu" onclick="document.title = \'Opened\'">Menu</button><p style="height:3000px"></p>';
 
 /** A page of the project, opened by the agent (page 1). */
@@ -25,6 +28,7 @@ async function opened(html = SHOP): Promise<World & { readonly address: string; 
   writeFileSync(join(its.project, 'shop.html'), html);
   const address = pathToFileURL(join(its.project, 'shop.html')).href;
   await its.call('open', { url: address });
+  hoverless = (await its.browser.browsing.page(1)!.run('matchMedia("(hover: none)").matches')) === true;
   return { ...its, address, as: (page = 1) => its.browser.browsing.page(page)!.run(AS) };
 }
 /** What a screenshot says, and how large the picture is. */
@@ -37,7 +41,7 @@ function picture(files: string, result: HandResult): { readonly text: string; re
 describe.skipIf(!works)('a page laid out as on a phone', () => {
   it('has its width, its touch screen and what its styles make of them; said with the page and its picture, until it is put back', async () => {
     const { call, as, files } = await opened();
-    expect(await as()).toBe(USUAL);
+    expect(await as()).toBe(usual());
     const phone = await call('size', { width: 390 });
     expect(await as()).toBe(PHONE);
     expect(phone.text).toContain('It is laid out at 390 × 844, with a touch screen, as on a phone.');
@@ -49,10 +53,10 @@ describe.skipIf(!works)('a page laid out as on a phone', () => {
     expect(whole.size).toMatch(/^780 × 6\d{3}$/);
     expect((await call('click', { ref: ref(phone.text, 'button "Menu"') })).text).toContain('Title: Opened');
 
-    const usual = await call('size');
-    expect(await as()).toBe(USUAL);
-    expect(usual.text).toContain('All the lamps');
-    expect(usual.text).not.toContain('laid out at');
+    const back = await call('size');
+    expect(await as()).toBe(usual());
+    expect(back.text).toContain('All the lamps');
+    expect(back.text).not.toContain('laid out at');
     expect(picture(files, await call('screenshot'))).toEqual({ text: 'Page 1 as it looks now (in view).', size: '1280 × 720' });
   }, atLeast(30_000));
 
@@ -60,14 +64,14 @@ describe.skipIf(!works)('a page laid out as on a phone', () => {
     const { call, as, address } = await opened();
     await call('size', { width: 390, page: 1 });
     expect((await call('open', { url: address })).text).not.toContain('laid out at');
-    expect(await as(2)).toBe(USUAL);
+    expect(await as(2)).toBe(usual());
     expect((await call('open', { url: `${address}?again`, page: 1 })).text).toContain('It is laid out at 390 × 844');
     expect(await as()).toBe(PHONE);
     expect((await call('reload', { page: 1 })).text).toContain('It is laid out at 390 × 844');
     expect(await as()).toBe(PHONE);
     // A page that is opened from it is one of its own.
     await call('eval', { js: 'void open("about:blank")', page: 1 });
-    expect(await as(3)).toBe(USUAL);
+    expect(await as(3)).toBe(usual());
   }, atLeast(30_000));
 
   it('is pressed by touch: what listens to nothing else hears it', async () => {
@@ -104,7 +108,7 @@ describe.skipIf(!works)('a page laid out as on a phone', () => {
     const { call, as, asked, setMode } = await opened();
     setMode('careful');
     expect((await call('size', { width: 1600, height: 900 })).text).toContain('It is laid out at 1600 × 900.');
-    expect(await as()).toBe(JSON.stringify([1600, 900, 1, 1920, false, false, false]));
+    expect(await as()).toBe(wide(1600, 900));
     expect((await call('size', { width: 90, height: 99_999 })).text).toContain('It is laid out at 320 × 2560, with a touch screen, as on a phone.');
     expect(await call('size', { width: 'phone' })).toEqual({ ok: false, text: 'Give the width and the height in pixels, or neither for the usual size.' });
     expect((await call('size', { height: 1000 })).text).toContain('It is laid out at 1280 × 1000.');
@@ -125,7 +129,7 @@ describe.skipIf(!works)('a page laid out as on a phone', () => {
     browsing.phone(1, false);
     expect(browsing.view().pages[0]).not.toHaveProperty('phone');
     expect((await call('snapshot')).text).toContain('The person put page 1 back to its usual size.');
-    expect(await as()).toBe(USUAL);
+    expect(await as()).toBe(usual());
     // What the agent does, the person sees.
     await call('size', { width: 768, height: 1024 });
     expect(browsing.view().pages[0]).toMatchObject({ phone: true, size: { width: 768, height: 1024 } });

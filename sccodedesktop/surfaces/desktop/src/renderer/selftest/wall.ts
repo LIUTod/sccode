@@ -259,7 +259,8 @@ export const walk: AreaWalk = {
     await until(() => present('.queue-ground'), 3000);
     await pause(500);
     // Read at once: what waits joins the turn before long, and is gone from here.
-    await step('wall-queue', [await words(500), ['wall-queue-same', () => lifted('.queue-ground')], ...talk]);
+    const same = lifted('.queue-ground');
+    await step('wall-queue', [await words(500), ['wall-queue-same', () => same], ...talk]);
     await until(() => !running(), 60_000);
 
     await sizeTo(1440, 900);
