@@ -53,8 +53,8 @@
 
 /* ---------- Under the input ---------- */
 .n-foot { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px; }
-/* The first time only: across the whole of it. */
-.n-skip { width: 100%; min-height: 40px; font-size: 14px; }
+/* The first time only, and quiet: what is there to begin with comes first. */
+.btn.plain.n-skip { color: var(--fg-3); }
 .n-ways { min-height: var(--h-s); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .n-ways > .btn { background: var(--sunk); }
 .n-ways > .btn:is(:hover, [aria-expanded="true"]) { background: var(--hover-strong); }

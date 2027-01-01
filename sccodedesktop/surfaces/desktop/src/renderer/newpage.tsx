@@ -315,7 +315,7 @@ export function SkipGuide({ project }: { readonly project?: string }) {
     if (there) focusInput();
   };
   return (
-    <button type="button" className="btn primary n-skip" data-act="skip-guide" onClick={() => void skip()}>
+    <button type="button" className="btn plain small n-skip" data-act="skip-guide" onClick={() => void skip()}>
       {t('跳过引导，开启新会话')}
     </button>
   );

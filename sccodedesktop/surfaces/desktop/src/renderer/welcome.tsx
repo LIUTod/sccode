@@ -220,9 +220,9 @@ function Tasks({ project }: { readonly project: string }) {
   return (
     <section className="w-page" aria-label={t('输入第一个任务')}>
       <h4>{t('输入第一个任务')}</h4>
-      <SkipGuide project={project} />
       <h5>{t('示例任务')}</h5>
       <Examples project={project} />
+      <SkipGuide project={project} />
       <p className="set-hint">{t('修改文件、运行命令、访问网络前请求批准。可在输入框左下角更改权限。')}</p>
     </section>
   );
