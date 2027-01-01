@@ -238,6 +238,26 @@ describe('the service', () => {
     expect([closed, left, existsSync(lock)]).toEqual(['closed', true, true]);
   });
 
+  it('the agent is told whether schedules run with the window closed, as that is set when it asks', async () => {
+    const { home: at, project } = home();
+    const calls = ["sccode call schedule.add '{\"task\":\"Look.\",\"every\":{\"kind\":\"day\",\"at\":\"09:00\"}}'", "sccode call about '{\"topic\":\"tasks\"}'"];
+    const looks: Ask = async ({ tools, messages }) => (tools.length === 0 || messages.at(-1)?.role === 'tool' ? words('Done.') : { said: [], calls: [{ tool: 'shell', args: { command: calls.join('; ') } }], cost: { in: 10, out: 2 }, finish: 'calls' });
+    const service = await startService({ home: at, host: { connect: answering(looks), scheduleEveryMs: 0, shell: posixShell, env: process.env, face: 'window' } });
+    services.push(service);
+    const a = await face(service.socket);
+    await a.ask({ kind: 'save-settings', models });
+    const { session } = (await a.ask({ kind: 'open', project })) as Extract<Response, { lines: unknown }>;
+    await a.ask({ kind: 'mode', session, mode: 'trust' });
+    // What the command printed, both in one: each call from it has a result of its own besides.
+    const printed = (): string[] => a.heard.flatMap((one) => ((line) => (line?.kind === 'result' && /^Scheduled [^]*\ntasks: /.test(line.text ?? '') ? [line.text!] : []))((one as { readonly line?: { readonly kind: string; readonly text?: string } }).line));
+    for (const [n, on] of [[1, false], [2, true], [3, false]] as const) {
+      if (n > 1) a.link.send({ service: 'stay', value: on });
+      await a.ask({ kind: 'send', session, text: 'every morning' });
+      await until(() => printed().length === n && a.heard.filter((one) => (one as Notice).notice === 'turn' && !(one as { readonly running?: boolean }).running).length === n);
+      expect(printed()[n - 1]!.split(`Keep running when the window is closed」, which is ${on ? 'on' : 'off'} now.`)).toHaveLength(3);
+    }
+  });
+
   it('leaves once idle with no face; not while a turn runs; stays when asked to', async () => {
     const { home: at, project } = home();
     let finish!: () => void;

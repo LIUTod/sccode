@@ -8,7 +8,7 @@
  * window's own words. A number comes from where it is used.
  */
 
-import { BACK_IN_A_ROW, DEFAULT_RUN_BUDGET, growthNow, LATE_MS, readSettings, TRASH_DAYS, type Home } from '@sccode/home/store';
+import { BACK_IN_A_ROW, DEFAULT_RUN_BUDGET, growthNow, readSettings, TRASH_DAYS, type Home } from '@sccode/home/store';
 import type { Hand } from '@sccode/kernel';
 import { FRONT_MS, type Mode } from '@sccode/hands';
 import { LEAST_USES } from '@sccode/ruler/skills';
@@ -22,6 +22,7 @@ import { learningSettings } from './learning.ts';
 import { MODE_NAMES } from './prompt.ts';
 import { MOST_DRAFTS } from './reflect.ts';
 import { QUIET_MS } from './reviews.ts';
+import { unrunSaid } from './schedule.ts';
 import { TRIAL_TURNS, trialOf, WORSE_BY } from './trial.ts';
 import { PRESETS } from './presets.ts';
 import { AWAY_MS, CHECKS_A_DAY, FAR_MS, LASTS_MS, NEAR_MS } from './servers.ts';
@@ -29,6 +30,8 @@ import { AWAY_MS, CHECKS_A_DAY, FAR_MS, LASTS_MS, NEAR_MS } from './servers.ts';
 export interface AboutSetup {
   readonly home: Home;
   readonly mode: () => Mode;
+  /** Whether the service goes on with the window closed, as that is now; absent where that is not known. */
+  readonly stays?: () => boolean;
 }
 
 const count = (n: number): string => n.toLocaleString('en-US');
@@ -159,13 +162,13 @@ export const TOPICS: readonly Topic[] = [
   {
     name: 'tasks',
     says: 'goals worked on turn after turn, and tasks run at set times',
-    lines: () => [
+    lines: ({ stays }) => [
       'A goal is a task, worked on turn after turn in this session until it is done (goal.done), needs the person (goal.blocked), they stop it, or a limit it was given is reached (tokens, turns or minutes; 0 is none). One set with a check, a command, is done only once that passes: goal.done runs it. Three turns in a row without a step pause it. The person sets a goal with /goal, you with goal.set, which asks them.',
       `Its next turn begins at once, unless the one before left something in the background. A member, a command started there with wake, or one that went there by itself and has a time limit: it begins when that ends, after ${minutes(MOST_REST_MS)} minutes at most. Another command that went there, where no file was changed: when that ends, or after ${minutes(restBeside(1))} to ${minutes(restBeside(3))} minutes.`,
       'Paused, at a limit, or waiting for the person, it stands still until they have it go on, in the window 「目标 / Goal」 (at a limit, by changing that) or with /goal. An answer in the conversation alone does not move it.',
       `A schedule runs a task at set times in this project (schedule.add, which asks the person; schedule.change, schedule.list, schedule.remove; the person: /schedule), each time in a new session in 「${MODE_NAMES.ask}」, with ${count(DEFAULT_RUN_BUDGET)} tokens unless told otherwise. No one is there: what would need a yes is not done, and is noted.`,
-      `A time missed because the computer or sccode was off is made up for within ${String(LATE_MS / 3_600_000)} hours, the latest one only. With the window closed they run only with 「关闭窗口后继续运行 / Keep running when the window is closed」.`,
-      '「任务 / Tasks」 (/tasks) has both: to run now, turn off, change or delete, to pause all, and to limit what they spend in a day.',
+      unrunSaid(stays?.()),
+      '「任务 / Tasks」 (/tasks) has both, and how each run went: to run now, turn off, change or delete, to pause all, and to limit what they spend in a day.',
     ],
   },
   {

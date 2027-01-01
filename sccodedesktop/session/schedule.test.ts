@@ -13,6 +13,7 @@ import type { Answer, HandContext, Model } from '@sccode/kernel';
 import { openHost, type Host } from './host.ts';
 import type { Notice } from './protocol.ts';
 import { MODE_NAMES } from './prompt.ts';
+import { aboutHand } from './about.ts';
 import { scheduleHands } from './schedule.ts';
 import { APP_SEED } from './session.ts';
 import { posixShell, until } from './testing.ts';
@@ -80,7 +81,7 @@ describe('setting schedules up', () => {
     // 2026-12-17 10:00 in Tokyo (a Thursday).
     const [add] = scheduleHands({ home, project: join(dir, 'p'), lock, now: () => new Date('2026-12-17T01:00:00Z'), timeZone: 'Asia/Tokyo' });
     const weekdays = await add!.run({ task: 'Sum up the day.', every: { kind: 'rule', rule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=18;BYMINUTE=0' } }, context().ctx);
-    expect(weekdays.text).toMatch(/^Scheduled s-[0-9a-f]{6}: by the rule FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=18;BYMINUTE=0 \(Asia\/Tokyo\), .* First run: Thursday 2026-12-17 18:00\.$/);
+    expect(weekdays.text).toMatch(/^Scheduled s-[0-9a-f]{6}: by the rule FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=18;BYMINUTE=0 \(Asia\/Tokyo\), .* First run: Thursday 2026-12-17 18:00\. A time missed /);
     expect(readSchedules(home)).toMatchObject([{ every: { kind: 'rule' }, timeZone: 'Asia/Tokyo' }]);
     const over = await add!.run({ task: 'x', every: { kind: 'rule', rule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0;UNTIL=20261201' } }, context().ctx);
     expect(over).toEqual({ ok: false, text: 'Not scheduled: by that rule it never runs from now on.' });
@@ -104,10 +105,36 @@ describe('setting schedules up', () => {
     expect((await trusting.add.run({ task: 't', every: { kind: 'day', at: '9am' } }, context().ctx)).text).toBe('Not scheduled: at is a time of day, like 09:00.');
   });
 
+  it('set up: where the person sees it, whether it runs with the window closed as that is now, and what of a time missed; the same as sccode tells of itself', async () => {
+    const { home, project } = hands('trust', undefined);
+    const lock = lockOf({ places: placesFor({ project, home: home.root }), confinement: notShutIn, mode: () => 'trust', ask: async () => true });
+    let stay = false;
+    const said = async (more: Pick<Parameters<typeof scheduleHands>[0], 'face' | 'stays'>): Promise<{ readonly first: string; readonly about: string }> => {
+      const [add] = scheduleHands({ home, project, lock, now: () => new Date(2026, 11, 17, 10), ...more });
+      const text = (await add!.run({ task: 't', every: { kind: 'day', at: '09:00' } }, context().ctx)).text ?? '';
+      return { first: /First run: [^.]+\. (.*)$/.exec(text)![1]!, about: (await aboutHand({ home, mode: () => 'ask', ...(more.stays === undefined ? {} : { stays: more.stays }) }).run({ topic: 'tasks' }, context().ctx)).text ?? '' };
+    };
+    const missed = 'A time missed because the computer or sccode was off is made up for within 12 hours, the latest one only.';
+    const closed = 'With the window closed, schedules run only with 「关闭窗口后继续运行 / Keep running when the window is closed」';
+    const there = 'In the window, 「任务 / Tasks」 (/tasks) has it and how each run went. ';
+    const window = { face: 'window', stays: () => stay } as const;
+    for (const on of [false, true]) {
+      stay = on;
+      const { first, about } = await said(window);
+      expect(first).toBe(`${there}${closed}, which is ${on ? 'on' : 'off'} now. ${missed}`);
+      expect(about).toContain(`${closed}, which is ${on ? 'on' : 'off'} now. ${missed}`);
+    }
+    // Not known: not said. And with no window there is none to look in.
+    const unknown = await said({ face: 'window' });
+    expect(unknown.first).toBe(`${there}${closed}. ${missed}`);
+    expect(unknown.about).toContain(`${closed}. ${missed}`);
+    expect((await said({})).first).toBe(missed);
+  });
+
   it('all paused by the person: said beside what would run', async () => {
     const { home, add, list } = hands('trust', undefined);
     changeSettings(home, { schedules: { paused: '2026-12-17T00:00:00.000Z' } });
-    expect((await add.run({ task: 't', every: { kind: 'day', at: '09:00' } }, context().ctx)).text).toMatch(/First run: .+\. The person has paused all schedules: none runs until they go on\.$/);
+    expect((await add.run({ task: 't', every: { kind: 'day', at: '09:00' } }, context().ctx)).text).toMatch(/First run: .+\. The person has paused all schedules: none runs until they go on\. A time missed /);
     expect((await list.run({}, context().ctx)).text).toMatch(/^The person has paused all schedules: none runs until they go on\.\ns-/);
     changeSettings(home, { schedules: { paused: undefined } });
     expect((await list.run({}, context().ctx)).text).toMatch(/^s-/);

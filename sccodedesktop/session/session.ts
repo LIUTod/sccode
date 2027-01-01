@@ -127,6 +127,8 @@ export interface SessionSetup {
   readonly standIn?: () => StandIn | undefined;
   /** Where the person reads the session (`prompt.ts`, `Surroundings.face`); said to the model. */
   readonly face?: 'window';
+  /** Whether sccode goes on with that window closed, as that is now (`HostSetup.stays`). */
+  readonly stays?: () => boolean;
   /** Asks the person for a key (the lock). Undefined when no one is there to ask. */
   readonly ask?: (question: Asking & { /** The member that asks, by its name; the session itself when absent. */ readonly member?: string }, signal: AbortSignal) => Promise<boolean | Answered | undefined>;
   /**
@@ -950,10 +952,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   // The library: hands that live in sccode, called from code through the sccode command (`hands/library.ts`).
   const libraryHands: Hand[] = [
     webFetchHand({ files: folder.files, lock, browsing: pagesUnseenThere, ...(pagesThere === undefined ? {} : { fetch: pagesThere.fetch }) }),
-    ...scheduleHands({ home: setup.home, project: belongs, lock, now, ...(setup.timeZone === undefined ? {} : { timeZone: setup.timeZone }) }),
+    ...scheduleHands({ home: setup.home, project: belongs, lock, now, ...(setup.timeZone === undefined ? {} : { timeZone: setup.timeZone }), ...(setup.face === undefined ? {} : { face: setup.face }), ...(setup.stays === undefined ? {} : { stays: setup.stays }) }),
     // A goal is the person's, on the session they work with: a member's turns are part of its lead's.
     // The person asks the session they work with what sccode can do, not a member.
-    ...(memberOf === undefined ? [aboutHand({ home: setup.home, mode: () => mode }), accountHand({ home: setup.home, project: belongs, now, zone: timeZone })] : []),
+    ...(memberOf === undefined ? [aboutHand({ home: setup.home, mode: () => mode, ...(setup.stays === undefined ? {} : { stays: setup.stays }) }), accountHand({ home: setup.home, project: belongs, now, zone: timeZone })] : []),
     ...(memberOf !== undefined
       ? []
       : goalHands({

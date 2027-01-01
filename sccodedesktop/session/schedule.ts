@@ -4,7 +4,7 @@
  * watching); taking one away, or letting it do less, does not.
  */
 
-import { addSchedule, badEvery, between, changeSchedule, DEFAULT_RUN_BUDGET, lastRuns, localZone, next, readSchedules, readSettings, removeSchedule, startOf, type Every, type Home, type RunEnd, type Schedule, type ScheduleRun } from '@sccode/home/store';
+import { addSchedule, badEvery, between, changeSchedule, DEFAULT_RUN_BUDGET, lastRuns, LATE_MS, localZone, next, readSchedules, readSettings, removeSchedule, startOf, type Every, type Home, type RunEnd, type Schedule, type ScheduleRun } from '@sccode/home/store';
 import type { Decision, Lock } from '@sccode/hands';
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
@@ -48,6 +48,13 @@ export function scheduleView(schedule: Schedule, now: Date, held = false): Sched
   return { ...schedule, when, ...(at === undefined ? {} : { next: at.toISOString() }), ...(soon.length === 0 ? {} : { soon: soon.map((one) => one.toISOString()) }) };
 }
 
+const MISSED = `A time missed because the computer or sccode was off is made up for within ${String(LATE_MS / 3_600_000)} hours, the latest one only.`;
+/** When its times do not come about, as sccode tells of itself too (`about.ts`); `stays`: whether the service goes on with the window closed, undefined where that is not known. */
+export const unrunSaid = (stays: boolean | undefined): string =>
+  `With the window closed, schedules run only with 「关闭窗口后继续运行 / Keep running when the window is closed」${stays === undefined ? '' : `, which is ${stays ? 'on' : 'off'} now`}. ${MISSED}`;
+/** What the person can be told of one just set up: where in the window it is, and when its times do not come about; with no window, the last alone. */
+export const scheduledSaid = (face: 'window' | undefined, stays: boolean | undefined): string => (face === 'window' ? `In the window, 「任务 / Tasks」 (/tasks) has it and how each run went. ${unrunSaid(stays)}` : MISSED);
+
 export interface ScheduleSetup {
   readonly home: Home;
   readonly project: string;
@@ -55,6 +62,10 @@ export interface ScheduleSetup {
   readonly now: () => Date;
   /** The person's time zone (IANA): a schedule set now keeps it. This computer's by default. */
   readonly timeZone?: string;
+  /** Where the person reads the session (`session.ts`). */
+  readonly face?: 'window';
+  /** Whether the service goes on with the window closed, as that is now. */
+  readonly stays?: () => boolean;
 }
 
 const recordGate = async (ctx: HandContext, decision: Decision): Promise<void> =>
@@ -146,7 +157,7 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
       if (!decision.allow) return { ok: false, text: `Not scheduled. ${decision.note ?? 'The lock said no.'}` };
       const schedule = addSchedule(setup.home, { project: setup.project, ...(name === undefined ? {} : { name }), task: args.task.trim(), every, budget, timeZone: zone }, setup.now());
       const first = next(every, setup.now(), zone, new Date(schedule.created));
-      return { ok: true, text: `Scheduled ${schedule.id}: ${when} (${zone}), in ${setup.project}, each run spending at most ${String(budget)} tokens.${first === undefined ? '' : ` First run: ${dayAndMinute(first, zone)}.`}${pausedAll()}` };
+      return { ok: true, text: `Scheduled ${schedule.id}: ${when} (${zone}), in ${setup.project}, each run spending at most ${String(budget)} tokens.${first === undefined ? '' : ` First run: ${dayAndMinute(first, zone)}.`}${pausedAll()} ${scheduledSaid(setup.face, setup.stays?.())}` };
     },
   };
 

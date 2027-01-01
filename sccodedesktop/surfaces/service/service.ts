@@ -157,7 +157,9 @@ export async function startService(setup: ServiceSetup): Promise<Service> {
     if (['turn', 'jobs', 'members', 'question', 'settled', 'background'].includes(notice.notice) || (notice.notice === 'fact' && notice.line.kind === 'set')) keeper?.look();
     for (const face of known) writeLine(face, notice);
   };
-  const host = openHost({ onMains: () => mainsNow(), ...setup.host, home: setup.home }, tell);
+  /** Stays with no face: from the start (the login item's), or once a face says so (the setting was turned on). */
+  let stay = setup.stay === true;
+  const host = openHost({ onMains: () => mainsNow(), stays: () => stay, ...setup.host, home: setup.home }, tell);
   /** As the person set it; settings that cannot be read are as if none were set. */
   const chosen = (): Awake => {
     try {
@@ -176,8 +178,6 @@ export async function startService(setup: ServiceSetup): Promise<Service> {
   keeper = setup.awake?.({ wanted: () => (host.atWork() ? chosen() : undefined), log });
 
   const stamp = setup.stamp ?? codeStamp();
-  /** Stays with no face: from the start (the login item's), or once a face says so (the setting was turned on). */
-  let stay = setup.stay === true;
   /** Asked to make way for a newer one: it leaves when nothing runs, connected faces or not. */
   let leaveWhenIdle = false;
   /** How the newer one is started; and that it is this one's to start, since no window is there to do it. */

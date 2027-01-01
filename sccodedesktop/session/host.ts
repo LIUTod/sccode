@@ -104,6 +104,8 @@ export interface HostSetup {
   readonly onMains?: () => Promise<boolean | undefined>;
   /** Where the person reads the sessions this host opens: the sccode window (said to the model, `prompt.ts`). */
   readonly face?: 'window';
+  /** Whether the program this host is in goes on with that window closed, as the person has it now (said to the model where it sets up a schedule). */
+  readonly stays?: () => boolean;
   /** For trying the app: what stands for the system's ssh, the folder of the person's its settings are in, and how often is looked. */
   readonly servers?: Pick<ServersSetup, 'ssh' | 'person' | 'paces'>;
   /** So many members work at once, whatever this computer has room for: for trying the app, which is the same everywhere then. */
@@ -756,6 +758,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       },
       app: 'sccode',
       ...(setup.face === undefined ? {} : { face: setup.face }),
+      ...(setup.stays === undefined ? {} : { stays: setup.stays }),
       confinement,
       history,
       search,

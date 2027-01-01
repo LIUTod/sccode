@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import { aboutHand, TOPICS, type AboutSetup } from '../../../../session/about.ts';
 import { MODE_NAMES } from '../../../../session/prompt.ts';
+import { scheduledSaid } from '../../../../session/schedule.ts';
 import { EN } from './i18n.ts';
 import { MODES } from './modes.ts';
 import { ENTRIES, type EntryId, entryOf, SECTIONS } from './settings/entries.ts';
@@ -16,7 +17,7 @@ import { commandsOf } from './slash.ts';
 
 const nowhere = '/nowhere/.sccode';
 const hand = aboutHand({ home: { root: nowhere, settings: `${nowhere}/settings.json`, growth: `${nowhere}/growth.jsonl` } as unknown as AboutSetup['home'], mode: () => 'ask' });
-const told = (await Promise.all([undefined, ...TOPICS.map((topic) => topic.name)].map(async (topic) => (await hand.run(topic === undefined ? {} : { topic }, {} as Parameters<typeof hand.run>[1])).text ?? ''))).join('\n');
+const told = [...(await Promise.all([undefined, ...TOPICS.map((topic) => topic.name)].map(async (topic) => (await hand.run(topic === undefined ? {} : { topic }, {} as Parameters<typeof hand.run>[1])).text ?? ''))), scheduledSaid('window', true)].join('\n');
 const pairs = [...new Set([...told.matchAll(/「([^」]*)」/g)].map((match) => match[1]!))].filter((name) => name !== '');
 /** A word's English; one Chinese word may have two, told apart by where they stand. */
 const english = (zh: string): string[] => Object.keys(EN).filter((key) => key.replace(/\|\w+$/, '') === zh).map((key) => EN[key]!);
