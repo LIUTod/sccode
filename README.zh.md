@@ -12,14 +12,14 @@
 <p align="center"><b>完全本地 · 企业级安全 · 无遥测</b><br/>sccode 没有服务器，不用注册账号；会话、笔记、密钥都存在本机，模型请求直接发往你选的服务。<br/>改文件、跑命令按你定的权限走，macOS 和 Linux 支持系统沙箱；不收集任何使用数据。</p>
 
 <p align="center">
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.6/SCCODE-V1.0.6-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="macOS 下载" height="44" /></picture></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.6/SCCODE-V1.0.6-WINDOWS.exe"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-windows-light.svg" /><img src="assets/readme/download-windows-dark.svg" alt="Windows 下载" height="44" /></picture></a>
-  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.6/SCCODE-V1.0.6-LINUX.deb"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-linux-light.svg" /><img src="assets/readme/download-linux-dark.svg" alt="Linux 下载" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.7/SCCODE-V1.0.7-MAC.dmg"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-macos-light.svg" /><img src="assets/readme/download-macos-dark.svg" alt="macOS 下载" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.7/SCCODE-V1.0.7-WINDOWS.exe"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-windows-light.svg" /><img src="assets/readme/download-windows-dark.svg" alt="Windows 下载" height="44" /></picture></a>
+  <a href="https://github.com/LIUTod/sccode/releases/download/v1.0.7/SCCODE-V1.0.7-LINUX.deb"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-linux-light.svg" /><img src="assets/readme/download-linux-dark.svg" alt="Linux 下载" height="44" /></picture></a>
   <a href="#命令行"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/download-cli-light.svg" /><img src="assets/readme/download-cli-dark.svg" alt="命令行安装" height="44" /></picture></a>
 </p>
 
 <p align="center">
-  桌面版 <a href="https://github.com/LIUTod/sccode/releases/tag/v1.0.6"><b>v1.0.6</b></a> ·
+  桌面版 <a href="https://github.com/LIUTod/sccode/releases/tag/v1.0.7"><b>v1.0.7</b></a> ·
   <a href="README.md">English</a> · 简体中文 ·
   <a href="https://scream.chat">scream.chat</a><br/>
   <sub>特别版: <a href="https://github.com/LIUTod/sccode/releases/tag/v0.22.4">v0.22.4</a></sub>
@@ -112,9 +112,9 @@
 
 | | 安装包 | 运行环境 |
 | --- | --- | --- |
-| <img src="assets/readme/icon-macos.svg" width="20" height="20" alt="" />&nbsp; **macOS** | [`SCCODE-V1.0.6-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.6/SCCODE-V1.0.6-MAC.dmg) | Apple 芯片 |
-| <img src="assets/readme/icon-windows.svg" width="20" height="20" alt="" />&nbsp; **Windows** | [`SCCODE-V1.0.6-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.6/SCCODE-V1.0.6-WINDOWS.exe) | Windows 10 / 11, x64 |
-| <img src="assets/readme/icon-linux.svg" width="20" height="20" alt="" />&nbsp; **Linux** | [`SCCODE-V1.0.6-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.6/SCCODE-V1.0.6-LINUX.deb) | Debian / Ubuntu, x64 |
+| <img src="assets/readme/icon-macos.svg" width="20" height="20" alt="" />&nbsp; **macOS** | [`SCCODE-V1.0.7-MAC.dmg`](https://github.com/LIUTod/sccode/releases/download/v1.0.7/SCCODE-V1.0.7-MAC.dmg) | Apple 芯片 |
+| <img src="assets/readme/icon-windows.svg" width="20" height="20" alt="" />&nbsp; **Windows** | [`SCCODE-V1.0.7-WINDOWS.exe`](https://github.com/LIUTod/sccode/releases/download/v1.0.7/SCCODE-V1.0.7-WINDOWS.exe) | Windows 10 / 11, x64 |
+| <img src="assets/readme/icon-linux.svg" width="20" height="20" alt="" />&nbsp; **Linux** | [`SCCODE-V1.0.7-LINUX.deb`](https://github.com/LIUTod/sccode/releases/download/v1.0.7/SCCODE-V1.0.7-LINUX.deb) | Debian / Ubuntu, x64 |
 | <img src="assets/readme/icon-cli.svg" width="20" height="20" alt="" />&nbsp; **命令行** | [`npm install -g scream-code`](sccodecli/README.zh.md) | macOS、Windows、Linux，需要 Node.js 22.19 或更高版本 |
 
 macOS 用这一行命令安装，打开时不会被系统拦下：
@@ -123,7 +123,7 @@ macOS 用这一行命令安装，打开时不会被系统拦下：
 curl -fsSL https://github.com/LIUTod/sccode/releases/latest/download/install-mac.sh | bash
 ```
 
-装过旧版桌面端的，在应用里直接更新，原来的模型连接、MCP 服务、定时任务和会话到“设置 → 导入”里搬过来。更新内容见 [v1.0.6](https://github.com/LIUTod/sccode/releases/tag/v1.0.6)。
+装过旧版桌面端的，在应用里直接更新，原来的模型连接、MCP 服务、定时任务和会话到“设置 → 导入”里搬过来。更新内容见 [v1.0.7](https://github.com/LIUTod/sccode/releases/tag/v1.0.7)。
 
 > [!NOTE]
 > 安装包暂未经平台厂商签名，第一次打开时系统会拦一次，文件没有损坏。
