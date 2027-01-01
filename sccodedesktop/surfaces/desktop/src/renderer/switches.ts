@@ -67,6 +67,8 @@ const seenIn = scanned<Seen>(
   () => ({ found: new Map(), turn: 0, now: undefined, open: undefined, stoodIn: false }),
   (seen, line) => {
     if (line.kind === 'turn-start') seen.turn = line.n;
+    // Changed after an undo, it stands after the turn that was gone back to: those left out are not shown.
+    if (line.kind === 'undo') seen.turn = line.to;
     if (line.kind === 'model') seen.stoodIn = line.standIn !== undefined;
     if (line.kind === 'turn-start' || line.kind === 'model') seen.open = undefined;
     // Begun with the settings' own model, which no `set` names: its first words do.

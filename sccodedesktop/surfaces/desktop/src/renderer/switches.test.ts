@@ -80,5 +80,7 @@ describe('the model changed on the way', () => {
   it('while a turn runs, each that a request was made with is said', () => {
     const its = lines(model('a (a1)'), begins(1), model('b (b1)'), { kind: 'model' }, model('c (c1)'), { kind: 'model' }, ends(1));
     expect(switchesIn(its).get(1)).toEqual([{ line: 3, from: 'a', to: 'b' }, { line: 5, from: 'b', to: 'c' }]);
+    // After an undo: after the turn gone back to, not after one that is no longer shown.
+    expect(switchesIn(lines(model('a (a1)'), begins(1), ends(1), begins(2), ends(2), { kind: 'undo', to: 1 }, model('b (b1)')))).toEqual(new Map([[1, [{ line: 7, from: 'a', to: 'b' }]]]));
   });
 });

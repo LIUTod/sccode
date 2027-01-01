@@ -329,6 +329,21 @@ describe('the files a turn changed', () => {
   });
 });
 
+describe('what was done between turns', () => {
+  it('is told in the order it was done: a model chosen after an undo stands under it', async () => {
+    const model = (to: string): object => ({ kind: 'set', what: 'model', to });
+    const turn = (n: number): object[] => [...begins(n), ...says(`said ${String(n)}`), ends(n)];
+    const order = (place: PageElement): readonly string[] => place.querySelectorAll('[data-entry]').map(({ textContent }) => /question|said|用时|撤销|已切换模型/.exec(textContent)?.[0] ?? '').filter((one) => one !== '');
+    const place = await beside('undone', {}, model('quick (q)'), ...turn(1), ...turn(2), { kind: 'undo', to: 1, restored: [], kept: [] }, model('main (m)'));
+    expect(order(place)).toEqual(['question', 'said', '用时', '撤销', '已切换模型']);
+    page.root.removeChild(place);
+    // Chosen before it, in the turn that stays: over it.
+    const first = await beside('undone-after', {}, model('quick (q)'), ...turn(1), model('main (m)'), ...turn(2), { kind: 'undo', to: 1, restored: [], kept: [] });
+    expect(order(first)).toEqual(['question', 'said', '用时', '已切换模型', '撤销']);
+    page.root.removeChild(first);
+  });
+});
+
 describe('a session whose tab was closed', () => {
   it('is back at the line that holds the row it was left at, where that is folded by now', async () => {
     const [{ createRoot }, { actions, getState }, { Conversation }] = [await import('react-dom/client'), await import('./store.ts'), await import('./conversation.tsx')];

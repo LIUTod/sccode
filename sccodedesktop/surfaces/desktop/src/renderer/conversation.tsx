@@ -654,11 +654,19 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
   const changed = turnsThatChanged(session.lines, session.running);
   /** The undos made after a turn; the very last thing that happened can be taken back from its line. */
   const latest = session.running || session.member !== undefined ? Infinity : (session.lines.findLast((line) => line.kind === 'undo' || line.kind === 'turn-start')?.line ?? 0);
-  const undoNotes = (after: number): void => {
-    for (const undo of undos) if (undo.afterTurn === after) note(`undo${String(undo.line)}`, <UndoNote session={session} undo={undo} last={undo.line >= latest} />);
-    for (const restore of restores) if (restore.afterTurn === after) note(`restore${String(restore.lines[0]!)}`, <RestoreNote session={session} restore={restore} last={restore.line >= latest} />);
+  const undoNotes = (after: number): readonly Aside[] => [
+    ...undos.filter((undo) => undo.afterTurn === after).map((undo) => ({ line: undo.line, of: `undo${String(undo.line)}`, body: <UndoNote session={session} undo={undo} last={undo.line >= latest} /> })),
+    ...restores.filter((restore) => restore.afterTurn === after).map((restore) => ({ line: restore.line, of: `restore${String(restore.lines[0]!)}`, body: <RestoreNote session={session} restore={restore} last={restore.line >= latest} /> })),
+  ];
+  const asides = asidesOf(session);
+  /** What was done after a turn, in the order it was done: all that is told of it from its first undo on stands with that, not with the turn. */
+  const since = (after: number): { readonly its: readonly Aside[] | undefined; readonly then: readonly Entry[] } => {
+    const [notes, its] = [undoNotes(after), asides.get(after)];
+    const from = Math.min(...notes.map(({ line }) => line));
+    const later = (one: Aside): boolean => one.during !== true && one.line > from;
+    return { its: its?.some(later) === true ? its.filter((one) => !later(one)) : its, then: [...notes, ...(its?.filter(later) ?? [])].toSorted((a, b) => a.line - b.line).map(asideRow) };
   };
-  undoNotes(0);
+  entries.push(...since(0).then);
   if (session.member !== undefined) {
     const { lead } = session.member;
     note('member', (
@@ -683,9 +691,8 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
   const line = lineOf(session.lines, turns, session.begun || session.spoken.some((one) => !one.joins));
   /** Its last words are still coming out: its line stands over them as it did. */
   const ending = line.over !== undefined && stands.get(last!.n) === 'ends';
-  const asides = asidesOf(session);
   // Before the first turn.
-  entries.push(...(asides.get(0) ?? []).map(asideRow));
+  entries.push(...(since(0).its ?? []).map(asideRow));
   const around = aroundOf(session);
   const given = givenBy(around);
   const read = session.read.split('\n');
@@ -693,13 +700,14 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
   let began = entries.length;
   for (const [n, turn] of turns.entries()) {
     const at = entries.length;
+    const then = since(turn.n);
     if (turn === last) began = at;
     const on = crewsThatGoOn(turn).flatMap((crew) => (turn === last || stillAt(crew, session.tasks) || read.includes(crew[0]!.id) ? [crew[0]!.id] : [])).join('\n');
     const its = turn === last || on !== '' || stands.has(turn.n) ? { ...around, on, stands: turn.state === 'running' ? undefined : ending && turn === last ? 'ends' as const : stands.has(turn.n) ? 'stays' as const : undefined, last: turn === last && !session.running } : around;
-    entries.push(...personsOf(rowsOfTurn(turn, its, its === around ? given : givenBy(its), changed.get(turn.n), asides.get(turn.n)), turns, n));
+    entries.push(...personsOf(rowsOfTurn(turn, its, its === around ? given : givenBy(its), changed.get(turn.n), then.its), turns, n));
     // The row where the turn begins, for going to it (`place.ts`).
     if (entries[at] !== undefined) entries[at] = beginning(entries[at], turn.n);
-    undoNotes(turn.n);
+    entries.push(...then.then);
   }
   // Words that begin a turn stand where they will be in the record until it has them: before what the turn is at, or
   // after all there is while the one before it still ends. Those that join a turn wait over the input (`queue.tsx`).
