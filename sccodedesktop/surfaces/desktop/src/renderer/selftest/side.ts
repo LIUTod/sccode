@@ -83,7 +83,7 @@ export const walk: AreaWalk = {
     'side-approve-question': '按提問的那一行：換成提問的卡片', 'side-question-open': '選項在，可以翻回去',
     'side-folded': '收起：批准卡成一行，輸入框照常用', 'side-fold-line': '一行', 'side-fold-controls': '輸入框的按鈕都在',
     'side-receipts': '批准之後：記在那兩步上', 'side-receipt-files': '點開，兩步各寫着已批准；對話裡不另起一行',
-    'side-approve-command': '運行命令：標出要批准的那一段', 'side-command-mark': '標出 git push', 'side-rules-both': '一行兩條命令：批准一次，兩條都記得', 'side-danger': '無法撤銷的命令：紅色卡片，一句話寫明後果', 'side-danger-red': '整張是紅色', 'side-danger-said': '寫明刪除甚麼、為甚麼撤銷不了', 'side-danger-two': '只有拒絕和僅批准這一次',
+    'side-approve-command': '運行命令：標出要批准的那一段', 'side-why': '命令上面是 Agent 自己說的這一步為了什麼', 'side-command-mark': '標出 git push', 'side-rules-both': '一行兩條命令：批准一次，兩條都記得', 'side-danger': '無法撤銷的命令：紅色卡片，一句話寫明後果', 'side-danger-red': '整張是紅色', 'side-danger-said': '寫明刪除甚麼、為甚麼撤銷不了', 'side-danger-two': '只有拒絕和僅批准這一次',
     'side-reason': '寫理由拒絕：理由交給 Agent，對話裡留一行', 'side-reason-kept': '對話裡寫着已拒絕和理由', 'side-not-run': '目錄還在，命令沒有運行',
     'side-light': '淺色主題：紅色卡片', 'side-narrow-card': '窄窗口裡的紅色卡片', 'side-narrow-card-fits': '按鈕都在窗口裡', 'side-narrow': '窄窗口：菜單和卡片都放得下', 'side-narrow-fits': '沒有橫向溢出',
   },
@@ -356,7 +356,7 @@ export const walk: AreaWalk = {
     // Commands: the part that asks, then one that cannot be undone, refused with a reason.
     await actions.send('side: clean up');
     await until(() => present('.capsule .ask .cmd'), 10_000);
-    await step('side-approve-command', [['side-in-line', () => aligned('.capsule')], ['side-command-mark', () => text('.capsule .ask .cmd mark.asked').includes('git push')], ['side-rules-both', () => all('.capsule .ask .rule code').map((one) => one.textContent).join() === 'cp,git push' && all('.capsule .ask .cmd .kept').map((one) => one.textContent).join() === 'cp,git push']]);
+    await step('side-approve-command', [['side-in-line', () => aligned('.capsule')], ['side-why', () => text('.capsule .ask .key-why').startsWith('Agent 说明：')], ['side-command-mark', () => text('.capsule .ask .cmd mark.asked').includes('git push')], ['side-rules-both', () => all('.capsule .ask .rule code').map((one) => one.textContent).join() === 'cp,git push' && all('.capsule .ask .cmd .kept').map((one) => one.textContent).join() === 'cp,git push']]);
     keyIn('Escape');
     await until(() => present('.capsule.danger .ask .warn'), 10_000);
     await step('side-danger', [['side-in-line', () => aligned('.capsule')], ['side-danger-red', () => present('.capsule.danger')], ['side-danger-said', () => text('.capsule .ask .warn').includes('uploads') && present('.capsule .ask .warn .why')], ['side-danger-two', () => all('.capsule .ask .row .btn').length === 2], ['side-refused-there', () => all('.msg.work .step-no').at(-1)?.textContent === '1 步已拒绝']]);

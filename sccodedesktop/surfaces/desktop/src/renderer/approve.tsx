@@ -14,7 +14,7 @@ import { countOf, lineDiff } from '@sccode/session/linediff';
 import { addressIn } from '@sccode/session/words';
 
 import { askedWords, type Card } from './answering.ts';
-import { alike, askedFor, commandPieces, consequence, follows, keptIn, keptParts, KEY_WHAT, type Row } from './approving.ts';
+import { alike, askedFor, commandPieces, consequence, follows, keptIn, keptParts, KEY_WHAT, saidWith, type Row } from './approving.ts';
 import { WAITING_TAGS } from './benchrows.ts';
 import { bridge } from './bridge.ts';
 import { within } from './changed.ts';
@@ -287,8 +287,16 @@ export function KeySaid({ question, project, rules }: { readonly question: Quest
   const { what, subject, page } = wanted(question, project);
   const { change } = question;
   const dangers = question.dangers ?? [];
+  // A member's words are in a record of its own.
+  const lines = useStore((state) => (question.member === undefined ? state.sessions[question.session]?.lines : undefined));
+  const why = useMemo(() => saidWith(lines), [lines]);
   return (
     <div className="key-said">
+      {why === undefined ? null : (
+        <p className="key-why" title={why}>
+          {t('Agent 说明：{words}', { words: why })}
+        </p>
+      )}
       {change !== undefined ? <FileChange change={change} path={subject} /> : page !== undefined ? <PageSaid said={subject} act={page} project={project} /> : what === 'other' ? <p>{subject}</p> : <CommandSaid question={question} subject={subject} rules={rules} />}
       {dangers.slice(0, 3).map((one, at) => {
         const { said, why } = consequence(one);

@@ -183,6 +183,8 @@
 .capsule .ask .q-stop + .q-fold { margin-left: -6px; }
 /* What is asked, on the card and on the workbench: its parts stand among those around it. */
 .key-said { display: contents; }
+/* 這一步是為了什麼，用 Agent 自己的話，在命令和文件的上面 */
+.key-said > p.key-why { margin: 0; padding-top: 8px; font-size: 13px; line-height: 20px; color: var(--fg-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .capsule .key-said > :is(.file-head, .page-act, .rule, p) { padding-inline: 8px; }
 .capsule .key-said > .file-head { padding-block: 8px 4px; }
 .key-said .page-act { margin: 0; display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13px; }

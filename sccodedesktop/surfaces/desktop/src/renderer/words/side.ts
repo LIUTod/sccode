@@ -9,6 +9,7 @@ export const words: Readonly<Record<string, string>> = {
   '增加 {add} 行，删除 {del} 行': '{add} {add|line|lines} added, {del} removed',
   '待批准 {n} 项': '{n} awaiting approval',
   '批准，并允许': 'Allow ',
+  'Agent 说明：{words}': 'Agent: {words}',
   无法撤销: 'Cannot be undone',
   '本会话|keep': 'This session',
   '始终|keep': 'Always',

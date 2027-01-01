@@ -9,9 +9,9 @@ import { addSchedule, openHome } from '../../../../home/store/index.ts';
 import { goalHands } from '../../../../session/goal.ts';
 import { scheduleHands } from '../../../../session/schedule.ts';
 
-import { alike, askedFor, commandPieces, consequence, countOf, follows, keptIn, keptParts, placed, type Danger } from './approving.ts';
+import { alike, askedFor, commandPieces, consequence, countOf, follows, keptIn, keptParts, placed, saidWith, type Danger } from './approving.ts';
 import { setPrefs } from './prefs.ts';
-import type { Question } from './store.ts';
+import type { Line, Question } from './store.ts';
 
 afterEach(() => setPrefs({ language: 'zh' }));
 
@@ -187,5 +187,30 @@ describe('several waiting', () => {
     expect(alike(waiting, run).map((one) => one.question)).toEqual([1, 2]);
     expect(alike(waiting, waiting[3]!)).toEqual([]);
     expect(alike(waiting, waiting[2]!).map((one) => one.question)).toEqual([3]);
+  });
+});
+
+describe('what the agent said before a step that asks', () => {
+  const line = (fact: object): Line => ({ line: 0, at: '2026-01-01T00:00:00Z', ...fact }) as unknown as Line;
+  const begins = line({ kind: 'turn-start', n: 1, after: 0, by: 'person' });
+  const answer = (text?: string): Line[] => [line({ kind: 'model', in: 1, out: 1, finish: 'calls' }), ...(text === undefined ? [] : [line({ kind: 'said', who: 'agent', parts: [{ type: 'think', text: 'hm' }, { type: 'text', text }] })]), line({ kind: 'call', id: 'c', tool: 'shell', args: {} })];
+
+  it('is what came with the step, as plain words', () => {
+    expect(saidWith([begins, ...answer('打开看一下 **手机上** 的样子。')])).toBe('打开看一下 手机上 的样子。');
+    expect(saidWith([begins, line({ kind: 'said', who: 'agent', text: 'Older records keep words so.' })])).toBe('Older records keep words so.');
+  });
+
+  it('is its last paragraph, and of a long one the end: there it says what is next', () => {
+    const long = `${'原因很多，先逐一说明。'.repeat(12)}先改，再补一条测试。`;
+    expect(saidWith([begins, ...answer(`找到原因了。\n\n${long}\n\n\`\`\`js\nconst a = 1;\n\`\`\``)])).toMatch(/^原因很多.*先改，再补一条测试。$/);
+    expect(saidWith([begins, ...answer(`找到原因了。\n\n${long}`)])!.length).toBeLessThanOrEqual(90);
+    expect(saidWith([begins, ...answer('It reads the file. Then it runs the tests, e.g. node --test.')])).toBe('It reads the file. Then it runs the tests, e.g. node --test.');
+  });
+
+  it('is nothing where the answer with the step said nothing: words of an answer before it are about another', () => {
+    expect(saidWith([begins, ...answer('先看合计。'), line({ kind: 'result', call: 'c', ok: true, text: '' }), ...answer()])).toBeUndefined();
+    expect(saidWith([begins, ...answer('```sh\nls\n```')])).toBeUndefined();
+    expect(saidWith([...answer('the turn before'), begins])).toBeUndefined();
+    expect(saidWith(undefined)).toBeUndefined();
   });
 });

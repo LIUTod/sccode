@@ -4,13 +4,15 @@
  * those waiting are of the same kind. `approve.tsx` draws it.
  */
 
+import { plainLine } from '@sccode/session/titles';
+
 import { budgetWords } from './amounts.ts';
 import { everyIn, everyWords } from './every.ts';
 import { shownPath } from './foldername.ts';
 import { phrase, t } from './i18n.ts';
 import { intoTerminal, keyOf, pageAct, ruleWords, serverIn, unwatched, type KeyWhat, type PageAct, type Unwatched, type Uses } from './keyed.ts';
 import { MODES } from './modes.ts';
-import type { Question } from './store.ts';
+import type { Line, Question } from './store.ts';
 
 export type Danger = NonNullable<Question['dangers']>[number];
 
@@ -243,4 +245,24 @@ const kindOf = (question: Question): KeyWhat | undefined => (question.kind !== '
 export function alike(waiting: readonly Question[], question: Question): Question[] {
   const kind = kindOf(question);
   return kind === undefined ? [] : waiting.filter((one) => kindOf(one) === kind);
+}
+
+/** So much of what the agent said stands over the thing itself. */
+const SAID_WITH = 90;
+const CODE = /^[ \t]*(`{3,}|~{3,})[\s\S]*?(?:\n[ \t]*\1[`~]*[ \t]*$|$(?![\s\S]))/gm;
+const SENTENCES = /(?<=[\u3002\uff01\uff1f!?])\s*|(?<=\.)\s+(?=[A-Z])/;
+/**
+ * What the agent said of the step that asks, as plain words: the end of what came in the same answer, where it says what
+ * is next. None where that answer was the step alone: what was said before is of other steps.
+ */
+export function saidWith(lines: readonly Line[] | undefined): string | undefined {
+  const line = lines?.findLast((one) => one.kind === 'model' || one.kind === 'turn-start' || (one.kind === 'said' && one.who === 'agent'));
+  if (line?.kind !== 'said') return undefined;
+  const text = (line.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n') || (line.text ?? '');
+  const last = text.replace(CODE, '\n\n').split(/\n[ \t]*\n/).map((one) => plainLine(one, 2000)).findLast((one) => one !== '');
+  if (last === undefined || last.length <= SAID_WITH) return last;
+  const sentences = last.split(SENTENCES);
+  let said = sentences.pop()!;
+  while (sentences.length > 0 && sentences.at(-1)!.length + said.length < SAID_WITH) said = `${sentences.pop()!}${/[\u3002\uff01\uff1f]$/.test(said) ? '' : ' '}${said}`;
+  return said;
 }
