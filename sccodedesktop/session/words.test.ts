@@ -167,6 +167,18 @@ describe('a step through the library', () => {
     expect(step({ ...call('shell', { command: 'node build.mjs' }), nested: [call('web.fetch', {})] }, project, 'zh')).toEqual({ verb: '运行', object: 'node build.mjs' });
   });
 
+  it('what was stopped is not among what was done', () => {
+    const [done, cut] = [{ ok: true, text: '' }, { ok: false, text: '', stopped: true }];
+    const one = (tool: string, args: object, result: object): CallView => ({ ...call(tool, args), result } as CallView);
+    const made = [one('write', { path: 'a.ts' }, done), one('write', { path: 'b.ts' }, cut), one('shell', { command: 'node --test' }, cut)];
+    expect(stretch(made, project, 'zh', false)).toBe('已写入 1 个文件，2 步已停止');
+    expect(stretch(made, project, 'en', false)).toBe('Wrote 1 file, 2 steps stopped');
+    expect(stretch(made.slice(1, 2), project, 'zh', false)).toBe('1 步已停止');
+    expect(stretch([...made, { ...one('shell', { command: 'rm a' }, done), gate: { allow: false, by: 'person' } } as CallView], project, 'zh', false)).toBe('已写入 1 个文件，1 步未执行，2 步已停止');
+    // A member was given its task, whatever became of it.
+    expect(stretch([one('member', { task: 'a' }, cut)], project, 'zh', false)).toBe('已派出 1 个成员');
+  });
+
   it('several members given tasks are counted as members', () => {
     const [a, b] = [call('member', { task: 'a' }), { ...call('member', { task: 'b' }), id: 'c1.2' }];
     expect(stretch([a, b], project, 'zh', false)).toBe('已派出 2 个成员');

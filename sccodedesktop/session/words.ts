@@ -359,10 +359,13 @@ export function stretch(made: readonly CallView[], project: string, language: La
     const latest = step(calls.at(-1)!, project, language);
     return latest.object === '' ? latest.verb : `${latest.verb} ${latest.object}`;
   }
-  // What was refused was not done: said apart, never among what was.
-  const did = calls.filter((call) => call.gate?.allow !== false);
-  const refused = calls.length - did.length;
-  const not = refused === 0 ? '' : language === 'zh' ? `${String(refused)} 步未执行` : `${String(refused)} ${refused === 1 ? 'step' : 'steps'} not run`;
+  // What was refused or stopped was not done: said apart, never among what was. A member had its task before it was stopped.
+  const refused = calls.filter((call) => call.gate?.allow === false).length;
+  const isStopped = (call: CallView): boolean => call.gate?.allow !== false && call.result?.stopped === true && verbOf(call.tool) !== 'member';
+  const stopped = calls.filter(isStopped).length;
+  const did = calls.filter((call) => call.gate?.allow !== false && !isStopped(call));
+  const notDone = (n: number, zh: string, en: string): readonly string[] => (n === 0 ? [] : [language === 'zh' ? `${String(n)} 步${zh}` : `${String(n)} ${n === 1 ? 'step' : 'steps'} ${en}`]);
+  const not = [...notDone(refused, '未执行', 'not run'), ...notDone(stopped, '已停止', 'stopped')].join(language === 'zh' ? '，' : ', ');
   if (did.length === 0) return not;
   const counts = new Map<Verb, number>();
   for (const call of did) counts.set(verbOf(call.tool), (counts.get(verbOf(call.tool)) ?? 0) + 1);
