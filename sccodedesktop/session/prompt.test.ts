@@ -192,6 +192,9 @@ describe('the system text', () => {
     // Commands that only look go ahead only where they are shut in; files with keys are asked about in every mode but trust.
     const line = (mode: 'careful' | 'ask' | 'trust' | 'read-only', confined = true): string => told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined, mode } } });
     expect([line('careful'), line('careful', false), line('ask')].map((text) => text.includes('commands that only look'))).toEqual([true, false, false]);
+    // Those it names are in the shell of any system (on Windows the one that comes with Git), not a program of someone's own: what is named is run as it stands.
+    const there = { ...surroundings, on: { name: 'web', address: 'ann@192.0.2.7' }, lock: { confined: true, mode: 'careful' as const } };
+    for (const text of [line('careful'), told({ seed: '', notes: {}, surroundings: there })]) expect(/commands that only look \(([^)]*)\)/.exec(text)?.[1]).toBe('ls, grep, git status');
     expect((['careful', 'ask', 'trust', 'read-only'] as const).map((mode) => line(mode).includes('A file that holds keys'))).toEqual([true, true, false, true]);
     // What cannot be taken back is asked about where anything is asked: not in read-only, not in trust.
     const once = (mode: 'careful' | 'ask' | 'trust' | 'read-only'): boolean => /no rule answers for/i.test(told({ seed: '', notes: {}, surroundings: { ...surroundings, lock: { confined: true, mode } } }));

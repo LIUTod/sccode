@@ -175,12 +175,12 @@ function project(s: Surroundings): string {
   const MODES: Readonly<Record<Mode, string>> = s.on !== undefined ? {
     'read-only': `${its('read-only')}: nothing is written, and a command that would do more than look is asked about. ${keys}`,
     trust: `${its('trust')}: what would need the person's yes runs without asking them.`,
-    careful: `${its('careful')}: every change, command, action on a page and address on the network waits for the person's yes, unless one of their rules answers; reading files does not, nor do commands that only look (ls, rg, git status). No rule answers for a command that cannot be taken back ${lost}. ${keys}`,
+    careful: `${its('careful')}: every change, command, action on a page and address on the network waits for the person's yes, unless one of their rules answers; reading files does not, nor do commands that only look (ls, grep, git status). No rule answers for a command that cannot be taken back ${lost}. ${keys}`,
     ask: `${its('ask')}: work in the project is not asked about. sccode asks the person about a command that changes ${more}, or something beyond that server (a push), unless one of their rules answers, and each time about one that cannot be taken back ${lost}; no rule answers for that. ${keys}`,
   } : {
     'read-only': `${its('read-only')}: the project and caches are not written, and nothing is changed beyond this computer${s.lock.pages === false ? '' : '; pages can be searched for and read'}. ${keys}`,
     trust: `${its('trust')}: what would need the person's yes runs without asking them (sccode's home stays closed).`,
-    careful: `${its('careful')}: every change, command, action on a page and address on the network waits for the person's yes, unless one of their rules answers; reading files does not${s.lock.confined ? ', nor do commands that only look (ls, rg, git status)' : ''}. No rule answers for a command that cannot be taken back ${lost}. ${keys}`,
+    careful: `${its('careful')}: every change, command, action on a page and address on the network waits for the person's yes, unless one of their rules answers; reading files does not${s.lock.confined ? ', nor do commands that only look (ls, grep, git status)' : ''}. No rule answers for a command that cannot be taken back ${lost}. ${keys}`,
     ask: `${its('ask')}: sccode asks the person about a command that changes something beyond this computer (a push, a pull request), unless one of their rules answers, and each time about one that cannot be taken back ${lost}; no rule answers for that. ${keys}`,
   };
   lines.push(`- ${MODES[s.lock.mode]}`);
