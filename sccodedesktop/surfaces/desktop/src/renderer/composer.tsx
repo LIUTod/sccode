@@ -61,6 +61,9 @@ const rows = new Map<string, Row>();
 /** The card the input shows now, open: what a key pressed anywhere in the window answers (`app.tsx`). */
 let shown: Card | undefined;
 export const cardShown = (): Card | undefined => shown;
+/** No to the key on that card, as its button says it. */
+let refusing: (() => void) | undefined;
+export const refuseShown = (): void => refusing?.();
 
 /** How long the input takes from the middle of the page to its foot. */
 const GOES_DOWN_MS = 400;
@@ -127,10 +130,14 @@ export function Composer() {
     if (card !== undefined && !isPicked(card)) cameUp(card.questions, true);
   }, [card?.id]);
   /** Which answer of the card Enter is (`enterMeans`): none where it runs a command, picks from a list or sends to the agent. */
-  const means = key === undefined || commanding || now.menu !== undefined || now.naming.open ? 'send' : enterMeans({ waiting: { kind: 'key', rule: key.rule !== undefined, danger: now.danger }, text: now.typed ? 'words' : '', command: false, writing, aside: chip?.kind === 'aside' || goal !== undefined });
-  const enter = means === 'approve' ? 'yes' : means === 'refuse' ? 'no' : undefined;
-  /** What is written is why not: it goes back with the no, as with Enter. */
-  const refuse = (): void => void (key !== undefined && actions.answer(key.question, false, undefined, input.current?.value.trim()) && now.write(''));
+  const means = key === undefined || commanding || now.menu !== undefined || now.naming.open ? 'send' : enterMeans({ waiting: { kind: 'key', rule: key.rule !== undefined, danger: now.danger }, something, command: false, aside: chip?.kind === 'aside' || goal !== undefined });
+  /** What is written goes back with a no: it says why. Words for something else stay where they are. */
+  const withWhy = now.typed && chip === undefined && goal === undefined && !commanding;
+  const refuse = (): void => void (key !== undefined && actions.answer(key.question, false, undefined, withWhy ? input.current?.value.trim() : undefined) && withWhy && now.write(''));
+  useLayoutEffect(() => {
+    refusing = key === undefined ? undefined : refuse;
+    return () => void (refusing = undefined);
+  });
   const capsule = useRef<HTMLDivElement>(null);
   const picks = useRef<Partial<Record<Pick | 'goal', HTMLButtonElement | null>>>({});
   // What another part of the window handed over to go with the next words (`handed.ts`).
@@ -187,8 +194,35 @@ export function Composer() {
   const modelSaid = gone ? (model === '' ? t('未选择模型') : t('{model} 已移除', { model })) : t('模型：{model}；思考强度：{level}', { model: titled, level: levels.fixed !== undefined ? t(FIXED[levels.fixed].name) : levels.now === undefined ? t('由模型服务决定') : t(LEVEL_NAMES[levels.now]) });
   const scope = gone && pop === 'model' ? (model === '' ? t('未选择') : t('{model} 已移除', { model })) : pop === 'mode' ? t('立即生效') : t('下一步起生效');
 
+  /**
+   * The keys at the input's end: to send, and to stop. Over a card they stand beside the words: the filled one there is
+   * the card's, so stopping is the quiet key, and sending comes with something to send.
+   */
+  const sending = (
+    <>
+      {running && (something || key !== undefined) ? (
+        <button type="button" className="round ghost-stop" aria-label={t('停止')} title={key === undefined ? t('停止当前一轮（连按两次 Esc）') : t('停止当前一轮')} onClick={() => actions.stop()}>
+          <Icon name="stop" />
+        </button>
+      ) : null}
+      {key !== undefined && !something ? null : (
+        <button
+          type="button"
+          className={running && !something ? 'round stop' : 'round go'}
+          disabled={!ready || (!running && !something) || now.noGoalYet}
+
+          aria-label={commanding ? t('运行') : goal !== undefined ? (goal.stood === undefined ? t('开始') : t('保存')) : !running ? t('发送') : !something ? t('停止') : chip?.kind === 'aside' ? t('单独问') : t('补充')}
+          title={commanding ? t('运行（{keys}）', { keys: sendKeys.enter }) : goal !== undefined ? t(goal.stood === undefined ? phrase('开始（{keys}）') : phrase('保存（{keys}）'), { keys: sendKeys.enter }) : !running ? t('发送（{keys}）', { keys: sendKeys.enter }) : !something ? t('停止当前一轮（连按两次 Esc）') : chip?.kind === 'aside' ? t('单独问（{keys}）', { keys: sendKeys.enter }) : t('补充说明：下一步前发出（{enter}），或本轮结束后发出（{keys}）', sendKeys)}
+          onClick={() => (running && !something ? actions.stop() : send())}
+        >
+          <Icon name={running && !something ? 'stop' : 'send'} />
+        </button>
+      )}
+    </>
+  );
+
   /** What the empty input says when words to the agent are all it takes. */
-  const says = key !== undefined ? t('或输入拒绝理由，按回车键发送') : running ? t('补充说明 · [{enter}] 下一步前发出 · [{keys}] 本轮结束后发出 · 连按两次 [Esc] 停止', sendKeys) : t('输入任务，[/] 功能，[@] 文件');
+  const says = key !== undefined ? t('补充说明 · [{enter}] 发送 · 拒绝时作为理由附上', sendKeys) : running ? t('补充说明 · [{enter}] 下一步前发出 · [{keys}] 本轮结束后发出 · 连按两次 [Esc] 停止', sendKeys) : t('输入任务，[/] 功能，[@] 文件');
 
   // A menu grows out of its pill: the permission's stands at the input's left edge, the model's at its right,
   // the goal's over the pill.
@@ -245,8 +279,8 @@ export function Composer() {
         data-keys={now.byKeys ? '' : undefined}
       >
         <DropVeil off={!ready} bench={active === BENCH} onFiles={(files) => void takeFiles(files)} onFolder={(path) => void takeFolder(path)} />
-        {waiting === undefined ? null : waiting.kind === 'key' ? <KeyCard card={waiting} cards={cards} waiting={keys} row={row} writing={writing} enter={enter} refuse={refuse} /> : waiting.kind === 'page' ? <PageCard key={waiting.id} card={waiting} cards={cards} row={row} writing={writing} /> : waiting.kind === 'server' ? <ServerCard key={waiting.id} card={waiting} cards={cards} row={row} /> : <AnswerCard key={waiting.id} card={waiting} cards={cards} row={row} beside={!onCard} />}
-        <InputWords now={now} says={says} blind={settings?.models[model]?.sees === false} />
+        {waiting === undefined ? null : waiting.kind === 'key' ? <KeyCard card={waiting} cards={cards} waiting={keys} row={row} enter={means === 'approve'} something={something} withWhy={withWhy} refuse={refuse} /> : waiting.kind === 'page' ? <PageCard key={waiting.id} card={waiting} cards={cards} row={row} writing={writing} /> : waiting.kind === 'server' ? <ServerCard key={waiting.id} card={waiting} cards={cards} row={row} beside={!onCard} /> : <AnswerCard key={waiting.id} card={waiting} cards={cards} row={row} beside={!onCard} />}
+        <InputWords now={now} says={says} blind={settings?.models[model]?.sees === false} {...(key === undefined || (!running && !something) ? {} : { keys: sending })} />
         {key !== undefined || onCard ? null : (
         // Its model and permission are not known before its record is read: the keys wait for them, with nothing on them that may be wrong.
         <div className={active !== BENCH && session === undefined ? 'controls unread-yet' : 'controls'} ref={setBar}>
@@ -320,21 +354,7 @@ export function Composer() {
             <Icon name="down" className="chev" />
           </button>
           )}
-          {running && something ? (
-            <button type="button" className="round ghost-stop" aria-label={t('停止')} title={t('停止当前一轮（连按两次 Esc）')} onClick={() => actions.stop()}>
-              <Icon name="stop" />
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className={running && !something ? 'round stop' : 'round go'}
-            disabled={!ready || (!running && !something) || now.noGoalYet}
-            aria-label={commanding ? t('运行') : goal !== undefined ? (goal.stood === undefined ? t('开始') : t('保存')) : !running ? t('发送') : !something ? t('停止') : chip?.kind === 'aside' ? t('单独问') : t('补充')}
-            title={commanding ? t('运行（{keys}）', { keys: sendKeys.enter }) : goal !== undefined ? t(goal.stood === undefined ? phrase('开始（{keys}）') : phrase('保存（{keys}）'), { keys: sendKeys.enter }) : !running ? t('发送（{keys}）', { keys: sendKeys.enter }) : !something ? t('停止当前一轮（连按两次 Esc）') : chip?.kind === 'aside' ? t('单独问（{keys}）', { keys: sendKeys.enter }) : t('补充说明：下一步前发出（{enter}），或本轮结束后发出（{keys}）', sendKeys)}
-            onClick={() => (running && !something ? actions.stop() : send())}
-          >
-            <Icon name={running && !something ? 'stop' : 'send'} />
-          </button>
+          {sending}
         </div>
         )}
         {pop === 'goal' && active !== BENCH ? (

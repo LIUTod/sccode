@@ -369,7 +369,7 @@ export const walk: AreaWalk = {
     await step('side-narrow-card', [['side-in-line', () => aligned('.capsule')], ['side-narrow-card-fits', () => all('.capsule .ask .row .btn').every((one) => one.getBoundingClientRect().right <= window.innerWidth)]]);
     window.resizeTo(outerWidth, outerHeight);
     typeIn('上传目录里有用户的文件，保留');
-    keyIn('Enter');
+    keyIn('Escape');
     await until(() => !running(), 20_000);
     // The turn is over and one line: each step's answer is in it.
     await until(() => !present('.chat .turn-line'), 3000);

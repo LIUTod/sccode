@@ -125,27 +125,22 @@ export function splitQuotes(text: string): { readonly quotes: readonly string[];
 }
 
 /**
- * What Enter does in the input, where a key may be asked for over it. A card that comes up while the person is writing
- * does not take what they wrote for its answer: those words go where they were going, and only what is written after is
- * a reason.
+ * What Enter does in the input, where a key may be asked for over it. Only an empty input answers the card: what stands
+ * in it is said to the agent, as at any other time, and the card waits on. A no is given with its own button.
  */
 export type EnterMeans =
-  /** The words go to the agent (or aside), as they would without a card. */
+  /** What is in the input goes to the agent (or aside). */
   | 'send'
   | 'approve'
   | 'approve-session'
-  /** The words are why not. */
-  | 'refuse'
   /** The page that asks for the person comes into their hands. */
   | 'take'
   | 'nothing';
 
-export function enterMeans(now: { readonly waiting?: { readonly kind: 'key' | 'page'; readonly rule: boolean; readonly danger: boolean }; readonly text: string; readonly command: boolean; readonly writing: boolean; readonly aside: boolean }): EnterMeans {
-  const { waiting, text, command } = now;
-  if (waiting === undefined || now.aside || (now.writing && text !== '')) return 'send';
-  // A page is not answered in words.
-  if (waiting.kind === 'page') return text === '' ? 'take' : 'send';
-  if (text !== '') return 'refuse';
+/** `something`: there are words, files or a mark in the input. */
+export function enterMeans({ waiting, something, command, aside }: { readonly waiting?: { readonly kind: 'key' | 'page'; readonly rule: boolean; readonly danger: boolean }; readonly something: boolean; readonly command: boolean; readonly aside: boolean }): EnterMeans {
+  if (waiting === undefined || something || aside) return 'send';
+  if (waiting.kind === 'page') return 'take';
   // What cannot be taken back takes a press of its own button.
   if (waiting.danger) return 'nothing';
   return command && waiting.rule ? 'approve-session' : 'approve';

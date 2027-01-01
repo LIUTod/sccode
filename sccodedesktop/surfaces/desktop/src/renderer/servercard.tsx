@@ -7,14 +7,14 @@
 import { useState } from 'react';
 
 import type { Card } from './answering.ts';
-import { Pager } from './approve.tsx';
+import { Pager, StopTurn } from './approve.tsx';
 import type { Row } from './approving.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { ASKED, serverSays } from './serverwords.ts';
 import { actions } from './store.ts';
 
-export function ServerCard({ card, cards, row }: { readonly card: Card; readonly cards: readonly Card[]; readonly row: Row }) {
+export function ServerCard({ card, cards, row, beside }: { readonly card: Card; readonly cards: readonly Card[]; readonly row: Row; /** The input is there as well. */ readonly beside: boolean }) {
   const [typed, type] = useState('');
   const { question, server } = card.questions[0];
   if (server === undefined) return null;
@@ -36,6 +36,7 @@ export function ServerCard({ card, cards, row }: { readonly card: Card; readonly
         <span className="ask-at">{address}</span>
         <span className="spacer" />
         <Pager card={card} cards={cards} row={row} />
+        {beside ? null : <StopTurn />}
       </div>
       <p className="q-text">{serverSays(asks, address)}</p>
       {print ? (

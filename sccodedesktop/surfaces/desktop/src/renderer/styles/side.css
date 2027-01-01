@@ -176,8 +176,11 @@
 .capsule .ask .pager .icon svg { width: 14px; height: 14px; }
 
 .capsule .ask .of-member { min-width: 0; padding: 0 8px; border-radius: var(--r-chip); background: var(--hover-strong); color: var(--fg-2); font-size: 12px; font-weight: 400; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.capsule .ask .q-fold { margin: -1px -6px -1px 0; color: var(--fg-3); }
+.capsule .ask .q-fold { width: 32px; margin: -1px -8px -1px 0; color: var(--fg-3); }
 .capsule .ask .q-fold svg { width: 14px; height: 14px; }
+.capsule .ask .q-stop { margin: -1px 0; color: var(--fg-3); }
+.capsule .ask .q-stop svg { width: 20px; height: 20px; fill: currentColor; stroke: none; }
+.capsule .ask .q-stop + .q-fold { margin-left: -6px; }
 /* What is asked, on the card and on the workbench: its parts stand among those around it. */
 .key-said { display: contents; }
 .capsule .key-said > :is(.file-head, .page-act, .rule, p) { padding-inline: 8px; }

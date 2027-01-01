@@ -1,6 +1,6 @@
 /**
  * What is said once: while a turn goes on only its own line moves in the conversation, at rest nothing does; words
- * written while a step waits turn the card's main key into the one Enter presses; and the words of the conversation and
+ * written while a step waits go to the agent and leave it waiting; and the words of the conversation and
  * of the input stand on one line, wide, narrow and beside a docked window.
  */
 
@@ -8,7 +8,7 @@ import { bridge } from '../bridge.ts';
 import { reducedMotion } from '../motion.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, getState, questionsIn } from '../store.ts';
-import { armed, box, pause, present, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
+import { armed, box, keyIn, pause, present, running, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
 import { keepNumbers } from './smooth.ts';
 
 /** Where each movement without end is, by the part of the window it is in; what is not drawn is left out, and so is the dot of another session that waits for the person, wherever one is told of. */
@@ -47,8 +47,9 @@ export const walk: AreaWalk = {
     'quiet-rests': '停下：全應用沒有不停的動畫', 'quiet-none': '一個也沒有',
     'quiet-wide': '寬窗口：說的話和要打的字在一條左線上', 'quiet-page': '1000 寬：同一條左線', 'quiet-narrow': '620 寬：同一條左線', 'quiet-docked': '右側停靠著小窗：同一條左線', 'quiet-line': '兩處第一個字的左邊相差不到 0.6',
     'quiet-ask': '有一步等著批准：主按鈕是「批准」，寫著 Enter', 'quiet-yes': '白色的只有「批准」',
-    'quiet-why': '寫了理由：主按鈕換成「拒绝」，Enter 在它上面', 'quiet-no': '白色的只有「拒绝」，批准那邊不再寫 Enter',
-    'quiet-gone': '按下它：理由跟著拒絕一起回去', 'quiet-sent': '那一步寫著理由，輸入框空了',
+    'quiet-why': '卡片在，輸入框裡寫了字：右邊是發送和停止', 'quiet-no': '卡片裡沒有白色的按鈕，批准那邊不再寫 Enter，「拒绝」還是 Esc', 'quiet-keys': '發送和停止在字的右邊，不出界',
+    'quiet-kept': '按回車：字發給 Agent，卡片還在等', 'quiet-said': '字在輸入框上面排著，輸入框空了', 'quiet-waits': '同一張卡片還在，緊接著的第二下回車不算批准',
+    'quiet-gone': '按下「拒绝」：理由跟著拒絕一起回去', 'quiet-sent': '那一步寫著理由，輸入框空了',
   },
   async run({ step }) {
     setPrefs({ theme: 'dark' });
@@ -100,11 +101,27 @@ export const walk: AreaWalk = {
     typeIn('先看一遍再说');
     await pause(150);
     const no = keysOf();
-    await step('quiet-why', [['quiet-no', () => /^\*拒绝 Enter \|/.test(no) && /\| 批准$/.test(no)]]);
-    if (!/^\*拒绝 Enter/.test(no)) console.warn(`quiet: ${yes} → ${no}`);
-    document.querySelector<HTMLButtonElement>('.capsule .wait-keys .btn.primary')?.click();
+    const beside = (): Element[] => [...document.querySelectorAll('.capsule .words .words-keys button')];
+    await step('quiet-why', [
+      ['quiet-no', () => /^拒绝 Esc \|/.test(no) && /\| 批准$/.test(no)],
+      ['quiet-keys', () => beside().map((one) => one.getAttribute('aria-label')).join() === '停止,补充' && beside().every((one) => one.getBoundingClientRect().right <= document.querySelector('.capsule')!.getBoundingClientRect().right)],
+    ]);
+    if (!/^拒绝 Esc/.test(no)) console.warn(`quiet: ${yes} → ${no}`);
+    const held = questionsIn(getState(), getState().active)[0]?.question;
+    keyIn('Enter');
+    keyIn('Enter');
+    await until(() => present('.queue-row'), 5000);
+    await pause(300);
+    await step('quiet-kept', [
+      ['quiet-said', () => (document.querySelector('.queue')?.textContent ?? '').includes('先看一遍再说') && box()?.value === ''],
+      ['quiet-waits', () => held !== undefined && questionsIn(getState(), getState().active)[0]?.question === held && beside().map((one) => one.getAttribute('aria-label')).join() === '停止'],
+    ]);
+    typeIn('不改这个文件');
+    await pause(150);
+    await armed();
+    document.querySelector<HTMLButtonElement>('.capsule .wait-keys .btn')?.click();
     await until(() => present('.chat .step-why, .capsule .wait-keys'), 5000);
-    await step('quiet-gone', [['quiet-sent', () => box()?.value === '' && (document.querySelector('.chat')?.textContent ?? '').includes('先看一遍再说')]]);
+    await step('quiet-gone', [['quiet-sent', () => box()?.value === '' && (document.querySelector('.chat')?.textContent ?? '').includes('不改这个文件')]]);
     await actions.stop();
     await until(() => !running(), 10_000);
   },

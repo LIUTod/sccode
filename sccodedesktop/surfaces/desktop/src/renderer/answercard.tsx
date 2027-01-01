@@ -10,7 +10,7 @@ import { useEffect, useId, useRef, type KeyboardEvent, type MouseEvent } from 'r
 
 import { answerOf, askedWords, give, givenTo, goOn, goTo, isAnswered, isDone, lacking, placeOf, press, useGiven, usePlace, type Card, type Given } from './answering.ts';
 import { Mark } from './asked.tsx';
-import { foldCard, OfMember, Pager, unfoldCard, useFolded } from './approve.tsx';
+import { foldCard, OfMember, Pager, StopTurn, unfoldCard, useFolded } from './approve.tsx';
 import type { Row } from './approving.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -208,6 +208,7 @@ export function AnswerCard({ card, cards, row, beside }: { readonly card: Card; 
             {t('跳过')} <kbd>Esc</kbd>
           </button>
         )}
+        {beside ? null : <StopTurn />}
         <button type="button" className="icon q-fold" aria-expanded="true" aria-label={t('收起，稍后处理')} title={t('收起，稍后处理')} onClick={() => foldCard(card.id)}>
           <Icon name="down" />
         </button>

@@ -150,17 +150,20 @@ describe('quotes', () => {
 
 describe('what Enter means', () => {
   const key = { kind: 'key' as const, rule: true, danger: false };
-  const plain = { text: '', command: false, writing: false, aside: false };
+  const plain = { something: false, command: false, aside: false };
 
-  it('with nothing waiting it sends; on a card it approves, and words are why not', () => {
-    expect(enterMeans({ ...plain, text: 'go on' })).toBe('send');
+  it('with nothing waiting it sends; an empty input answers the card', () => {
+    expect(enterMeans({ ...plain, something: true })).toBe('send');
     expect(enterMeans({ ...plain, waiting: key })).toBe('approve');
     expect(enterMeans({ ...plain, waiting: key, command: true })).toBe('approve-session');
     expect(enterMeans({ ...plain, waiting: { ...key, rule: false }, command: true })).toBe('approve');
-    expect(enterMeans({ ...plain, waiting: key, text: 'use pnpm' })).toBe('refuse');
-    // A page that asks for a person is taken; words are for the agent.
+    // A page that asks for a person is taken.
     expect(enterMeans({ ...plain, waiting: { ...key, kind: 'page' } })).toBe('take');
-    expect(enterMeans({ ...plain, waiting: { ...key, kind: 'page' }, text: 'try another site' })).toBe('send');
+  });
+
+  it('what is written over a card goes to the agent: it is never taken for a no', () => {
+    for (const waiting of [key, { ...key, danger: true }, { ...key, kind: 'page' as const }]) for (const command of [false, true]) expect(enterMeans({ waiting, something: true, command, aside: false })).toBe('send');
+    expect(enterMeans({ ...plain, waiting: key, aside: true })).toBe('send');
   });
 
   it('which presses send, as the person set it: Enter alone, or with the command key', () => {
@@ -171,13 +174,5 @@ describe('what Enter means', () => {
 
   it('what cannot be taken back is not approved by Enter', () => {
     expect(enterMeans({ ...plain, waiting: { ...key, danger: true } })).toBe('nothing');
-    expect(enterMeans({ ...plain, waiting: { ...key, danger: true }, text: 'no' })).toBe('refuse');
-  });
-
-  it('words being written as the card came up, and a question asked aside, go where they were going', () => {
-    expect(enterMeans({ ...plain, waiting: key, text: 'and the docs', writing: true })).toBe('send');
-    expect(enterMeans({ ...plain, waiting: key, text: 'what is this for', aside: true })).toBe('send');
-    // Cleared again, the card has the key.
-    expect(enterMeans({ ...plain, waiting: key, writing: true })).toBe('approve');
   });
 });

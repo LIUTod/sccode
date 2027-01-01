@@ -212,6 +212,16 @@ function PageSaid({ said, act, project }: { readonly said: string; readonly act:
 /** A member asks, not the session itself: which. */
 export const OfMember = ({ name }: { readonly name: string | undefined }) => (name === undefined ? null : <span className="of-member">{t('成员|one')} · {name}</span>);
 
+/** Stops the turn, on a card that stands in place of the input with its keys. */
+export function StopTurn() {
+  const running = useStore((state) => state.sessions[state.active]?.running === true);
+  return !running ? null : (
+    <button type="button" className="icon q-stop" aria-label={t('停止')} title={t('停止当前一轮')} onClick={() => actions.stop()}>
+      <Icon name="stop" />
+    </button>
+  );
+}
+
 /** Which of those that wait is looked at; the arrows go to the others. */
 export function Pager({ card, cards, row }: { readonly card: Card; readonly cards: readonly Card[]; readonly row: Row }) {
   if (row.of < 2) return null;
@@ -350,17 +360,22 @@ function Waiting({ card, project, mixed, askers, together }: { readonly card: Ca
   );
 }
 
-/** The answer that Enter gives as the input stands; none where it does something else, or where the step cannot be undone. */
-type Enter = 'yes' | 'no' | undefined;
+/** `enter`: Enter is the yes, as the input stands; `something`: there is something in the input to send; `withWhy`: what is written goes along with a no. */
+interface Keys {
+  readonly enter: boolean;
+  readonly something: boolean;
+  readonly withWhy: boolean;
+  readonly refuse: () => void;
+}
 
 /** The answers to the key in hand: no and yes at the two ends, and what a yes for longer would allow before the presses for it. */
-function Answers({ question, project, danger, enter, refuse }: { readonly question: Question; readonly project: string; readonly danger: boolean; readonly enter: Enter; readonly refuse: () => void }) {
+function Answers({ question, project, danger, enter, something, withWhy, refuse }: Keys & { readonly question: Question; readonly project: string; readonly danger: boolean }) {
   const { rule } = question;
   const answer = (yes: boolean, remember?: 'session' | 'always') => once(() => actions.answer(question.question, yes, remember));
   return (
     <div className="row wait-keys">
-      <button type="button" className={danger || enter === 'no' ? 'btn primary' : 'btn quiet'} title={enter === 'no' ? t('拒绝，并附上输入的理由') : undefined} onClick={enter === 'no' ? once(refuse) : answer(false)}>
-        {t('拒绝')} <kbd>{enter === 'no' ? 'Enter' : 'Esc'}</kbd>
+      <button type="button" className={danger && !something ? 'btn primary' : 'btn quiet'} title={withWhy ? t('拒绝，并附上输入的文字') : undefined} onClick={once(refuse)}>
+        {t('拒绝')} <kbd>Esc</kbd>
       </button>
       {danger || rule === undefined ? (
         <span className="spacer" />
@@ -371,7 +386,7 @@ function Answers({ question, project, danger, enter, refuse }: { readonly questi
             <Allowed rule={rule} project={project} file={forFile(question)} />
           </p>
           <button type="button" className="btn plain keep" aria-label={t('本会话批准')} onClick={answer(true, 'session')}>
-            {t('本会话|keep')} {enter === 'yes' ? <kbd>{COMMAND_ENTER}</kbd> : null}
+            {t('本会话|keep')} {enter ? <kbd>{COMMAND_ENTER}</kbd> : null}
           </button>
           <button type="button" className="btn plain keep" aria-label={t('始终批准')} title={t('保存为规则，可在「设置 › 权限」中移除')} onClick={answer(true, 'always')}>
             {t('始终|keep')}
@@ -383,16 +398,16 @@ function Answers({ question, project, danger, enter, refuse }: { readonly questi
           {t('仅批准这一次')}
         </button>
       ) : (
-        <button type="button" className={enter === 'no' ? 'btn quiet' : 'btn primary'} onClick={answer(true)}>
-          {t('批准')} {enter === 'yes' ? <kbd>Enter</kbd> : null}
+        <button type="button" className={something ? 'btn quiet' : 'btn primary'} onClick={answer(true)}>
+          {t('批准')} {enter ? <kbd>Enter</kbd> : null}
         </button>
       )}
     </div>
   );
 }
 
-/** `waiting`: all that waits in the session. `enter`: the answer that Enter gives; `refuse`: says no with the words that are written. */
-export function KeyCard({ card, cards, waiting, row, writing, enter, refuse }: { readonly card: Card; readonly cards: readonly Card[]; readonly waiting: readonly Question[]; readonly row: Row; readonly writing: boolean; readonly enter: Enter; readonly refuse: () => void }) {
+/** `waiting`: all that waits in the session. */
+export function KeyCard({ card, cards, waiting, row, ...presses }: Keys & { readonly card: Card; readonly cards: readonly Card[]; readonly waiting: readonly Question[]; readonly row: Row }) {
   const question = card.questions[0];
   const project = useStore((state) => state.sessions[question.session]?.project ?? '');
   const folded = useFolded(card.id);
@@ -462,12 +477,11 @@ export function KeyCard({ card, cards, waiting, row, writing, enter, refuse }: {
               {there === undefined || (far === undefined && question.change !== undefined) || READS.has(what) ? null : <p className="rule">{thereWords(there.joins)}</p>}
               {what === 'server-adds' ? <p className="rule">{t('添加后持续监测，本项目会保存与它的关联。登录所需的密码在此窗口中填写，不发送给模型。')}</p> : what === 'server-joins' ? <p className="rule">{thereWords(true)}</p> : null}
               {danger ? <p className="rule">{t('无法撤销的命令每次单独批准，不保存规则。')}</p> : null}
-              <Answers question={question} project={project} danger={danger} enter={enter} refuse={refuse} />
+              <Answers question={question} project={project} danger={danger} {...presses} />
             </li>
           ),
         )}
       </ol>
-      {writing ? <p className="rule">{t('正在输入的文字将发送给 Agent，不作为拒绝理由。')}</p> : null}
     </div>
   );
 }

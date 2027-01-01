@@ -13,7 +13,7 @@ import { holdBar } from './barheld.ts';
 import { bridge } from './bridge.ts';
 import { passOver } from './answercard.tsx';
 import { Caught } from './caught.tsx';
-import { cardShown, Composer } from './composer.tsx';
+import { cardShown, Composer, refuseShown } from './composer.tsx';
 import { Conversation } from './conversation.tsx';
 import { Desk } from './desk.tsx';
 import { frame } from './frame.ts';
@@ -773,7 +773,7 @@ export function App() {
           // Something waits in the input: Escape says no to a key, skips a question.
           const card = cardShown()!;
           lastEscape = undefined;
-          if (card.kind === 'key') actions.answer(card.id, false);
+          if (card.kind === 'key') refuseShown();
           else passOver(card);
         } else {
           // Nothing to close: twice in a row stops the turn at work, or a command of the person's own

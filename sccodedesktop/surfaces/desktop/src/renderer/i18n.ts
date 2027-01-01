@@ -278,7 +278,7 @@ export const EN: Readonly<Record<string, string>> = {
   'MCP 服务|one': 'the MCP server ',
   本会话批准: 'Approve for this session',
   始终批准: 'Always approve',
-  '或输入拒绝理由，按回车键发送': 'Or enter a reason to deny and press Enter',
+  '补充说明 · [{enter}] 发送 · 拒绝时作为理由附上': 'Add details · [{enter}] to send · used as the reason if denied',
   完全放行: 'Full access',
   '模型：{model}；思考强度：{level}': 'Model: {model}; thinking: {level}',
   '默认|thinking': 'Default',

@@ -9,12 +9,12 @@
  * one they are kept by are told who by the place (`Others`: the foot of the workbench, `benchbar.ts`).
  */
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { checkIn } from '@sccode/session/goal';
 import type { Attachment } from '@sccode/session/protocol';
 
-import type { Card } from './answering.ts';
+import { cameUp, type Card } from './answering.ts';
 import { COMMAND_ENTER, COMMAND_SHIFT_ENTER, lookAlong } from './approve.tsx';
 import { asides, goesRight, useOnCard } from './asides.ts';
 import { broughtBy, chosenOf, goingOf, isOfWords, letGo, pendingOf, Rail, type Pending } from './attach.tsx';
@@ -251,7 +251,7 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
   const comments = useComments(id).length;
   /** Comments on changes that go with the next words: none with a goal that is changed. */
   const noted = goal?.stood === undefined ? comments : 0;
-  // A card that comes up while the person writes does not take what they wrote for its answer (`enterMeans`).
+  // A card of questions that comes up while the person writes leaves them the input (`onCard`).
   const [writing, setWriting] = useState(false);
   const besideWords = pending.length > 0 || quotes.length > 0 || pastes.length > 0 || noted > 0 || (chip !== undefined && chip.kind !== 'aside');
   const something = typed || besideWords;
@@ -465,6 +465,8 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
     setRecalled(undefined);
     if (goal !== undefined) return setGoal(words, goal);
     sendWords(chip === undefined ? words : chipWords(chip, words), later);
+    // A second press of Enter, close on the first, is not a yes to the card that waits on.
+    if (key !== undefined) cameUp([key], true);
   };
 
   const pickFiles = (): void =>
@@ -617,8 +619,8 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
   return { id, goes, to, running, card, key, page, danger, cards, ready, input, commanding, chip, setChip, dropChip, quotes, pastes, goal, noGoalYet, files, add, remove, menu, free, setMenu, value, setValue, closedOn, view, viewOf, items, chosen, noted, writing, setWriting, besideWords, typed, something, onCard, tall, grow, look, write, byKeys, setByKeys, naming, recalled, setRecalled, recall, ownIn, send, nameFolder, hands, choose, enterCommand };
 }
 
-/** `says`: what the empty input says when words to the agent are all it takes; `blind`: the model they go to is known to take no pictures, or the names of the sessions of which that is known. */
-export function InputWords({ now, says, blind }: { readonly now: InputNow; readonly says: string; readonly blind: boolean | readonly string[] }) {
+/** `says`: what the empty input says when words to the agent are all it takes; `keys`: those that stand beside the words, where the row under them is away; `blind`: the model they go to is known to take no pictures, or the names of the sessions of which that is known. */
+export function InputWords({ now, says, blind, keys }: { readonly now: InputNow; readonly says: string; readonly blind: boolean | readonly string[]; readonly keys?: ReactNode }) {
   const { id, goes, to, running, card, key, page, danger, cards, ready, input, commanding, chip, setChip, dropChip, quotes, pastes, goal, files, add, remove, menu, free, setMenu, value, setValue, closedOn, view, viewOf, items, chosen, noted, writing, setWriting, besideWords, onCard, tall, grow, look, write, setByKeys, naming, recalled, setRecalled, recall, ownIn, send, nameFolder, choose, enterCommand } = now;
   const settings = useStore((state) => state.settings);
   const sendKeys = useSendKeys();
@@ -855,8 +857,8 @@ export function InputWords({ now, says, blind }: { readonly now: InputNow; reado
               if (ownIn(text) !== undefined) send();
               return;
             }
-            if (chip === undefined && typedCommand(text) !== undefined && !(key !== undefined && viewOf(text)?.kind === 'unknown') && enterCommand(text)) return event.preventDefault();
-            const means = enterMeans({ ...(key === undefined && page === undefined ? {} : { waiting: { kind: page === undefined ? 'key' : 'page', rule: key?.rule !== undefined, danger } }), text: words, command, writing, aside: chip?.kind === 'aside' || goal !== undefined });
+            if (chip === undefined && typedCommand(text) !== undefined && enterCommand(text)) return event.preventDefault();
+            const means = enterMeans({ ...(key === undefined && page === undefined ? {} : { waiting: { kind: page === undefined ? 'key' : 'page', rule: key?.rule !== undefined, danger } }), something: words !== '' || besideWords, command, aside: chip?.kind === 'aside' || goal !== undefined });
             // Where Enter alone is a new line, it is that only for words that would go to the agent: a card still takes it.
             if (means === 'send' && press === 'line') return;
             event.preventDefault();
@@ -864,10 +866,7 @@ export function InputWords({ now, says, blind }: { readonly now: InputNow; reado
             // Held down, it is one press: the card that comes up under it is not answered by it.
             if (means === 'nothing' || event.repeat) return;
             if (means === 'take') return page === undefined ? undefined : void takePage(page);
-            if (key === undefined) return;
-            if (means === 'approve' || means === 'approve-session') return void actions.answer(key.question, true, means === 'approve' ? undefined : 'session');
-            // The words are why not: they go back with it.
-            if (actions.answer(key.question, false, undefined, words)) write('');
+            if (key !== undefined) actions.answer(key.question, true, means === 'approve' ? undefined : 'session');
           }
         }}
       />
@@ -878,6 +877,7 @@ export function InputWords({ now, says, blind }: { readonly now: InputNow; reado
         </button>
       ) : null}
       </div>
+      {keys === undefined ? null : <div className="words-keys">{keys}</div>}
       </div>
       {large === undefined ? null : (
         <TextView
