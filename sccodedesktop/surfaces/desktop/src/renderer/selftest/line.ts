@@ -315,6 +315,64 @@ async function wheel(walk: Walk): Promise<void> {
   await walk.step('line-pin-open', [['pin-goes', () => opened]]);
   await actions.stop();
   await until(() => !running(), 5000);
+  // Opened while many steps are made, the line shows the newest of them, not the first ones; gone back through, it stays there.
+  await actions.newSession(bridge.selftestProject);
+  await until(() => getState().sessions[getState().active] !== undefined && document.querySelector('.chat .msg.agent') === null);
+  await actions.choose('mode', 'trust');
+  await actions.send('load: work 90');
+  await until(() => kept() !== null && getState().sessions[getState().active]!.lines.filter((one) => one.kind === 'result').length > 14, 40_000);
+  kept()?.querySelector<HTMLElement>('.stretch-line')?.click();
+  const steps = (): HTMLElement | null => document.querySelector<HTMLElement>('.chat .steps-box');
+  const rows = (): readonly HTMLElement[] => [...(steps()?.querySelectorAll<HTMLElement>('ol > .step') ?? [])];
+  const under = (): number => (steps() === null ? Infinity : steps()!.scrollHeight - steps()!.scrollTop - steps()!.clientHeight);
+  const seen = (row: HTMLElement | undefined): boolean => {
+    const [its, box] = [row?.getBoundingClientRect(), steps()?.getBoundingClientRect()];
+    return its !== undefined && box !== undefined && its.top >= box.top - 1 && its.bottom <= box.bottom + 1;
+  };
+  const come = async (n: number): Promise<boolean> => {
+    const before = rows().length;
+    return (await until(() => rows().length >= before + n, 12_000)) && (await pause(120), true);
+  };
+  await until(() => steps() !== null && steps()!.scrollHeight > steps()!.clientHeight + 56, 5000);
+  await pause(400);
+  const [tall, newest] = [steps()?.offsetHeight ?? 0, under() <= 1 && seen(rows().at(-1)) && !seen(rows()[0])];
+  const went = await come(2);
+  await walk.step('line-steps-newest', [
+    ['steps-at-newest', () => newest || (console.warn(`steps: ${String(under())} px under, ${String(rows().length)} rows`), false)],
+    ['steps-keep-newest', () => went && under() <= 1 && seen(rows().at(-1))],
+    ['steps-as-tall', () => steps()?.offsetHeight === tall],
+  ]);
+  // A step opened by hand stays where it was pressed, with its own height added, while others come; closed, they are followed again.
+  const pressed = rows().at(-3);
+  const at = pressed?.getBoundingClientRect().top ?? 0;
+  const moved = (): number => Math.round(Math.abs((pressed?.getBoundingClientRect().top ?? Infinity) - at) * 10) / 10;
+  pressed?.querySelector<HTMLElement>('.step-line')?.click();
+  await pause(500);
+  const [by, its] = [moved(), (steps()?.offsetHeight ?? 0) - tall - (pressed?.querySelector<HTMLElement>('.step-fold')?.offsetHeight ?? Infinity)];
+  const still = (await come(1)) && moved() <= 1;
+  await bridge.selftestShot('line-steps-opened');
+  pressed?.querySelector<HTMLElement>('.step-line')?.click();
+  await pause(500);
+  const closed = moved();
+  steps()?.scrollTo({ top: steps()!.scrollHeight, behavior: 'instant' });
+  const again = (await come(1)) && under() <= 1;
+  const spot = steps()?.getBoundingClientRect();
+  if (spot !== undefined) await bridge.call('browser.selftest-mouse', 'wheel', spot.left + 80, spot.top + 80, 120);
+  await pause(300);
+  const [back, held] = [steps()?.scrollTop ?? 0, under()];
+  const stays = (await come(2)) && Math.abs((steps()?.scrollTop ?? 0) - back) <= 1 && under() > held + 28;
+  await walk.step('line-steps-back', [
+    ['steps-opened-in-place', () => (by <= 1 && Math.abs(its) <= 1 && still && closed <= 1) || (console.warn(`steps: opened moved it ${String(by)} px, room ${String(its)} px off, still ${String(still)}, closed moved it ${String(closed)} px`), false)],
+    ['steps-followed-again', () => again],
+    ['steps-gone-back', () => (held > 28 && stays) || (console.warn(`steps: gone back ${String(held)} px, stays ${String(stays)}`), false)],
+  ]);
+  // The turn over, another line takes the place of this one: what was read is still there.
+  const first = (): string | undefined => rows().find((row) => row.getBoundingClientRect().bottom > steps()!.getBoundingClientRect().top + 2)?.dataset['step'];
+  const read = first();
+  await actions.stop();
+  await until(() => !running() && document.querySelector('.chat .course .steps-box') !== null, 5000);
+  await pause(300);
+  await walk.step('line-steps-left', [['steps-left-there', () => (read !== undefined && first() === read) || (console.warn(`steps: read ${String(read)}, now ${String(first())}, in a line that is over ${String(document.querySelector('.chat .course .steps-box') !== null)}`), false)]]);
 }
 
 const FRAME_MS = 1000 / 60;
@@ -347,6 +405,9 @@ export const walk: AreaWalk = {
     'line-every-state': '等待、思考、編寫、並行、交回結果、運行、重試、連不上、回答都出現過', 'line-one': '從頭到尾是同一個元素，只有一行', 'line-one-place': '一直緊挨在你的話下面，沒有挪過', 'line-over': '從頭到尾在回答上面', 'line-input': '輸入框空著時只有一行高，不隨占位的字變', 'line-gone': '這一輪結束後它不在了，對話裡沒有動的東西',
     'line-steady': '幾個命令、一步失敗、中間說兩次話的一輪，每一幀都看', 'line-no-jump': '沒有多出話來時，對話的高度一次也沒變', 'line-put-once': '結束後中間說的話收進那一行、改了的文件出現，是同一次', 'line-one-bar': '講步驟的行同時只有一條', 'line-newest': '說過的話裡只有最新一句是正文的深淺，前面的是灰的；從它的第一個字起就這樣', 'line-on-page': '沒有底色，圖標和字的左邊對齊',
     'line-pinned': '回答長過一屏，那一行留在頁頂', 'pin-there': '在，寫着正在回答', 'pin-place': '和字一樣寬，在工具行下面', 'line-pin-gone': '停下以後', 'line-pin-open': '有步驟的一輪，按頂上那一條', 'pin-goes': '按它：回到它站的地方，打開', 'pin-gone': '頁頂的那一條沒有了',
+    'line-steps-newest': '跑了很多步時打開那一行', 'steps-at-newest': '停在最新一步，看得到它，看不到第一步', 'steps-keep-newest': '新的步驟來了跟著走', 'steps-as-tall': '高度不變',
+    'line-steps-back': '點開一步、往上回看', 'steps-opened-in-place': '按下的那一行不動，這塊加高的正是展開的那段；新步驟來了也不動，合上也不動', 'steps-followed-again': '回到底部後又跟著走', 'steps-gone-back': '往上滾以後，新步驟來了也停在看的地方',
+    'line-steps-left': '一輪停下以後', 'steps-left-there': '正在看的那一步還在原處',
     'words-wheel': '字正快速出來時，真的滾輪往上滾一小格', 'wheel-let-go': '一小格就停止跟隨，畫面在往上', 'wheel-at-once': '從滾動那一刻起，畫面沒有再往下過一幀', 'wheel-stays': '回答繼續寫，讀的那一段不動', 'wheel-follows': '回到最末尾後又跟著走',
   },
   async run(walk) {

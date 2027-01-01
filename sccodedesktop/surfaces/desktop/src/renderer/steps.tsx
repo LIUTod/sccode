@@ -5,7 +5,7 @@
  * opens by itself. One step can be stopped, or a command or a member moved to the background, while the turn goes on.
  */
 
-import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { MemberView } from '@sccode/session/protocol';
 import type { CallView } from '@sccode/session/transcript';
@@ -24,7 +24,7 @@ import { NOTE_NAMES } from './grown.ts';
 import { highlighted } from './highlight.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { useKept } from './kept.ts';
+import { keptAt, useKept } from './kept.ts';
 import { Markdown } from './markdown.tsx';
 import { showMemory, toggleSmallWindow } from './panels.tsx';
 import { KeptPictures } from './pictures.tsx';
@@ -535,8 +535,42 @@ function ThoughtRow({ session, thinking, now = false }: { readonly session: stri
           {seconds === undefined ? null : <span className="step-time">{t('{n} 秒', { n: seconds })}</span>}
         </button>
       </div>
-      <Fold open={open}>{() => <div className="thought-body">{thinking.text}</div>}</Fold>
+      <Fold open={open}>{() => <ThoughtBody text={thinking.text} now={now} />}</Fold>
     </li>
+  );
+}
+
+/** What was thought, whole; while it is still thought, at its newest lines. */
+export function ThoughtBody({ text, now }: { readonly text: string; readonly now: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => (now && box.current !== null ? keepAtEnd(box.current) : undefined), [now]);
+  return (
+    <div className="thought-body" ref={box}>
+      <div>{text}</div>
+    </div>
+  );
+}
+
+/** Where the steps of a line that stays open were left: another line takes its place once the turn is over. */
+const leftAt = new Map<string, number>();
+/** How tall what is open in the rows of `box` is, each with what is open within it. */
+const openedIn = (box: HTMLElement): number =>
+  [...box.querySelectorAll<HTMLElement>('.step-fold')].reduce((sum, one) => (one.parentElement!.closest('.step-fold') === box.closest('.step-fold') ? sum + one.offsetHeight : sum), 0);
+/**
+ * The steps of a turn, in a part of the window of their own: opened at the newest and kept there as more come, gone back
+ * through by scrolling. `name`: the line they are opened from is kept open by it.
+ */
+export function StepsBox({ name, children }: { readonly name: string; readonly children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const its = box.current!;
+    const left = (at: number | undefined): void => void (at === undefined || keptAt(name) !== true ? leftAt.delete(name) : leftAt.set(name, at));
+    return keepAtEnd(its, { opened: () => openedIn(its), from: leftAt.get(name), left });
+  }, [name]);
+  return (
+    <div className="steps-box" ref={box}>
+      {children}
+    </div>
   );
 }
 
@@ -597,20 +631,22 @@ function ThinksNow({ session, before, name }: { readonly session: string; readon
 
 const PRINTS: ReadonlySet<string> = new Set(['run', 'python']);
 /** The steps of a turn under way, opened from its line: a row each, what was thought before it, and under them what the command at hand prints, or the last one printed. */
-export function StepsNow({ shared, calls, thoughts, thinks }: { readonly shared: Shared; readonly calls: readonly CallView[]; readonly thoughts: ReadonlyMap<string, Thinking>; /** What is thought after the last step is opened by this name. */ readonly thinks: string }) {
+export function StepsNow({ name, shared, calls, thoughts, thinks }: { readonly name: string; readonly shared: Shared; readonly calls: readonly CallView[]; readonly thoughts: ReadonlyMap<string, Thinking>; /** What is thought after the last step is opened by this name. */ readonly thinks: string }) {
   const commands = calls.filter((call) => PRINTS.has(kindOfStep(call)));
   const at = commands.findLast((call) => call.result === undefined) ?? commands.at(-1);
   return (
     <>
-      <ol>
-        {calls.map((call) => (
-          <Fragment key={call.id}>
-            {thoughts.has(call.id) ? <ThoughtRow session={shared.session} thinking={thoughts.get(call.id)!} /> : null}
-            <StepRow call={call} {...shared} />
-          </Fragment>
-        ))}
-        <ThinksNow session={shared.session} before={thoughts.get('')} name={thinks} />
-      </ol>
+      <StepsBox name={name}>
+        <ol>
+          {calls.map((call) => (
+            <Fragment key={call.id}>
+              {thoughts.has(call.id) ? <ThoughtRow session={shared.session} thinking={thoughts.get(call.id)!} /> : null}
+              <StepRow call={call} {...shared} />
+            </Fragment>
+          ))}
+          <ThinksNow session={shared.session} before={thoughts.get('')} name={thinks} />
+        </ol>
+      </StepsBox>
       {at === undefined ? null : <Printing key={at.id} session={shared.session} call={at} />}
     </>
   );

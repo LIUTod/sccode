@@ -31,7 +31,7 @@ import { ServerMark } from './servermark.tsx';
 import { onServer } from './servers.ts';
 import { ofTurn, transcriptOf, turnsNow } from './steady.ts';
 import { Refused } from './stepanswer.tsx';
-import { Acts, Fold, standsAt, StepsNow, useShared } from './steps.tsx';
+import { Acts, Fold, standsAt, StepsNow, ThoughtBody, useShared } from './steps.tsx';
 import { failuresIn, goneOn, seenAs } from './stepview.ts';
 import { useSeconds } from './still.ts';
 import { actions, getState, useStore, waitsForYes, type SessionState } from './store.ts';
@@ -232,7 +232,7 @@ function Again({ session, retrying }: { readonly session: string; readonly retry
 /** Everything it has thought while no step has followed, as it thinks it. */
 function ThinkingBody({ session, before }: { readonly session: string; readonly before: string }) {
   const now = useStore((state) => state.sessions[session]?.liveThought ?? '');
-  return <div className="thought-body">{[before, now].filter((one) => one !== '').join('\n\n')}</div>;
+  return <ThoughtBody text={[before, now].filter((one) => one !== '').join('\n\n')} now={now !== ''} />;
 }
 
 interface HeadProps {
@@ -416,7 +416,7 @@ export const TurnLine = memo(function TurnLine({ session, project, name, going, 
   const waits = new Set(running.filter((call) => call.tool === 'ask' || standsAt(call, shared) === 'waiting').map((call) => call.id));
   return (
     <TurnHead {...{ session, project, handoff, over, latest, running, calls, waits, asks, open }} readying={going} answers={shared.answers} press={onPress ?? (holds ? () => setOpen(!open) : undefined)}>
-      <Fold open={open}>{() => (calls.length === 0 ? <ThinkingBody session={session} before={thoughts.get('')?.text ?? ''} /> : <StepsNow shared={shared} calls={calls} thoughts={thoughts} thinks={speaks} />)}</Fold>
+      <Fold open={open}>{() => (calls.length === 0 ? <ThinkingBody session={session} before={thoughts.get('')?.text ?? ''} /> : <StepsNow name={courseName(session, name)} shared={shared} calls={calls} thoughts={thoughts} thinks={speaks} />)}</Fold>
     </TurnHead>
   );
 });

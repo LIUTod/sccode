@@ -8,6 +8,7 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import { counting, heldIn, inOpened, moved, nearestHit, type Findable, type Part } from './find.ts';
+import { showWithin } from './follow.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { live } from './live.ts';
@@ -237,6 +238,7 @@ function FindIn({ session, chat, entries: now, drawn, draw, leaveEnd }: Setup) {
         going.current = undefined;
         // What was opened for it is as tall as it will be at once.
         if (hit.part !== undefined) for (const fold of row?.querySelectorAll('.step-fold.opens') ?? []) for (const one of fold.getAnimations()) one.finish();
+        showWithin(box, where);
         const view = box.getBoundingClientRect();
         const { top, bottom } = where.getBoundingClientRect();
         const style = getComputedStyle(box);

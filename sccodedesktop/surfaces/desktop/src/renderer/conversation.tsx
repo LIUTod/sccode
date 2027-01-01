@@ -28,7 +28,7 @@ import { sizeOf } from './filechange.tsx';
 import { crowdedWords } from './failures.ts';
 import { FindBar } from './findbar.tsx';
 import { setByModel } from './goaldraft.ts';
-import { follows, stillFollowing, turnsUp } from './follow.ts';
+import { follows, PRESSED_MS, stillFollowing, turnsUp } from './follow.ts';
 import { nothingSaid } from './fresh.ts';
 import { thoughtSeconds } from './thought.ts';
 import { WordsOf } from './filelinks.tsx';
@@ -779,8 +779,7 @@ const LEAST_TURN = 2;
 const LIFTS_MS = 200;
 /** What each session's rows measured when last drawn, by key: what stands for them while they are not (`windowing.ts`). */
 const measured = new Map<string, Map<string, number>>();
-/** So long after something was pressed the page grows for it; and how long the rows over a turn that is folded take to come down. */
-const PRESSED_MS = 400;
+/** How long the rows over a turn that is folded take to come down. */
 const FOLDS_MS = 200;
 const measuredIn = (id: string): Map<string, number> => {
   const had = measured.get(id);

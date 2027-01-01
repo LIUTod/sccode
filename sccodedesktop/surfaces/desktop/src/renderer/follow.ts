@@ -40,20 +40,51 @@ export function stillFollowing(was: boolean, { before, top, scrollHeight, client
   return top > before + 0.5 && under <= grown + 1 && Math.abs(top - before - grown) > 1;
 }
 
+/** What changes its height so soon after a press was opened or closed by it. */
+export const PRESSED_MS = 400;
+
+/** Of a view with rows in it that are opened by hand. */
+export interface Rows {
+  /** How tall what is open in them is: the view is given as much more room (`--opened`), so that no more is out of sight for it. */
+  readonly opened: () => number;
+  /** Where it stood when it was left, where that was not at its end. */
+  readonly from: number | undefined;
+  /** It goes: where it stands, where that is not at its end. */
+  readonly left: (at: number | undefined) => void;
+}
+
 /**
  * Keeps a small view at its end while the person is there, as what is in it grows and as it gets more room or less
  * (the side question). Of what is in it, what is there now is watched. Gives the end of it.
+ *
+ * A row opened by hand stays under the pointer and is read: the view keeps still until the person is at its end again,
+ * or has closed it there.
  */
-export function keepAtEnd(box: HTMLElement): () => void {
-  let following = true;
+export function keepAtEnd(box: HTMLElement, rows?: Rows): () => void {
+  let following = rows?.from === undefined;
   let before = 0;
   let tall = box.scrollHeight;
+  let open = 0;
+  let pressed = -Infinity;
+  /** Gives the view the room of what is open; whether there is less of it than there was. */
+  const fit = (): boolean => {
+    if (rows === undefined) return false;
+    const was = open;
+    open = rows.opened();
+    if (open !== was) box.style.setProperty('--opened', `${String(open)}px`);
+    return open < was;
+  };
   const toEnd = (): void => {
     if (!following) return;
     box.scrollTop = box.scrollHeight;
     before = box.scrollTop;
     tall = box.scrollHeight;
   };
+  fit();
+  if (rows?.from !== undefined) {
+    box.scrollTop = rows.from;
+    before = box.scrollTop;
+  }
   toEnd();
   // A move is told a frame after it was made: what came since may be longer than what counts as near the end.
   const scrolled = (): void => {
@@ -61,13 +92,45 @@ export function keepAtEnd(box: HTMLElement): () => void {
     before = box.scrollTop;
     tall = box.scrollHeight;
   };
-  const watcher = new ResizeObserver(toEnd);
+  const laidOut = (): void => {
+    const closed = fit();
+    if (performance.now() - pressed >= PRESSED_MS) return toEnd();
+    // With less in it the browser has moved the view already, before it was given less room.
+    box.scrollTop = before;
+    if (closed) following = box.scrollHeight - box.scrollTop - box.clientHeight <= 1;
+    tall = box.scrollHeight;
+  };
+  const press = ({ target }: Event): void => {
+    if ((target as Element).closest('[aria-expanded], .more') === null) return;
+    pressed = performance.now();
+    before = box.scrollTop;
+    following = false;
+  };
+  const watcher = new ResizeObserver(laidOut);
   box.addEventListener('scroll', scrolled, { passive: true });
-  for (const each of [box, ...box.children]) watcher.observe(each);
+  // A view whose room is set here is not watched itself: it changes by the window's height alone.
+  for (const each of rows === undefined ? [box, ...box.children] : box.children) watcher.observe(each);
+  if (rows !== undefined) {
+    box.addEventListener('click', press, { capture: true });
+    window.addEventListener('resize', toEnd);
+  }
   return () => {
     box.removeEventListener('scroll', scrolled);
+    box.removeEventListener('click', press, { capture: true });
+    if (rows !== undefined) window.removeEventListener('resize', toEnd);
     watcher.disconnect();
+    rows?.left(following ? undefined : before);
   };
+}
+
+/** Brings what stands in views of their own into sight in each of them, up to `box`; where `box` shows it is for the caller. */
+export function showWithin(box: Element, its: Element | Range): void {
+  const from = its instanceof Element ? its.parentElement : its.startContainer.parentElement;
+  for (let at = from; at !== null && at !== box; at = at.parentElement) {
+    if (at.scrollHeight <= at.clientHeight || !['auto', 'scroll'].includes(getComputedStyle(at).overflowY)) continue;
+    const [view, { top, bottom }] = [at.getBoundingClientRect(), its.getBoundingClientRect()];
+    if (top < view.top || Math.min(bottom, top + view.height / 2) > view.bottom) at.scrollTop += top - view.top - view.height / 3;
+  }
 }
 
 /** Whether a wheel turned up over `target` moves `box`: nothing between them is scrolled first, or keeps the wheel to itself. */

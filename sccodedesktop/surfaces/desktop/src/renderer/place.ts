@@ -8,6 +8,7 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
 
 import { wordsOf, type Findable } from './find.ts';
+import { showWithin } from './follow.ts';
 import { occurrences } from './occurrences.ts';
 import { wordsOn } from './onpage.ts';
 import type { Place } from './store.ts';
@@ -112,6 +113,7 @@ export function usePlace({ place, chat, entries, drawn, draw, arrived }: Setup):
     let scroll = box.scrollTop + row.getBoundingClientRect().top - top - room;
     // The words are further down than the page shows: they come first, a third of the way down.
     if (first !== undefined) {
+      showWithin(box, first);
       const seen = first.getBoundingClientRect();
       if (seen.top - row.getBoundingClientRect().top > box.clientHeight * 0.5) scroll = box.scrollTop + seen.top - top - box.clientHeight / 3;
     }

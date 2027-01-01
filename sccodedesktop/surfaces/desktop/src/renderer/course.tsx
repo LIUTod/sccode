@@ -16,12 +16,13 @@ import { useReports } from './crewreports.ts';
 import { endedFrom, endedSince, notWaitedFor, type Ended } from './crewview.ts';
 import { drawnWords } from './drawnwords.ts';
 import { holding } from './find.ts';
+import { showWithin } from './follow.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { keep, keptAt, useKept } from './kept.ts';
 import { getPrefs } from './prefs.ts';
 import { Refused } from './stepanswer.tsx';
-import { Fold, StepRows, workWords } from './steps.tsx';
+import { Fold, StepRows, StepsBox, workWords } from './steps.tsx';
 import { seenAs, stateOf, TIMED_MS, tookOf, wordOf } from './stepview.ts';
 import { useStore } from './store.ts';
 import { leadOf } from './work.ts';
@@ -223,6 +224,7 @@ export function openCourse(session: string, name: string, chapters: readonly Cha
 function bring(step: HTMLElement): void {
   const box = step.closest<HTMLElement>('.chat');
   if (box === null) return;
+  showWithin(box, step);
   const its = step.getBoundingClientRect();
   const [roof, floor] = [clear(box).roof + 24, clear(box).floor - 24];
   if (its.top >= roof && Math.min(its.bottom, its.top + (floor - roof) / 2) <= floor) return;
@@ -293,7 +295,11 @@ export const Course = memo(function Course({ session, project, name, chapters, m
       </div>
       <Fold open={open}>
         {() =>
-          chapters.length === 1 ? (
+          chapters.length === 1 && chapters[0]!.rows.length === 0 ? (
+            <StepsBox name={courseName(session, name)}>
+              <Inside session={session} project={project} chapter={chapters[0]!} />
+            </StepsBox>
+          ) : chapters.length === 1 ? (
             <Inside session={session} project={project} chapter={chapters[0]!} />
           ) : (
             <ol className="course-chapters">

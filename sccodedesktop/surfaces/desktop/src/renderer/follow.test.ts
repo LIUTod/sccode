@@ -88,7 +88,7 @@ describe('a small view keeps to its end (the side question)', () => {
   /** A view 150 high, as the page has it: a move is told after the next frame, not at once; its size when it is laid out. */
   class Box extends EventTarget {
     readonly children = [];
-    readonly clientHeight = 150;
+    clientHeight = 150;
     scrollHeight = 150;
     #top = 0;
     #told = true;
@@ -144,5 +144,65 @@ describe('a small view keeps to its end (the side question)', () => {
     box.grows(0);
     box.grows(60);
     expect(box.atEnd).toBe(true);
+  });
+
+  describe('with rows in it that are opened by hand', () => {
+    let open = 0;
+    let left: number | undefined;
+    /** As the style has it: taller by what is open in it. */
+    class Rows extends Box {
+      closest(): this {
+        return this;
+      }
+      readonly style = { setProperty: (_: string, by: string): void => void (this.clientHeight = 320 + parseFloat(by)) };
+      /** A row is opened by so much, or closed: a view that reaches past the end is put back to it first. */
+      opens(by: number): void {
+        this.dispatchEvent(new Event('click'));
+        open += by;
+        this.scrollHeight += by;
+        this.scrollTop = Math.min(this.scrollTop, this.scrollHeight - this.clientHeight);
+        laidOut();
+      }
+    }
+    const rows = (from?: number): { readonly box: Rows; readonly stop: () => void } => {
+      vi.stubGlobal('ResizeObserver', class { constructor(seen: () => void) { laidOut = seen; } observe(): void {} disconnect(): void {} });
+      vi.stubGlobal('window', new EventTarget());
+      [open, left] = [0, undefined];
+      const box = new Rows();
+      box.scrollHeight = 1000;
+      box.clientHeight = 320;
+      return { box, stop: keepAtEnd(box as unknown as HTMLElement, { opened: () => open, from, left: (at) => void (left = at) }) };
+    };
+
+    it('what was pressed stays where it is, opened and closed, and the newest is followed again once it is closed', () => {
+      const { box } = rows();
+      expect(box.scrollTop).toBe(680);
+      box.opens(200);
+      expect([box.scrollTop, box.clientHeight]).toEqual([680, 520]);
+      box.opens(-200);
+      expect([box.scrollTop, box.clientHeight]).toEqual([680, 320]);
+      vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000);
+      box.grows(28);
+      expect(box.atEnd).toBe(true);
+    });
+
+    it('with one open the steps that come do not move it', () => {
+      const { box } = rows();
+      box.opens(200);
+      vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000);
+      box.grows(28);
+      expect(box.scrollTop).toBe(680);
+    });
+
+    it('left while something before the end is read, it is there again; left at the end, at the end', () => {
+      const { box, stop } = rows();
+      box.scrollTop -= 300;
+      box.grows(0);
+      stop();
+      expect(left).toBe(380);
+      expect(rows(380).box.scrollTop).toBe(380);
+      rows().stop();
+      expect(left).toBeUndefined();
+    });
   });
 });

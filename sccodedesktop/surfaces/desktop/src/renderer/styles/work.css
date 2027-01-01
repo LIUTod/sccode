@@ -146,6 +146,9 @@
 .tail-box.whole:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: 4px; }
 .job .tail-box { margin: 0; }
 
+/* The steps of an opened line have a height of their own, of whole rows, the newest at its foot; what is opened in them adds its own. */
+.steps-box { max-height: calc(min(11 * var(--h-s), round(down, 40vh, var(--h-s))) + 4px + var(--opened, 0px)); overflow: hidden auto; }
+
 /* Opening by hand: to the height of what is in it. */
 .step-fold { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; }
 .step-fold > div { min-height: 0; min-width: 0; }
