@@ -470,7 +470,7 @@ describe('schedules, from a face', () => {
     const { schedule } = await ask<{ schedule: { id: string } }>({ kind: 'save-schedule', set: { task: 'Run the tests.\nAll of them.', project, every: { kind: 'day', at: '03:00' }, budget: 5000 } });
     const { ran } = await ask<{ ran: string }>({ kind: 'run-schedule', schedule: schedule.id });
     await until(() => notices.some((notice) => notice.notice === 'turn' && !notice.running));
-    expect(await list()).toMatchObject([{ id: ran, title: 'Run the tests.', titleBy: 'schedule', last: { by: 'schedule', state: 'done' } }]);
+    expect(await list()).toMatchObject([{ id: ran, title: 'Run the tests', titleBy: 'schedule', last: { by: 'schedule', state: 'done' } }]);
     expect((await ask<Extract<Response, { schedules: unknown }>>({ kind: 'schedules' })).schedules[0]).not.toHaveProperty('last');
     rmSync(project, { recursive: true });
     await host.tick(new Date('2026-12-18T04:00:00Z'));
@@ -519,7 +519,7 @@ describe('schedules, from a face', () => {
     const { ran } = await ask<{ ran: string }>({ kind: 'run-schedule', schedule: schedule.id });
     await until(() => ended() >= 1);
     const end = { session: ran, ended: now.toISOString(), state: 'done', tokens: 22, ms: 0, said: 'All 412 pass. one was slow' };
-    expect(readRuns(home)).toEqual([{ schedule: schedule.id, name: 'Run the tests.', at: now.toISOString(), session: ran, end }]);
+    expect(readRuns(home)).toEqual([{ schedule: schedule.id, name: 'Run the tests', at: now.toISOString(), session: ran, end }]);
     // What the person goes on with there is theirs, and changes nothing of it.
     await ask({ kind: 'open', session: ran });
     await ask({ kind: 'send', session: ran, text: 'And the other ones?' });
@@ -527,10 +527,10 @@ describe('schedules, from a face', () => {
     expect(readRuns(home)).toEqual([expect.objectContaining({ end })]);
     const runs = async () => (await ask<Extract<Response, { runs: unknown }>>({ kind: 'schedule-runs', schedule: schedule.id })).runs;
     const { ended: _, ...kept } = end;
-    expect(await runs()).toEqual([{ schedule: schedule.id, name: 'Run the tests.', at: now.toISOString(), ...kept }]);
+    expect(await runs()).toEqual([{ schedule: schedule.id, name: 'Run the tests', at: now.toISOString(), ...kept }]);
     // Its session is gone: what came of it stays, and there is nothing to open.
     rmSync(sessionFolder(home, ran).dir, { recursive: true });
-    expect(await runs()).toEqual([{ schedule: schedule.id, name: 'Run the tests.', at: now.toISOString(), ...kept, gone: true }]);
+    expect(await runs()).toEqual([{ schedule: schedule.id, name: 'Run the tests', at: now.toISOString(), ...kept, gone: true }]);
   });
 
   it('a run whose last answer named a step that was not done: so it is told in the list of runs, of sessions and of what ended', async () => {
@@ -553,7 +553,7 @@ describe('schedules, from a face', () => {
     // As it was written then: a line for each run, and nothing of how it went.
     const file = join(home.root, 'schedule-runs.jsonl');
     const before = readFileSync(file, 'utf8').split('\n').filter((line) => line.includes('"schedule"')).join('\n');
-    writeFileSync(file, `${before}\n${JSON.stringify({ schedule: schedule.id, name: 'Run the tests.', at: '2026-12-16T03:00:00.000Z', session: '20261216T030000Z-gone' })}\n`);
+    writeFileSync(file, `${before}\n${JSON.stringify({ schedule: schedule.id, name: 'Run the tests', at: '2026-12-16T03:00:00.000Z', session: '20261216T030000Z-gone' })}\n`);
     const later = asking(open());
     const { runs } = await later<Extract<Response, { runs: unknown }>>({ kind: 'schedule-runs', schedule: schedule.id });
     expect(runs).toMatchObject([{ session: '20261216T030000Z-gone', gone: true }, { session: ran, state: 'done', tokens: 11, said: 'Done.' }]);

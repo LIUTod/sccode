@@ -5,8 +5,10 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { taskName } from '@sccode/session/titles';
+
 import { cardsOf } from './answering.ts';
-import { bench, coming, taskName } from './bench.ts';
+import { bench, coming } from './bench.ts';
 import { bridge } from './bridge.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';

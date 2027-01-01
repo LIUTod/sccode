@@ -5,6 +5,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 
+import { taskName } from '@sccode/session/titles';
+
 import { amountOf, budgetWords } from '../amounts.ts';
 import { bench } from '../bench.ts';
 import { Switch, Waiting } from '../controls.tsx';
@@ -24,7 +26,7 @@ import { useRuns } from '../taskruns.ts';
 import { openTasks } from '../taskview.ts';
 import { amid, dayAndTime, dayName, soon, weekdayOf } from '../when.ts';
 import { Month } from './taskdots.tsx';
-import { again, isLeft, nameOf, runAgain, saveTask, TasksPage, useHeld } from './taskparts.tsx';
+import { again, isLeft, runAgain, saveTask, TasksPage, useHeld } from './taskparts.tsx';
 import { Alone, modeWords, taskSays, useProjects, useWords, whenWhole, whenWords } from './tasksays.tsx';
 import { PauseAll } from './taskstogether.tsx';
 import { askNext, hoursOf, useNext, When } from './taskwhen.tsx';
@@ -320,7 +322,7 @@ export function OneTask({ schedule, day, last }: { readonly schedule: Schedule; 
   const off = schedule.paused !== undefined;
   return (
     <TasksPage
-      name={nameOf(schedule)}
+      name={taskName(schedule)}
       side={
         <span className="task-acts">
           {last !== undefined ? null : (
@@ -331,7 +333,7 @@ export function OneTask({ schedule, day, last }: { readonly schedule: Schedule; 
           <span className="task-switch" data-act="pause" title={off ? undefined : t('停用后不再按时运行，重新启用后恢复')}>
             <Switch label={t('按时运行')} on={!off} disabled={busy} onChange={(on) => void ask({ kind: 'save-schedule', schedule: schedule.id, set: { paused: !on } })} />
           </span>
-          <button type="button" className="icon" ref={more} data-act="more" aria-haspopup="menu" aria-label={t('{name}：更多操作', { name: nameOf(schedule) })} title={t('更多操作')} onClick={(event) => setMenu(event.currentTarget)}>
+          <button type="button" className="icon" ref={more} data-act="more" aria-haspopup="menu" aria-label={t('{name}：更多操作', { name: taskName(schedule) })} title={t('更多操作')} onClick={(event) => setMenu(event.currentTarget)}>
             <Icon name="more" />
           </button>
         </span>
@@ -351,7 +353,7 @@ export function OneTask({ schedule, day, last }: { readonly schedule: Schedule; 
       {last === undefined ? null : <Call schedule={schedule} last={last} now={now} gone={gone.has(schedule.project)} />}
       <div className="task-what">
         <Words schedule={schedule} writing={writing} onWriting={setWriting} count={write} />
-        <Sentence label={nameOf(schedule)} text={taskSays()} words={words} changes={changes}>
+        <Sentence label={taskName(schedule)} text={taskSays()} words={words} changes={changes}>
           <NextRun schedule={schedule} now={now} gone={gone.has(schedule.project)} />
         </Sentence>
         <Alone mode={draft.mode} />
@@ -413,13 +415,13 @@ export function OneTask({ schedule, day, last }: { readonly schedule: Schedule; 
           <Typing
             its={{
               label: t('名称'),
-              shown: nameOf(schedule),
+              shown: taskName(schedule),
               typed: schedule.name ?? '',
-              placeholder: t('默认取第一行'),
+              placeholder: t('默认取第一句'),
               refuse: () => undefined,
               onChange: (typed) => {
-                const [name, none] = [typed.trim(), t('默认取第一行')];
-                void change({ word: 'name', label: t('名称'), was: name === nameOf(schedule) ? none : nameOf(schedule), whole: schedule.name ?? none, now: name === '' ? none : name, to: { name }, from: { name: schedule.name ?? '' } });
+                const [name, none] = [typed.trim(), t('默认取第一句')];
+                void change({ word: 'name', label: t('名称'), was: name === taskName(schedule) ? none : taskName(schedule), whole: schedule.name ?? none, now: name === '' ? none : name, to: { name }, from: { name: schedule.name ?? '' } });
               },
             }}
             close={() => setAsking(undefined)}
@@ -429,7 +431,7 @@ export function OneTask({ schedule, day, last }: { readonly schedule: Schedule; 
       {asking !== 'remove' ? null : (
         <Confirm
           at={more.current!}
-          title={t('删除「{name}」？', { name: nameOf(schedule) })}
+          title={t('删除「{name}」？', { name: taskName(schedule) })}
           text={t('删除后不再运行，已运行的会话保留。')}
           yes={t('删除')}
           onClose={() => setAsking(undefined)}

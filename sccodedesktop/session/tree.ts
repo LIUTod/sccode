@@ -24,9 +24,9 @@ import { aboutOf, asItStood, lineMark, RETIRED } from './notes.ts';
 import { proofBy, proofOf, type ProofOf } from './proof.ts';
 import { projectNotesFile } from './prompt.ts';
 import type { FoundView, LimbCut, LimbDetail, LimbKind, LimbProof, LimbSource, LimbState, LimbView, RunCount } from './requests/learning.ts';
-import { nameOf } from './schedule.ts';
 import type { SkillBook } from './skillbook.ts';
 import { letGoByTidying } from './tidy.ts';
+import { taskName } from './titles.ts';
 import { changeLine, rowsIn, seedNow, takeBackTrial, trialNow } from './trial.ts';
 import { lastTurnIn, personTurns, readTurns, skillsWritten, turnOf } from './turns.ts';
 
@@ -394,7 +394,7 @@ function schedules(setup: TreeSetup, lines: readonly GrowthLine[]): Branch[] {
     const cut: LimbCut | undefined = schedule === undefined ? { by: 'person', at: answer.at, code: 'removed' } : schedule.paused === undefined ? undefined : { by: 'person', at: schedule.paused };
     const last = ran.map((run) => run.at).sort().at(-1);
     return [{
-      view: { id: `schedule:${offer.id}`, kind: 'schedule', name: plain(schedule === undefined ? nameOf(offer) : nameOf(schedule)), state: cut === undefined ? 'on' : 'cut', at: its[0]!.at, changed: cut?.at ?? schedule?.changed ?? answer.at, by: 'app', project: nowAt(home, schedule?.project ?? offer.project), uses: { count: ran.length, ...(last === undefined ? {} : { last }) } },
+      view: { id: `schedule:${offer.id}`, kind: 'schedule', name: plain(schedule === undefined ? taskName(offer) : taskName(schedule)), state: cut === undefined ? 'on' : 'cut', at: its[0]!.at, changed: cut?.at ?? schedule?.changed ?? answer.at, by: 'app', project: nowAt(home, schedule?.project ?? offer.project), uses: { count: ran.length, ...(last === undefined ? {} : { last }) } },
       more: () => ({ from: offer.seen.map((one) => ({ ...said(setup, one.session, one.turn), at: one.at })), ...(cut === undefined ? {} : { cut }) }),
       ...(cut === undefined ? { cut: async () => void changeSchedule(home, schedule!.id, { paused: true }, now()) } : { back: async () => bringSchedule(home, offer, schedule, now()) }),
     }];

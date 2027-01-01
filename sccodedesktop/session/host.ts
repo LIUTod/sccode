@@ -52,8 +52,9 @@ import { oldGrown, oldHome } from './from-scream-code.ts';
 import { openInstaller } from './install.ts';
 import { whileAway } from './report.ts';
 import { dayIn, openDigests } from './digest.ts';
-import { describeEvery, nameOf, scheduleView } from './schedule.ts';
+import { describeEvery, scheduleView } from './schedule.ts';
 import { empty, shelfOf, summaryOf, titles } from './summary.ts';
+import { taskName } from './titles.ts';
 import { noteSpent, readSpent, usageOf } from './usage.ts';
 import { openConnections } from './connect.ts';
 import { openSkillBook } from './skillbook.ts';
@@ -923,14 +924,14 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
    */
   const runSchedule = (schedule: Schedule, dueAt?: Date): Session => {
     const at = setup.now?.() ?? new Date();
-    const run = { schedule: schedule.id, name: nameOf(schedule), ...(dueAt === undefined ? {} : { due: dueAt.toISOString() }), at: at.toISOString() };
+    const run = { schedule: schedule.id, name: taskName(schedule), ...(dueAt === undefined ? {} : { due: dueAt.toISOString() }), at: at.toISOString() };
     try {
       // The servers its words name: the person said yes to them, or wrote them.
       const entry = openOne(undefined, schedule.project, true, undefined, undefined, namedIn(schedule.task, servers.forSessions.all()));
       const { session } = entry;
       noteRun(home, { ...run, session: session.id });
       try {
-        keepSession(home, session.id, { title: nameOf(schedule), titleBy: 'schedule' });
+        keepSession(home, session.id, { title: taskName(schedule), titleBy: 'schedule' });
       } catch {
         // The names cannot be written now: the work is done all the same.
       }
@@ -1019,7 +1020,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
       // Not run, and kept with when and why, for the person to see (the list, the report), not tried again for this time.
       const missed = (why: string): void => {
         markMissed(home, schedule.id, at, why);
-        noteRun(home, { schedule: schedule.id, name: nameOf(schedule), due: at.toISOString(), at: now.toISOString(), why });
+        noteRun(home, { schedule: schedule.id, name: taskName(schedule), due: at.toISOString(), at: now.toISOString(), why });
         tell({ notice: 'scheduled', schedule: schedule.id, error: why, due: at.toISOString() });
       };
       let cap: number | undefined;
@@ -1543,7 +1544,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
             const skipped = readRuns(home, { since: request.since }).filter((run) => run.why !== undefined);
             const missed = readSchedules(home).flatMap((schedule) => {
               const its = skipped.filter((run) => run.schedule === schedule.id);
-              return its.length === 0 ? [] : [{ schedule: schedule.id, task: nameOf(schedule), project: schedule.project, at: its[0]!.due ?? its[0]!.at, noted: its[0]!.at, why: its[0]!.why!, times: its.length }];
+              return its.length === 0 ? [] : [{ schedule: schedule.id, task: taskName(schedule), project: schedule.project, at: its[0]!.due ?? its[0]!.at, noted: its[0]!.at, why: its[0]!.why!, times: its.length }];
             });
             return { id, ok: true, report, ...(missed.length === 0 ? {} : { missed }) };
           }

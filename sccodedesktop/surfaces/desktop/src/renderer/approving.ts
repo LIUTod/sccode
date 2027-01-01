@@ -110,9 +110,10 @@ const whenSaid = (when: string): string => {
 const usesSaid = ({ tokens: most, turns, minutes }: Uses): string =>
   [...(most === undefined ? [] : [budgetWords(most)]), ...(turns === undefined ? [] : [t('{n} 轮', { n: turns })]), ...(minutes === undefined ? [] : [t('{n} 分钟', { n: minutes })])].join(t('、')) || t('不限');
 /** A goal or a task in the window's words: what is to be done, then a line for each thing that goes with it. Only those lines begin at the edge, whatever the agent wrote. */
-export function unwatchedSaid({ kind, project, what, uses, check, when, mode, was }: Unwatched): string {
-  const line = (name: string, value: string, had = value): string => t('{what}：{why}', { what: name, why: had === value ? value : t('{value}（原为 {was}）', { value, was: had }) }).replaceAll('\n', '\n  ');
+export function unwatchedSaid({ kind, project, name, what, uses, check, when, mode, was }: Unwatched): string {
+  const line = (of: string, value: string, had = value): string => t('{what}：{why}', { what: of, why: had === value ? value : t('{value}（原为 {was}）', { value, was: had }) }).replaceAll('\n', '\n  ');
   return [
+    ...(name === undefined ? [] : [line(t('名称'), name, was?.name)]),
     line(kind === 'goal' ? t('目标') : t('任务'), what),
     ...(was === undefined || was.what === what ? [] : [line(t('原任务'), was.what)]),
     ...(when === undefined ? [] : [line(t('时间'), whenSaid(when), was && whenSaid(was.when))]),

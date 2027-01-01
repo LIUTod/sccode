@@ -153,7 +153,7 @@ export function TaskForm() {
           <Alone mode={draft.mode} />
         </div>
         <Field label={t('名称（可选）')}>
-          <input type="text" className="task-named" value={draft.name} placeholder={t('默认取第一行')} onChange={(event) => put({ name: event.target.value })} />
+          <input type="text" className="task-named" value={draft.name} placeholder={t('默认取第一句')} onChange={(event) => put({ name: event.target.value })} />
         </Field>
       </form>
     </TasksPage>

@@ -30,7 +30,7 @@ export interface Schedule {
   readonly id: string;
   readonly project: string;
   readonly task: string;
-  /** What the person calls it; without one, a face shows the task's first line. */
+  /** What it is called, by whoever set it up or as the person renamed it; without one, a face shows the task's first sentence. */
   readonly name?: string;
   readonly every: Every;
   /** Tokens each run may spend. */

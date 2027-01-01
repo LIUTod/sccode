@@ -5,6 +5,8 @@
 
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 
+import { taskName } from '@sccode/session/titles';
+
 import { bench, type Schedules } from '../bench.ts';
 import { formOf } from '../every.ts';
 import { t } from '../i18n.ts';
@@ -20,7 +22,7 @@ import { dayAndTime, soon } from '../when.ts';
 import { localZone } from '../zones.ts';
 import { Days } from './taskdots.tsx';
 import type { Parts } from './tasklist.tsx';
-import { DAYS, nameOf, TasksPage, useHeld } from './taskparts.tsx';
+import { DAYS, TasksPage, useHeld } from './taskparts.tsx';
 import { whenWords } from './tasksays.tsx';
 import { DayCap, Held, PauseAll } from './taskstogether.tsx';
 
@@ -54,7 +56,7 @@ function Name({ schedule }: { readonly schedule: Schedule }) {
   return (
     <div className="task-who">
       <button type="button" className="task-name" onClick={() => openTasks({ page: 'one', id: schedule.id })}>
-        <span className="ell">{nameOf(schedule)}</span>
+        <span className="ell">{taskName(schedule)}</span>
       </button>
       <small className="task-often ell" title={often}>
         {often}

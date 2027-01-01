@@ -6,6 +6,8 @@
 
 import { useState, type ReactNode } from 'react';
 
+import { taskName } from '@sccode/session/titles';
+
 import { bench, type Schedules } from '../bench.ts';
 import { Waiting } from '../controls.tsx';
 import { t } from '../i18n.ts';
@@ -21,7 +23,7 @@ import { amid, dayName, soon } from '../when.ts';
 import { projectName } from '../foldername.ts';
 import { byArrows } from './byarrows.ts';
 import { Cap, Row } from './extendparts.tsx';
-import { again, nameOf, useHeld } from './taskparts.tsx';
+import { again, useHeld } from './taskparts.tsx';
 
 type Schedule = Schedules[number];
 export type Parts = Readonly<Record<Stand, readonly Schedule[]>>;
@@ -87,7 +89,7 @@ export function TaskList({ on, parts, goals, lasts }: { readonly on: string; rea
         <Row
           on={on === schedule.id}
           off={stand === 'off'}
-          name={nameOf(schedule)}
+          name={taskName(schedule)}
           words={says === '' ? project : says}
           after={says === '' ? undefined : project}
           tile={<Mark dot={runs ? 'running' : stand === 'needs' ? said?.dot : undefined} />}

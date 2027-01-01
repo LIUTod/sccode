@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { addSchedule, changeSchedule, changeSettings, noteRun, noteRunEnds, openHome, readRecord, readRuns, readSchedules, sessionFolder } from '@sccode/home/store';
+import { addSchedule, changeSchedule, changeSettings, noteRun, noteRunEnds, openHome, readRecord, readRuns, readSchedules, sessionFolder, type Schedule } from '@sccode/home/store';
 import { lockOf, placesFor, type Confinement, type Mode } from '@sccode/hands';
 import type { Answer, HandContext, Model } from '@sccode/kernel';
 
@@ -56,6 +56,21 @@ describe('setting schedules up', () => {
     expect(gates).toMatchObject([{ allow: true, by: 'person' }]);
     expect(readSchedules(home)).toMatchObject([{ task: 'Check for dependency updates.', every: { kind: 'day', at: '09:00' }, budget: 200_000, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }]);
     expect((await list.run({}, context().ctx)).text).toMatch(/^s-[0-9a-f]{6} · every day at 09:00 · .* · Check for dependency updates\.$/);
+  });
+
+  it('with a name: the person is asked with it, and it is kept and listed', async () => {
+    const { home, asked, add, change, list, project } = hands('ask', true);
+    const day = { kind: 'day', at: '09:00' };
+    await add.run({ task: 'Sum up yesterday. Read only.', every: day, name: ' Yesterday\n"so far" ' }, context().ctx);
+    expect(asked).toEqual([`set up work that runs when no one is watching: every day at 09:00 in ${project}, each run in auto mode, spending at most 200000 tokens, called "Yesterday \\"so far\\"": Sum up yesterday. Read only.`]);
+    const [{ id, name }] = readSchedules(home) as [Schedule];
+    expect(name).toBe('Yesterday "so far"');
+    expect((await list.run({}, context().ctx)).text).toBe(`${id} · every day at 09:00 · ${project} · "Yesterday \\"so far\\"": Sum up yesterday. Read only.`);
+    await change.run({ id, name: 'Accounts', every: { kind: 'day', at: '08:00' } }, context().ctx);
+    expect(asked[1]).toBe(`set up work that runs when no one is watching: every day at 08:00 in ${project}, each run in auto mode, spending at most 200000 tokens, called "Accounts": Sum up yesterday. Read only. (${id}, until now every day at 09:00, at most 200000 tokens, called "Yesterday \\"so far\\"": Sum up yesterday. Read only.)`);
+    expect(readSchedules(home)).toMatchObject([{ id, name: 'Accounts' }]);
+    await add.run({ task: 'Check the links.', every: day, name: '  ' }, context().ctx);
+    expect(readSchedules(home)[1]).not.toHaveProperty('name');
   });
 
   it('a calendar rule, kept with the person\'s time zone; one that never runs from now on, or is written wrong, says so', async () => {
@@ -121,7 +136,7 @@ describe('changing one', () => {
     const { ctx, gates } = context();
     const result = await change.run({ id, every: { kind: 'day', at: '05:30' }, budget: 300_000 }, ctx);
     expect(result).toEqual({ ok: true, text: `Changed ${id}: every day at 05:30 (${ZONE}), in ${project}, each run spending at most 300000 tokens. Next run: Friday 2026-12-18 05:30.` });
-    expect(asked).toEqual([`set up work that runs when no one is watching: every day at 05:30 in ${project}, each run in auto mode, spending at most 300000 tokens: Run the tests. (${id}, until now every day at 03:00, at most 200000 tokens: Run the tests.)`]);
+    expect(asked).toEqual([`set up work that runs when no one is watching: every day at 05:30 in ${project}, each run in auto mode, spending at most 300000 tokens, called "Night": Run the tests. (${id}, until now every day at 03:00, at most 200000 tokens, called "Night": Run the tests.)`]);
     expect(gates).toMatchObject([{ allow: true, by: 'person' }]);
     expect(readSchedules(home)).toMatchObject([{ id, name: 'Night', task: 'Run the tests.', every: { kind: 'day', at: '05:30' }, budget: 300_000, last: '2026-12-17T03:00:00.000Z', changed: expect.any(String) as unknown }]);
     expect(readRuns(home, { schedule: id })).toHaveLength(1);
@@ -339,12 +354,12 @@ describe('the host runs them', () => {
     const host = openHost({ home: join(dir, '.sccode'), confinement: notShutIn, connect: () => ({ model: { ask: async () => ({ failure: 'other', message: 'not to be asked' }) } }), shell: posixShell, env: process.env, timeZone: 'UTC', scheduleEveryMs: 0 }, (notice) => notices.push(notice));
     hosts.push(host);
     await host.handle({ id: 1, kind: 'save-settings', models: { default: 'main', models: { main: { protocol: 'anthropic', model: 'm' } } } });
-    const schedule = addSchedule(host.home, { project, task: 'Check the dependencies.', every: { kind: 'day', at: '09:00' }, budget: 5000 }, new Date(2026, 11, 10, 12));
+    const schedule = addSchedule(host.home, { project, task: 'Check the dependencies. Only look; change nothing.', every: { kind: 'day', at: '09:00' }, budget: 5000 }, new Date(2026, 11, 10, 12));
     await host.tick(new Date(2026, 11, 17, 21, 30));
     expect(notices.filter((notice) => notice.notice === 'scheduled')).toEqual([{ notice: 'scheduled', schedule: schedule.id, error: 'sccode was not running then', due: new Date(2026, 11, 17, 9).toISOString() }]);
     expect(readSchedules(host.home)).toMatchObject([{ id: schedule.id, missed: { at: new Date(2026, 11, 17, 9, 0).toISOString(), why: 'sccode was not running then' } }]);
     // The report says when it was noted too: how late it was then.
-    expect(await host.handle({ id: 2, kind: 'report', since: new Date(2026, 11, 17, 9).toISOString() })).toMatchObject({ missed: [{ schedule: schedule.id, at: new Date(2026, 11, 17, 9).toISOString(), noted: new Date(2026, 11, 17, 21, 30).toISOString() }] });
+    expect(await host.handle({ id: 2, kind: 'report', since: new Date(2026, 11, 17, 9).toISOString() })).toMatchObject({ missed: [{ schedule: schedule.id, task: 'Check the dependencies', at: new Date(2026, 11, 17, 9).toISOString(), noted: new Date(2026, 11, 17, 21, 30).toISOString() }] });
   });
 
   it('a project that is gone: no run, and the reason told', async () => {

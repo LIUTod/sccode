@@ -1,5 +1,7 @@
 /** The self-test's part of one area: the workbench, the sessions and what is looked for, projects, schedules, usage (`selftest-seed/sessions.mjs`). */
 
+import { taskName } from '@sccode/session/titles';
+
 import { bench, refreshReport } from '../bench.ts';
 import { bridge } from '../bridge.ts';
 import { openers } from '../openers.ts';
@@ -510,7 +512,7 @@ const soonest = (): string[] =>
     .schedules.filter((one) => one.next !== undefined)
     .sort((a, b) => (a.next! < b.next! ? -1 : 1))
     .slice(0, 4)
-    .map((one) => one.name ?? one.task.split('\n')[0]!);
+    .map(taskName);
 
 /** More tabs than fit: the one in front is always wholly in sight; the wheel and the keys go along the row. */
 async function many(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void> {

@@ -20,10 +20,10 @@ import { goalGoesOn } from '../goal.ts';
 import { commandsOn } from '../owncommands.ts';
 import type { SessionSummary } from '../protocol.ts';
 import { whileAway } from '../report.ts';
-import { nameOf, scheduleView, type ScheduleView } from '../schedule.ts';
+import { scheduleView, type ScheduleView } from '../schedule.ts';
 import { empty, shelfOf, titles } from '../summary.ts';
 import type { Session } from '../session.ts';
-import { askTitle, greets, plainLine } from '../titles.ts';
+import { askTitle, greets, plainLine, taskName } from '../titles.ts';
 import { tracking, type Tracking, type TrackTurn } from '../track.ts';
 import { transcript } from '../transcript.ts';
 import { went, type FilesWent, type TurnWent } from '../went.ts';
@@ -399,7 +399,7 @@ export function sessions(parts: HostParts): HostArea<Requests, Answers> {
       const at = latest(schedule.every, parts.now(), schedule.timeZone ?? zone);
       if (at === undefined || at.toISOString() <= since) continue;
       markMissed(home, schedule.id, at, PAUSED_THEN);
-      noteRun(home, { schedule: schedule.id, name: nameOf(schedule), due: at.toISOString(), at: now, why: PAUSED_THEN });
+      noteRun(home, { schedule: schedule.id, name: taskName(schedule), due: at.toISOString(), at: now, why: PAUSED_THEN });
       parts.tell({ notice: 'scheduled', schedule: schedule.id, error: PAUSED_THEN });
     }
   };

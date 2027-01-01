@@ -6,7 +6,7 @@
 
 import { bridge } from '../bridge.ts';
 import { keyOf } from '../keyed.ts';
-import { setPrefs } from '../prefs.ts';
+import { getPrefs, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState, questionsIn } from '../store.ts';
 import { aligned } from './aligned.ts';
 import { approveAll, armed, keyIn, pause, present, running, setField, sizeTo, typeIn, until, type AreaWalk } from './kit.ts';
@@ -97,6 +97,7 @@ export const walk: AreaWalk = {
     'goal-waits-said': '卡片裡寫著目標什麼時候重試',
     'goal-asked': '模型設的目標：問人的卡片',
     'goal-asked-check': '目標、上限、檢查、項目各一行，用窗口的語言',
+    'task-asked': '模型設的定時任務：問人的卡片', 'task-asked-said': '名稱在最前面，權限、時間、上限、項目各一行', 'task-asked-theme': '另一種明暗',
   },
   async run({ step }) {
     // Written: no limit at all, and a check. The session asks for approval each time, as a new one does.
@@ -241,8 +242,24 @@ export const walk: AreaWalk = {
     await untilAsked((text) => keyOf(text).what === 'unattended');
     await armed();
     await step('goal-asked', [['goal-asked-check', () => /^目标：[^\n]+\n用量上限：不限\n完成检查：pnpm test --run\n项目：[^\n]+$/.test(document.querySelector('.capsule .ask .cmd')?.textContent ?? '')], ['goal-in', fits('.capsule')]]);
-    for (const question of getState().questions.filter((one) => one.session === getState().active)) actions.giveAnswer(question.question, false);
-    await until(() => !running(), 20_000);
+    const refuse = async (): Promise<void> => {
+      for (const question of getState().questions.filter((one) => one.session === getState().active)) actions.giveAnswer(question.question, false);
+      await until(() => !running(), 20_000);
+    };
+    await refuse();
+
+    // A scheduled task the same way: its name first, and the permission its runs have.
+    await opened('careful');
+    await actions.send('安排每天的汇总');
+    await untilAsked((text) => keyOf(text).what === 'unattended');
+    await armed();
+    const said = (): boolean => /^名称：昨天的账\n任务：把昨天的账[^\n]+\n时间：每天 09:00\n权限：自动\n每次的用量上限：20 万 token\n项目：[^\n]+$/.test(document.querySelector('.capsule .ask .cmd')?.textContent ?? '');
+    await step('task-asked', [['task-asked-said', said], ['goal-in', fits('.capsule')]]);
+    const { theme } = getPrefs();
+    setPrefs({ theme: theme === 'light' ? 'dark' : 'light' });
+    await step('task-asked-theme', [['task-asked-said', said]]);
+    setPrefs({ theme });
+    await refuse();
     await actions.newSession(bridge.selftestProject);
   },
 };

@@ -12,11 +12,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ComputerView, SessionSummary } from '@sccode/session/protocol';
+import { taskName } from '@sccode/session/titles';
 
 import { pointed } from './askrow.tsx';
 import { BenchBar } from './benchbar.tsx';
 import { aim, chosenBy } from './benchbar.ts';
-import { bench, coming, markRead, taskName, useUnread, useWaiting } from './bench.ts';
+import { bench, coming, markRead, useUnread, useWaiting } from './bench.ts';
 import { Row } from './benchlist.tsx';
 import { apart, atWork, awayRows, endedRows, glance, projectRows, WAITING_DOTS, WAITING_TAGS, type AwayRow, type ProjectRow } from './benchrows.ts';
 import { projectOf } from './belongs.ts';

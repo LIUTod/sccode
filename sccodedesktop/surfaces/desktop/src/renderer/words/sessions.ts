@@ -389,7 +389,7 @@ export const words: Readonly<Record<string, string>> = {
   选择项目: 'Choose a project',
   '选择其他文件夹…': 'Choose another folder…',
   '名称（可选）': 'Name (optional)',
-  默认取第一行: 'The first line by default',
+  默认取第一句: 'The first sentence by default',
   自定义: 'Custom',
   '星期': 'Days of the week',
   日历规则: 'Calendar rule',

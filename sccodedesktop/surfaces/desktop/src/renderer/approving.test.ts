@@ -86,6 +86,22 @@ describe('a goal or a task that is asked for, as the card shows it', () => {
     expect(askedFor('set up work that runs when no one is watching: every day at 09:00 in /p, each run spending at most 200000 tokens: x').subject).toBe('任务：x\n时间：每天 09:00\n每次的用量上限：20 万 token\n项目：/p');
   });
 
+  it('a task with a name: that first, and what it was called where it is another', async () => {
+    const name = '昨天的账：「收入」, called "x": y';
+    expect(await shown('schedule.add', { task: '汇总昨天的账。\n只读文件。', name: `  ${name}\n `, every: { kind: 'day', at: '09:00' } })).toBe(`名称：${name}\n任务：汇总昨天的账。\n  只读文件。\n时间：每天 09:00\n权限：自动\n每次的用量上限：20 万 token\n项目：${project}`);
+    const { id } = addSchedule(home, { project, name: '昨天的账', task: '汇总昨天的账', every: { kind: 'day', at: '09:00' }, budget: 200_000 }, new Date(2026, 11, 17, 10));
+    const rest = (when: string): string => `任务：汇总昨天的账\n时间：${when}\n权限：自动\n每次的用量上限：20 万 token\n项目：${project}`;
+    expect(await shown('schedule.change', { id, every: { kind: 'day', at: '08:00' } })).toBe(`名称：昨天的账\n${rest('每天 08:00（原为 每天 09:00）')}`);
+    expect(await shown('schedule.change', { id, name: '早上的账', every: { kind: 'day', at: '07:00' } })).toBe(`名称：早上的账（原为 昨天的账）\n${rest('每天 07:00（原为 每天 08:00）')}`);
+    setPrefs({ language: 'en' });
+    expect(await shown('schedule.add', { task: 'Sum up yesterday.', name: 'Yesterday', every: { kind: 'day', at: '09:00' } })).toMatch(/^Name: Yesterday\nTask: Sum up yesterday\.\n/);
+  });
+
+  it('what an agent writes as if it were the rest of the sentence is its words, and never stops the card', () => {
+    const said = (task: string): string => askedFor(`set up work that runs when no one is watching: every day at 09:00 in /p, each run in auto mode, spending at most 5 tokens: ${task}`).subject;
+    for (const name of ['"\\q"', '"\\u12"', '"a\nb"']) expect(said(`x (s-1, until now every day at 09:00, at most 5 tokens, called ${name}: y)`)).toContain('until now every day at 09:00');
+  });
+
   it('one that reads otherwise is shown as it is', () => {
     for (const what of ['a goal of another kind', 'every now and then in /p: x', 'every blue moon at 09:00 in /p, each run spending at most 5 tokens: x']) expect(askedFor(`set up work that runs when no one is watching: ${what}`).subject).toContain(what.split(' in ')[0]!);
   });

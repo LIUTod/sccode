@@ -8,7 +8,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { bench, coming, lookAgain, taskName, useWaiting } from './bench.ts';
+import { taskName } from '@sccode/session/titles';
+
+import { bench, coming, lookAgain, useWaiting } from './bench.ts';
 import { apart, atWork } from './benchrows.ts';
 import { bridge } from './bridge.ts';
 import { Choose } from './choose.tsx';

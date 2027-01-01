@@ -52,6 +52,21 @@ export function plainLine(text: string, most: number): string {
   return line.length > most ? `${line.slice(0, most - 1)}…` : line;
 }
 
+const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
+/** The longest a sentence is kept for a name; of scripts whose characters are twice as wide, half as many. */
+const CALLED = 60;
+const DOUBLE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const TELLS = /[\p{L}\p{N}]/u;
+/** What a scheduled task is called wherever it is named: the name it was given, else the first sentence of what it does, without its marks and cut short. */
+export function taskName({ name, task }: { readonly name?: string | undefined; readonly task: string }): string {
+  if (name !== undefined) return name;
+  const lines = task.split('\n').map((line) => plainLine(line.replace(/^\s*\d+[.)、]\s*/, ''), line.length + 1));
+  const first = lines.find((line) => TELLS.test(line)) ?? task.trim();
+  const said = ([...sentences.segment(first)].find(({ segment }) => TELLS.test(segment))?.segment ?? first).trim().replace(/(?<![.。])[.。：:]$/, '');
+  const [all, most] = [[...said], DOUBLE.test(said) ? CALLED / 2 : CALLED];
+  return all.length > most ? `${all.slice(0, most - 1).join('')}…` : said;
+}
+
 /** The name in what the model answered; undefined when there is none. */
 export function titleIn(text: string): string | undefined {
   let name = text.split('\n').find((line) => line.trim() !== '')?.trim() ?? '';

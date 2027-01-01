@@ -14,8 +14,6 @@ import { openTasks } from '../taskview.ts';
 /** So many of the last days are shown of every task. */
 export const DAYS = 14;
 
-export const nameOf = (schedule: Pick<Schedules[number], 'task'> & { readonly name?: string | undefined }): string => schedule.name ?? schedule.task.trim().split('\n')[0]!;
-
 /** None runs by itself now: all are paused, or the settings cannot be read. */
 export const useHeld = (): boolean => bench.use((now) => now.together.paused !== undefined || now.together.problem !== undefined);
 

@@ -2,7 +2,7 @@
 
 import { bench } from '../bench.ts';
 import { bridge } from '../bridge.ts';
-import { NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
+import { getPrefs, NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { draftOf, drafts, keepDraft } from '../taskdrafts.ts';
 import { openTasks } from '../taskview.ts';
@@ -695,6 +695,33 @@ async function written(step: Walk['step']): Promise<void> {
   await until(() => present('[data-act="pause-all"]') && all('[data-schedule]').length === 4, 3000);
 }
 
+/** Set up with many words and no name: called by its first sentence wherever it is named, and all its words stand once on its page. */
+async function nameless(step: Walk['step']): Promise<void> {
+  const [called, rest] = ['把昨天的账汇总给用户看', '。用 read 工具读 data/entries.json（amount 的单位是分），只取日期等于昨天的记录；先写一行合计，再按分类从多到少列出金额和笔数。\n昨天没有记录就只说「昨天没有记账」。只读文件，不修改任何东西。'];
+  const answer = await actions.ask({ kind: 'save-schedule', set: { task: called + rest, project: bridge.selftestProject, every: { kind: 'day', at: '09:00' }, budget: 200_000 } });
+  const id = 'schedule' in answer ? answer.schedule.id : '';
+  await until(() => document.querySelector(`[data-schedule="${id}"]`) !== null, 5000);
+  const listed = document.querySelector(`[data-schedule="${id}"] b`)?.textContent === called;
+  click(`[data-schedule="${id}"]`);
+  await until(() => words('.page-name h3') === called, 3000);
+  const once = (): boolean => words('.sectioned-page').split(called).length === 3 && words('.task-says').includes(called + rest);
+  await step('task-nameless', [['task-nameless-listed', () => listed], ['task-nameless-once', once], ['form-in', () => fits()], ['task-one-aligned', () => lined()]]);
+  const { theme } = getPrefs();
+  setPrefs({ theme: theme === 'light' ? 'dark' : 'light' });
+  await step('task-nameless-theme', [['task-nameless-once', once]]);
+  await sizeTo(480);
+  await step('task-nameless-480', [['form-in', () => fits()], ['task-one-aligned', () => lined()]]);
+  await sizeTo();
+  setPrefs({ theme });
+  click('.task-acts [data-act="more"]');
+  await until(() => present('[role="menu"]'), 2000);
+  all('[role="menuitem"]').find((one) => /删除/.test(one.textContent ?? ''))?.click();
+  await until(() => present('.confirm'), 2000);
+  await step('task-nameless-remove', [['task-nameless-short', () => words('.confirm b') === `删除「${called}」？`]]);
+  click('.confirm [data-act="yes"]');
+  await until(() => present('[data-act="pause-all"]') && all('[data-schedule]').length === 4, 3000);
+}
+
 /** Very many: the first of them, all with one press, and one found by a word. */
 async function many(step: Walk['step']): Promise<void> {
   const { schedules } = bench.get();
@@ -971,7 +998,7 @@ export const walk: AreaWalk = {
     'tasks-many-said': '清單全有；時間表先出十二個，按一下全部；有搜索框',
     'tasks-found': '按名字找；找不到時說出來',
     'tasks-found-said': '找到一個；沒有匹配時有一句話',
-    'task-remove': '刪除：先問',
+    'task-remove': '刪除：先問', 'task-nameless': '沒有名字、說明很長的任務：大標題是第一句，全文在正文', 'task-nameless-listed': '左欄也是第一句', 'task-nameless-once': '全文在頁面上只出現一次', 'task-nameless-theme': '另一種明暗', 'task-nameless-480': '480 寬', 'task-nameless-remove': '刪除它：問的是名字', 'task-nameless-short': '確認框裡只有名字',
     'task-remove-said': '寫著是哪個；會話保留',
     'when-week': '每周，選兩天',
     'when-week-said': '一天都不選時說出來；選的兩天在句子裡',
@@ -1033,6 +1060,7 @@ export const walk: AreaWalk = {
 
     await one(step);
     await written(step);
+    await nameless(step);
     await many(step);
     await seldom(step);
 

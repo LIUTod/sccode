@@ -6,6 +6,7 @@
 import { useMemo } from 'react';
 
 import type { Response, UsageView } from '@sccode/session/protocol';
+import { taskName } from '@sccode/session/titles';
 
 import { grownWith, hoursLate, lookedBack, missedWhy, owedAfter, seenTo, waitingRows, type Been, type Doings, type Grown, type Look, type Missed, type Owed, type Report, type WaitingRow } from './benchrows.ts';
 import { cutOff, failure } from './client.ts';
@@ -65,8 +66,6 @@ const owe = (owed: readonly Owed[]): Partial<ReturnType<typeof bench.get>> => {
 
 /** The runs to come, the soonest first. */
 export const coming = (schedules: Schedules): (Schedules[number] & { readonly next: string })[] => schedules.flatMap((one) => (one.next === undefined ? [] : [{ ...one, next: one.next }])).sort((a, b) => (a.next < b.next ? -1 : 1));
-/** What a task is called: its name, or how it begins. */
-export const taskName = (one: Schedules[number]): string => one.name ?? one.task.trim().split('\n')[0]!;
 
 // ---------- away, and back
 

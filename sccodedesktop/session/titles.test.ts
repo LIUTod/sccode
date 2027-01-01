@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Answer, Model, Request } from '@sccode/kernel';
 
-import { askTitle, greets, plainLine, titleIn } from './titles.ts';
+import { askTitle, greets, plainLine, taskName, titleIn } from './titles.ts';
 
 const answering = (text: string, seen?: Request[]): Model => ({ ask: async (request): Promise<Answer> => (seen?.push(request), { said: [{ type: 'text', text }], calls: [], cost: { in: 60, out: 8 }, finish: 'end' }) });
 
@@ -41,6 +41,33 @@ describe('the start of an answer, as one line', () => {
   it('cut short', () => {
     expect(plainLine('一'.repeat(300), 10)).toBe(`${'一'.repeat(9)}…`);
     expect(plainLine('  \n ', 10)).toBe('');
+  });
+});
+
+describe('what a scheduled task is called', () => {
+  const name = (task: string): string => taskName({ task });
+  it('the name it was given', () => {
+    expect(taskName({ name: 'Yesterday’s accounts', task: 'Sum up yesterday. Read only.' })).toBe('Yesterday’s accounts');
+  });
+  it('without one, the first sentence of what it does, and no mark of its end', () => {
+    expect(name('把昨天的账汇总给用户看。用 read 读 data/entries.json（amount 单位是分），只取日期等于昨天的。')).toBe('把昨天的账汇总给用户看');
+    expect(name('只做核对，不改任何文件。用 read 工具打开 index.html')).toBe('只做核对，不改任何文件');
+    expect(name('Run the tests in v1.2 and e.g. lint. Write down what fails.')).toBe('Run the tests in v1.2 and e.g. lint');
+    expect(name('昨天有没有记账？没有就只说一句。')).toBe('昨天有没有记账？');
+    expect(name('检查依赖有没有新版本')).toBe('检查依赖有没有新版本');
+    expect(name('Look at what came in...')).toBe('Look at what came in...');
+  });
+  it('a heading, a list and the marks of code are passed over', () => {
+    expect(name('\n# 每日汇总\n\n1. 读取账目')).toBe('每日汇总');
+    expect(name('按以下步骤：\n- 读取')).toBe('按以下步骤');
+    expect(name('1. Read `data/entries.json`. Then sum it up.\n2. Write.')).toBe('Read data/entries.json');
+    expect(name('---\n**检查** 链接。')).toBe('检查 链接');
+  });
+  it('cut short where it is long, a character whole; where there are no words, as it is', () => {
+    expect(name('汇'.repeat(200))).toBe(`${'汇'.repeat(29)}…`);
+    expect(name('word '.repeat(60))).toBe(`${'word '.repeat(12).slice(0, 59)}…`);
+    expect([...name('汇总'.repeat(14) + '😀'.repeat(10))].at(-2)).toBe('😀');
+    expect(name(' … ')).toBe('…');
   });
 });
 

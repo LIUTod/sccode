@@ -93,6 +93,8 @@ export interface Uses {
 export interface Unwatched {
   readonly kind: 'goal' | 'task';
   readonly project: string;
+  /** What a task is called, where it was given a name. */
+  readonly name?: string;
   /** What is to be done, in the agent's words. */
   readonly what: string;
   readonly uses: Uses;
@@ -103,13 +105,16 @@ export interface Unwatched {
   /** The permission a task's runs have; a service from before it was said leaves it out. */
   readonly mode?: 'ask' | 'read-only';
   /** A task there is already: what it was until now. */
-  readonly was?: { readonly what: string; readonly when: string; readonly uses: Uses; readonly paused: boolean };
+  readonly was?: { readonly name?: string; readonly what: string; readonly when: string; readonly uses: Uses; readonly paused: boolean };
 }
 const CHECKED = '\nIts check, run when it is said to be done: ';
 const GOAL = /^a goal in (?<project>[^\n]+?), worked on until it is done(?:, with no limit| or (?<uses>[^\n:]+) are used): (?<what>[\s\S]*)$/;
 const WHEN = String.raw`every [^\n]+? at \S+|once, at \S+ \S+|by the rule [^\n]+?`;
-const TASK = new RegExp(String.raw`^(?<when>${WHEN}) in (?<project>[^\n]+?), each run (?:in (?<mode>auto|read-only) mode, )?spending at most (?<uses>\d+ tokens): (?<what>[\s\S]*)$`);
-const WAS = new RegExp(String.raw`^(?<what>[\s\S]*?) \([\w-]+, until now (?<paused>paused, )?(?<when>${WHEN}), at most (?<uses>\d+ tokens): (?<had>[\s\S]*)\)$`);
+/** Words in quotes as JSON writes them, and no others: read back, they are always words. */
+const QUOTED = String.raw`"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*"`;
+const CALLED = String.raw`(?:, called (?<name>${QUOTED}))?`;
+const TASK = new RegExp(String.raw`^(?<when>${WHEN}) in (?<project>[^\n]+?), each run (?:in (?<mode>auto|read-only) mode, )?spending at most (?<uses>\d+ tokens)${CALLED}: (?<what>[\s\S]*)$`);
+const WAS = new RegExp(String.raw`^(?<what>[\s\S]*?) \([\w-]+, until now (?<paused>paused, )?(?<when>${WHEN}), at most (?<uses>\d+ tokens)${CALLED}: (?<had>[\s\S]*)\)$`);
 const usesIn = (said: string | undefined): Uses => Object.fromEntries([...(said ?? '').matchAll(/([\d,]+) (token|turn|minute)s?/g)].map(([, n, what]) => [`${what!}s`, Number(n!.replaceAll(',', ''))]));
 
 /** A goal or a task as its parts; undefined when it reads otherwise, and is then shown as it is. */
@@ -120,14 +125,14 @@ export function unwatched(subject: string): Unwatched | undefined {
     const at = what.lastIndexOf(CHECKED);
     return { kind: 'goal', project, uses: usesIn(uses), ...(at < 0 ? { what } : { what: what.slice(0, at), check: what.slice(at + CHECKED.length) }) };
   }
-  const task = TASK.exec(subject)?.groups as { when: string; project: string; mode?: string; uses: string; what: string } | undefined;
+  const task = TASK.exec(subject)?.groups as { when: string; project: string; mode?: string; uses: string; name?: string; what: string } | undefined;
   if (task === undefined) return undefined;
-  const { when, project, mode, uses, what } = task;
-  const was = WAS.exec(what)?.groups as { what: string; paused?: string; when: string; uses: string; had: string } | undefined;
-  return { kind: 'task', project, when, ...(mode === undefined ? {} : { mode: mode === 'auto' ? 'ask' : 'read-only' }), uses: usesIn(uses), what: was?.what ?? what, ...(was === undefined ? {} : { was: { what: was.had, when: was.when, uses: usesIn(was.uses), paused: was.paused !== undefined } }) };
+  const { when, project, mode, uses, name, what } = task;
+  const was = WAS.exec(what)?.groups as { what: string; paused?: string; when: string; uses: string; name?: string; had: string } | undefined;
+  const named = (said: string | undefined): { readonly name?: string } => (said === undefined ? {} : { name: JSON.parse(said) as string });
+  return { kind: 'task', project, when, ...named(name), ...(mode === undefined ? {} : { mode: mode === 'auto' ? 'ask' : 'read-only' }), uses: usesIn(uses), what: was?.what ?? what, ...(was === undefined ? {} : { was: { ...named(was.name), what: was.had, when: was.when, uses: usesIn(was.uses), paused: was.paused !== undefined } }) };
 }
 
-const QUOTED = String.raw`"(?:[^"\\]|\\.)*"`;
 const THING = String.raw`(?<ref>\S+) \((?<role>[\w-]*) (?<name>${QUOTED})\)`;
 const ACTS: readonly (readonly [PageAct['act'], RegExp])[] = (
   [

@@ -39,13 +39,6 @@ export interface ScheduleView extends Schedule {
 /** Two days: a face that shows the day ahead has all of it for a day without asking again. */
 const SOON_MS = 48 * 3_600_000;
 
-const NAME = 60;
-/** What a schedule is called: the person's name for it, or its task's first line, cut short. */
-export function nameOf(schedule: Pick<Schedule, 'name' | 'task'>): string {
-  const name = schedule.name ?? schedule.task.trim().split('\n')[0]!.trim();
-  return name.length > NAME ? `${name.slice(0, NAME - 1)}…` : name;
-}
-
 export function scheduleView(schedule: Schedule, now: Date, held = false): ScheduleView {
   const when = describeEvery(schedule.every);
   if (schedule.paused !== undefined || held) return { ...schedule, when };
@@ -86,8 +79,12 @@ function lastRan({ due, at, session, end }: ScheduleRun): string {
   return `last ran ${localMinute(new Date(due ?? at))}${how} (session ${session!})`;
 }
 
-/** The permission its runs have, and what they may spend, as the person is asked; the window reads it back into its parts (`keyed.ts`). */
+/** What it is called, as it ends a part of the sentence the person is asked with; the window reads that sentence back into its parts (`keyed.ts`). */
+const called = (name: string | undefined): string => (name === undefined ? '' : `, called ${JSON.stringify(name)}`);
+/** The permission its runs have, and what they may spend, in the same sentence. */
 const eachRun = (mode: Schedule['mode'], budget: number): string => `each run in ${mode ?? 'auto'} mode, spending at most ${String(budget)} tokens`;
+/** A name as it is given, on one line. */
+const named = (name: unknown): string | undefined => (typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : undefined);
 
 /** `every`, as the hands that take one describe it. */
 const EVERY = '{"kind":"hour","minute":15} | {"kind":"day","at":"09:00"} | {"kind":"week","day":1,"at":"09:00"} (1 is Monday) | {"kind":"once","at":"2026-12-18T09:00"} | {"kind":"rule","rule":"FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0"}';
@@ -126,13 +123,14 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
           description: EVERY,
         },
         budget: { type: 'number', description: 'Tokens each run may spend.' },
+        name: { type: 'string', description: 'What the person sees it called, in a few words; the first sentence of the task when left out.' },
       },
       required: ['task', 'every'],
       additionalProperties: false,
     },
     concurrent: false,
     async run(raw, ctx): Promise<HandResult> {
-      const args = raw as { task?: unknown; every?: unknown; budget?: unknown };
+      const args = raw as { task?: unknown; every?: unknown; budget?: unknown; name?: unknown };
       if (typeof args.task !== 'string' || args.task.trim() === '') return { ok: false, text: 'Not scheduled: give the task.' };
       if (typeof args.every !== 'object' || args.every === null) return { ok: false, text: 'Not scheduled: say when (every).' };
       const every = args.every as Every;
@@ -140,12 +138,13 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
       const bad = never(every, zone);
       if (bad !== undefined) return { ok: false, text: `Not scheduled: ${bad}` };
       const budget = typeof args.budget === 'number' && args.budget > 0 ? Math.floor(args.budget) : DEFAULT_RUN_BUDGET;
+      const name = named(args.name) || undefined;
       const when = describeEvery(every);
-      const decision = await setup.lock.check({ kind: 'unattended', what: `${when} in ${setup.project}, ${eachRun(undefined, budget)}: ${args.task.trim()}` }, ctx.signal);
+      const decision = await setup.lock.check({ kind: 'unattended', what: `${when} in ${setup.project}, ${eachRun(undefined, budget)}${called(name)}: ${args.task.trim()}` }, ctx.signal);
       if (ctx.signal.aborted) return { ok: false, text: 'Not scheduled: stopped.' };
       await recordGate(ctx, decision);
       if (!decision.allow) return { ok: false, text: `Not scheduled. ${decision.note ?? 'The lock said no.'}` };
-      const schedule = addSchedule(setup.home, { project: setup.project, task: args.task.trim(), every, budget, timeZone: zone }, setup.now());
+      const schedule = addSchedule(setup.home, { project: setup.project, ...(name === undefined ? {} : { name }), task: args.task.trim(), every, budget, timeZone: zone }, setup.now());
       const first = next(every, setup.now(), zone, new Date(schedule.created));
       return { ok: true, text: `Scheduled ${schedule.id}: ${when} (${zone}), in ${setup.project}, each run spending at most ${String(budget)} tokens.${first === undefined ? '' : ` First run: ${dayAndMinute(first, zone)}.`}${pausedAll()}` };
     },
@@ -177,7 +176,7 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
       // Another project's work is the person's to change, not this session's.
       if (had.project !== setup.project) return not(`${had.id} runs in ${had.project}, not in this project; the person can change it.`);
       const task = typeof args.task === 'string' ? args.task.trim() : undefined;
-      const name = typeof args.name === 'string' ? args.name.trim() : undefined;
+      const name = named(args.name);
       const every = typeof args.every === 'object' && args.every !== null ? (args.every as Every) : undefined;
       const budget = typeof args.budget === 'number' ? args.budget : undefined;
       const paused = typeof args.paused === 'boolean' ? args.paused : undefined;
@@ -190,7 +189,7 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
       const is = { every: every ?? had.every, budget: budget ?? had.budget, task: task ?? had.task };
       const spending = `each run spending at most ${String(is.budget)} tokens`;
       if ((task !== undefined && task !== had.task) || every !== undefined || is.budget > had.budget || (paused === false && had.paused !== undefined)) {
-        const decision = await setup.lock.check({ kind: 'unattended', what: `${describeEvery(is.every)} in ${setup.project}, ${eachRun(had.mode, is.budget)}: ${is.task} (${had.id}, until now ${had.paused === undefined ? '' : 'paused, '}${describeEvery(had.every)}, at most ${String(had.budget)} tokens: ${had.task})` }, ctx.signal);
+        const decision = await setup.lock.check({ kind: 'unattended', what: `${describeEvery(is.every)} in ${setup.project}, ${eachRun(had.mode, is.budget)}${called((name ?? had.name) || undefined)}: ${is.task} (${had.id}, until now ${had.paused === undefined ? '' : 'paused, '}${describeEvery(had.every)}, at most ${String(had.budget)} tokens${called(had.name)}: ${had.task})` }, ctx.signal);
         if (ctx.signal.aborted) return not('stopped.');
         await recordGate(ctx, decision);
         if (!decision.allow) return { ok: false, text: `Not changed. ${decision.note ?? 'The lock said no.'}` };
@@ -221,7 +220,7 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
             const run = runs.get(entry.id);
             const ran = run !== undefined ? ` · ${lastRan(run)}` : entry.last === undefined || entry.missed?.at === entry.last ? '' : ` · last ran ${localMinute(new Date(entry.last))}`;
             const missed = entry.missed === undefined ? '' : ` · did not run at ${localMinute(new Date(entry.missed.at))}: ${entry.missed.why}`;
-            return `${entry.id} · ${describeEvery(entry.every)} · ${entry.project} · ${entry.task}${entry.paused === undefined ? '' : ' · paused'}${ran}${missed}`;
+            return `${entry.id} · ${describeEvery(entry.every)} · ${entry.project} · ${entry.name === undefined ? '' : `${JSON.stringify(entry.name)}: `}${entry.task}${entry.paused === undefined ? '' : ' · paused'}${ran}${missed}`;
           }),
         ].join('\n'),
       };
