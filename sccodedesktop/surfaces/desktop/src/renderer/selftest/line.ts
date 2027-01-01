@@ -165,9 +165,16 @@ async function steady(walk: Walk): Promise<void> {
   const told: string[] = [];
   const begun = performance.now();
   let was = shape();
+  /** What was said in it, a letter for each row: on the way (`a`) or the newest (`n`); each other such row of letters there was. */
+  const inks: string[] = [];
   const watch = (): void => {
     if (!watching) return;
     const now = shape();
+    const ink = [...document.querySelectorAll<HTMLElement>('.chat .msg.person')].at(-1)?.parentElement;
+    const rows = [...(ink?.children ?? [])];
+    const said = rows.slice(rows.findLastIndex((one) => one.classList.contains('person')) + 1).filter((one) => one.querySelector(':scope > * > .md, :scope > .md, .reply') !== null && !one.classList.contains('work'));
+    const letters = said.map((one) => (one.classList.contains('along') ? 'a' : 'n')).join('');
+    if (letters !== '' && letters !== inks.at(-1)) inks.push(letters);
     if (now !== undefined && was !== undefined) {
       const put = ends() > before && now.keys !== was.keys;
       if (put) puts += 1;
@@ -196,6 +203,9 @@ async function steady(walk: Walk): Promise<void> {
   await until(() => over() === from + 2, 10_000);
   await pause(120);
   await bridge.selftestShot('line-steady-failed');
+  // On the page with no ground of its own, its glyph where the words begin.
+  const edges = [line()!.querySelector('.slot')!, [...document.querySelectorAll('.chat .msg.agent .md')].at(-1)!].map((one) => one.getBoundingClientRect().left);
+  const ground = [line()!, line()!.closest('.msg')!, line()!.querySelector('.stretch-line')!, line()!.querySelector('.turn-lit')!].map((one) => getComputedStyle(one).backgroundColor);
   await until(() => over() === from + 5, 20_000);
   await pause(2200);
   await bridge.selftestShot('line-steady-last');
@@ -203,6 +213,9 @@ async function steady(walk: Walk): Promise<void> {
   await walk.step('line-steady', [
     ['line-no-jump', () => jumps === 0 || (console.warn(`line: jumped ${String(jumps)} times; ${told.join('; ')}`), false)],
     ['line-put-once', () => puts === 1 || (console.warn(`line: ${String(puts)} times other rows once it was over; ${told.join('; ')}`), false)],
+    // Over, those on the way go into the line.
+    ['line-newest', () => inks.join() === 'n,an,aan,n' || (console.warn(`line: what was said was ${inks.join()}`), false)],
+    ['line-on-page', () => (Math.abs(edges[0]! - edges[1]!) < 1 && ground.every((one) => one === 'rgba(0, 0, 0, 0)')) || (console.warn(`line: it begins at ${edges.join(', the words at ')}; its grounds ${ground.join(' ')}`), false)],
     ['line-one-bar', () => bars === 1 || (console.warn(`line: ${String(bars)} lines at once`), false)],
   ]);
 }
@@ -226,13 +239,13 @@ async function wheel(walk: Walk): Promise<void> {
     return until(() => written() >= from + by, 10_000);
   };
   await more(2500);
-  // The answer is longer than the view: the line is kept at its top, over the words, one and as wide as they are.
+  // The answer is longer than the view: the line is kept at its top, over the words, what is written in it as wide as they are.
   const kept = (): HTMLElement | null => document.querySelector<HTMLElement>('.line-pin .turn-line');
   await until(() => kept() !== null, 5000);
   const [pin, col] = [kept()?.getBoundingClientRect(), document.querySelector('.chat .col')!.getBoundingClientRect()];
   await walk.step('line-pinned', [
     ['pin-there', () => kept()?.dataset['as'] === 'answering'],
-    ['pin-place', () => pin !== undefined && Math.abs(pin.left - col.left) < 1 && Math.abs(pin.right - col.right) < 1 && pin.top >= document.querySelector('.tools')!.getBoundingClientRect().bottom],
+    ['pin-place', () => pin !== undefined && Math.abs(pin.left + 8 - col.left) < 1 && Math.abs(pin.right - 8 - col.right) < 1 && pin.top >= document.querySelector('.tools')!.getBoundingClientRect().bottom],
   ]);
   const free = (): boolean => document.querySelector('.to-latest') !== null;
   let [followed, letGo, up, stayed, grew] = [0, 0, 0, 0, 0];
@@ -332,7 +345,7 @@ export const walk: AreaWalk = {
   titles: {
     'line-dark': '工作的那一行：一輪走完', 'line-light-en': '淺色、英文、寬 480', 'line-light': '淺色', 'line-wall': '壁紙上', 'line-wall-light': '壁紙上，淺色', 'line-narrow': '寬 400',
     'line-every-state': '等待、思考、編寫、並行、交回結果、運行、重試、連不上、回答都出現過', 'line-one': '從頭到尾是同一個元素，只有一行', 'line-one-place': '一直緊挨在你的話下面，沒有挪過', 'line-over': '從頭到尾在回答上面', 'line-input': '輸入框空著時只有一行高，不隨占位的字變', 'line-gone': '這一輪結束後它不在了，對話裡沒有動的東西',
-    'line-steady': '幾個命令、一步失敗、中間說兩次話的一輪，每一幀都看', 'line-no-jump': '沒有多出話來時，對話的高度一次也沒變', 'line-put-once': '結束後中間說的話收進那一行、改了的文件出現，是同一次', 'line-one-bar': '講步驟的行同時只有一條',
+    'line-steady': '幾個命令、一步失敗、中間說兩次話的一輪，每一幀都看', 'line-no-jump': '沒有多出話來時，對話的高度一次也沒變', 'line-put-once': '結束後中間說的話收進那一行、改了的文件出現，是同一次', 'line-one-bar': '講步驟的行同時只有一條', 'line-newest': '說過的話裡只有最新一句是正文的深淺，前面的是灰的；從它的第一個字起就這樣', 'line-on-page': '沒有底色，圖標和字的左邊對齊',
     'line-pinned': '回答長過一屏，那一行留在頁頂', 'pin-there': '在，寫着正在回答', 'pin-place': '和字一樣寬，在工具行下面', 'line-pin-gone': '停下以後', 'line-pin-open': '有步驟的一輪，按頂上那一條', 'pin-goes': '按它：回到它站的地方，打開', 'pin-gone': '頁頂的那一條沒有了',
     'words-wheel': '字正快速出來時，真的滾輪往上滾一小格', 'wheel-let-go': '一小格就停止跟隨，畫面在往上', 'wheel-at-once': '從滾動那一刻起，畫面沒有再往下過一幀', 'wheel-stays': '回答繼續寫，讀的那一段不動', 'wheel-follows': '回到最末尾後又跟著走',
   },

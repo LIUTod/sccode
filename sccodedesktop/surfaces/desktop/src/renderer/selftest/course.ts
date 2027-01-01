@@ -9,6 +9,7 @@ import { closeFind, openFind } from '../findbar.tsx';
 import { setPrefs, type Prefs } from '../prefs.ts';
 import { wallState } from '../settings/wall.ts';
 import { actions, BENCH, getState } from '../store.ts';
+import { GAPS } from '../windowing.ts';
 import { aligned } from './aligned.ts';
 import { painted } from './hang.ts';
 import { atEnd, chat, ownClipboard, pause, present, readThrough, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
@@ -116,8 +117,8 @@ async function read(walk: Walk): Promise<void> {
     ['folded-end', () => rows(1).at(-1)?.querySelector('.foot-line')?.textContent === '' && rows(1).at(-1)?.querySelector('[data-act="copy"]') !== null],
     // The bars of the line that ran, its words and its clock stood on these edges.
     ['folded-edges', () => Math.abs((cells(first())[0]?.getBoundingClientRect().left ?? 0) + 2 - (first()?.getBoundingClientRect().left ?? 0) - 28) < 0.6],
-    // It fills its row.
-    ['folded-well', () => { const [well, row] = [first(), rows(1)[1]].map((one) => one?.getBoundingClientRect()); return well !== undefined && row !== undefined && [well.left - row.left, well.right - row.right, well.height - row.height].every((by) => Math.abs(by) < 0.6); }],
+    // It fills its row, and what lights up under the pointer reaches 8 px past the words on either side.
+    ['folded-well', () => { const [well, row] = [first(), rows(1)[1]].map((one) => one?.getBoundingClientRect()); return well !== undefined && row !== undefined && [well.left - row.left + 8, well.right - row.right - 8, well.height - row.height].every((by) => Math.abs(by) < 0.6); }],
     ['course-aligned', () => inLine(1)],
   ]);
   over(cells(first(), '.bad')[0]);
@@ -400,7 +401,7 @@ async function ran(walk: Walk): Promise<void> {
       return (at > 0 && before.at(-1)!.behind <= 1 && Math.max(...ends) - Math.min(...ends) <= 1 && up && Math.abs(went - room) <= 1 && Math.max(...rests) - Math.min(...rests) <= 1) || (console.warn(`course: folded in frame ${String(at)}, ${String(Math.round(room))} came under the answer; it ended at ${places.map((one) => `${String(Math.round(one.bottom))}${one.behind > 1 ? ` (${String(Math.round(one.behind))} to go)` : ''}`).filter((one, n, all) => one !== all[n - 1]).join(', ')}`), false);
     }],
     ['ran-end', () => atEnd()],
-    ['ran-wide', () => { const [well, card] = [courses(2)[0], all('.changes-card', rows(2).find((one) => one.classList.contains('changes')) ?? null)[0]].map((one) => one?.getBoundingClientRect()); return well !== undefined && card !== undefined && Math.abs(well.left - card.left) < 0.6 && Math.abs(well.right - card.right) < 0.6; }],
+    ['ran-wide', () => { const [well, card] = [courses(2)[0], all('.changes-card', rows(2).find((one) => one.classList.contains('changes')) ?? null)[0]].map((one) => one?.getBoundingClientRect()); return well !== undefined && card !== undefined && Math.abs(well.left + 8 - card.left) < 0.6 && Math.abs(well.right - 8 - card.right) < 0.6; }],
     ['course-aligned', () => inLine(2)],
   ]);
   // Gone up in its answer while it ran, it is not folded; and its steps, over what is read, stay when the page is drawn anew.
@@ -456,6 +457,8 @@ async function onTheWay(walk: Walk): Promise<void> {
       ['way-running', () => running() && words().length === 2 && said()?.nextElementSibling === words()[1]],
       ['acts-shown', () => shown && acts()?.querySelectorAll('button').length === 3],
       ['way-stands', () => rows(1).map(topOf).join() === places],
+      // A row is counted by its height and the gap after it: what stands nearer is lower itself.
+      ['way-counted', () => rows(1).slice(1).every((row, at) => Math.abs(topOf(row) - topOf(rows(1)[at]!) - rows(1)[at]!.getBoundingClientRect().height - GAPS[prefs.density ?? 'normal']) < 0.6)],
       ['acts-clear', () => clearOf(acts())],
     ]);
     await bridge.call('browser.selftest-mouse', 'mouseMove', innerWidth / 2, innerHeight - 10);
@@ -606,7 +609,7 @@ async function huge(walk: Walk): Promise<void> {
 
 export const walk: AreaWalk = {
   titles: {
-    'course-folded': '結束的一輪：三十八步收成一行，答案在下面', 'folded-rows': '依次是人說的話、那一行、最後的回答、結尾', 'folded-cells': '一步一格：三十八格，兩格失敗，九格改了東西', 'folded-facts': '右端依次是失敗幾步、共幾步、用了多久', 'folded-end': '結尾不再重複步數和用時，複製還在', 'folded-edges': '第一格和正在工作時那一行的字在同一條邊上', 'folded-well': '占滿那一行，四邊沒有多出來的空', 'course-aligned': '沒有差一點點沒對上的',
+    'course-folded': '結束的一輪：三十八步收成一行，答案在下面', 'folded-rows': '依次是人說的話、那一行、最後的回答、結尾', 'folded-cells': '一步一格：三十八格，兩格失敗，九格改了東西', 'folded-facts': '右端依次是失敗幾步、共幾步、用了多久', 'folded-end': '結尾不再重複步數和用時，複製還在', 'folded-edges': '第一格和正在工作時那一行的字在同一條邊上', 'folded-well': '占滿那一行，左右各比字多出 8px', 'course-aligned': '沒有差一點點沒對上的',
     'course-tip': '指著一格：說是哪一步', 'tip-says': '寫著它的命令', 'tip-whole': '整個看得見，沒有被裁掉', 'tip-inside': '沒有伸出這一行',
     'course-tip-under': '那一行貼在畫面最上面：說明在格子下面', 'tip-at-top': '那一行緊貼工具欄下面',
     'course-keys': '鍵盤：整排只停一次，左右鍵在格子間走', 'keys-one-stop': '只有一格能用 Tab 走到', 'keys-along': '先停在第一個失敗的，向右走一格', 'keys-back': '向左回來', 'keys-ends': 'End 到最後一格，Home 到第一格', 'keys-tip': '走到的那格也有說明', 'keys-still': '這一行沒有動',
@@ -615,7 +618,7 @@ export const walk: AreaWalk = {
     'course-open': '按這一行：每說一句話是一行', 'open-chapters': '十段', 'open-stands': '按下的那一行留在原處', 'open-said': '寫著它說的話', 'open-failed': '有失敗的一段寫著幾步失敗',
     'course-chapter': '展開一段：原話和每一步', 'chapter-words': '說的話完整', 'chapter-steps': '五步各一行', 'chapter-thought': '思考的那一行也在', 'chapter-arrow': '打開的那一段箭頭朝下',
     'course-acts': '指著中間說過的話：引用、順便問、複製', 'acts-shown': '三個操作出現了', 'acts-whole': '整條看得見，沒有被裁掉', 'acts-clear': '不蓋住那段話和它下面的步驟',
-    'course-way-dark': '一輪在跑，指著途中說的話：引用、順便問、複製', 'course-way-compact': '同上，緊湊', 'course-way-relaxed': '同上，寬鬆，淺色', 'course-way-wall': '同上，壁紙', 'course-way-narrow': '同上，480 寬', 'course-way-least': '同上，380 寬，淺色，英文，緊湊', 'way-running': '這一輪還在跑，下面緊跟著下一段話', 'way-stands': '出現時，別的東西都沒有動',
+    'course-way-dark': '一輪在跑，指著途中說的話：引用、順便問、複製', 'course-way-compact': '同上，緊湊', 'course-way-relaxed': '同上，寬鬆，淺色', 'course-way-wall': '同上，壁紙', 'course-way-narrow': '同上，480 寬', 'course-way-least': '同上，380 寬，淺色，英文，緊湊', 'way-running': '這一輪還在跑，下面緊跟著下一段話', 'way-stands': '出現時，別的東西都沒有動', 'way-counted': '每一行的高度加間距，正好到下一行',
     'course-acts-gone': '指著時按了「复制」，指針移開', 'acts-pointed': '指著時三個操作在，複製到了', 'acts-left': '收起了',
     'course-selected': '選中中間說過的一段話', 'selected-bar': '浮出一條操作',
     'course-parts': '從一段選到另一段', 'parts-no-bar': '中間隔著步驟，不出現操作',
@@ -627,7 +630,7 @@ export const walk: AreaWalk = {
     'course-stopped': '被停止的一輪：最後說的話和之後的步驟留著', 'stopped-rows': '最後的話沒有收進去', 'stopped-end': '結尾寫著已停止',
     'course-find': '查找收起來的內容：打開有這個詞的那一段', 'find-opens': '只打開了一段', 'find-marks': '詞被標出來了',
     'course-place': '從搜索結果過來', 'place-opens': '有這個詞的一段開著', 'place-marks': '詞被標出來了',
-    'course-ran': '在眼前跑完的一輪', 'ran-not-before': '跑的時候沒有收', 'ran-folded': '結束後收成一行', 'ran-stands': '收之前回答不動；改了的文件出現時只往上讓一次，正好是它的高度', 'ran-end': '仍在最末尾', 'ran-wide': '和下面的改動卡左右對齊',
+    'course-ran': '在眼前跑完的一輪', 'ran-not-before': '跑的時候沒有收', 'ran-folded': '結束後收成一行', 'ran-stands': '收之前回答不動；改了的文件出現時只往上讓一次，正好是它的高度', 'ran-end': '仍在最末尾', 'ran-wide': '箭頭和用時對齊下面改動卡的左右兩邊',
     'course-code-find': '查找落在收起的長代碼裡', 'code-opens': '那段代碼展開了', 'code-seen': '詞在看得見的地方', 'code-only': '只打開了它在的那一行',
     'course-back': '往上讀到一半，關了標籤再打開', 'course-back-light': '往上讀到一半，關了標籤再打開：淺色', 'back-stood': '關之前說過的話還各是各的', 'back-there': '回到收著剛才讀的那段話的那一行，在工具欄下面',
     'course-huge': '一輪一千六百步', 'huge-cells': '格子不超過 160 個，失敗的都在', 'huge-facts': '寫著 1600 步', 'course-huge-open': '展開它：四百行', 'huge-soon': '一秒內展開',

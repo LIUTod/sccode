@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
@@ -128,6 +128,20 @@ describe('which rows are drawn', () => {
     const style = (name: string): string => readFileSync(new URL(`styles/${name}.css`, import.meta.url), 'utf8');
     expect(/^\.col \{[^}]*\bgap: (\d+)px/m.exec(style('app'))?.[1]).toBe(String(GAPS.normal));
     for (const density of ['compact', 'relaxed'] as const) expect(new RegExp(`data-density="${density}"\\] \\{ --say-gap: (\\d+)px`).exec(style('settings'))?.[1]).toBe(String(GAPS[density]));
+  });
+
+  it('no row has a margin of its own above or below: a row is counted by its height, so what brings it nearer is within it', () => {
+    const found: string[] = [];
+    for (const sheet of readdirSync(new URL('styles/', import.meta.url)).filter((one) => one.endsWith('.css'))) {
+      const text = readFileSync(new URL(`styles/${sheet}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      for (const [, names, body] of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        // What is asked of it in brackets says which row, not that it is another thing.
+        let bare = names!.trim();
+        while (/\([^()]*\)/.test(bare)) bare = bare.replace(/\([^()]*\)/g, '');
+        if (bare.split(',').some((one) => /(?:^|\s)\.msg[\w.:-]*$/.test(one.trim())) && /(?:^|;)\s*margin(?:-top|-bottom|-block(?:-start|-end)?)?:/.test(body!)) found.push(`${sheet}: ${names!.trim()}`);
+      }
+    }
+    expect(found).toEqual([]);
   });
 
   it('a selection keeps the rows it began in', () => {

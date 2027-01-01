@@ -96,7 +96,7 @@ describe('a turn that is over', () => {
   });
 
   it('stands as it is with a step alone, and keeps the last words of one that was stopped, with what came after them', () => {
-    expect(kinds('question 2').slice(0, 5)).toEqual(['person', 'work', 'agent', 'agent', 'ended']);
+    expect(kinds('question 2').slice(0, 5)).toEqual(['person', 'work', 'agent along', 'agent', 'ended']);
     expect(kinds('question 3')).toEqual(['person', 'work course-row', 'agent', 'work', 'ended']);
     expect(rows().at(-1)!.text).toContain('4 步');
   });
@@ -105,15 +105,15 @@ describe('a turn that is over', () => {
     await goes(true);
     await recorded(...begins(4), ...says('Looking.'), ...does('i', 'j'), ...says('Changing.'), ...does('k'));
     await settled();
-    expect(kinds('question 4')).toEqual(['person', 'work live', 'agent', 'agent', 'ended']);
+    expect(kinds('question 4')).toEqual(['person', 'work live', 'agent along', 'agent', 'ended']);
     await recorded(...says('answer 4'), ends(4));
     // Its end is in the record, and the project as it is now still being kept: the line stands where it was, and once.
-    expect(kinds('question 4')).toEqual(['person', 'work live', 'agent', 'agent', 'agent', 'ended']);
+    expect(kinds('question 4')).toEqual(['person', 'work live', 'agent along', 'agent along', 'agent', 'ended']);
     expect(page.root.querySelector('.turn-line')!.querySelectorAll('.course-cell')).toHaveLength(3);
     await goes(false);
-    expect(kinds('question 4')).toEqual(['person', 'work live', 'agent', 'agent', 'agent', 'ended']);
+    expect(kinds('question 4')).toEqual(['person', 'work live', 'agent along', 'agent along', 'agent', 'ended']);
     await settled();
-    expect(kinds('question 4')).toEqual(['person', 'work course-row', 'agent', 'agent', 'agent', 'ended']);
+    expect(kinds('question 4')).toEqual(['person', 'work course-row', 'agent along', 'agent along', 'agent', 'ended']);
     expect(rows().at(-5)!.text).toContain('3 步');
     expect(rows().at(-1)!.text).not.toContain('3 步');
     await goes(true);
@@ -138,7 +138,7 @@ describe('a step that failed in a turn under way', () => {
     expect(await there('n')).toBe(false);
     expect(live().textContent).toContain('2 步失败');
     expect(live().querySelectorAll('.course-cell.bad')).toHaveLength(2);
-    expect(kinds('question 5')).toEqual(['person', 'work live', 'agent', 'agent', 'agent', 'ended']);
+    expect(kinds('question 5')).toEqual(['person', 'work live', 'agent along', 'agent along', 'agent', 'ended']);
   });
 
   it('is read where its line is opened by hand, all the turn\'s steps in it, and goes when that is closed', async () => {
@@ -317,14 +317,14 @@ describe('the files a turn changed', () => {
     await settled();
     await its(ends(2));
     const running = kinds();
-    expect(running.slice(-4)).toEqual(['work live', 'agent', 'agent', 'ended']);
+    expect(running.slice(-4)).toEqual(['work live', 'agent along', 'agent', 'ended']);
     // The project as it is now is kept, however long after the last word that is.
     await its(taken('end', 'b'));
     expect(kinds()).toEqual(running);
     await tell({ notice: 'turn', running: false });
     expect(kinds()).toEqual(running);
     await settled();
-    expect(kinds().slice(-4)).toEqual(['agent', 'agent', 'changes', 'ended']);
+    expect(kinds().slice(-4)).toEqual(['agent along', 'agent', 'changes', 'ended']);
     page.root.removeChild(place);
   });
 });

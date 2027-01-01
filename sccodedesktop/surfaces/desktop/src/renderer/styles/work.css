@@ -1,12 +1,14 @@
 /* steps as they run, background commands, failures and retries */
 
-/* A stretch of steps: one line on a sunk well; its steps are rows in it, with no box of their own. A stretch, the thinking
-   and the members are heads of one height with their words on one line, 28 from the edge; so are the words of the steps
-   under it, what they gave back, and the thinking read whole. Words of two sizes stand on one baseline, glyphs at the middle. */
+/* A stretch of steps: one line on the page, its steps rows under it; only what they gave back has a ground. A stretch, the
+   thinking and the members are heads of one height with their words on one line, 28 from the edge; so are the words of the
+   steps under it, what they gave back, and the thinking read whole. Words of two sizes stand on one baseline, glyphs at the
+   middle. The edge is 8 outside that of the words of the conversation: the glyphs and the time stand on it. */
+:is(.msg.work, .line-pin) > *, .msg.agent > .thought { margin-inline: -8px; }
 .stretch { min-width: 0; }
 .step-row { display: flex; align-items: baseline; min-width: 0; position: relative; }
 .stretch-line, .step-line { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; border: 0; background: transparent; color: var(--fg-2); text-align: left; font-size: 13px; transition: background var(--t-press) linear, color var(--t-press) linear; }
-.stretch-line { height: var(--h-line); padding: 0 12px 0 8px; border-radius: var(--r-well); line-height: var(--h-line); }
+.stretch-line { height: var(--h-line); padding: 0 8px; border-radius: var(--r-well); line-height: var(--h-line); }
 .step-line { height: var(--h-s); padding: 0 8px 0 4px; border-radius: var(--r-row); line-height: var(--h-s); }
 :is(.stretch-line, .step-line, .thought-head) > :is(svg, .slot) { align-self: center; }
 .stretch-line:hover { color: var(--fg); }
@@ -22,7 +24,6 @@
 .step-line > .link { flex: none; font-size: 12px; font-weight: 400; color: var(--fg-3); }
 .step-row > .beyond { flex: none; margin-right: 8px; font-size: 12px; font-weight: 400; color: var(--fg-3); }
 .step-row:hover :is(.step-line > .link, .beyond) { color: var(--fg); }
-.stretch > .step-row > .beyond { margin-right: 12px; }
 .stretch-did { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 前面 14 的狀態槽，和展開的箭頭同一條中線：在跑、等人、失敗才有東西 */
 .step .slot { width: 14px; height: 14px; flex: none; display: grid; place-items: center; }
@@ -51,7 +52,7 @@
 /* The line of a turn under way: its place is under the person's words, where the line of the turn stands once it is over, and
    as tall, so that nothing moves as the one takes the place of the other. What is opened of it stands under it. */
 .msg.work.live:empty { display: none; }
-.turn-line { --lit: color-mix(in oklab, var(--accent) 45%, var(--fg)); --glow: color-mix(in srgb, var(--accent) 12%, transparent); min-width: 0; display: flex; flex-direction: column; }
+.turn-line { --lit: color-mix(in oklab, var(--accent) 45%, var(--fg)); min-width: 0; display: flex; flex-direction: column; }
 /* Gone over the top of the view with a long answer under it, the line is kept there, as wide as the words, which fade out
    before they reach it: it needs no ground of its own, over a wallpaper neither. */
 .line-pin { position: absolute; z-index: 3; top: calc(var(--tools-h) + 8px); left: calc(50% + var(--strip, 0px) / 2); width: min(var(--line), calc(100cqi - var(--strip, 0px) - 2 * var(--beside) - 32px)); transform: translateX(-50%); }
@@ -59,7 +60,6 @@
 .stage.full .line-pin { display: none; }
 .turn-line > .step-row { flex: none; container-type: inline-size; overflow: clip; border-radius: var(--r-well); }
 .turn-line > .step-fold { padding-top: 4px; }
-.turn-line .stretch-line { padding-right: 8px; }
 /* The bars stand where the arrow does, which takes their place under the pointer and while it is open. */
 .stretch-line > .slot { position: relative; width: 14px; height: 14px; flex: none; display: grid; place-items: center; }
 .stretch-line > .slot > * { grid-area: 1 / 1; }
@@ -69,8 +69,7 @@
 .turn-line .stretch-line[aria-expanded]:is(:hover, :focus-visible, [aria-expanded="true"]) .wave { opacity: 0; }
 .turn-line .stretch-line[aria-expanded]:is(:hover, :focus-visible, [aria-expanded="true"]) .chev { opacity: 1; }
 .turn-line .stretch-line[aria-expanded="true"] .chev { transform: rotate(90deg); }
-/* The words are quiet, and a light passes along the line and over them: the same words once more, brighter, on a faint ground,
-   seen through a gap that moves. The gap and the words behind it are only moved, one against the other. */
+/* The words are quiet, and a light passes over them: the same words once more, brighter, seen through a gap that moves. The gap and the words behind it are only moved, one against the other. */
 @property --row { syntax: '<length>'; inherits: true; initial-value: 0px; }
 .turn-words { --row: 100cqw; position: relative; flex: 1; min-width: 0; container-type: inline-size; }
 .turn-said { display: flex; align-items: baseline; gap: 6px; }
@@ -89,7 +88,7 @@
 @container (max-width: 520px) { .turn-line > .step-row:has(> .turn-acts) :is(.course-now, .stretch-line > .step-time) { display: none; } }
 .turn-said > :is(.step-verb, .object) { color: var(--fg-3); }
 .turn-light { position: absolute; top: 0; bottom: 0; left: -28px; width: var(--row); overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(100deg, transparent 30%, #000 50%, transparent 70%); mask-image: linear-gradient(100deg, transparent 30%, #000 50%, transparent 70%); animation: light-over 2.4s linear infinite; }
-.turn-lit { position: absolute; top: 0; bottom: 0; left: 0; width: var(--row); padding: 0 calc(var(--row) - 28px - 100cqw) 0 28px; background: var(--glow); animation: light-under 2.4s linear infinite; }
+.turn-lit { position: absolute; top: 0; bottom: 0; left: 0; width: var(--row); padding: 0 calc(var(--row) - 28px - 100cqw) 0 28px; animation: light-under 2.4s linear infinite; }
 .turn-line .turn-lit [data-said] { color: var(--lit); }
 @keyframes light-over { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 @keyframes light-under { from { transform: translateX(100%); } to { transform: translateX(-100%); } }
@@ -109,7 +108,7 @@
 @keyframes rolls-out { from { transform: none; opacity: 1; } to { transform: translateY(calc(-1 * var(--by))); opacity: 0; } }
 /* The clock has room for two digits: the seconds come and go on, and nothing beside them moves. */
 .turn-clock { flex: none; min-width: 38px; text-align: right; }
-.turn-acts { flex: none; align-self: center; display: flex; gap: 8px; margin-right: 4px; }
+.turn-acts { flex: none; align-self: center; display: flex; gap: 8px; margin-right: 8px; }
 .thinks > .step-fold .thought-body { margin: 0 8px 8px 24px; padding: 0; }
 /* 等人處理：一顆不動的橙點和兩個字，在行的右端 */
 .step-wait { flex: none; display: inline-flex; align-items: baseline; gap: 6px; color: var(--wait); font-size: 12px; }
@@ -117,7 +116,7 @@
 .step-wait .dot { align-self: center; }
 .step-wait .dot::after { display: none; }
 /* A question that waits is gone to from the turn's line: it ends where the clock does. */
-.step-row > .asked-go { padding: 0 4px 0 0; line-height: 30px; border: 0; border-radius: var(--r-row); background: transparent; }
+.step-row > .asked-go { padding: 0 8px 0 0; line-height: 30px; border: 0; border-radius: var(--r-row); background: transparent; }
 .asked-go:hover > span { text-decoration: underline; text-underline-offset: 3px; }
 .asked-go:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: -2px; }
 
@@ -132,20 +131,17 @@
 .turn-line .stretch-line::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 64px; }
 .turn-line > .step-row > :is(.turn-acts, .asked-go) { position: relative; z-index: 1; }
 
-.stretch ol { list-style: none; margin: 0; padding: 0 4px 4px; display: grid; grid-template-columns: minmax(0, 1fr); }
+.stretch ol { list-style: none; margin: 0; padding: 0 0 4px 4px; display: grid; grid-template-columns: minmax(0, 1fr); }
 /* 腳本裡調用的庫：掛在調用它的那一步下面 */
 .stretch ol.steps-in { margin: 0 0 4px 12px; padding: 0 0 0 8px; box-shadow: inset 1px 0 0 var(--edge); }
 .steps-in .more { height: var(--h-s); margin-left: 24px; font-size: 12px; }
 .step { min-width: 0; }
 
 /* The last lines a command prints, as it prints them. */
-.tail-box { margin: 0 12px 8px 28px; padding: 8px 12px; border-radius: var(--r-well); background: var(--sunk); font-family: var(--mono); font-size: 12px; line-height: 18px; color: var(--fg-2); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
-/* In a stretch the well is there already: what a command was given and what it printed are words on it. */
-.stretch :is(.tail-box, .output pre, .given) { padding: 0; border-radius: 0; background: none; box-shadow: none; }
-.stretch :is(.output pre, .given):focus-visible { outline-offset: 4px; }
+.tail-box { margin: 0 8px 8px 28px; padding: 8px 12px; border-radius: var(--r-well); background: var(--sunk); font-family: var(--mono); font-size: 12px; line-height: 18px; color: var(--fg-2); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 .step .tail-box { margin: 4px 8px 8px 24px; }
 /* What the command at hand prints, in the line that was opened: as tall whatever comes, the newest at its foot. */
-.stretch .tail-box.whole { display: flex; flex-direction: column; height: 108px; margin: 4px 12px 8px 28px; overflow: auto; overscroll-behavior: contain; user-select: text; }
+.stretch .tail-box.whole { display: flex; flex-direction: column; height: 124px; margin: 4px 8px 8px 28px; overflow: auto; overscroll-behavior: contain; user-select: text; }
 .tail-box.whole > span { flex: none; margin-top: auto; }
 .tail-box.whole:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: 4px; }
 .job .tail-box { margin: 0; }
@@ -161,14 +157,14 @@
 @keyframes fold-cut { from, to { overflow: hidden; } }
 @keyframes fold-open { from { grid-template-rows: 0fr; opacity: 0; } }
 
-.step-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 4px 12px 12px 28px; font-size: 13px; user-select: text; }
+.step-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 4px 8px 12px 28px; font-size: 13px; user-select: text; }
 .step .step-detail { margin: 4px 8px 8px 24px; }
 .step-diff { max-height: 360px; overflow: auto; }
 .step-note { margin: 0; color: var(--fg-3); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 8px; }
 .step-note.words { display: block; white-space: pre-wrap; max-height: 160px; overflow: auto; }
 .step-words { color: var(--fg-2); max-height: 320px; overflow: auto; overscroll-behavior: contain; }
 .step-words .md > :last-child { margin-bottom: 0; }
-.given { margin: 0; padding: 8px 12px; max-height: 260px; overflow: auto; border-radius: var(--r-well); box-shadow: inset 0 0 0 1px var(--edge); font-family: var(--mono); font-size: 12px; line-height: 18px; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
+.given { margin: 0; padding: 8px 12px; max-height: 260px; overflow: auto; border-radius: var(--r-well); background: var(--sunk); font-family: var(--mono); font-size: 12px; line-height: 18px; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
 .given code, .output code { font: inherit; }
 .given.python { white-space: pre; overflow-wrap: normal; }
 
@@ -178,7 +174,7 @@
 .output.all pre:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: -2px; }
 .output.folded pre { -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.35), #000 44px); mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.35), #000 44px); }
 .output > button { position: absolute; top: 4px; right: 4px; color: var(--fg-3); opacity: 0; transition: opacity var(--t-press) linear; }
-.stretch .output > button { top: -4px; right: 0; background: var(--solid-window); }
+.stretch .output > button { background: var(--solid-window); }
 :root[data-wall] .stretch .output > button { background: var(--mat-key); }
 :root[data-wall] .stretch .output > button:active { transform: none; }
 .output:hover > button, .output > button:focus-visible { opacity: 1; }
@@ -263,7 +259,7 @@
 .foot-behind { display: inline-flex; align-items: start; gap: 8px; }
 .foot-behind > .dot { flex: none; margin-top: 6px; width: 9px; height: 9px; border-width: 1.5px; }
 /* 途中說的話下面沒有收尾那一行：站在它和下一樣東西之間的空隙裡，不佔地方，不蓋住字。指針移過去時還在這段話裡。鍵盤走進來也出現；用指針點過裡面的東西，指針離開就收起。`--acts-at`：展開的一段裡空隙在這段話自己裡面（course.css） */
-.answer-acts { position: absolute; inset: var(--acts-at, calc(100% + (var(--say-gap, 16px) - 20px) / 2) 4px auto auto); z-index: 2; white-space: nowrap; user-select: none; opacity: 0; pointer-events: none; transition: opacity var(--t-press) linear; }
+.answer-acts { position: absolute; inset: var(--acts-at, calc(100% + (var(--say-gap, 16px) + var(--nearer, 0px) - 20px) / 2) 4px auto auto); z-index: 2; white-space: nowrap; user-select: none; opacity: 0; pointer-events: none; transition: opacity var(--t-press) linear; }
 :is(.msg.agent, .reply):hover .answer-acts, :is(.msg.agent, .reply):has(:focus-visible) .answer-acts { opacity: 1; pointer-events: auto; transition: opacity var(--t-press) linear 180ms; }
 :is(.foot .more, .answer-acts) button { height: 20px; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--fg-3); font-size: 12px; }
 .foot .more > button { margin-left: -8px; }
@@ -318,18 +314,18 @@
 .own-run .acts { margin: 0 0 -8px 16px; }
 .own-run:hover .acts, .own-run:focus-within .acts, .own-run.failed .acts { opacity: 1; }
 
-/* ---------- 思考：和步驟同一種底、同一種高，字在同一條線上 ---------- */
+/* ---------- 思考：和步驟一樣沒有底、同一種高，字在同一條線上 ---------- */
 /* 在話前面的；兩步之間的寫在工作行裡。思考時最後想到的一句跟在後面、右邊是秒數；答了以後收成「已思考 N 秒」 */
-/* `--thought-at`, `--thought-well`: among the steps of a turn that is over (course.css) its words begin where theirs do, in the well they are in. */
-.thought { margin: 0 0 0 var(--thought-at, 0); border-radius: var(--r-well); background: var(--thought-well, var(--sunk)); font-size: 13px; }
-.thought-head { display: flex; align-items: baseline; gap: 6px; width: 100%; height: var(--h-line); line-height: var(--h-line); padding: 0 12px 0 8px; border: 0; border-radius: var(--r-well); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; user-select: none; transition: color var(--t-press) linear; }
+/* `--thought-at`: among the steps of a turn that is over (course.css) its words begin where theirs do. */
+.thought { margin: 0 0 0 var(--thought-at, 0); font-size: 13px; }
+.thought-head { display: flex; align-items: baseline; gap: 6px; width: 100%; height: var(--h-line); line-height: var(--h-line); padding: 0 8px; border: 0; border-radius: var(--r-well); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; user-select: none; transition: color var(--t-press) linear; }
 .thought-head:hover { color: var(--fg); }
 .thought-head:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: -2px; }
 .thought-head > svg { width: 14px; height: 14px; flex: none; color: var(--fg-3); transition: transform var(--t-open) var(--ease-out); }
 .thought.open .thought-head > svg { transform: rotate(90deg); }
 .thought-head .word { flex: none; }
 .thought-head .secs { flex: none; color: var(--fg-3); font-size: 12px; font-variant-numeric: tabular-nums; }
-.thought-body { padding: 0 12px 12px 28px; font-size: 12px; line-height: 1.6; color: var(--fg-3); white-space: pre-wrap; max-height: 320px; overflow: auto; overscroll-behavior: contain; user-select: text; }
+.thought-body { padding: 0 8px 12px 28px; font-size: 12px; line-height: 1.6; color: var(--fg-3); white-space: pre-wrap; max-height: 320px; overflow: auto; overscroll-behavior: contain; user-select: text; }
 
 /* A whole row that is pressed darkens and keeps its size: its words stay on their line. */
 button:is(.stretch-line, .step-line, .thought-head, .todo-head, .fn-item, .menu-row, .choose, .opt, .q-line):active:not(:disabled) { transform: none; }

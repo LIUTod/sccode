@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CallView } from '@sccode/session/transcript';
 
-import { chaptersOf, failuresOf, folded, squaresOf, stretchesOf, toneOf, type Part } from './course.ts';
+import { chaptersOf, failuresOf, folded, lastWords, squaresOf, stretchesOf, toneOf, type Part } from './course.ts';
 
 const at = (seconds: number): string => new Date(Date.UTC(2026, 0, 1, 0, 0, seconds)).toISOString();
 const call = (id: string, tool: string, { ok = true, began = 0, ms = 1000, ...rest }: Partial<Omit<CallView, 'began'>> & { readonly ok?: boolean; readonly began?: number; readonly ms?: number } = {}): CallView => ({ id, tool, args: { path: `${id}.ts` }, began: at(began), result: { ok, text: '', ms }, nested: [], ...rest });
@@ -111,6 +111,24 @@ describe('what is folded of a turn', () => {
     // What was done after words makes them words on the way, and so do words of the person's.
     expect(seen(row(steps('s', ...two)), row(words('w')), row(steps('more', call('c', 'shell'), call('k', 'remember'))), row(words('end')))).toEqual(['[s w more]', 'end']);
     expect(seen(row(steps('s', ...two)), row(words('w')), other('added'), row(words('end')))).toEqual(['[s w]', 'added', 'end']);
+  });
+
+  it('has words on the way told from the last ones, also while the turn runs', () => {
+    const on = (more: boolean, ...rows: readonly Row[]): string[] => rows.slice(0, Math.max(0, lastWords(rows, more))).filter(({ part }) => part?.kind === 'words').map(({ name }) => name);
+    const [w1, w2, s1, s2, kept] = [row(words('w1')), row(words('w2')), row(steps('s1', ...two)), row(steps('s2', call('c', 'shell'))), row(steps('kept', call('k', 'remember')))];
+    // The newest are not on the way, whatever is done after them, until others come: those that still come out are others.
+    expect(on(false, w1)).toEqual([]);
+    expect(on(false, w1, s1)).toEqual([]);
+    expect(on(true, w1, s1)).toEqual(['w1']);
+    expect(on(false, w1, s1, w2, s2)).toEqual(['w1']);
+    expect(on(true, w1, s1, w2, s2)).toEqual(['w1', 'w2']);
+    // A note kept between them does not part the answer.
+    expect(on(false, w1, s1, w2, kept, row(words('end')))).toEqual(['w1']);
+    expect(on(true, w1, s1, w2, kept)).toEqual(['w1']);
+    // One step alone is not folded, and the words before it are on the way all the same.
+    expect(on(false, w1, s2, row(words('end')))).toEqual(['w1']);
+    expect(on(false, other('person'), s1)).toEqual([]);
+    expect(on(true, other('person'), s1)).toEqual([]);
   });
 
   it('leaves what is not the agent\'s work in its place, a line on each side of it', () => {

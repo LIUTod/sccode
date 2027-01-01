@@ -184,7 +184,7 @@ export const walk: AreaWalk = {
       const whole = (one: HTMLElement): boolean => (one.matches('.wait, .bad') ? seen(one) === one.textContent : seen(one).startsWith(/\d+/.exec(one.textContent ?? '')![0]));
       console.warn(`the members' heading at ${String(width)}, ${tongue}: ${parts.map(seen).join(' | ')}`);
       await step(`crew-many${name}`, [
-        ['crew-head-line', () => parts.every((one) => one.offsetHeight <= head.offsetHeight && one.getBoundingClientRect().right <= head.getBoundingClientRect().right - 12) && all('.crew .branch-row').every(clear)],
+        ['crew-head-line', () => parts.every((one) => one.offsetHeight <= head.offsetHeight && one.getBoundingClientRect().right <= head.getBoundingClientRect().right - 8) && all('.crew .branch-row').every(clear)],
         ['crew-head-says', () => parts.length === 5 && parts.every(whole)],
         ['crew-head-aligned', () => aligned('.crew')],
       ]);

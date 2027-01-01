@@ -485,7 +485,15 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* Seen only once there is something to wait for: what takes less than 150ms never shows it. */
 .spin { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--edge); border-top-color: var(--accent-mark); animation: turn 0.8s steps(16) infinite, spin-late 1ms linear 150ms backwards; flex: none; }
 @keyframes spin-late { from { opacity: 0; } }
-.msg.work { border-radius: var(--r-well); background: var(--sunk); font-size: 13px; }
+.msg.work { font-size: 13px; }
+/* What was said on the way is quieter than the last words, and nearer together. Only ink and ground change as other words
+   come after it, so that no line of it breaks anew while it is read; code, tables and pictures in it stay as they are.
+   Nearer by being lower itself: a row is counted by its height (`windowing.ts`). Set close already, they stay as they are. */
+.msg.along:not(:has(+ .goes-on)) { --nearer: calc(var(--say-gap, 16px) / 4); }
+:root[data-density="compact"] .msg.along { --nearer: 0px; }
+.msg.along .md:not(.inner) { margin-bottom: calc(-1 * var(--nearer, 0px)); }
+.msg.along, .msg.along .md :is(a, blockquote, :not(pre) > code, .flink:not(.code-head *)) { color: var(--fg-3); }
+.msg.along .md :is(:not(pre) > code, .flink:not(:hover, .code-head *)) { background: none; }
 /* 模型問過的話：和步驟同一種底；一條裡只有答案是全強度的字 */
 .msg.asked { display: flex; }
 .asked-card { flex: 1; display: grid; gap: 8px; min-width: 0; padding: 12px; border-radius: var(--r-well); background: var(--sunk); font-size: 14px; line-height: 1.55; }

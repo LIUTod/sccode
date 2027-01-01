@@ -120,7 +120,7 @@ html[data-bar="system"] .where button:not(.branch) { flex-shrink: 1000; min-widt
   :focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
 
   /* What stands on the page has an edge. */
-  :is(.panel, .modal-panel, .pop, .rail-pop, .capsule, .banner, .to-latest, .bubble, .asked-card, .side-dock, .side-strip, .segmented, .switch, .btn, .update, .meter, .badge, .count, .rail-btn .tip, .msg.work) { border: 1px solid CanvasText; }
+  :is(.panel, .modal-panel, .pop, .rail-pop, .capsule, .banner, .to-latest, .bubble, .asked-card, .side-dock, .side-strip, .segmented, .switch, .btn, .update, .meter, .badge, .count, .rail-btn .tip) { border: 1px solid CanvasText; }
   .modal { background: none; }
   :is(.badge, .count, .rail-btn .count) { background: Canvas; color: CanvasText; line-height: 14px; }
   .tools, .panel-head, .dock-head { border-bottom: 1px solid CanvasText; }

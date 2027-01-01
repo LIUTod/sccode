@@ -195,20 +195,29 @@ export const failuresOf = (chapters: readonly Pick<Chapter<unknown>, 'calls'>[],
 export type Folded<R, B> = { readonly row: R } | { readonly line: readonly Part<B>[]; readonly rows: readonly R[]; readonly from: number };
 
 /**
- * The rows of a turn that is over, with what led to its last words folded: between two rows that keep their place (words
- * the person added, a question, a command of the person's) all of it is one line. `beside` rows (what is
- * noted of a step, members that go on) stand under that line. Fewer than two steps say more as they are, with all that
- * was thought around them where nothing was said between. Nothing is folded after the last words, nor in a turn in which
- * the model said none. The last words are all the model said since it last did something: a summary that came with a note
- * it kept, or with the to-do list marked done, is of them.
+ * Where a turn's last words begin among its rows; what was said before that was said on the way. They are all the model
+ * said since it last did something: a summary that came with a note it kept, or with the to-do list marked done, is of
+ * them. `more`: words still come out after these rows, and are the last. -1: it said nothing.
  */
-export function folded<R extends { readonly part?: Part<B> | undefined }, B>(rows: readonly R[], beside: (row: R) => boolean): readonly Folded<R, B>[] {
-  let last = rows.findLastIndex((row) => row.part?.kind === 'words');
+export function lastWords(rows: readonly { readonly part?: Part<unknown> | undefined }[], more = false): number {
+  let last = more ? rows.length : rows.findLastIndex((row) => row.part?.kind === 'words');
   for (let at = last - 1; at >= 0; at -= 1) {
     const part = rows[at]!.part;
     if (part === undefined || ('calls' in part && !part.calls.every(({ tool }) => tool === 'remember'))) break;
     if (part.kind === 'words') last = at;
   }
+  return last;
+}
+
+/**
+ * The rows of a turn that is over, with what led to its last words (`lastWords`) folded: between two rows that keep their place (words
+ * the person added, a question, a command of the person's) all of it is one line. `beside` rows (what is
+ * noted of a step, members that go on) stand under that line. Fewer than two steps say more as they are, with all that
+ * was thought around them where nothing was said between. Nothing is folded after the last words, nor in a turn in which
+ * the model said none.
+ */
+export function folded<R extends { readonly part?: Part<B> | undefined }, B>(rows: readonly R[], beside: (row: R) => boolean): readonly Folded<R, B>[] {
+  const last = lastWords(rows);
   const found: Folded<R, B>[] = [];
   let run: R[] = [];
   let from = 0;

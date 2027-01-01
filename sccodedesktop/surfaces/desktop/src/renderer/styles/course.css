@@ -6,7 +6,7 @@
 /* The whole row is pressed; the squares lie over it, and are pressed themselves. */
 .course-line > .course-button { position: absolute; inset: 0; height: auto; padding-top: calc((var(--h-line) - 14px) / 2); }
 .course-line > .course-button > .chev { align-self: flex-start; }
-.course-over { position: relative; flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 0 12px; padding: 0 12px 0 28px; color: var(--fg-2); pointer-events: none; }
+.course-over { position: relative; flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 0 12px; padding: 0 8px 0 28px; color: var(--fg-2); pointer-events: none; }
 .course-line:hover > .course-over { color: var(--fg); }
 .course-run { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px 6px; margin-left: -2px; padding-block: calc((var(--h-line) - 16px) / 2); pointer-events: auto; }
 .course-part { display: flex; flex-wrap: wrap; row-gap: 8px; }
@@ -39,10 +39,10 @@
 .course-tip .bad { color: var(--bad); }
 /* Opened: a line for each thing said, its words under those of every other row of steps; what is in it, a step further in.
    One thing said is no line: what is in it stands there at once. */
-.course-in { margin-inline: 4px; }
+.course-in { margin-inline: 4px 0; }
 .course-chapters .course-in { margin: 0 0 0 20px; }
 .course .course-in > ol { padding: 0 0 4px; }
-.course-said { --thought-at: -28px; --thought-well: transparent; --acts-at: calc(100% - 14px) 0 auto auto; position: relative; padding: 4px 8px 4px 24px; font-size: var(--say, 14px); }
+.course-said { --thought-at: -28px; --acts-at: calc(100% - 14px) 0 auto auto; position: relative; padding: 4px 8px 4px 24px; font-size: var(--say, 14px); }
 /* What can be done with what was said stands between its last line and the steps under it (`.answer-acts`): room for that. */
 .course-said:has(> .reply):not(:has(+ .course-said)) { padding-bottom: 12px; }
 .course [data-step].arrived { position: relative; }
