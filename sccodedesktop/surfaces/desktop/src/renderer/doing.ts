@@ -22,6 +22,7 @@ export function doingOf(step: StepView): { readonly what: string; readonly name?
     back: t('后退'),
     forward: t('前进'),
     reload: t('重新加载'),
+    size: t('调整页面尺寸'),
     save: t('保存文件'),
     picture: t('截图'),
     script: t('运行脚本'),

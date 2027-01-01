@@ -8,7 +8,7 @@
 import { bridge } from '../bridge.ts';
 import { reducedMotion } from '../motion.ts';
 import { deed, onPicture, pages, pointAt, visit, type BrowserView, type PageView } from '../pages.ts';
-import { setPrefs } from '../prefs.ts';
+import { NO_BACKING, setPrefs } from '../prefs.ts';
 import { actions, getState, questionsIn } from '../store.ts';
 import { approveAll, comesBack, keyIn, pause, present, press, running, setField, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
 import { standstill, type Span } from './standstill.ts';
@@ -154,6 +154,84 @@ async function asked({ step }: Walk): Promise<void> {
   await pause(300);
   await step('brow-address-kept', [['brow-half-there', () => document.querySelector<HTMLInputElement>('.addr input')?.value === 'half-typed']]);
   press('Escape');
+}
+
+/**
+ * The agent lays a page out as on a phone, and the window shows it so; the key beside the address puts it back and lays it
+ * out again, as often as it is pressed, for one page and no other. What the person presses there is where they aim.
+ */
+async function phoneSized({ step }: Walk): Promise<void> {
+  await actions.newSession(bridge.selftestProject);
+  const session = getState().active;
+  void actions.send('查看书架页在手机上的样子');
+  await until(running, 5000);
+  await until(() => (approveAll(), !running()), 30_000);
+  click('.tools [data-tool="browser"]');
+  await until(() => drawn() && titleIs('示例书架'), 8000);
+  const pressed = (): boolean => document.querySelector('.bbar [data-act="phone"]')?.getAttribute('aria-pressed') === 'true';
+  /** The picture stands whole in its box, in the proportions of what is shown. */
+  const shaped = (wide: number, high: number): boolean => {
+    const [picture, box] = ['.bstage canvas', '.bstage'].map((one) => document.querySelector(one)!.getBoundingClientRect()) as [DOMRect, DOMRect];
+    return Math.abs(picture.width / picture.height - wide / high) < 0.01 && picture.left >= box.left - 1 && picture.right <= box.right + 1 && picture.bottom <= box.bottom + 1;
+  };
+  const phone = (): boolean => pressed() && front()?.phone === true && front()?.size.width === 390 && shaped(390, 844);
+  await until(phone, 5000);
+  await pause(500);
+  await step('brow-phone', [
+    ['brow-phone-shown', phone],
+    ['brow-phone-step', () => words('.bsteps').includes('调整页面尺寸')],
+    ['brow-phone-in', inWindow],
+  ]);
+  for (let n = 0; n < 3; n += 1) {
+    click('.bbar [data-act="phone"]');
+    await pause(10);
+  }
+  const last = pressed();
+  await until(() => front()?.phone === undefined && shaped(1280, 720), 5000);
+  await pause(500);
+  await step('brow-phone-usual', [['brow-phone-last', () => !last && !pressed() && front()?.phone === undefined && shaped(1280, 720)]]);
+
+  // A page of the person's own, in all the room there is; another page keeps its size.
+  await visit(session, front()?.url ?? '');
+  await until(() => front()?.page === 2 && front()?.own === true && front()?.state === 'ready' && drawn(), 8000);
+  click('.bbar [data-act="phone"]');
+  await until(phone, 5000);
+  setPrefs({ theme: 'light' });
+  await until(() => matchMedia('(prefers-color-scheme: light)').matches, 3000);
+  await pause(500);
+  await pressAt(330, 36);
+  const opened = await titled('目录已打开');
+  await pause(300);
+  await step('brow-phone-own', [
+    ['brow-phone-pressed', () => opened && phone()],
+    ['brow-phone-other', () => view()?.pages[0]?.phone === undefined],
+  ]);
+  setPrefs({ theme: 'wall', back: { ...NO_BACKING, kind: 'drawn', id: 'aurora' } });
+  await until(() => document.documentElement.hasAttribute('data-wall'), 5000);
+  await pause(800);
+  await step('brow-phone-wall', [['brow-phone-shown', phone]]);
+  setPrefs({ theme: 'light', back: NO_BACKING });
+  await until(() => !document.documentElement.hasAttribute('data-wall'), 5000);
+  click('.panel [data-act="full"]');
+  await pause(600);
+  await step('brow-phone-full', [['brow-phone-shown', phone], ['brow-phone-in', inWindow]]);
+  click('.panel [data-act="full"]');
+  await pause(400);
+  await actions.newSession(bridge.selftestProject);
+  await pause(300);
+  actions.activate(session);
+  await sizeTo(400);
+  await until(() => drawn() && phone(), 5000);
+  await pause(500);
+  await step('brow-phone-narrow', [['brow-phone-still', phone], ['brow-phone-in', inWindow]]);
+  await sizeTo();
+  click('.bbar [data-act="phone"]');
+  await until(() => front()?.phone === undefined, 5000);
+  await pause(500);
+  await step('brow-phone-room', [['brow-phone-in-room', () => Math.abs((front()?.size.width ?? 0) - (document.querySelector('.bstage')?.clientWidth ?? -9)) <= 1 && !pressed()]]);
+  setPrefs({ theme: 'system' });
+  press('Escape');
+  await until(() => !present('.panel.is-browser'), 3000);
 }
 
 /**
@@ -922,6 +1000,21 @@ export const walk: AreaWalk = {
     'brow-follow-own-hand': '是改後的頁，狀態行那句話沒有了',
     'brow-follow-undone': '退回到第一輪',
     'brow-follow-as-before': '畫面是第一輪的頁',
+    'brow-phone': 'Agent 按手機尺寸排版一頁：窗口裡也是手機尺寸',
+    'brow-phone-shown': '手機鍵按下，頁面 390 × 844，畫面按比例完整在框裡',
+    'brow-phone-step': '步驟裡寫明調整了頁面尺寸',
+    'brow-phone-in': '沒有伸出窗口',
+    'brow-phone-usual': '手機鍵連按三下',
+    'brow-phone-last': '最後一下為準：回到默認尺寸',
+    'brow-phone-own': '人自己的頁按手機尺寸，按頁上的按鈕（淺色）',
+    'brow-phone-pressed': '按到的就是那顆按鈕',
+    'brow-phone-other': '另一頁還是默認尺寸',
+    'brow-phone-wall': '同上，開著壁紙',
+    'brow-phone-full': '手機尺寸，鋪滿整頁',
+    'brow-phone-narrow': '切到別的會話再回來，窄窗口',
+    'brow-phone-still': '還是手機尺寸',
+    'brow-phone-room': '恢復默認尺寸',
+    'brow-phone-in-room': '自己的頁重新按窗口大小排版',
     'brow-two': '兩張畫面',
     'brow-elsewhere': '人看著 1 號，Agent 在別的頁：一行提示',
     'brow-elsewhere-said': '寫明在幾號頁、在做什麼',
@@ -949,6 +1042,7 @@ export const walk: AreaWalk = {
     await asked(walk);
     await shows(walk);
     await follows(walk);
+    await phoneSized(walk);
     await proves(walk);
     await pointing(walk);
     await agentPointer(walk);

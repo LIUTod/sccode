@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { Hand, HandContext, HandResult } from '@sccode/kernel';
 
-import { Browsing, MOST, type Agent, type AgentSetup, type Held, type Spot, type StepKind } from './browser/browsing.ts';
+import { Browsing, layoutOf, MOST, type Agent, type AgentSetup, type Held, type Spot, type StepKind } from './browser/browsing.ts';
 import type { Env } from './browser/find.ts';
 import { clipboards, KEY_NAMES, strokeOf } from './browser/keys.ts';
 import { CRASHED, LOAD_MS, type About, type Box, type Located, type Page, type Scrolled } from './browser/page.ts';
@@ -189,6 +189,12 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
     return { how: same ? `What is new on it since it was last read (${size}):` : `Without what it has in common with the page read before it (${size}):`, text: now.text, to: now.to };
   };
 
+  /** How a page is laid out, where it was given a size: said whenever it is told of, as it stays so. */
+  const laidOut = (page: Page): string | undefined => {
+    const size = browsing.sizeOf(page.number);
+    return size === undefined ? undefined : `at ${sizeOf(size)}${size.phone === true ? ', with a touch screen, as on a phone' : ''}`;
+  };
+
   /** What a page is doing and what it says, for the end of a result; `whole`: also what this agent has read before. */
   const pageNow = async (page: Page, from = 0, whole = false): Promise<string> => {
     const where = `Page ${String(page.number)}: ${page.url}`;
@@ -199,7 +205,8 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
         ? `${where}\nIt asks whether it may be left (something on it may not be saved), and waits: browser.dialog answers, accept true to leave.`
         : `${where}\nIt asks (${kind}), and waits: browser.dialog answers it. ${said(message)}${value === undefined || value === '' ? '' : `; its field begins with ${said(value)}`}`;
     }
-    const facts: string[] = [];
+    const size = laidOut(page);
+    const facts: string[] = size === undefined ? [] : [`It is laid out ${size}.`];
     if (page.auth !== undefined) facts.push('It asks for a user name and password (HTTP authentication). The person can give them in the browser window; you are not told them.');
     else if (page.error !== undefined) {
       const why = page.error === CRASHED ? browsing.complaint : undefined;
@@ -538,7 +545,7 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
     {
       name: 'browser.open',
       description:
-        'Open an address in a new page of the browser and read it. Pages are numbered; with page, the address is opened in that page instead of a new one. A page comes back as its text in order, with what can be clicked or filled numbered (a number stays with its element); once it was read, without what stands on it as before. ' +
+        'Open an address in a new page of the browser, or with page in that one in place of what is there, and read it. Pages are numbered. A page comes back as its text in order, with what can be clicked or filled numbered (a number stays with its element); once it was read, without what stands on it as before. ' +
         'The browser is this computer\'s Chrome, without a window, with sign-ins of its own that stay; requests for location, camera and notifications are answered no.',
       parameters: object({ url: { type: 'string', description: 'The whole address, with https://.' }, page: { type: 'number', description: 'Open it in this page, in place of what is there.' } }, ['url']),
       concurrent: false,
@@ -1069,6 +1076,31 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
       },
     },
     {
+      name: 'browser.size',
+      description:
+        'Lay a page out at another size, as on a phone (width 390), and read it; without a size, at the usual one again. Up to 900 wide it is a touch screen and the page\'s viewport meta is heeded, as on phones and tablets. ' +
+        'The page keeps the size whatever is opened in it, and the person sees it so; other pages keep theirs. What its scripts chose as they loaded stays until browser.reload.',
+      parameters: object({ width: { type: 'number', description: 'In CSS pixels.' }, height: { type: 'number', description: 'By default 844 up to 900 wide, else 720.' }, page }),
+      concurrent: false,
+      run: async (raw, ctx) => {
+        const { width, height } = (raw ?? {}) as { readonly width?: unknown; readonly height?: unknown };
+        const given = [width, height].map((one) => one ?? undefined);
+        if (given.some((one) => one !== undefined && !((finite(one) ?? 0) > 0))) {
+          await reads(ctx);
+          return refused('Give the width and the height in pixels, or neither for the usual size.');
+        }
+        return look(raw, ctx, 'size', async (its, _args, first) => {
+          may(ctx)()();
+          const [wide, high] = given.map(finite);
+          browsing.lay(its.number, wide === undefined && high === undefined ? undefined : layoutOf(wide, high));
+          // It is drawn in that size first, and what it does about it done.
+          await its.quiet(100, 1000).catch(() => false);
+          await its.settle(loadMs);
+          return result(true, first, its, ctx);
+        });
+      },
+    },
+    {
       name: 'browser.screenshot',
       description: 'A picture of a page as it looks now (what is in view, or the whole page with full).',
       parameters: object({ full: { type: 'boolean', description: 'The whole page, not only what is in view.' }, page }),
@@ -1087,7 +1119,8 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
           }
           if (bytes.length > PICTURE_BYTES) return refused(`The picture is ${String(bytes.length)} bytes, more than the model services take (${String(PICTURE_BYTES)}); take what is in view instead.`);
           const kept = keep(setup.files, bytes, ext);
-          return { ok: true, parts: [{ type: 'text', text: `${first === undefined ? '' : `${first}\n`}Page ${String(its.number)} as it looks now (${cut !== undefined ? `its top left ${sizeOf(cut.to)} px; the whole page is ${sizeOf(cut.of)} px` : full ? 'whole' : 'in view'}).` }, { type: 'image', path: kept.path, mime }] };
+          const size = laidOut(its);
+          return { ok: true, parts: [{ type: 'text', text: `${first === undefined ? '' : `${first}\n`}Page ${String(its.number)} as it looks now (${cut !== undefined ? `its top left ${sizeOf(cut.to)} px; the whole page is ${sizeOf(cut.of)} px` : full ? 'whole' : 'in view'}${size === undefined ? '' : `; laid out ${size}`}).` }, { type: 'image', path: kept.path, mime }] };
         }),
     },
     {

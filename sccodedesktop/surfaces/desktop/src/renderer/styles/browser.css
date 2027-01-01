@@ -192,9 +192,9 @@ button.pg:focus-visible { outline-offset: -2px; }
   .bwork.two .split-bar { grid-column: 2; grid-row: 1; }
   .bwork.two .bstatus { grid-column: 1 / 3; }
 }
-/* Tall: there is room for what is worth knowing. */
+/* Tall: there is room for what is worth knowing, unless the page is as tall as on a phone. */
 @container browser (min-height: 640px) {
-  .bsteps .hint { display: block; }
+  .bwork:not(.tall) .bsteps .hint { display: block; }
 }
 /* Low: the picture comes first. */
 @container browser (max-height: 420px) and (max-width: 859px) {

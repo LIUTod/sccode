@@ -31,6 +31,8 @@ export interface Layout {
   readonly width: number;
   readonly height: number;
   readonly scale: number;
+  /** As a phone or a tablet has it: a touch screen of this size, and the page's word on how wide it is laid out there (`viewport`) is heeded. */
+  readonly phone?: true;
 }
 
 /** The longest wait for a page to load, and for a script in it to answer. */
@@ -206,6 +208,8 @@ export class Page {
   /** What went wrong on it since that document was loaded. */
   readonly problems = new Problems((url, why) => this.#keeper.meant(url, why));
   layout: Layout = { ...VIEW, scale: 1 };
+  /** How much smaller it is shown than it is laid out, on a phone's screen: 1 unless it is wider than that. */
+  #zoom = 1;
   /**
    * Files of this computer it was loaded from are others now, and it stays as it is: something was put in on it, or its
    * own file is not there any more (`follow`).
@@ -310,6 +314,7 @@ export class Page {
     this.#tell('Page.setInterceptFileChooserDialog', { enabled: true }, session);
     this.#tell('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: 'iframe' }, { type: 'worker' }, { exclude: true }] }, session);
     if (this.#guarded) this.#guard(session);
+    if (this.layout.phone === true) this.#touch(session);
   }
 
   #tell(method: string, params: Params = {}, session: string = this.#session): void {
@@ -477,13 +482,19 @@ export class Page {
         return;
       }
       case 'Page.screencastFrame': {
-        const { data, sessionId, metadata } = params as { data: string; sessionId: number; metadata: { deviceWidth: number } };
+        const { data, sessionId, metadata } = params as { data: string; sessionId: number; metadata: { deviceWidth: number; pageScaleFactor: number } };
         const cast = this.#cast;
         // Not the blank page it comes back from.
         if (this.#blankUntil === this.document) return this.#tell('Page.screencastFrameAck', { sessionId });
         // Drawn larger for a picture being taken (`#take`): not a change of the page's. One at its own size comes once it is put back.
         if (this.#taking !== undefined && metadata.deviceWidth !== this.layout.width) return this.#tell('Page.screencastFrameAck', { sessionId });
         if (this.#taking === undefined && metadata.deviceWidth === this.layout.width) clearTimeout(this.#putBack);
+        if (this.#taking === undefined && this.layout.phone === true && metadata.pageScaleFactor !== this.#zoom) {
+          // Nearer by two quick presses, as phones go to what is pressed: put back, as places on it are measured from its edge in view.
+          if (metadata.pageScaleFactor > this.#zoom) this.#tell('Emulation.setPageScaleFactor', { pageScaleFactor: 0.1 });
+          this.#zoom = metadata.pageScaleFactor;
+          this.#keeper.changed(this);
+        }
         this.#keeper.picture(this, data, () => cast === this.#cast && this.#tell('Page.screencastFrameAck', { sessionId }));
         return;
       }
@@ -1163,7 +1174,8 @@ export class Page {
    * the page's own, and past that only as much of the page as goes in. Empty where it is within that as it is.
    */
   async #bounds(whole: boolean): Promise<{ readonly clip?: Params; readonly cut?: { readonly to: Size; readonly of: Size } }> {
-    const { scale, width, height } = this.layout;
+    const { scale } = this.layout;
+    const { width, height } = this.size;
     if (!whole && Math.max(width, height) * scale <= MOST_POINTS) return {};
     const { cssContentSize: all, cssVisualViewport: view } = (await this.#reply(this.#cdp.send('Page.getLayoutMetrics', {}, this.#session), LOAD_MS)) as { cssContentSize: Size; cssVisualViewport: { pageX: number; pageY: number } };
     const of = whole ? { width: all.width, height: all.height } : { width, height };
@@ -1404,14 +1416,28 @@ export class Page {
 
   /** Lays it out in this size from now on. */
   fit(layout: Layout): void {
-    if (this.layout.width === layout.width && this.layout.height === layout.height && this.layout.scale === layout.scale) return;
+    const { width, height, scale, phone } = this.layout;
+    if (width === layout.width && height === layout.height && scale === layout.scale && phone === layout.phone) return;
     this.layout = layout;
+    this.#zoom = 1;
     this.#lay();
+    if (phone !== layout.phone) for (const session of [this.#session, ...this.#sessions.keys()]) this.#touch(session);
     this.#keeper.changed(this);
   }
   #lay(): void {
-    const { width, height, scale } = this.layout;
-    this.#tell('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false, screenWidth: Math.max(width, SCREEN.width), screenHeight: Math.max(height, SCREEN.height) });
+    const { width, height, scale, phone = false } = this.layout;
+    this.#tell('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: phone, ...(phone ? { screenWidth: width, screenHeight: height } : { screenWidth: Math.max(width, SCREEN.width), screenHeight: Math.max(height, SCREEN.height) }) });
+  }
+  /** A screen that is touched, and the mouse is the finger; or one with a mouse. Each frame that runs apart is told for itself. */
+  #touch(session: string): void {
+    const enabled = this.layout.phone === true;
+    this.#tell('Emulation.setTouchEmulationEnabled', { enabled, ...(enabled ? { maxTouchPoints: 5 } : {}) }, session);
+    this.#tell('Emulation.setEmitTouchEventsForMouse', { enabled, configuration: enabled ? 'mobile' : 'desktop' }, session);
+  }
+  /** What of it is in view, in its own measure: places on it are in this one. */
+  get size(): Size {
+    const { width, height } = this.layout;
+    return { width: Math.round(width / this.#zoom), height: Math.round(height / this.#zoom) };
   }
 
   /** Kept awake: drawn and running at its full pace though another page is in front of the browser. */
@@ -1512,9 +1538,9 @@ export class Page {
     try {
       // Asked for by its place in the document: without one the browser scales the whole page while it draws, and a
       // press in that moment lands elsewhere (at half its place, on a screen of two points for each of the page's).
-      const { width, height } = this.layout;
+      const { width, height } = this.size;
       const { cssVisualViewport: at } = (await this.#reply(this.#cdp.send('Page.getLayoutMetrics', {}, this.#session), 2000)) as { cssVisualViewport: { pageX: number; pageY: number } };
-      return await this.#take({ format: 'jpeg', quality: 82, optimizeForSpeed: true, clip: { x: at.pageX, y: at.pageY, width, height, scale: 1 } }, 2000);
+      return await this.#take({ format: 'jpeg', quality: 82, optimizeForSpeed: true, clip: { x: at.pageX, y: at.pageY, width, height, scale: this.#zoom } }, 2000);
     } catch {
       return undefined;
     }
@@ -1642,17 +1668,17 @@ export class Page {
   }
   /** The same, ready to go into the conversation (`pointing.ts`); undefined when the page went on meanwhile. */
   async handOver(x: number, y: number): Promise<HandedOver | undefined> {
-    const { document, url, layout } = this;
+    const { document, url, size } = this;
     if (this.dialog !== undefined || this.error !== undefined) return undefined;
     try {
       const found = (await this.#ask(this.target, `sccode.pointed(${String(x)}, ${String(y)}, true)`, 5000)) as Found | undefined;
       if (found === undefined) return undefined;
       const source = local(url) ? await this.#source().catch(() => undefined) : undefined;
-      const part = seen(found.box, layout);
+      const part = seen(found.box, size);
       const picture = part === undefined ? undefined : await this.#pictureOf(part).catch(() => undefined);
       if (this.document !== document || this.gone) return undefined;
       const { tag, box, role } = found;
-      return { tag, box, role, words: plain(found.words), text: factsOf({ number: this.number, url, ...layout }, found, source, picture === undefined ? undefined : part!.whole ? 'whole' : 'part'), ...(picture === undefined ? {} : { picture }) };
+      return { tag, box, role, words: plain(found.words), text: factsOf({ number: this.number, url, ...size }, found, source, picture === undefined ? undefined : part!.whole ? 'whole' : 'part'), ...(picture === undefined ? {} : { picture }) };
     } catch {
       return undefined;
     }

@@ -17,6 +17,8 @@ export type BrowserDeed =
   /** An address, whole or as people type it, in a page of its own or in the one named; other words are looked for with `search`. */
   | { readonly what: 'open'; readonly address: string; readonly page?: number; readonly search?: string }
   | { readonly what: 'choose' | 'close' | 'back' | 'forward' | 'reload' | 'stop'; readonly page: number }
+  /** Lays a page out as on a phone, or at its usual size again. */
+  | { readonly what: 'phone'; readonly page: number; readonly on: boolean }
   /** Keeps the page in front there, or lets it follow the agent again. */
   | { readonly what: 'pin'; readonly on: boolean }
   /** Closes every page the agent and its members opened. */
@@ -109,6 +111,8 @@ export function browser(parts: HostParts): HostArea<Requests, Answers> {
       case 'reload':
       case 'stop':
         return browsing.steer(deed.page, deed.what);
+      case 'phone':
+        return browsing.phone(deed.page, deed.on);
       case 'pin':
         return browsing.pin(deed.on);
       case 'close-agents':

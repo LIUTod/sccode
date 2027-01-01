@@ -236,7 +236,7 @@ export function BrowserWindow({ session: id }: { readonly session: string }) {
       ) : (
         <>
           <Bar key={shown.page} page={shown} held={view.held !== undefined} field={address} session={session} picking={picking} onPick={pickable ? () => setPicking(!picking) : undefined} onGo={go} />
-          <div className={`bwork${mine ? ' own' : ''}${beside === undefined ? '' : ' two'}`}>
+          <div className={`bwork${mine ? ' own' : ''}${shown.phone === true ? ' tall' : ''}${beside === undefined ? '' : ' two'}`}>
             <Stage page={shown} view={view} session={session} own={mine} onRoom={setRoom} onOwn={own} {...(picking && pickable ? { onPicked: endPicking } : {})} />
             {beside === undefined ? null : (
               <>
@@ -389,6 +389,15 @@ function Bar({ page, held, field, session, picking, onPick, onGo }: { readonly p
   // A page that is there within 150ms never turns the button into the one that stops it.
   const loading = useLate(page.state === 'loading');
   const step = (what: 'back' | 'forward' | 'reload' | 'stop'): void => void deed(session, { what, page: page.page });
+  // Pressed again before the page is told of as laid out so, the key goes by its own last press.
+  const [asked, setAsked] = useState<boolean | undefined>();
+  const presses = useRef(0);
+  const phone = asked ?? page.phone === true;
+  const resize = (): void => {
+    const press = (presses.current += 1);
+    setAsked(!phone);
+    void deed(session, { what: 'phone', page: page.page, on: !phone }).then(() => press === presses.current && setAsked(undefined));
+  };
   return (
     <div className="bbar">
       <button type="button" className="icon" data-act="back" disabled={!page.back} aria-label={t('后退')} title={`${t('后退')} (${KEYS.back})`} onClick={() => step('back')}>
@@ -436,6 +445,9 @@ function Bar({ page, held, field, session, picking, onPick, onGo }: { readonly p
           </span>
         )}
       </form>
+      <button type="button" className="icon" data-act="phone" aria-pressed={phone} aria-label={t('手机尺寸')} title={phone ? t('恢复默认尺寸') : t('按手机尺寸显示')} onClick={resize}>
+        <Icon name="phone" />
+      </button>
       <button type="button" className="icon" data-act="pick" aria-pressed={picking} disabled={onPick === undefined} aria-label={t('选取元素')} title={picking ? t('停止选取（Esc）') : t('选取页面元素，添加到输入框')} onClick={onPick}>
         <Icon name="pick" />
       </button>

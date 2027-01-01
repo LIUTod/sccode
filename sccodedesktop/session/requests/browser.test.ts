@@ -201,6 +201,36 @@ describe.skipIf(!works)('a page of the project, its files changed', () => {
   }, 120_000);
 });
 
+describe.skipIf(!works)('a page as on a phone', () => {
+  it('is one page to the person and the agent, whoever lays it out so; the agent reads of it with the first page it opens', async () => {
+    const told: string[] = [];
+    let project = '';
+    const calls = (): string[] => [`browser.open '{"url":"${pathToFileURL(join(project, 'index.html')).href}"}'`, `browser.size '{"width":390}'`, 'browser.screenshot'];
+    const its = await setup({ 'index.html': '<!doctype html><meta name="viewport" content="width=device-width"><title>Shop</title>' }, ({ messages }) => {
+      const last = messages.at(-1)!;
+      told.push(last.parts.map((part) => ('text' in part ? part.text : '')).join(''));
+      const call = calls()[messages.filter((message) => message.role === 'tool').length];
+      return call === undefined ? said('Done.') : { said: [], calls: [{ tool: 'shell', args: { command: `sccode call ${call}` } }], cost: {}, finish: 'calls' };
+    });
+    ({ project } = its);
+    const { ask, session, view } = its;
+    await ask({ kind: 'send', session, text: 'How is the page on a phone?' });
+    await until(() => told.length === 4);
+    const line = (name: string): string => told[1]!.split('\n').find((one) => one.startsWith(`- ${name} {`)) ?? '';
+    expect(line('browser.size')).toMatch(/as on a phone \(width 390\)/);
+    expect(line('browser.open')).toContain('or with page in that one in place of what is there');
+    expect(told[2]).toContain('It is laid out at 390 × 844, with a touch screen, as on a phone.');
+    expect(told[3]).toContain('in view; laid out at 390 × 844');
+    const first = async (): Promise<BrowserView['pages'][number]> => (await view()).pages[0]!;
+    expect(await first()).toMatchObject({ phone: true, size: { width: 390, height: 844 } });
+    const phone = (on: boolean): Promise<unknown> => ask({ kind: 'browser-do', session, deed: { what: 'phone', page: 1, on } });
+    await phone(false);
+    expect((await first()).phone).toBeUndefined();
+    await Promise.all([true, false, true, false, true].map(phone));
+    expect(await first()).toMatchObject({ phone: true });
+  }, 120_000);
+});
+
 describe.skipIf(!works)('a page that asks for proof that a person is there', () => {
   const files = {
     // A page of this computer is taken for a check by the box laid over it, not by its words.

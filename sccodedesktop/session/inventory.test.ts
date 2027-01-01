@@ -31,7 +31,7 @@ const LIBRARY = [
   // What sccode itself is, by topic: asked about itself, it had told the person what is not so (12-24).
   'about',
   'ask',
-  // Pages; wait, hover, scroll, drag, choose, forward, reload and save since 12-23.
+  // Pages; wait, hover, scroll, drag, choose, forward, reload and save since 12-23; size since 01-01: how a page is on a phone could not be seen.
   'browser.back',
   'browser.choose',
   'browser.click',
@@ -50,6 +50,7 @@ const LIBRARY = [
   'browser.screenshot',
   'browser.scroll',
   'browser.show',
+  'browser.size',
   'browser.snapshot',
   'browser.type',
   'browser.upload',

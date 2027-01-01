@@ -80,6 +80,7 @@ const PATHS = {
   // The lists of sessions, projects and tasks, and the search over them.
   search: '<circle cx="9" cy="9" r="5.5"/><path d="M13 13l4 4"/>',
   pointer: '<path d="M5 3l10 6.5-4.6 1.1 2.6 5.4-2 1-2.6-5.4L5 15z" fill="currentColor" stroke="none"/>',
+  phone: '<rect x="5.5" y="2.5" width="9" height="15" rx="2"/><path d="M9 15h2"/>',
   pick: '<path d="M8 15.5H5.5a2 2 0 01-2-2v-8a2 2 0 012-2h9a2 2 0 012 2V8"/><path d="M9.5 9.5l8 3-3.4 1.6-1.6 3.4z"/>',
   pin: '<path d="M7.5 3h5"/><path d="M8.5 3v4.5L6 11h8l-2.5-3.5V3"/><path d="M10 11v6"/>',
   rename: '<path d="M13 3.5l3.5 3.5-9 9H4v-3.5z"/><path d="M11 5.5l3.5 3.5"/>',

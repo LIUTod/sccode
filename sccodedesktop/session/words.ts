@@ -193,6 +193,7 @@ const ON_PAGE: Readonly<Record<string, Readonly<Record<Language | 'past', (page:
   'browser.back': { zh: (page) => `${page ?? '网页'}后退`, en: (page) => `Going back on ${page ?? 'the page'}`, past: (page) => `Went back on ${page ?? 'the page'}` },
   'browser.forward': { zh: (page) => `${page ?? '网页'}前进`, en: (page) => `Going forward on ${page ?? 'the page'}`, past: (page) => `Went forward on ${page ?? 'the page'}` },
   'browser.reload': { zh: (page) => `重新加载${page ?? '网页'}`, en: (page) => `Reloading ${page ?? 'the page'}`, past: (page) => `Reloaded ${page ?? 'the page'}` },
+  'browser.size': { zh: (page) => `调整${page ?? '网页'}的尺寸`, en: (page) => `Resizing ${page ?? 'the page'}`, past: (page) => `Resized ${page ?? 'the page'}` },
   'browser.wait': { zh: (page) => `等待${page ?? '网页'}`, en: (page) => `Waiting for ${page ?? 'the page'}`, past: (page) => `Waited for ${page ?? 'the page'}` },
   'browser.hover': { zh: (page) => `在${page ?? '网页中'}指向`, en: (page) => `Hovering over ${page ?? 'the page'}`, past: (page) => `Hovered over ${page ?? 'the page'}` },
   'browser.scroll': { zh: (page) => `滚动${page ?? '网页'}`, en: (page) => `Scrolling ${page ?? 'the page'}`, past: (page) => `Scrolled ${page ?? 'the page'}` },

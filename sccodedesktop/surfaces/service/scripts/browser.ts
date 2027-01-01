@@ -21,6 +21,9 @@ const LIST = '<!doctype html><html lang="zh"><meta charset="utf-8"><title>商品
 const SEARCHED = LIST.replace('<title>商品清单', '<title>商品清单（可搜索）').replace('</h1>', '</h1><input aria-label="搜索商品" placeholder="搜索商品" style="position:absolute;left:240px;top:44px;width:280px;height:40px;padding:0 12px;border:1px solid #cfd7e2;border-radius:8px;font:inherit">').replace('</ul>', '<li>挂钟 ¥89.00</li></ul>');
 const RENAMED = SEARCHED.replace('<title>商品清单（可搜索）', '<title>家居清单').replace('<h1>商品清单', '<h1>家居清单');
 
+/** A page that is laid out otherwise on a phone; its button stands at a place the walk knows. */
+const SHELF = `<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>示例书架</title><style>*{box-sizing:border-box}body{margin:0;font:15px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:#1c2430;background:#f5f7fa}header{height:72px;padding:0 20px;display:flex;align-items:center;gap:24px;background:#fff;border-bottom:1px solid #e3e8ef}header b{font-size:20px}nav{display:flex;gap:20px;color:#5b6675}main{padding:20px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px}section{height:200px;padding:16px;background:#fff;border:1px solid #e3e8ef;border-radius:12px}button{display:none}@media (max-width:600px){nav{display:none}button{display:block;position:absolute;left:290px;top:16px;width:80px;height:40px;border:0;border-radius:8px;background:#2f6fed;color:#fff;font:inherit}main{grid-template-columns:1fr 1fr}}</style><header><b>书架</b><nav><span>小说</span><span>历史</span><span>设计</span></nav></header><button onclick="document.title = '目录已打开'">目录</button><main>${Array.from({ length: 12 }, (_, n) => `<section>第 ${String(n + 1)} 本</section>`).join('')}</main></html>`;
+
 /** A site's check that a person is there, before its prices: its button is pressed by the walk's own mouse. Made up; its place is known. */
 const CHECK = '<!doctype html><html lang="zh"><meta charset="utf-8"><title>安全验证</title><style>*{box-sizing:border-box}body{margin:0;font:15px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:#1c2430;background:#f5f7fa}main{position:absolute;left:40px;top:40px;width:560px;height:260px;padding:28px;background:#fff;border:1px solid #e3e8ef;border-radius:12px}h1{margin:0 0 8px;font-size:22px}p{margin:0}a{position:absolute;left:28px;top:170px;width:200px;height:48px;display:grid;place-items:center;border:1px solid #cfd7e2;border-radius:8px;background:#fff;color:inherit;text-decoration:none}</style><main class="captcha"><h1>shop.example</h1><p>请完成人机验证后继续访问。</p><a href="price.html">确认</a></main></html>';
 const PRICES = '<!doctype html><html lang="zh"><meta charset="utf-8"><title>示例价格</title><style>body{margin:0;padding:40px;font:15px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:#1c2430;background:#f5f7fa}</style><h1>台灯</h1><p>售价 ¥129.00，有货。</p></html>';
@@ -67,6 +70,11 @@ export const script: Script = (request, kit) => {
       if (step === 1) return kit.call([command('errors', { page: 1 })]);
       return kit.say('页面引用的 `stock.js` 不存在，因此库存无法显示。');
     })();
+  }
+  if (asked.includes('查看书架页在手机上的样子')) {
+    if (step === 0) return Promise.resolve(kit.call([{ tool: 'write', args: { path: 'out/书架.html', content: SHELF } }, { tool: 'shell', args: { command: 'sccode call browser.open "{\\"url\\":\\"file://$PWD/out/书架.html\\"}"' } }], '打开书架页。'));
+    if (step === 1) return Promise.resolve(kit.call([command('size', { width: 390 })]));
+    return step === 2 ? Promise.resolve(kit.call([command('screenshot', {})])) : kit.say('手机宽度下，书架为两列，导航收进目录按钮。');
   }
   if (asked.includes('在浏览器中打开预订页面')) {
     if (step > 0) return kit.say('预订页面已打开。');

@@ -185,8 +185,8 @@ export const TOPICS: readonly Topic[] = [
     says: 'a real browser: opening, reading, clicking, filling, pictures, the person taking over',
     lines: () => [
       'It is the Chrome, Edge, Chromium or Brave on this computer, with a profile of sccode\'s own: sign-ins stay there, apart from the person\'s own browser. Without one of them there is none.',
-      'Pages: browser.open, browser.pages, browser.show, browser.close, browser.back, browser.forward, browser.reload. Reading: browser.snapshot, browser.screenshot, browser.errors, browser.eval. Acting: browser.click, browser.type, browser.press, browser.hover, browser.scroll, browser.drag, browser.choose, browser.upload, browser.dialog, browser.wait, browser.save.',
-      '「浏览器 / Browser」 above the session shows the pages as you work in them. The person takes over by clicking in one, or with 「接手 / Take over」, to sign in for instance, and gives them back; what you ask meanwhile waits. They can point at an element, which goes into their message, and clear what a site keeps.',
+      'Pages: browser.open, browser.pages, browser.show, browser.close, browser.back, browser.forward, browser.reload. Reading: browser.snapshot, browser.screenshot, browser.size (as on a phone), browser.errors, browser.eval. Acting: browser.click, browser.type, browser.press, browser.hover, browser.scroll, browser.drag, browser.choose, browser.upload, browser.dialog, browser.wait, browser.save.',
+      '「浏览器 / Browser」 above the session shows the pages as you work in them. The person takes over by clicking in one, or with 「接手 / Take over」, to sign in for instance, and gives them back; what you ask meanwhile waits. They can lay a page out at phone size (「手机尺寸 / Phone size」, beside the address), point at an element, which goes into their message, and clear what a site keeps.',
     ],
   },
   {

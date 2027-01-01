@@ -19,7 +19,7 @@ import { firstOf } from '../output.ts';
 import { chromeFor, endChrome, type Attached, type Chrome, type Download, type Owner } from './chrome.ts';
 import { browserOn, type Env, type Found } from './find.ts';
 import { born, choose, closed, dueAt, follow, freeAt, hold, NOTHING, PERSON_MS, pin, settled, show, speak, use, type Front } from './front.ts';
-import { Page, VIEW, type Box, type Choices, type Dialog, type Keeper } from './page.ts';
+import { Page, VIEW, type Box, type Choices, type Dialog, type Keeper, type Layout } from './page.ts';
 import type { HandedOver, Pointed } from './pointing.ts';
 import { Proof, proofSaid, type AsksPerson, type ProofEnd } from './proof.ts';
 import { clearSite, everKept, sitesIn, type SiteView } from './sites.ts';
@@ -44,6 +44,8 @@ export interface PageView {
   readonly forward: boolean;
   /** The size it is laid out in: places on it are in this measure. */
   readonly size: { readonly width: number; readonly height: number };
+  /** It is laid out as on a phone or a tablet. */
+  readonly phone?: true;
   /** Only the person ever used it: it is laid out in their window's room. */
   readonly own?: true;
   /** When something was last done on it (ISO time). */
@@ -59,7 +61,7 @@ export interface PageView {
   readonly signIn?: string;
 }
 
-export type StepKind = 'open' | 'read' | 'errors' | 'wait' | 'click' | 'hover' | 'drag' | 'scroll' | 'type' | 'choose' | 'press' | 'back' | 'forward' | 'reload' | 'save' | 'picture' | 'script' | 'show' | 'close' | 'dialog' | 'files' | 'held';
+export type StepKind = 'open' | 'read' | 'errors' | 'wait' | 'click' | 'hover' | 'drag' | 'scroll' | 'type' | 'choose' | 'press' | 'back' | 'forward' | 'reload' | 'size' | 'save' | 'picture' | 'script' | 'show' | 'close' | 'dialog' | 'files' | 'held';
 
 /** One thing done on a page, for the list under the picture. */
 export interface StepView {
@@ -197,6 +199,8 @@ interface Entry {
   handled: number;
   /** Which of its documents the person's hands were on last. */
   handledOn?: number;
+  /** The size it was given, by an agent or the person; none: the usual one (`#cast`). It is the page's, whatever is opened in it. */
+  size?: Layout | undefined;
   /** Its first address is on its way: whether it is kept is decided by whoever opened it. */
   opening: boolean;
   /** It asked for proof that a person is there, or does now. */
@@ -231,9 +235,21 @@ const NAME_MS = 600;
 /** The least room a page is laid out in, and the most: below it most sites fall apart. */
 const LEAST = { width: 320, height: 120 };
 const MOST_WIDE = 2560;
+/** What a page is laid out in where nothing else is asked for. */
+const USUAL: Layout = { ...VIEW, scale: 1 };
+/** A phone of today; and up to what width a screen is one that is touched. */
+const PHONE: Layout = { width: 390, height: 844, scale: 2, phone: true };
+const TOUCHED = 900;
 /** What pauses are measured by: it goes on evenly when the computer's clock is set. What is shown with a time has the computer's own. */
 const clock = (): number => performance.timeOrigin + performance.now();
 const between = (n: number, least: number, most: number): number => Math.round(Math.min(most, Math.max(least, n)));
+/** The layout for a size asked for, within what can be; without a height, a phone's or the usual one. Undefined: that is the usual size. */
+export function layoutOf(width: number = VIEW.width, height?: number): Layout | undefined {
+  const wide = between(width, LEAST.width, MOST_WIDE);
+  const touched = wide <= TOUCHED;
+  const size = { width: wide, height: between(height ?? (touched ? PHONE.height : VIEW.height), LEAST.height, MOST_WIDE) };
+  return touched ? { ...PHONE, ...size } : size.width === VIEW.width && size.height === VIEW.height ? undefined : { ...USUAL, ...size };
+}
 
 /** Words that read as an address and are the name of a file or a library: looked for, not opened. */
 const FILE_LIKE = /^[\w-]+\.(?:js|ts|jsx|tsx|mjs|json|css|html|yml|yaml|toml|txt|log|lock|exe|dll)$/i;
@@ -1033,6 +1049,31 @@ export class Browsing implements Owner, Keeper {
     else if (how === 'stop') page.stop();
     else await page.move(how === 'back' ? -1 : 1);
   }
+  /** Lays a page out at a size given, or without one at the usual one again. */
+  lay(number: number, size: Layout | undefined): void {
+    const entry = this.#entries.get(number);
+    if (entry === undefined) return;
+    entry.size = size;
+    if (!this.#seen().has(number)) entry.page.fit(size ?? USUAL);
+    this.#cast();
+    // The key that was pressed for it shows at once which of the two it is.
+    this.#tell();
+  }
+  /** The size a page was given; undefined: the usual one. */
+  sizeOf(number: number): Layout | undefined {
+    return this.#entries.get(number)?.size;
+  }
+  /** The person lays a page out as on a phone, or as usual again. An agent at work there is told how they left it, not of each time. */
+  phone(number: number, on: boolean): void {
+    const entry = this.#entries.get(number);
+    if (entry === undefined || (entry.size?.phone === true) === on) return;
+    this.lay(number, on ? PHONE : undefined);
+    const phone = `The person had page ${String(number)} laid out as on a phone.`;
+    const usual = `The person put page ${String(number)} back to its usual size.`;
+    for (const { recent, news } of this.#agents) {
+      if (recent.includes(number)) news.splice(0, news.length, ...news.filter((told) => told !== phone && told !== usual), on ? phone : usual);
+    }
+  }
   /** What the person did to a page an agent works on is that agent's to know: the page is not as it left it. */
   #did(number: number, what: string): void {
     // While they have the pages, that they had them is said when they give them back.
@@ -1100,16 +1141,17 @@ export class Browsing implements Owner, Keeper {
 
   /**
    * The pictures of the pages looked at, and of no other. A page only the person ever used is laid out in the room its
-   * window has, and drawn as finely as their screen is; one an agent works on keeps the size it knows, made smaller.
+   * window has, and drawn as finely as their screen is; one an agent works on keeps the size it knows, made smaller, and
+   * so does one that was given a size.
    */
   #cast(): void {
     const looks = [...this.#looking.values()];
     const room = looks.reduce<Look | undefined>((most, look) => (most === undefined || look.width * look.height > most.width * most.height ? look : most), undefined);
     const scale = Math.min(3, Math.max(1, room?.scale ?? 1));
     const seen = this.#seen();
-    for (const [number, { page, by, worked }] of this.#entries) {
+    for (const [number, { page, by, worked, size }] of this.#entries) {
       if (room === undefined || !seen.has(number)) continue;
-      page.fit(by === 'person' && worked === 0 ? { width: between(room.width, LEAST.width, MOST_WIDE), height: between(room.height, LEAST.height, MOST_WIDE), scale } : { ...VIEW, scale: 1 });
+      page.fit(size ?? (by === 'person' && worked === 0 ? { width: between(room.width, LEAST.width, MOST_WIDE), height: between(room.height, LEAST.height, MOST_WIDE), scale } : USUAL));
     }
     // Awake first: a page at rest in the background has no picture to give.
     this.#wakeful();
@@ -1252,7 +1294,8 @@ export class Browsing implements Owner, Keeper {
         ...(unseen ? { unseen: true as const } : {}),
         back: page.back,
         forward: page.forward,
-        size: { width: page.layout.width, height: page.layout.height },
+        size: page.size,
+        ...(page.layout.phone === true ? { phone: true as const } : {}),
         ...(by === 'person' && worked === 0 ? { own: true as const } : {}),
         used: new Date(used).toISOString(),
         ...(page.dialog === undefined ? {} : { dialog: page.dialog }),
