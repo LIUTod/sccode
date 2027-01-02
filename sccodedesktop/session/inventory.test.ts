@@ -65,6 +65,7 @@ const LIBRARY = [
   'growth.redo',
   'jobs.list',
   'jobs.stop',
+  'jobs.wait',
   'member',
   'member.list',
   'member.stop',

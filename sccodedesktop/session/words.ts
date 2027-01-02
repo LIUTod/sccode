@@ -220,6 +220,7 @@ const WHOLE: Readonly<Record<string, Readonly<Record<Language, string>> & { read
   'schedule.change': { zh: '更改定时任务', en: 'Changing a scheduled task', past: 'Changed a scheduled task' },
   'schedule.remove': { zh: '删除定时任务', en: 'Deleting a scheduled task', past: 'Deleted a scheduled task' },
   'jobs.list': { zh: '查看后台命令', en: 'Listing background commands', past: 'Listed background commands' },
+  'jobs.wait': { zh: '等待后台命令', en: 'Waiting for a background command', past: 'Waited for a background command' },
   'jobs.stop': { zh: '停止后台命令', en: 'Stopping a background command', past: 'Stopped a background command' },
   'member.list': { zh: '查看成员', en: 'Listing members', past: 'Listed members' },
   'member.stop': { zh: '停止成员', en: 'Stopping a member', past: 'Stopped a member' },

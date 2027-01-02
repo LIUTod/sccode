@@ -121,7 +121,7 @@ describe('moving a running command to the background', () => {
     expect(await turn).toEqual({ reason: 'done' });
     const moved = result(session.lines(), 'c1.1');
     expect(moved).toMatchObject({ ok: true });
-    expect(moved?.text).toMatch(/^early\n\(the person moved it to the background after \d+ s: it goes on as job c1\.1, with no time limit now; its whole output is in .*jobs[\\/]c1\.1\.txt, and you are told when it ends, by a turn of its own if none runs then\)$/);
+    expect(moved?.text).toMatch(/^early\n\(the person moved it to the background after \d+ s: it goes on as job c1\.1, with no time limit now; its whole output is in .*jobs[\\/]c1\.1\.txt, and you are told when it ends, by a turn of its own if none runs then; jobs\.wait \{"id":"c1\.1"\} waits for it\)$/);
     expect(JSON.stringify(requests[1]!.messages)).toContain('the person moved it to the background');
     // As the person sees it: when it began, not when it was moved.
     const [job] = session.jobList();
@@ -161,7 +161,7 @@ describe('the person speaks while a step runs', () => {
     expect(await turn).toEqual({ reason: 'done' });
     for (const [call, more] of [['c1.1', 'it is stopped after 60 s, and you are told when it ends'], ['c1.2', 'and you are told when it ends']] as const) {
       expect(result(session.lines(), call)).toMatchObject({ ok: true });
-      expect(result(session.lines(), call)?.text).toMatch(new RegExp(`^early\\n\\(still running after \\d+ s: it goes on in the background as job ${call}; its whole output is in .*${call}\\.txt, ${more}, by a turn of its own if none runs then\\)$`));
+      expect(result(session.lines(), call)?.text).toMatch(new RegExp(`^early\\n\\(still running after \\d+ s: it goes on in the background as job ${call}; its whole output is in .*${call}\\.txt, ${more}, by a turn of its own if none runs then; jobs\\.wait \\{"id":"${call}"\\} waits for it\\)$`));
     }
     expect(requests[1]!.messages.at(-1)).toMatchObject({ role: 'user', who: 'person', parts: [{ text: 'Stop, wrong folder.' }] });
     expect(session.jobList().map((job) => [job.id, job.moved, job.ended])).toEqual([['c1.1', 'heard', undefined], ['c1.2', 'heard', undefined]]);

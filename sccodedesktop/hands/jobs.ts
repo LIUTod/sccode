@@ -29,6 +29,12 @@ const TAIL_CHARACTERS = 2_000;
 const TELL_MS = 250;
 /** How far apart the system's word on when a process started and ours may be, for it to be the same process. */
 const SAME_PROCESS_MS = 10_000;
+/** How long one call waits for a job at most (s): less than a turn waits for the command it is made from (`FRONT_MS`), so that it comes back itself. */
+const MOST_WAIT_S = 110;
+/** How long the model's own stop waits for the end (ms). */
+const STOP_MS = 5_000;
+/** How much of what it has printed so far a wait that ended first tells. */
+const SO_FAR_CHARACTERS = 500;
 
 export interface JobView {
   readonly id: string;
@@ -65,6 +71,9 @@ export interface JobView {
  * ends. Not of any other that went there by its time, or by the person's hand: that may be a server, which never ends.
  */
 export const waitedFor = ({ wake, moved, until, ended }: JobView): boolean => wake && ended === undefined && (moved === undefined || moved === 'heard' || (moved === 'time' && until !== undefined));
+
+/** The model ended it, and knows: nothing is begun to tell it. */
+export const endedByModel = ({ ended }: JobView): boolean => ended?.stopped === 'by you';
 
 /** How a command comes to run in the background. */
 export interface Moving {
@@ -124,6 +133,8 @@ export class Jobs {
   readonly #listeners = new Set<(job: JobView, news: string) => void>();
   readonly #changes = new Set<() => void>();
   readonly #watchers = new Set<(job: JobView) => void>();
+  /** Those who wait for a job in a call (`waitFor`). */
+  readonly #waits = new Set<() => void>();
 
   /** `files`: the session's `files/`; `kill`: ends a child and everything it started. */
   constructor(files: string, kill: (child: ChildProcess, signal: NodeJS.Signals) => void) {
@@ -320,6 +331,38 @@ export class Jobs {
     });
   }
 
+  /**
+   * Waits for the end of a job, for `ms` at most: of one that has ended and left something running, for the end of that.
+   * `heeded`: the person said something first (`heed`), which the model is to hear.
+   */
+  async waitFor(id: string, ms: number, signal: AbortSignal): Promise<'ended' | 'late' | 'heeded' | 'stopped'> {
+    const now = (): JobView | undefined => this.#all.get(id)?.view;
+    const left = now()?.moved === 'left';
+    const over = (): boolean => now()?.ended !== undefined || (!left && now()?.moved === 'left');
+    if (over()) return 'ended';
+    if (signal.aborted) return 'stopped';
+    return new Promise((done) => {
+      const finish = (came: 'ended' | 'late' | 'heeded' | 'stopped'): void => {
+        clearTimeout(timer);
+        forget();
+        this.#waits.delete(heeded);
+        signal.removeEventListener('abort', stopped);
+        done(came);
+      };
+      const timer = setTimeout(() => finish('late'), ms);
+      const forget = this.onJob((job) => job.id === id && over() && finish('ended'));
+      const heeded = (): void => finish('heeded');
+      const stopped = (): void => finish('stopped');
+      this.#waits.add(heeded);
+      signal.addEventListener('abort', stopped, { once: true });
+    });
+  }
+
+  /** The person has said something: no call waits for a job any longer. */
+  heed(): void {
+    for (const wait of [...this.#waits]) wait();
+  }
+
   /** Ends every running job. */
   stopAll(why: string): void {
     for (const entry of this.#all.values()) if (entry.view.ended === undefined) this.stop(entry.view.id, why);
@@ -403,12 +446,20 @@ function newsOf(entry: Entry): string {
   const { view } = entry;
   if (view.moved === 'left') return `Background job ${view.id} (left running by a command that had exited) ${endOf(view)}: ${commandLineOf(view.command)}\nWhat it printed was not collected.`;
   const kept = `Its output (${String(view.bytes)} bytes${entry.cut ? `, cut at ${String(KEEP_FILE_BYTES / 1024 / 1024)} MiB` : ''}) is in ${view.output}.`;
+  // What it printed before the model ended it is in its file, where that is wanted.
+  if (endedByModel(view)) return `Background job ${view.id} ${endOf(view)}: ${commandLineOf(view.command)}\n${kept}`;
   const tail = entry.tail.trimEnd();
   return `Background job ${view.id} ${endOf(view)}: ${commandLineOf(view.command)}\n${kept}${tail === '' ? ' It printed nothing.' : `\nIt ended with:\n${tail}`}`;
 }
 
-/** The jobs in the library: `jobs.list` and `jobs.stop`. */
-export function jobHands(jobs: Jobs): Hand[] {
+const idOf = (raw: unknown): string | undefined => {
+  const { id } = raw as { id?: unknown };
+  return typeof id === 'string' && id !== '' ? id : undefined;
+};
+
+/** The jobs in the library: `jobs.list`, `jobs.wait` and `jobs.stop`. `spoken`: whether the person has said something the model has not heard. */
+export function jobHands(jobs: Jobs, spoken: () => boolean = () => false): Hand[] {
+  const none = (id: string): HandResult => ({ ok: false, text: `There is no job ${id} in this session.` });
   const list: Hand = {
     name: 'jobs.list',
     description: 'The commands and Python of this session running in the background, and those that ended: each with its id, how it stands, the command and where its output is.',
@@ -436,13 +487,49 @@ export function jobHands(jobs: Jobs): Hand[] {
     parameters: { type: 'object', properties: { id: { type: 'string', description: 'The job id, as jobs.list shows it.' } }, required: ['id'], additionalProperties: false },
     concurrent: false,
     async run(raw, ctx): Promise<HandResult> {
-      const id = (raw as { id?: unknown }).id;
-      if (typeof id !== 'string' || id === '') return { ok: false, text: 'Give the job id.' };
+      const id = idOf(raw);
+      if (id === undefined) return { ok: false, text: 'Give the job id.' };
       // Ending what this session itself started: nothing to ask.
       await ctx.gate({ allow: true, by: 'rule', rule: 'own-job' });
       const done = jobs.stop(id, 'by you');
-      return done === 'stopping' ? { ok: true, text: `Stopping job ${id}; you are told when it has ended.` } : done === 'ended' ? { ok: true, text: `Job ${id} had already ended.` } : { ok: false, text: `There is no job ${id} in this session.` };
+      if (done === 'none') return none(id);
+      if (done === 'ended') return { ok: true, text: `Job ${id} had already ended.` };
+      return { ok: true, text: (await jobs.waitFor(id, STOP_MS, ctx.signal)) === 'ended' ? `Job ${id} is stopped.` : `Job ${id} is being stopped, and has not ended yet; you are told when it has.` };
     },
   };
-  return [list, stop];
+  const wait: Hand = {
+    name: 'jobs.wait',
+    description: `Wait for the end of a background command of this session, here in the turn; comes back as it ends. The time running out is no failure: it says so, with what was printed last. What the person says ends the wait.`,
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The job id, as jobs.list shows it.' },
+        timeout: { type: 'number', description: `Seconds at most, ${String(MOST_WAIT_S)} by default and the most.` },
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+    concurrent: true,
+    async run(raw, ctx): Promise<HandResult> {
+      const id = idOf(raw);
+      if (id === undefined) return { ok: false, text: 'Give the job id.' };
+      const { timeout } = raw as { timeout?: unknown };
+      const most = typeof timeout === 'number' && Number.isFinite(timeout) ? timeout : MOST_WAIT_S;
+      // More than there can be is mostly milliseconds.
+      if (most > MOST_WAIT_S) return { ok: false, text: `Not waited: timeout is in seconds, ${String(MOST_WAIT_S)} at most.` };
+      const now = (): JobView | undefined => jobs.list().find((job) => job.id === id);
+      const before = now();
+      if (before === undefined) return none(id);
+      if (before.ended !== undefined) return { ok: true, text: `Job ${id} had already ended: ${endOf(before).replace(/^was /, '')}.` };
+      const came = spoken() ? 'heeded' : await jobs.waitFor(id, Math.max(0.1, most) * 1000, ctx.signal);
+      if (came === 'ended') return { ok: true, text: `Job ${id} has ended, as told next.` };
+      if (came === 'stopped') return { ok: false, text: 'Stopped waiting.' };
+      const job = now()!;
+      const running = `Job ${id} is still running after ${seconds(job.began, new Date().toISOString())} s`;
+      if (came === 'heeded') return { ok: true, text: `${running}: the person has said something, as told next.` };
+      const printed = lastOf(job.tail, SO_FAR_CHARACTERS).trim();
+      return { ok: true, text: `${running}. ${printed === '' ? 'It has printed nothing so far.' : `The last it printed:\n${printed}`}` };
+    },
+  };
+  return [list, wait, stop];
 }

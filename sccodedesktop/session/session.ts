@@ -13,7 +13,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { along, belongsTo, IN_TURN, rebuild, rebuilding, Unsure, upTo, type Context, type Fact, type Kind, type Line, type Message, type ModelFact, type Part, type StoodIn, thereIn, type ToolDeclaration, type Read, type SessionFact, type ShownPage, type SnapshotFact } from '@sccode/home/format';
 import { farAt, homeModels, mend, openHistory, openWriter, readRecord, ruleKept, rulesNow, rulesOfRecord, sessionFolder, sessionId, type History, type Home, type ReadRecord, type Rule, type RulesNow, type Search, type SessionFolder, type Writer, type WriterIo, openSearch } from '@sccode/home/store';
 import { holderOf } from '@sccode/home/within';
-import { badArguments, browserHands, Browsing, carryingHands, commandLineOf, defaultShell, dialectOf, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, othersIn, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, type SearchSetup, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
+import { badArguments, browserHands, Browsing, carryingHands, commandLineOf, defaultShell, dialectOf, endedByModel, FarError, farMachine, farWhy, fileHands, findConfinement, fitted, FRONT_MS, jobHands, keep, KEEP_HEAD, KEEP_TAIL, openLibrary, othersIn, ownDisk, personsEnvironment, webFetchHand, webSearchHand, type Library, lockOf, openedTo, placesFor, pythonHand, readOnly, real, type SearchSetup, shellHand, shownAs, temporary, terminalHands, Terminals, usageOf, waitedFor, type Action, type Confinement, type Environment, type Front, type Mode, type JobView, type Answered, type Asking, type Lost, type LostIn, type Way } from '@sccode/hands';
 import { cutWords, runTurn, type Answer, type Failure, type Hand, type HandContext, type HandResult, type Live, type Model, type Request, type TurnEnd, type World, type ModelLive } from '@sccode/kernel';
 import { withoutWritten } from '@sccode/model/written';
 
@@ -999,7 +999,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const front: Front = { ms: setup.frontMs ?? FRONT_MS, over: () => steps.timeUp() };
   const onIts = far === undefined ? undefined : { machine: far.machine, folder: far.folder };
   const shell = shellHand({ lock, project, files: folder.files, ...env, shell: shellPath, ...(onIts === undefined ? {} : { far: onIts }), library: () => library, front, ...(setup.defaultTimeout === undefined ? {} : { defaultTimeout: setup.defaultTimeout }) });
-  libraryHands.push(...jobHands(shell.jobs));
+  libraryHands.push(...jobHands(shell.jobs, () => heard.length > 0));
   /** The commands the person runs themselves. */
   const ownRuns = openOwnRuns({ project, files: folder.files, shell: shellPath, ...env, ...(onIts === undefined ? {} : { far: onIts }), way, lines: () => writer.lines(), write: (fact) => void write(fact), owed: (fact) => (owed.push({ ...fact, at: now().toISOString() }), missing(refused)), heard: (id, text) => emit({ kind: 'live', event: { kind: 'progress', call: id, text } }) });
   // The browser (this computer's Chrome): pages of this session's own, its profile in the home so sign-ins stay. A
@@ -2355,8 +2355,8 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const endedQuietly = new Set<string>();
   /** Whether something that ends now begins a turn, or goes on in the one at work. */
   const mayBegin = (): boolean => running !== undefined || !letLie();
-  /** Whether the end of this one does: not when the person ended it. */
-  const wakesUp = (job: JobView): boolean => job.wake && !endedQuietly.has(job.id) && mayBegin();
+  /** Whether the end of this one does: not when the person ended it, nor when the model did, which knows. */
+  const wakesUp = (job: JobView): boolean => job.wake && !endedQuietly.has(job.id) && !endedByModel(job) && mayBegin();
   /**
    * Facts for the model, written just before a question (so they never keep a turn going): how much of a budget is
    * left, at half, a quarter and a tenth; and whether the person is there, when that changed while it worked. Numbers
@@ -2741,6 +2741,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
         speak(words, true);
         // Neither the person nor the lead waits for as long as a command or a member takes.
         steps.spoke();
+        shell.jobs.heed();
         // Come as the turn was ending, they begin the next: it is that one's end that answers them.
         return running.then((end) => (words.taken === true ? end : (running ?? end)));
       }

@@ -65,7 +65,7 @@ describe('background jobs', () => {
     const { session, requests, project } = setup([() => shell({ command: 'set -e\nwhile [ ! -e go ]; do sleep 0.05; done; echo built', background: true }), () => said('It runs; I will look later.'), () => said('The build is done.')]);
     await session.send('Build it in the background.');
     writeFileSync(join(project, 'go'), '');
-    expect(resultOf(session.lines(), 'c1.1')).toMatch(/^Running in the background as job c1\.1\. What it prints goes to .*jobs[\\/]c1\.1\.txt; you are told when it ends, in this turn or with the next one: none begins for it\.$/);
+    expect(resultOf(session.lines(), 'c1.1')).toMatch(/^Running in the background as job c1\.1\. What it prints goes to .*jobs[\\/]c1\.1\.txt; you are told when it ends, in this turn or with the next one: none begins for it; jobs\.wait \{"id":"c1\.1"\} waits for it\.$/);
     await until(() => readFileSync(join(session.folder.files, 'jobs', 'c1.1.txt'), 'utf8').includes('built'));
     // Its shell ends after what it prints, on a busy computer a while after; then a moment for a turn that should not begin.
     await until(() => session.jobList()[0]?.ended !== undefined);
@@ -88,9 +88,9 @@ describe('background jobs', () => {
       () => said('That one did not start.'),
     ]);
     await session.send('Start both.');
-    expect(resultOf(session.lines(), 'c1.1')).toMatch(/^Running in the background as job c1\.1\. What it prints goes to .*c1\.1\.txt; you are told when it ends, in this turn or with the next one: none begins for it\.\nSo far it printed:\nlistening on 4173$/);
+    expect(resultOf(session.lines(), 'c1.1')).toMatch(/^Running in the background as job c1\.1\. What it prints goes to .*c1\.1\.txt; you are told when it ends, in this turn or with the next one: none begins for it; jobs\.wait \{"id":"c1\.1"\} waits for it\.\nSo far it printed:\nlistening on 4173$/);
     // On a slow computer what it printed is here a while before its end is, which may then come after the turn: it is told with what is said next.
-    expect(resultOf(session.lines(), 'c1.2')).toMatch(/^Running in the background as job c1\.2\. What it prints goes to .*c1\.2\.txt; (it has ended since, as told next\.|you are told when it ends, in this turn or with the next one: none begins for it\.\nSo far it printed:\nport taken)$/);
+    expect(resultOf(session.lines(), 'c1.2')).toMatch(/^Running in the background as job c1\.2\. What it prints goes to .*c1\.2\.txt; (it has ended since, as told next\.|you are told when it ends, in this turn or with the next one: none begins for it; jobs\.wait \{"id":"c1\.2"\} waits for it\.\nSo far it printed:\nport taken)$/);
     await until(() => session.jobList().some((job) => job.id === 'c1.2' && job.ended !== undefined));
     if (appSaid(session.lines()).length === 0) await session.send('And the second?');
     expect(appSaid(session.lines())[0]).toMatch(/^Background job c1\.2 ended with exit code 3 after \d+ s: .*\nIts output .*\nIt ended with:\nport taken$/);
@@ -261,7 +261,7 @@ describe('background jobs', () => {
     const { session } = setup([() => shell({ command: 'echo first; sleep 1.5; echo second' }), () => shell({ command: 'sleep 3', timeout: 1 }), () => said('Done.')], { defaultTimeout: 0.5 });
     await session.send('Run both.');
     const moved = resultOf(session.lines(), 'c1.1');
-    expect(moved).toMatch(/^first\n\(still running after 0\.5 s: it goes on in the background as job c1\.1; its whole output is in .*c1\.1\.txt, and you are told when it ends, by a turn of its own if none runs then\)$/);
+    expect(moved).toMatch(/^first\n\(still running after 0\.5 s: it goes on in the background as job c1\.1; its whole output is in .*c1\.1\.txt, and you are told when it ends, by a turn of its own if none runs then; jobs\.wait \{"id":"c1\.1"\} waits for it\)$/);
     expect(session.lines().find((line) => line.kind === 'result' && line.call === 'c1.1')).toMatchObject({ ok: true });
     expect(resultOf(session.lines(), 'c1.2')).toContain('(stopped after 1 s: it ran past its time)');
     // Its file holds all of it: what came before it was moved too.
@@ -277,12 +277,66 @@ describe('background jobs', () => {
       () => said('Noted.'),
     ]);
     await session.send('Start two, stop one.');
-    expect(resultOf(session.lines(), 'c1.3')).toMatch(/^Stopping job c1\.1; you are told when it has ended\.\nc1\.1 · /);
+    expect(resultOf(session.lines(), 'c1.3')).toMatch(/^Job c1\.1 is stopped\.\nc1\.1 · stopped \(by you\)/);
     session.setMode('read-only');
     await until(() => session.jobList().filter((job) => job.ended !== undefined).length === 2);
     await session.send('Anything to know?');
     const news = appSaid(session.lines());
     expect(news.some((text) => text.startsWith('Background job c1.1 was stopped (by you)'))).toBe(true);
     expect(news.some((text) => text.startsWith('Background job c1.2 was stopped (the person set read-only)'))).toBe(true);
+  });
+
+  it('one the model stops has ended when the call comes back: its end begins no turn, and what it printed is not told', async () => {
+    const { session, requests } = setup([
+      () => shell({ command: 'echo a long way; sleep 30', background: true, wake: true }),
+      () => shell({ command: `sccode call jobs.stop '{"id":"c1.1"}'` }),
+      () => said('Stopped.'),
+    ]);
+    await session.send('Start it, then stop it.');
+    await new Promise((wait) => setTimeout(wait, 300));
+    expect(session.running).toBe(false);
+    expect(requests).toHaveLength(3);
+    expect(session.lines().filter((line) => line.kind === 'turn-start')).toHaveLength(1);
+    expect(appSaid(session.lines()).filter((text) => text.startsWith('Background job'))).toEqual([expect.stringMatching(/^Background job c1\.1 was stopped \(by you\) after \d+ s: echo a long way; sleep 30\nIts output \(\d+ bytes\) is in .*c1\.1\.txt\.$/)]);
+  });
+
+  it('one is waited for in the turn: the call comes back as it ends, and how it ended is told once, before the next question', async () => {
+    const { session, requests, project } = setup([
+      () => shell({ command: 'while [ ! -e go ]; do sleep 0.05; done; echo built', background: true, wake: true }),
+      () => shell({ command: `sccode call jobs.wait '{"id":"c1.1"}'` }),
+      () => said('Built.'),
+    ]);
+    const turn = session.send('Build it.');
+    await until(() => session.lines().some((line) => line.kind === 'call' && line.tool === 'jobs.wait'));
+    await new Promise((wait) => setTimeout(wait, 200));
+    expect(resultOf(session.lines(), 'c1.2')).toBe('');
+    writeFileSync(join(project, 'go'), '');
+    await turn;
+    await new Promise((wait) => setTimeout(wait, 300));
+    expect(resultOf(session.lines(), 'c1.2')).toMatch(/^Job c1\.1 has ended, as told next\.$/);
+    expect(requests).toHaveLength(3);
+    expect(appSaid(session.lines()).filter((text) => text.startsWith('Background job c1.1 '))).toEqual([expect.stringMatching(/ended with exit code 0 after \d+ s: [\s\S]*It ended with:\nbuilt$/)]);
+    expect(JSON.stringify(requests[2]!.messages.at(-1))).toContain('Background job c1.1 ended');
+  });
+
+  it('a wait comes to an end before the job does: its time has passed, or the person has said something', async () => {
+    const { session } = setup([
+      () => shell({ command: 'echo up; sleep 30', background: true }),
+      () => shell({ command: `sccode call jobs.wait '{"id":"c1.1","timeout":0.2}'; sccode call jobs.wait '{"id":"c9.9"}'; sccode call jobs.wait '{"id":"c1.1","timeout":900}'` }),
+      () => shell({ command: `sccode call jobs.wait '{"id":"c1.1"}'` }),
+      () => said('I hear you.'),
+    ]);
+    const turn = session.send('Start it.');
+    await until(() => session.lines().some((line) => line.kind === 'call' && line.tool === 'jobs.wait' && line.id.startsWith('c1.3')));
+    const ended = resultOf(session.lines(), 'c1.2');
+    expect(ended).toMatch(/Job c1\.1 is still running after \d+ s\. The last it printed:\nup/);
+    expect(ended).toContain('There is no job c9.9 in this session.');
+    expect(ended).toContain('Not waited: timeout is in seconds, 110 at most.');
+    const spoke = performance.now();
+    void session.send('Leave it, tell me how it stands.');
+    await turn;
+    expect(performance.now() - spoke).toBeLessThan(4_000);
+    expect(resultOf(session.lines(), 'c1.3')).toMatch(/^Job c1\.1 is still running after \d+ s: the person has said something, as told next\.$/);
+    expect(session.jobList()).toHaveLength(1);
   });
 });

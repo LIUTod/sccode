@@ -45,7 +45,7 @@ const DOORS: Readonly<Record<string, Door>> = {
     entries: ['goal.set', 'goal.done', 'goal.blocked'],
     says: 'goal.set, .done, .blocked: a task worked on turn after turn with no one there, until done, blocked or at a limit.',
   },
-  jobs: { entries: ['jobs.list', 'jobs.stop'], says: 'jobs.list, .stop {id}: your commands and Python in the background.' },
+  jobs: { entries: ['jobs.list', 'jobs.wait', 'jobs.stop'], says: 'jobs.list, .wait {id}, .stop {id}: your background commands and Python.' },
   member: { entries: ['member.list', 'member.stop'], says: 'member.list: how far each is, in the background too, and where recall reads its work; .stop {member}.' },
 };
 

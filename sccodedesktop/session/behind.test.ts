@@ -96,7 +96,7 @@ const HOLDS = 'echo early; while [ ! -e go ]; do sleep 0.05; done; echo late';
 const ADD = `sccode call schedule.add '{"task":"tidy","every":{"kind":"day","at":"09:00"}}'`;
 /** A member let go of: by the time it was waited for, or by the person's hand. */
 const ON_IT = (name: string, why = 'Still at work after \\d+ s, it goes on in the background'): RegExp => new RegExp(`^Member ${name} is working on it; you are told when it ends\\. ${why}\\. So far: \\d+ steps?(?: in [^.]+)?\\.$`);
-const MOVED = (call: string, more = ''): RegExp => new RegExp(`\\(still running after \\d+ s: it goes on in the background as job ${call.replace('.', '\\.')}; its whole output is in .*${call.replace('.', '\\.')}\\.txt,${more} and you are told when it ends, by a turn of its own if none runs then\\)$`);
+const MOVED = (call: string, more = ''): RegExp => new RegExp(`\\(still running after \\d+ s: it goes on in the background as job ${call.replace('.', '\\.')}; its whole output is in .*${call.replace('.', '\\.')}\\.txt,${more} and you are told when it ends, by a turn of its own if none runs then; jobs\\.wait \\{"id":"${call.replace('.', '\\.')}"\\} waits for it\\)$`);
 
 describe('the time a turn waits for what only waits', { timeout: atLeast(3 * LONG_MS) }, () => {
   it('a command with a time of its own goes on in the background after it, is stopped at its time all the same, and its end begins a turn', async () => {
@@ -475,7 +475,7 @@ describe('a command started there says when its end is told, and that is when it
   ])('%s', async (_what, more, when, begun) => {
     const { session, project } = setup([() => said('', [shell({ command: 'while [ ! -e go ]; do sleep 0.05; done', background: true, ...more })]), () => said('It runs.')]);
     await session.send('Go.');
-    expect(textOf(session, 'c1.1')).toMatch(new RegExp(`^Running in the background as job c1\\.1\\. What it prints goes to .*; you are told when it ends, ${when}\\.$`));
+    expect(textOf(session, 'c1.1')).toMatch(new RegExp(`^Running in the background as job c1\\.1\\. What it prints goes to .*; you are told when it ends, ${when}; jobs\\.wait \\{"id":"c1\\.1"\\} waits for it\\.$`));
     writeFileSync(join(project, 'go'), '');
     await until(() => session.jobs() === 0, LONG_MS);
     if (begun === 1) await after(200);

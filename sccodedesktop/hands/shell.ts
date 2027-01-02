@@ -254,9 +254,9 @@ export function shellHand(setup: ShellSetup): ShellHand {
       if (!decision.allow) return { ok: false, text: `Not run. ${decision.note ?? 'The lock said no.'}` };
 
       const late = (): void => void jobs.stop(ctx.call, 'it ran past its time');
-      const asJob = (child: ChildProcess, more: Pick<Running, 'refused' | 'broke'>): Promise<HandResult> =>
+      const asJob = (child: ChildProcess, more: Pick<Running, 'refused' | 'broke' | 'waits'>): Promise<HandResult> =>
         startJob(child, { signal: ctx.signal, wake, ...more, ...(own ? { late: { after: timeout, stop: late } } : {}) }, (its) => jobs.adopt(ctx.call, command, its, wake));
-      const inFront = (child: ChildProcess, more: Pick<Running, 'refused' | 'broke' | 'mayLeave'>): Promise<HandResult> =>
+      const inFront = (child: ChildProcess, more: Pick<Running, 'refused' | 'broke' | 'waits' | 'mayLeave'>): Promise<HandResult> =>
         run(child, {
           timeout,
           // The model waited for this one, and had no say in `wake`: its end is what it waits for.
@@ -308,7 +308,7 @@ export function shellHand(setup: ShellSetup): ShellHand {
       if (closes !== seen) return { ok: false, text: `Not run: ${closedFor}.` };
       const env = { ...(library === undefined ? base : library.environment(base, ctx.call)), ...noEditor(command) };
       const child = started(argv, { cwd, env, verbatim: line.verbatim });
-      const more = refused === undefined ? {} : { refused };
+      const more = { ...(refused === undefined ? {} : { refused }), waits: library !== undefined };
       // On Windows a program is started to look: only for a command that says it leaves something (`&`).
       return args.background === true ? asJob(child, more) : inFront(child, { ...more, mayLeave: process.platform !== 'win32' || LEAVES.test(command) });
     },
@@ -370,6 +370,8 @@ interface Running {
   readonly broke?: () => string | undefined;
   /** Whether what it left is looked for when nothing holds its output open. */
   readonly mayLeave?: boolean;
+  /** Commands there reach the library, and so can wait for a job. */
+  readonly waits?: boolean;
   /** Makes it a job: moved to the background, the call comes back with what it printed so far. Absent: it stays. */
   readonly adopt?: (child: ChildProcess, moving: Moving) => JobHook;
   /** Past its time it is stopped (the time is the model's own); otherwise it goes on as a job. Stopped, when it cannot be one. */
@@ -381,6 +383,9 @@ interface Running {
   /** Given the command until it has ended; returns how to forget it. */
   readonly running?: (held: Held) => () => void;
 }
+
+/** That its end can be waited for where the model called it from, said with a job that began there. */
+const waitWords = (job: string, waits: boolean | undefined): string => (waits === true ? `; jobs.wait {"id":"${job}"} waits for it` : '');
 
 /** Where something is to be stopped as soon as it is no longer waited for, stopping it comes first by so much (ms). */
 export const STOPS_FIRST_MS = 100;
@@ -423,7 +428,7 @@ function started(argv: readonly string[], how: { readonly cwd: string; readonly 
  * Has what was just started go on as a background job: the call comes back with the job's id, where its output goes, and what it printed
  * in its first moment — the address a server listens on, or why it did not start — so that no step is spent on looking.
  */
-function startJob(child: ChildProcess, how: Pick<Running, 'signal' | 'refused' | 'broke'> & { /** Its end begins a turn. */ readonly wake: boolean; /** The seconds the model gave it, and how it is stopped when they are over. */ readonly late?: { readonly after: number; readonly stop: () => void } }, adopt: (child: ChildProcess) => JobHook): Promise<HandResult> {
+function startJob(child: ChildProcess, how: Pick<Running, 'signal' | 'refused' | 'broke' | 'waits'> & { /** Its end begins a turn. */ readonly wake: boolean; /** The seconds the model gave it, and how it is stopped when they are over. */ readonly late?: { readonly after: number; readonly stop: () => void } }, adopt: (child: ChildProcess) => JobHook): Promise<HandResult> {
   const job = adopt(child);
   const late = how.late === undefined ? undefined : setTimeout(how.late.stop, how.late.after * 1000);
   const out = Output.decoder();
@@ -442,7 +447,7 @@ function startJob(child: ChildProcess, how: Pick<Running, 'signal' | 'refused' |
       const began = `Running in the background as job ${job.id}. What it prints goes to ${job.output}; `;
       // Told of as every job that ends is, before the next question: with how it ended, and its last lines.
       if (ended) return done({ ok: true, text: `${began}it has ended since, as told next.` });
-      done({ ok: true, text: `${began}${how.late === undefined ? '' : `it is stopped after ${String(how.late.after)} s, and `}you are told when it ends, ${how.wake ? 'by a turn of its own if none runs then' : 'in this turn or with the next one: none begins for it'}.${printed.trim() === '' ? '' : `\nSo far it printed:\n${said(lastOf(printed.trimEnd(), KEEP_HEAD), [how.refused?.(printed) ?? ''])}`}` });
+      done({ ok: true, text: `${began}${how.late === undefined ? '' : `it is stopped after ${String(how.late.after)} s, and `}you are told when it ends, ${how.wake ? 'by a turn of its own if none runs then' : 'in this turn or with the next one: none begins for it'}${waitWords(job.id, how.waits)}.${printed.trim() === '' ? '' : `\nSo far it printed:\n${said(lastOf(printed.trimEnd(), KEEP_HEAD), [how.refused?.(printed) ?? ''])}`}` });
     };
     const most = setTimeout(back, FIRST_MS);
     how.signal.addEventListener('abort', back, { once: true });
@@ -586,7 +591,7 @@ function run(child: ChildProcess, how: Running): Promise<HandResult> {
         const where = movedBy === 'person' ? `the person moved it to the background after ${after} s: it goes on as job ${moved.id}${limit === undefined ? '' : ', with no time limit now'}` : `still running after ${after} s: it goes on in the background as job ${moved.id}`;
         // Counted as the time before it is, with what its own stood still for; not known while it does.
         const until = movedBy === 'person' || limit === undefined || limit.held ? '' : ` it is stopped after ${String(Math.round((taken + limit.left()) / 1000))} s,`;
-        notes.push(`(${where}; its whole output is in ${moved.output},${until} and you are told when it ends, by a turn of its own if none runs then)`);
+        notes.push(`(${where}; its whole output is in ${moved.output},${until} and you are told when it ends, by a turn of its own if none runs then${waitWords(moved.id, how.waits)})`);
       }
       else if (error !== undefined) notes.push(`(could not run: ${error.message})`);
       else if (ended === 'timeout') notes.push(`(stopped after ${String(how.timeout)} s: it ran past its time)`);

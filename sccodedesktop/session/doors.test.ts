@@ -9,11 +9,11 @@ const PAGES = ['browser.open', 'browser.click', 'browser.screenshot'].map((name)
 
 describe('the library in lines', () => {
   it('a kind of thing is one line, however many entries it has, and says how it begins', () => {
-    const lines = doorsOf([entry('web.fetch'), ...PAGES, entry('jobs.list'), entry('jobs.stop')]);
+    const lines = doorsOf([entry('web.fetch'), ...PAGES, entry('jobs.list'), entry('jobs.wait'), entry('jobs.stop')]);
     expect(lines).toHaveLength(3);
     expect(lines[0]).toBe('web.fetch: Does web.fetch.');
     expect(lines[1]).toContain('sccode call browser.open');
-    expect(lines[2]).toMatch(/^jobs\.list, \.stop \{id\}: /);
+    expect(lines[2]).toMatch(/^jobs\.list, \.wait \{id\}, \.stop \{id\}: /);
   });
 
   it('where an entry its line speaks of is not there (a member reads terminals, and opens none), each has its own line', () => {
