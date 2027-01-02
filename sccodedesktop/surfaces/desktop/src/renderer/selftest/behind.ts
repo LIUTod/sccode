@@ -61,7 +61,7 @@ export const walk: AreaWalk = {
     await until(() => !running() && present(BEHIND), 10_000);
     await step('behind-command', [['behind-command-says', () => words(BEHIND) === '后台还有 1 条命令，结束后自动继续'], ['behind-end', atEnd]]);
     await until(() => words('.msg.agent').includes('8 项全部通过') && !running(), 20_000);
-    await step('behind-command-over', [['behind-went-on', () => words('.msg.agent').includes('8 项全部通过') && all('.foot').length === 2 && !present(BEHIND)]]);
+    await step('behind-command-over', [['behind-went-on', () => words('.msg.agent').includes('8 项全部通过') && all('.foot').length === 1 && !present(BEHIND)]]);
 
     await ask('后台：一个成员');
     await until(() => present(OF_CREW), 10_000);

@@ -91,7 +91,7 @@ async function beside(step: Walk['step']): Promise<void> {
   all('[data-act="before-turn"]').at(-1)?.click();
   await until(() => present('.undo-preview .still-on'), 8000);
   await step('undo-beside', [
-    ['beside-none-ran', () => kept('会议记录.md')?.textContent?.includes('没有命令在运行') === true],
+    ['beside-none-ran', () => kept('会议记录.md')?.textContent?.includes('不是本会话写的') === true],
     ['beside-unclear', () => kept('草稿.md')?.textContent?.includes('无法确认') === true],
     ['beside-unsure', () => kept('log.ts')?.classList.contains('unsure') === true],
     ['beside-own', () => kept('preview.txt') === undefined && words('.undo-preview .undo-files').includes('preview.txt')],

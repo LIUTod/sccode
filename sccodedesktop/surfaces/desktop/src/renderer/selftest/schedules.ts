@@ -230,8 +230,8 @@ async function listed(step: Walk['step']): Promise<void> {
   await hang(painted('dusk'));
   await step('tasks-list-en', [
     ['tasks-en-in', () => fits() && /2 need attention/.test(words('.sectioned-page')) && hours()],
-    // When it runs next is read whole: what is cut short is the project after it.
-    ['tasks-en-said', () => all('[data-stand="needs"][data-schedule] small').every((one) => /^\w+ · Next: \w+ \d\d:\d\d · /.test(one.textContent ?? '') && ends(one, /\d\d:\d\d/))],
+    // When it runs next is read whole, a day by its name or by its date: what is cut short is the project after it.
+    ['tasks-en-said', () => all('[data-stand="needs"][data-schedule] small').every((one) => /^\w+ · Next: [\w-]+ \d\d:\d\d · /.test(one.textContent ?? '') && ends(one, /\d\d:\d\d/))],
     ['tasks-aligned', () => lined()],
   ]);
   setPrefs({ language: 'zh', theme: 'dark' });

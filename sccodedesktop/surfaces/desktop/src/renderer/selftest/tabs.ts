@@ -251,9 +251,10 @@ async function together(step: Walk['step'], plus: () => void): Promise<void> {
   const [w, a] = [of(web), of(api)];
   actions.close(...getState().tabs);
   for (const id of [w[0]!, a[0]!]) await actions.open(id);
-  const first = tabOf(a[0]!)!.getBoundingClientRect().left;
+  // Where it stands, not where it is seen on its way there.
+  const first = tabOf(a[0]!)!.offsetLeft;
   await actions.open(w[1]!);
-  const grew = tabOf(a[0]!)!.getBoundingClientRect().left > first;
+  const grew = tabOf(a[0]!)!.offsetLeft > first;
   await actions.open(a[1]!);
   const placed = [w[0], w[1], a[0], a[1]].join(' ');
   await step('tabs-together', [['tabs-by-project', () => grew && row() === placed], ['tabs-in-line', inLine]]);

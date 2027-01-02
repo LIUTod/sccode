@@ -51,7 +51,7 @@ function counting(): () => void {
   const { clearRect, stroke } = CanvasRenderingContext2D.prototype;
   Element.prototype.animate = function (this: HTMLElement, frames, how) {
     const own = typeof how === 'object' ? how : {};
-    if (own.pseudoElement === '::before' && this.matches('.limb')) now.grown.push(this.dataset['member'] ?? '');
+    if (this.matches('.limb-own')) now.grown.push(this.closest<HTMLElement>('.limb')?.dataset['member'] ?? '');
     if (this.matches('.limb-glow, .st-glow')) {
       const its = this.closest<HTMLElement>('.limb, .st-mate');
       if (its !== null) now.lit.push(its.dataset['member'] ?? its.querySelector('b')?.textContent ?? '');
@@ -109,8 +109,8 @@ function inkOf(token: string): string {
 const piecesOf = (): readonly { readonly name: string; readonly own: string; readonly down?: string }[] =>
   all('.crew .limb').map((limb) => ({
     name: limb.dataset['member'] ?? '',
-    own: getComputedStyle(limb, '::before').borderBottomColor,
-    ...(limb.nextElementSibling === null ? {} : { down: getComputedStyle(limb, '::after').borderLeftColor }),
+    own: getComputedStyle(limb.querySelector('.limb-own')!).stroke,
+    ...(limb.nextElementSibling === null ? {} : { down: getComputedStyle(limb.querySelector('.limb-down')!).stroke }),
   }));
 /** How strong the trunk is seen from under the head to the bend to the last member, point by point down the window: the least held against the most. */
 async function evenly(): Promise<number> {
@@ -245,7 +245,7 @@ export const walk: AreaWalk = {
       const asItEnds = following(() => (stateOf('页面') === 'done' ? limbOf('页面')!.getBoundingClientRect().height : undefined), () => !told);
       // How far each line has grown a moment later.
       await pause(120);
-      const grows = all('.crew .limb').map((one) => one.getAnimations({ subtree: true }).filter((its) => (its.effect as KeyframeEffect).pseudoElement === '::before' && its.effect!.getComputedTiming().progress !== 1).length);
+      const grows = all('.crew .limb').map((one) => one.querySelector('.limb-own')!.getAnimations().filter((its) => its.effect!.getComputedTiming().progress !== 1).length);
       const ink = document.querySelector<HTMLCanvasElement>('.crew-ink')!;
       await pause(250);
       const off = offColour(ink);
