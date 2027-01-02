@@ -215,7 +215,7 @@ export const walk: AreaWalk = {
     await until(() => present('.g-trial .g-turns'), 5000);
     await step('growth-ways', [
       ['growth-ways-lines', () => text('.g-trial .g-what').includes('先说结论，再说依据。') && text('.g-trial').includes('「以后先说结论，再说依据」')],
-      ['growth-ways-sofar', () => /验证开始后的 \d+ 轮中，撤销、停止或纠正 \d+ 次/.test(document.querySelector('.g-sides')?.getAttribute('aria-label') ?? '') && dots(0, '*') === 30 && bad(0) > 0 && dots(0, 'button') >= bad(0) && dots(1, 'button') >= bad(1) && document.querySelector<HTMLDetailsElement>('.g-how')?.open === false],
+      ['growth-ways-sofar', () => /验证开始后的 \d+ 轮中，返工 \d+ 次/.test(document.querySelector('.g-sides')?.getAttribute('aria-label') ?? '') && dots(0, '*') === 30 && bad(0) > 0 && dots(0, 'button') >= bad(0) && dots(1, 'button') >= bad(1) && document.querySelector<HTMLDetailsElement>('.g-how')?.open === false],
       ['growth-ways-numbers', () => document.querySelectorAll('.g-trial .g-numbers tbody tr').length === 2],
       ['ways-aligned', () => aligned('.panel')],
       ['ways-plain', () => plain('memory, ways')],
@@ -227,7 +227,7 @@ export const walk: AreaWalk = {
     const body = document.querySelector('.sectioned-page');
     body?.scrollTo({ top: body.scrollHeight });
     await step('growth-ways-whole', [
-      ['growth-ways-text', () => text('.way-list').includes('修改 3 个以上文件前') && !text('.way-list').includes('<!--') && /起保留\s*撤销、停止、纠正：每 30 轮 3 次 → 1 次/.test(text('.way-list'))],
+      ['growth-ways-text', () => text('.way-list').includes('修改 3 个以上文件前') && !text('.way-list').includes('<!--') && /起保留\s*返工：每 30 轮 3 次 → 1 次/.test(text('.way-list'))],
       ['growth-ways-coming', () => /纠正和决定满 \d+ 条后更新，现有 \d+ 条/.test(text('.g-next')) && document.querySelector('.g-next .switch')?.getAttribute('aria-checked') === 'true'],
       ['ways-aligned', () => aligned('.panel')],
     ]);
@@ -349,7 +349,7 @@ export const walk: AreaWalk = {
     await backTo(() => false);
     await step('growth-line', [
       ['growth-line-kinds', () => ['seed', 'skill', 'note', 'tidy', 'aside', 'schedule', 'began'].every((kind) => stepOf(kind) !== undefined)],
-      ['growth-line-kept', () => stepOf('seed', '验证后保留 · 撤销、停止、纠正：每 30 轮 3 次 → 1 次') !== undefined],
+      ['growth-line-kept', () => stepOf('seed', '验证后保留 · 返工：每 30 轮 3 次 → 1 次') !== undefined],
       ['growth-line-back', () => stepOf('seed', '验证后未保留，已改回')?.classList.contains('back') === true],
       ['growth-code', () => stepOf('note', 'GET /orders')?.querySelector('code.told') != null && !text('.g-line').includes('`')],
       ['growth-line-began', () => steps().at(-1)?.dataset['kind'] === 'began'],
@@ -358,7 +358,7 @@ export const walk: AreaWalk = {
     await step('growth-step', [
       ['growth-step-open', () => present('.g-detail .g-numbers') && document.querySelectorAll('.g-detail .g-against li').length === 6],
       ['growth-step-same', () => text('.g-detail .g-against').includes('写出改动的文件撤销再检查一遍撤销、停止（与上一轮算同一次）')],
-      ['growth-step-why', () => /验证到第 10 轮，撤销、停止或纠正已达 5 次.*提前改回/.test(text('.g-detail'))],
+      ['growth-step-why', () => /验证到第 10 轮，返工已达 5 次.*提前改回/.test(text('.g-detail'))],
     ]);
     await open(stepOf('skill', 'release-notes'));
     await step('growth-skill', [['growth-skill-diff', () => text('.g-detail .diff').includes('按新增、修复、变更分组')]]);

@@ -82,8 +82,8 @@ function soFar(before: NonNullable<TrialView['before']>, after: NonNullable<Tria
     after.turns === 0
       ? t('验证开始后还没有完成的对话。')
       : after.bad === 0
-        ? t('验证开始后的 {n} 轮中没有撤销、停止或纠正。', { n: after.turns })
-        : t('验证开始后的 {n} 轮中，撤销、停止或纠正 {bad} 次（{share}）。', { n: after.turns, bad: after.bad, share: percentOf(after) });
+        ? t('验证开始后的 {n} 轮中没有返工。', { n: after.turns })
+        : t('验证开始后的 {n} 轮中，返工 {bad} 次（{share}）。', { n: after.turns, bad: after.bad, share: percentOf(after) });
   const was = before.turns === 0 ? '' : t('验证前的 {n} 轮中 {bad} 次（{share}）。', { n: before.turns, bad: before.bad, share: percentOf(before) });
   return sentences(its, was);
 }
@@ -116,7 +116,7 @@ export function Sides({ trial }: { readonly trial: TrialView }) {
     <div className="g-sides" role="group" aria-label={soFar(before, after)}>
       <Side name={t('验证期间|side')} turns={sides.after} bad={after.bad} of={of} />
       {sides.before.length === 0 ? null : <Side name={t('验证前|side')} turns={sides.before} bad={before.bad} />}
-      <small>{sentences(t('红点表示被撤销、停止或纠正的一轮。'), most === undefined ? t('满 {of} 轮后保留。', { of }) : t('{of} 轮内达到 {most} 次则改回，否则保留。', { most, of }))}</small>
+      <small>{sentences(t('红点表示返工的一轮，即被撤销、停止或纠正。'), most === undefined ? t('满 {of} 轮后保留。', { of }) : t('{of} 轮内达到 {most} 次则改回，否则保留。', { most, of }))}</small>
     </div>
   );
 }

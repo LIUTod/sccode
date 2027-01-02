@@ -54,9 +54,9 @@ const CUT: Readonly<Record<NonNullable<LimbDetail['cut']>['by'], string>> = { pe
 export function cutWords({ by, at, code, turns = 0, bad = 0 }: NonNullable<LimbDetail['cut']>): string {
   const how =
     code === 'redone' ? t('重做以前的任务，结果变差，自动裁剪')
-    : code === 'worse' ? t('{n} 轮中，撤销、停止或纠正 {bad} 次，自动裁剪', { n: turns, bad })
+    : code === 'worse' ? t('{n} 轮中，返工 {bad} 次，自动裁剪', { n: turns, bad })
     : code === 'broke' ? t('脚本连续 {n} 轮未能运行，自动裁剪', { n: turns })
-    : code === 'trial' ? t('行为准则修改后的 {n} 轮中，撤销、停止或纠正 {bad} 次，已恢复原内容', { n: turns, bad })
+    : code === 'trial' ? t('行为准则修改后的 {n} 轮中，返工 {bad} 次，已恢复原内容', { n: turns, bad })
     : code === 'unreadable' ? t('技能文件无法使用')
     : code === 'replaced' ? t('已由其他条目取代')
     : code === 'removed' ? (by === 'agent' ? t('由 Agent 删除') : t('手动删除'))
@@ -88,7 +88,7 @@ const open = ({ without, with: its }: RedoneTask): boolean => its.length < 2 || 
 /** How it was proved and what came of it; for one that cannot be done again, how the work with it went. */
 export function proofWords(proof: LimbProof | undefined, state: LimbState): string | undefined {
   if (proof === undefined) return state === 'trying' ? t('尚无验证结果。') : undefined;
-  if (proof.how === 'work') return proof.turns === 0 ? t('尚未使用，没有验证结果。') : t('使用的 {n} 轮中，撤销、停止或纠正 {bad} 次。', { n: proof.turns, bad: proof.bad });
+  if (proof.how === 'work') return proof.turns === 0 ? t('尚未使用，没有验证结果。') : t('使用的 {n} 轮中，返工 {bad} 次。', { n: proof.turns, bad: proof.bad });
   const n = proof.tasks.length;
   if (proof.came === 'same' && n > 0 && proof.tasks.every(open)) return t('尚无结论：重做了 {n} 个以前的任务，次数不足。', { n });
   const came = proof.came === 'better' ? t('有改善：重做了 {n} 个以前的任务。', { n }) : proof.came === 'same' ? t('没有明显差别：重做了 {n} 个以前的任务。', { n }) : t('结果变差：重做了 {n} 个以前的任务。', { n });

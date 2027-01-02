@@ -216,7 +216,7 @@ export const words: Readonly<Record<string, string>> = {
   '添加服务': 'Add server',
   '添加技能': 'Add skill',
   '自动停用或恢复': 'Turned off or restored automatically',
-  '脚本连续出错，或使用后撤销、停止、纠正增多': 'Scripts failed repeatedly, or undos, stops and corrections increased with use',
+  '脚本连续出错，或使用后返工增多': 'Scripts failed repeatedly, or undos, stops and corrections increased with use',
   '用于所有项目': 'For all projects',
   '随项目保存，仅用于此项目': 'Kept with the project, for this project only',
   '位于 ~/.agents 和 ~/.claude，其他 Agent 也可使用': 'In ~/.agents and ~/.claude, for other agents as well',

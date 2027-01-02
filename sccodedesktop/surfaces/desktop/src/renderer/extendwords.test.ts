@@ -69,7 +69,7 @@ describe('a skill in a line', () => {
     expect(skillLine(skill({}))).toBe('根据提交记录整理版本说明');
     expect(skillLine(skill({ off: '2026-12-22' }))).toBe('已停用 · 根据提交记录整理版本说明');
     const harm = { id: 'a', at: '2026-12-22', skill: 'release-notes', used: { turns: 9, undone: 4, stopped: 0, corrected: 0, bad: 4 }, others: { turns: 40, undone: 2, stopped: 0, corrected: 0, bad: 2 }, against: [] };
-    expect(skillLine(skill({ aside: '2026-12-22', harm }))).toBe('已自动停用：使用该技能的 9 轮中，撤销、停止或纠正 4 次 · 根据提交记录整理版本说明');
+    expect(skillLine(skill({ aside: '2026-12-22', harm }))).toBe('已自动停用：使用该技能的 9 轮中，返工 4 次 · 根据提交记录整理版本说明');
     const broke = { ...harm, why: 'broke' as const, former: 'f00', against: [1, 2, 3].map((turn) => ({ session: 's', turn, why: ['broke' as const] })) };
     expect(skillLine(skill({ harm: broke }))).toBe('已恢复到之前的版本：脚本连续 3 轮出错 · 根据提交记录整理版本说明');
     const trial = { skill: 'release-notes', of: 8, used: { ...harm.used, turns: 2 }, others: harm.others, broke: 0, against: [] };

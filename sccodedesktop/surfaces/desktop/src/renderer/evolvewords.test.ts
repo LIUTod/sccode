@@ -52,7 +52,7 @@ describe('what stands behind it', () => {
     const once = (without: number, its: number): LimbProof => ({ how: 'redone', came: 'same', at: '2020-12-24T04:00:00Z', tasks: [{ session: 's', turn: 1, words: 'a', came: 'same', without: Array.from({ length: without }, () => run(8)), with: Array.from({ length: its }, () => run(5)) }] });
     expect([proofWords(once(1, 1), 'trying'), proofWords(once(2, 1), 'trying')]).toEqual(Array(2).fill('尚无结论：重做了 1 个以前的任务，次数不足。'));
     expect(proofWords(once(2, 2), 'trying')).toBe('没有明显差别：重做了 1 个以前的任务。测试全部通过。');
-    expect(proofWords({ how: 'work', turns: 12, bad: 1 }, 'on')).toBe('使用的 12 轮中，撤销、停止或纠正 1 次。');
+    expect(proofWords({ how: 'work', turns: 12, bad: 1 }, 'on')).toBe('使用的 12 轮中，返工 1 次。');
     expect(proofWords({ how: 'work', turns: 0, bad: 0 }, 'trying')).toBe('尚未使用，没有验证结果。');
     expect([proofWords(undefined, 'trying'), proofWords(undefined, 'on')]).toEqual(['尚无验证结果。', undefined]);
   });
@@ -76,9 +76,9 @@ describe('what stands behind it', () => {
     const said = (more: Partial<Parameters<typeof cutWords>[0]>): string => cutWords({ by: 'ruler', at: '2020-12-24T04:00:00Z', ...more });
     expect([said({ code: 'redone' }), said({ code: 'worse', turns: 5, bad: 3 }), said({ code: 'broke', turns: 3 }), said({ code: 'trial', turns: 20, bad: 6 }), said({ code: 'unreadable' }), said({ code: 'replaced' }), said({ by: 'agent', code: 'removed' }), said({ by: 'person', code: 'removed' }), said({ by: 'agent', code: 'said' })]).toEqual([
       '重做以前的任务，结果变差，自动裁剪 · 2020-12-24',
-      '5 轮中，撤销、停止或纠正 3 次，自动裁剪 · 2020-12-24',
+      '5 轮中，返工 3 次，自动裁剪 · 2020-12-24',
       '脚本连续 3 轮未能运行，自动裁剪 · 2020-12-24',
-      '行为准则修改后的 20 轮中，撤销、停止或纠正 6 次，已恢复原内容 · 2020-12-24',
+      '行为准则修改后的 20 轮中，返工 6 次，已恢复原内容 · 2020-12-24',
       '技能文件无法使用 · 2020-12-24',
       '已由其他条目取代 · 2020-12-24',
       '由 Agent 删除 · 2020-12-24',

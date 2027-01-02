@@ -37,7 +37,7 @@ export const asideTitle = ({ skill, former }: Pick<AsideView, 'skill' | 'former'
 
 /** What was held against a skill of the agent's when it was taken out of use. */
 export const harmWords = ({ why, used, against }: Pick<AsideView, 'why' | 'used' | 'against'>): string =>
-  why === 'broke' ? t('脚本连续 {n} 轮出错', { n: against.length }) : why === 'redone' ? t('重做之前的任务时，使用该技能的结果更差') : t('使用该技能的 {n} 轮中，撤销、停止或纠正 {bad} 次', { n: used.turns, bad: used.bad });
+  why === 'broke' ? t('脚本连续 {n} 轮出错', { n: against.length }) : why === 'redone' ? t('重做之前的任务时，使用该技能的结果更差') : t('使用该技能的 {n} 轮中，返工 {bad} 次', { n: used.turns, bad: used.bad });
 
 /** Where a skill of the agent's stands; undefined once it was used often enough and nothing is wrong. */
 export function trialWords({ used, of, broke }: Pick<SkillTrialView, 'used' | 'of' | 'broke'>): string | undefined {
@@ -161,14 +161,14 @@ export function endedWords({ ended, before, after, of }: Pick<TrialView, 'ended'
   if (ended.by === 'person') return n === 0 ? t('尚未使用即手动改回。') : t('验证到第 {n} 轮时手动改回。', { n });
   const was = before === undefined || before.turns === 0 ? t('验证前没有可比较的对话') : t('验证前 {n} 轮 {bad} 次', { n: before.turns, bad: before.bad });
   const words = { n, bad: after.bad, was };
-  if (ended.to === 'kept') return t('验证 {n} 轮，撤销、停止或纠正 {bad} 次（{was}），已保留。', words);
-  return n < of ? t('验证到第 {n} 轮，撤销、停止或纠正已达 {bad} 次（{was}），次数过多，提前改回。', words) : t('验证 {n} 轮，撤销、停止或纠正 {bad} 次（{was}），次数过多，已改回。', words);
+  if (ended.to === 'kept') return t('验证 {n} 轮，返工 {bad} 次（{was}），已保留。', words);
+  return n < of ? t('验证到第 {n} 轮，返工已达 {bad} 次（{was}），次数过多，提前改回。', words) : t('验证 {n} 轮，返工 {bad} 次（{was}），次数过多，已改回。', words);
 }
 
 /** What came of it: how many turns were undone, stopped or corrected before, and how many since. */
 export const effectOf = (before: { readonly bad: number; readonly turns: number }, after: { readonly bad: number; readonly turns: number }): string =>
   before.turns === after.turns
-    ? t('撤销、停止、纠正：每 {n} 轮 {before} 次 → {after} 次', { n: after.turns, before: before.bad, after: after.bad })
-    : t('撤销、停止、纠正的比例：{before} → {after}', { before: percentOf(before), after: percentOf(after) });
+    ? t('返工：每 {n} 轮 {before} 次 → {after} 次', { n: after.turns, before: before.bad, after: after.bad })
+    : t('返工的比例：{before} → {after}', { before: percentOf(before), after: percentOf(after) });
 export const percentOf = (count: { readonly bad: number; readonly turns: number }): string => `${String(count.turns === 0 ? 0 : Math.round((count.bad / count.turns) * 100))}%`;
 export const costWords = (spent: number): string => t('更新用量 {n} token', { n: tokens(spent) });

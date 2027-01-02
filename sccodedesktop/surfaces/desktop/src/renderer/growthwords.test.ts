@@ -48,8 +48,8 @@ describe('how it grows, in words', () => {
   it('how a trial ended and why, in turns; ended early when it is clear already', () => {
     const count = (turns: number, bad: number) => ({ turns, bad, undone: 0, stopped: bad, corrected: 0 });
     const ended = (to: 'kept' | 'back' | 'person', by: 'ruler' | 'person') => ({ at: '', to, by });
-    expect(endedWords({ ended: ended('kept', 'ruler'), before: count(30, 2), after: count(30, 1), of: 30 })).toBe('验证 30 轮，撤销、停止或纠正 1 次（验证前 30 轮 2 次），已保留。');
-    expect(endedWords({ ended: ended('back', 'ruler'), before: count(30, 0), after: count(10, 5), of: 30 })).toBe('验证到第 10 轮，撤销、停止或纠正已达 5 次（验证前 30 轮 0 次），次数过多，提前改回。');
+    expect(endedWords({ ended: ended('kept', 'ruler'), before: count(30, 2), after: count(30, 1), of: 30 })).toBe('验证 30 轮，返工 1 次（验证前 30 轮 2 次），已保留。');
+    expect(endedWords({ ended: ended('back', 'ruler'), before: count(30, 0), after: count(10, 5), of: 30 })).toBe('验证到第 10 轮，返工已达 5 次（验证前 30 轮 0 次），次数过多，提前改回。');
     expect(endedWords({ ended: ended('back', 'ruler'), before: count(0, 0), after: count(30, 3), of: 30 })).toContain('（验证前没有可比较的对话），次数过多，已改回。');
     expect(endedWords({ ended: ended('back', 'person'), before: count(30, 0), after: count(3, 1), of: 30 })).toBe('验证到第 3 轮时手动改回。');
     expect(endedWords({ ended: ended('person', 'person'), before: count(30, 0), after: count(4, 0), of: 30 })).toContain('使用修改后的内容');
@@ -94,8 +94,8 @@ describe('the way of working, line by line', () => {
     const from = { id: 't', at: '2025-03-01T10:00:00Z', by: 'program' as const, began: 'again' as const, words: [], of: 30 };
     expect(lineWords({ at: 0, text: '- a' })).toEqual([]);
     expect(lineWords({ at: 0, text: '- a', from })).toEqual([]);
-    expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'kept', by: 'ruler' }, before: count(3), after: count(1) } })).toEqual([expect.stringMatching(/ 起保留$/), '撤销、停止、纠正：每 30 轮 3 次 → 1 次']);
-    expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'kept', by: 'ruler' }, before: count(3), after: count(1, 5) } })[1]).toBe('撤销、停止、纠正的比例：10% → 20%');
+    expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'kept', by: 'ruler' }, before: count(3), after: count(1) } })).toEqual([expect.stringMatching(/ 起保留$/), '返工：每 30 轮 3 次 → 1 次']);
+    expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'kept', by: 'ruler' }, before: count(3), after: count(1, 5) } })[1]).toBe('返工的比例：10% → 20%');
     // Ended by a change of the person's: it stands, and nothing was found out about it.
     expect(lineWords({ at: 0, text: '- a', from: { ...from, ended: { at: '2025-03-09T10:00:00Z', to: 'person', by: 'person' }, before: count(3), after: count(1, 5) } })).toEqual([expect.stringMatching(/ 提前结束验证，没有比较结果$/)]);
   });

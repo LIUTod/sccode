@@ -68,7 +68,7 @@ function Trial({ trial }: { readonly trial: TrialView }) {
         {trial.before === undefined || trial.after === undefined ? null : <Numbers before={trial.before} after={trial.after} names={[t('验证前'), t('验证中')]} />}
         <Against against={trial.against} />
         <p className="muted small">
-          {t('与验证前的 {of} 轮比较：撤销、停止和纠正平均每 10 轮多出 1 次以上则改回，否则保留。', { of: trial.of })}
+          {t('与验证前的 {of} 轮比较：返工平均每 10 轮多出 1 次以上则改回，否则保留。', { of: trial.of })}
           {trial.tokens === undefined ? '' : costWords(trial.tokens)}
         </p>
       </details>
