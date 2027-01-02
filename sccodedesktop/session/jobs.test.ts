@@ -319,6 +319,17 @@ describe('background jobs', () => {
     expect(JSON.stringify(requests[2]!.messages.at(-1))).toContain('Background job c1.1 ended');
   });
 
+  it('a wait is not let go of when a turn has waited as long as it does for any other command', async () => {
+    const { session } = setup([
+      () => shell({ command: 'sleep 2.5; echo built', background: true }),
+      () => shell({ command: `sccode call jobs.wait '{"id":"c1.1"}'` }),
+      () => said('Built.'),
+    ], { defaultTimeout: 1, frontMs: 1000 });
+    await session.send('Build it.');
+    expect(resultOf(session.lines(), 'c1.2')).toMatch(/^Job c1\.1 has ended, as told next\.$/);
+    expect(session.jobList()).toHaveLength(1);
+  });
+
   it('a wait comes to an end before the job does: its time has passed, or the person has said something', async () => {
     const { session } = setup([
       () => shell({ command: 'echo up; sleep 30', background: true }),
@@ -331,7 +342,7 @@ describe('background jobs', () => {
     const ended = resultOf(session.lines(), 'c1.2');
     expect(ended).toMatch(/Job c1\.1 is still running after \d+ s\. The last it printed:\nup/);
     expect(ended).toContain('There is no job c9.9 in this session.');
-    expect(ended).toContain('Not waited: timeout is in seconds, 110 at most.');
+    expect(ended).toContain('Not waited: timeout is in seconds, 600 at most.');
     const spoke = performance.now();
     void session.send('Leave it, tell me how it stands.');
     await turn;

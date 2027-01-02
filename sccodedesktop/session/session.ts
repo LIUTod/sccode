@@ -999,7 +999,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const front: Front = { ms: setup.frontMs ?? FRONT_MS, over: () => steps.timeUp() };
   const onIts = far === undefined ? undefined : { machine: far.machine, folder: far.folder };
   const shell = shellHand({ lock, project, files: folder.files, ...env, shell: shellPath, ...(onIts === undefined ? {} : { far: onIts }), library: () => library, front, ...(setup.defaultTimeout === undefined ? {} : { defaultTimeout: setup.defaultTimeout }) });
-  libraryHands.push(...jobHands(shell.jobs, () => heard.length > 0));
+  libraryHands.push(...jobHands(shell.jobs, () => heard.length > 0, () => {
+    const held = callsOf(insideOf.getStore()).flatMap((call) => [shell.hold(call), python.hold(call)]);
+    return () => held.forEach((goOn) => goOn());
+  }));
   /** The commands the person runs themselves. */
   const ownRuns = openOwnRuns({ project, files: folder.files, shell: shellPath, ...env, ...(onIts === undefined ? {} : { far: onIts }), way, lines: () => writer.lines(), write: (fact) => void write(fact), owed: (fact) => (owed.push({ ...fact, at: now().toISOString() }), missing(refused)), heard: (id, text) => emit({ kind: 'live', event: { kind: 'progress', call: id, text } }) });
   // The browser (this computer's Chrome): pages of this session's own, its profile in the home so sign-ins stay. A

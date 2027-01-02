@@ -29,8 +29,8 @@ const TAIL_CHARACTERS = 2_000;
 const TELL_MS = 250;
 /** How far apart the system's word on when a process started and ours may be, for it to be the same process. */
 const SAME_PROCESS_MS = 10_000;
-/** How long one call waits for a job at most (s): less than a turn waits for the command it is made from (`FRONT_MS`), so that it comes back itself. */
-const MOST_WAIT_S = 110;
+/** How long one call waits for a job at most (s). The command it is made from is waited for as long: its clocks stand still meanwhile. */
+const MOST_WAIT_S = 600;
 /** How long the model's own stop waits for the end (ms). */
 const STOP_MS = 5_000;
 /** How much of what it has printed so far a wait that ended first tells. */
@@ -457,8 +457,11 @@ const idOf = (raw: unknown): string | undefined => {
   return typeof id === 'string' && id !== '' ? id : undefined;
 };
 
-/** The jobs in the library: `jobs.list`, `jobs.wait` and `jobs.stop`. `spoken`: whether the person has said something the model has not heard. */
-export function jobHands(jobs: Jobs, spoken: () => boolean = () => false): Hand[] {
+/**
+ * The jobs in the library: `jobs.list`, `jobs.wait` and `jobs.stop`. `spoken`: whether the person has said something the
+ * model has not heard. `hold`: the clocks of the command a wait is made from stand still until what it returns is called.
+ */
+export function jobHands(jobs: Jobs, spoken: () => boolean = () => false, hold: () => () => void = () => () => undefined): Hand[] {
   const none = (id: string): HandResult => ({ ok: false, text: `There is no job ${id} in this session.` });
   const list: Hand = {
     name: 'jobs.list',
@@ -521,7 +524,8 @@ export function jobHands(jobs: Jobs, spoken: () => boolean = () => false): Hand[
       const before = now();
       if (before === undefined) return none(id);
       if (before.ended !== undefined) return { ok: true, text: `Job ${id} had already ended: ${endOf(before).replace(/^was /, '')}.` };
-      const came = spoken() ? 'heeded' : await jobs.waitFor(id, Math.max(0.1, most) * 1000, ctx.signal);
+      const goOn = hold();
+      const came = await (spoken() ? Promise.resolve('heeded' as const) : jobs.waitFor(id, Math.max(0.1, most) * 1000, ctx.signal)).finally(goOn);
       if (came === 'ended') return { ok: true, text: `Job ${id} has ended, as told next.` };
       if (came === 'stopped') return { ok: false, text: 'Stopped waiting.' };
       const job = now()!;
