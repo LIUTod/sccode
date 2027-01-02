@@ -64,9 +64,9 @@ const looks = (text = ''): Answer => ({ said: text === '' ? [] : [{ type: 'text'
 const notes = (session: Session): string[] => session.lines().flatMap((line) => (line.kind === 'forgot' ? [line.note] : []));
 
 describe('when a handoff is asked for', () => {
-  it('at four fifths of a window, of a large one later: with 32,768 tokens left; of a very large one at 300,000', () => {
+  it('at four fifths of a window, of a large one later: with 32,768 tokens left, or a tenth', () => {
     expect([32_000, 128_000, 163_840].map(roomIn)).toEqual([25_600, 102_400, 131_072]);
-    expect([200_000, 256_000, 1_000_000].map(roomIn)).toEqual([167_232, 223_232, 300_000]);
+    expect([200_000, 256_000, 1_000_000].map(roomIn)).toEqual([167_232, 223_232, 900_000]);
   });
   it('a conversation in a window of 200,000 goes on past four fifths of it, and is not let grow to its end', async () => {
     const at: number[] = [];

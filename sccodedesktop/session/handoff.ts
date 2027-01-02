@@ -13,13 +13,8 @@ import { ASK_SKIPPED } from './words.ts';
 
 /** Before the next question once so much of the window is used: never earlier than at this share of it, never later than at that, and in between so that there is room left to go on in. */
 const [EARLIEST, LATEST, LEFT] = [0.8, 0.9, 32_768];
-/**
- * And at so many tokens in a window however large: every step sends them all again. The first word of a step came 0.7 s
- * later for each 100,000 tokens before it, all of them from the service's cache; with 430,000 that were not, after 19 s.
- */
-export const MOST_AT_WORK = 300_000;
 /** The tokens at which the model is asked for a handoff. */
-export const roomIn = (window: number): number => Math.round(Math.min(MOST_AT_WORK, Math.max(window * EARLIEST, Math.min(window * LATEST, window - LEFT))));
+export const roomIn = (window: number): number => Math.round(Math.max(window * EARLIEST, Math.min(window * LATEST, window - LEFT)));
 
 const NEARLY_FULL =
   'Your working memory is nearly full. Write a handoff for yourself to carry on from: what the person asked, what was decided, what you have done and found, what did not work, what is left, and anything you would need to know. Answer with the handoff only, without calling tools. ';

@@ -3,7 +3,7 @@
 import type { Line, Message } from '@sccode/home/format';
 import { describe, expect, it } from 'vitest';
 
-import { allSaid, carried, forSmaller, HANDOFF, HANDOFF_ASKED, HANDOFF_SMALLER, handoffRequest, keptFrom, retold, roomIn, SAID_TOKENS, unanswered } from './handoff.ts';
+import { allSaid, carried, forSmaller, HANDOFF, HANDOFF_ASKED, HANDOFF_SMALLER, handoffRequest, keptFrom, retold, SAID_TOKENS, unanswered } from './handoff.ts';
 import { roughTokens } from './tokens.ts';
 import { ASK_SKIPPED } from './words.ts';
 
@@ -125,10 +125,6 @@ describe('what goes on beside a handoff', () => {
     expect(carried(record, 99)).toMatch(/word for word:\n2026-11-03\n\[turn 1\] Use tabs\.\n\n\[turn 3\] No, spaces\.\n\n2026-12-30\n\[turn 4\] 長+/);
     expect(allSaid(record)).toBe(`2026-11-03\n[turn 1] Use tabs.\n\n[turn 3] No, spaces.\n\n2026-12-30\n[turn 4] ${'長'.repeat(9_000)}\n\n2026-12-31\n[turn 5] Now.\n`);
     expect(allSaid(lines(said('app', 'x')))).toBe('');
-  });
-
-  it('a handoff is asked for while there is room left to go on in, and in a very large window long before it is full', () => {
-    expect([32_000, 200_000, 400_000, 1_048_576].map(roomIn)).toEqual([25_600, 167_232, 300_000, 300_000]);
   });
 
   it('the steps last shown while some are left; long words by their start, saying so', () => {
