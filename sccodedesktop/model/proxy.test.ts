@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { failureKind, wordsOf } from './failures.ts';
-import { systemProxies, unusableProxy, useEnvironmentProxy, useSystemProxy, wayOf, type Dispatcher } from './proxy.ts';
+import { KEPT_MS, keepConnections, leaveKept, systemProxies, unusableProxy, useEnvironmentProxy, useSystemProxy, wayOf, type Dispatcher } from './proxy.ts';
 import { APIConnectionError } from './wire/errors.ts';
 
 describe('the environment\'s proxy', () => {
@@ -81,5 +81,42 @@ describe('the system\'s proxy', () => {
     expect(wordsOf(lost)).toContain('the system\'s proxy is SOCKS (socks5://127.0.0.1:1080), which sccode cannot use');
     // One it had reached and that broke later is not of it.
     expect(failureKind(lost, true, {})).toBe('unreachable');
+  });
+});
+
+describe('connections nothing goes over', () => {
+  const GLOBAL = Symbol.for('undici.globalDispatcher.1');
+  const now = (): object | undefined => (globalThis as unknown as Record<symbol, object | undefined>)[GLOBAL];
+  /** What the agent was made with, as it holds it itself. */
+  const keeps = (agent: object): unknown => {
+    for (const one of Object.getOwnPropertySymbols(agent)) {
+      const held = (agent as Record<symbol, unknown>)[one];
+      if (typeof held === 'object' && held !== null && 'keepAliveTimeout' in held) return (held as { keepAliveTimeout: unknown }).keepAliveTimeout;
+    }
+    return undefined;
+  };
+
+  it('are kept for most of a minute, directly and through a proxy, and left after a sleep', () => {
+    void new Headers();
+    const own = now();
+    try {
+      keepConnections();
+      const kept = now()!;
+      expect(kept).not.toBe(own);
+      expect(kept.constructor).toBe(own!.constructor);
+      expect(keeps(kept)).toBe(KEPT_MS);
+      leaveKept();
+      expect(now()).not.toBe(kept);
+      expect(keeps(now()!)).toBe(KEPT_MS);
+      // While the system's proxy is in use, and once it is not.
+      useSystemProxy({ '*': 'PROXY 127.0.0.1:7890' });
+      const last = now();
+      leaveKept();
+      expect(now()).toBe(last);
+      useSystemProxy({});
+      expect(keeps(now()!)).toBe(KEPT_MS);
+    } finally {
+      (globalThis as unknown as Record<symbol, object | undefined>)[GLOBAL] = own;
+    }
   });
 });

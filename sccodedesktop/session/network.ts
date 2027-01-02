@@ -5,12 +5,13 @@
 
 import { personsEnvironment } from '@sccode/hands/shell';
 import { useOwnCertificates } from '@sccode/model/certificates';
-import { useEnvironmentProxy } from '@sccode/model/proxy';
+import { keepConnections, useEnvironmentProxy } from '@sccode/model/proxy';
 import { reachFar } from '@sccode/model/reaching';
 import { keepKeysAtTheirSite } from '@sccode/model/redirects';
 
 export function useThisNetwork({ env = process.env, said }: { readonly env?: NodeJS.ProcessEnv; readonly said?: (line: string) => void } = {}): void {
   useEnvironmentProxy(env);
+  keepConnections();
   reachFar();
   keepKeysAtTheirSite();
   useOwnCertificates({ environment: () => personsEnvironment(), ...(said === undefined ? {} : { said }) });

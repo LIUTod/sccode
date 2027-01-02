@@ -61,12 +61,58 @@ export interface Dispatcher {
 const GLOBAL = Symbol.for('undici.globalDispatcher.1');
 const global = globalThis as unknown as Record<symbol, Dispatcher | undefined>;
 
+/**
+ * How long a connection nothing goes over is kept. Node leaves one after 4 s: after each longer command, and each
+ * pause of the person's, the next question first made a new one, which through a proxy or to a service far away takes
+ * more than a second. Less than the minute after which many servers close theirs.
+ */
+export const KEPT_MS = 55_000;
+
+/** The same kind of agent as Node's own, keeping its connections; Node's own where it cannot be made. */
+function keeping(own: Dispatcher | undefined, more: Readonly<Record<string, unknown>> = {}): Dispatcher | undefined {
+  try {
+    return own === undefined ? undefined : new (own.constructor as new (options: object) => Dispatcher)({ ...more, keepAliveTimeout: KEPT_MS });
+  } catch {
+    return own;
+  }
+}
+
 /** Node's own agent for a proxy: it is set for all requests and taken off again at once. */
 function fromNodeFor(url: string): Dispatcher | undefined {
   const restore = fromNode?.({ HTTPS_PROXY: url, HTTP_PROXY: url }) as (() => void) | undefined;
   const agent = global[GLOBAL];
   restore?.();
-  return agent;
+  return keeping(agent, { httpProxy: url, httpsProxy: url, noProxy: '' });
+}
+
+/** What has gone over the network since is asked anew: every connection kept from before is left. */
+let fresh: (() => void) | undefined;
+/** The computer slept, or its network is another: connections from before may be dead without a word of it. */
+export const leaveKept = (): void => fresh?.();
+
+/** From here on connections are kept. Called once, after the environment's proxy is set. */
+export function keepConnections(): void {
+  // Node makes its agent once anything of fetch is used.
+  void new Headers();
+  const own = global[GLOBAL];
+  const set = (): void => {
+    const before = plain === undefined ? global[GLOBAL] : plain.dispatcher;
+    const kept = keeping(own);
+    if (kept === undefined || kept === own) return;
+    if (plain === undefined) global[GLOBAL] = kept;
+    else plain = { dispatcher: kept };
+    if (before !== own) void before?.close?.().catch(() => undefined);
+  };
+  set();
+  fresh = () => {
+    set();
+    for (const [url, agent] of agents) {
+      const next = fromNodeFor(url);
+      if (next === undefined) continue;
+      agents.set(url, next);
+      void agent.close?.().catch(() => undefined);
+    }
+  };
 }
 
 let ways = new Map<string, Way>();
@@ -104,11 +150,10 @@ export function useSystemProxy(said: Ways, agentFor: (url: string) => Dispatcher
     return;
   }
   plain ??= { dispatcher: global[GLOBAL] };
-  const otherwise = direct ?? plain.dispatcher;
   global[GLOBAL] = {
     dispatch(options, handler) {
       const { proxy } = options.origin === undefined ? {} : wayTo(String(options.origin));
-      return (agents.get(proxy ?? '') ?? otherwise!).dispatch(options, handler);
+      return (agents.get(proxy ?? '') ?? direct ?? plain!.dispatcher!).dispatch(options, handler);
     },
   };
 }

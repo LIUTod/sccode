@@ -30,6 +30,7 @@ import { lastTidy, notesHash, tidyDue, tidyNotes } from './tidy.ts';
 import { counting } from './tokens.ts';
 import { notesIn, repeatedCorrections } from '@sccode/ruler/memory';
 import { CATALOG_URL, connect, noteSystemResume, takesPictures } from '@sccode/model';
+import { leaveKept } from '@sccode/model/proxy';
 import { otherWay, systemProxies, unusableProxy, wayTo } from '@sccode/model/proxy';
 
 import { THINKING, type Asked, type Attachment, type Carried, type ComputerView, type GivenAnswer, type MemoryView, type Notice, type Request, type Response, type SessionSummary, type SettingsView, type Thinking, type UsageView, type WordsSoFar } from './protocol.ts';
@@ -1302,6 +1303,7 @@ export function openHost(setup: HostSetup, sendOut: (notice: Notice) => void): H
     if (until !== undefined) {
       settled = until;
       noteSystemResume();
+      leaveKept();
       for (const area of areas) area.woke?.();
     }
     if (real >= settled) {
