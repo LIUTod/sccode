@@ -141,7 +141,21 @@ export const walk: AreaWalk = {
       ]);
       tip('tests')?.click();
       await until(() => present('.ev-detail dl'), 3000);
+      // Where the two do not fit on one row, the session, its turn and the day go under the words as one piece: no date is broken in its middle.
+      const whole = ((): boolean => {
+        const one = document.querySelector<HTMLElement>('.ev-from');
+        const where = one?.querySelector('small');
+        if (one == null || where == null) return false;
+        one.style.width = '420px';
+        const words = document.createRange();
+        words.selectNodeContents(where);
+        const rows = [...words.getClientRects()];
+        const said = new Set(rows.map(({ top }) => Math.round(top))).size === 1 && Math.abs(rows[0]!.left - one.getBoundingClientRect().left) < 1;
+        one.style.width = '';
+        return said;
+      })();
       await step('evolve-open', [
+        ['open-from-whole', () => whole],
         ['open-from', () => all('.ev-from').length === 2 && /修复购物车合计 · 第 1 轮 · /.test(all('.ev-from')[1]?.textContent ?? '')],
         ['open-proof', () => all('.ev-runs tbody tr').map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent).join(' → ')).join() === '8 步 → 4 步,9 步，测试未通过 → 4 步,3 步 → 3 步'],
         look('tree-aligned'),

@@ -42,7 +42,9 @@ function Source({ source }: { readonly source: LimbSource }) {
   const where = placeWords(source);
   const said = (
     <>
-      <Told text={words} />
+      <span>
+        <Told text={words} />
+      </span>
       {where === '' ? null : <small>{where}</small>}
     </>
   );
