@@ -154,14 +154,24 @@ describe('the agent proposes', () => {
 
   it('sccode\'s own lines, which come before the seed in every session, are not put into it a second time, whoever drafts it; what the seed is now is said', async () => {
     const { home, history, now, hand } = setup();
+    const [first, rule] = [FLOOR.split('\n')[0]!, FLOOR.split('\n').find((row) => row.startsWith('- '))!];
     writeFileSync(home.seed, APP_SEED);
-    expect((await hand.run({ text: `${FLOOR}\n- Answer in one line.`, why: 'say it more briefly' }, ctx)).text).toBe('Not changed: "You are sccode: an agent working on this person\'s computer, in their projects, with them." is one of sccode\'s own lines, told before the seed and not part of it. The seed is empty now.');
+    expect((await hand.run({ text: `${FLOOR}\n- Answer in one line.`, why: 'say it more briefly' }, ctx)).text).toBe(`Not changed: "${first}" is one of sccode's own lines, told before the seed and not part of it. The seed is empty now.`);
+    expect(first).toMatch(/^You are sccode, /);
     expect(readFileSync(home.seed, 'utf8')).toBe(APP_SEED);
     writeFileSync(home.seed, 'Old seed.\n');
-    expect(await beginTrial({ home, history, now }, `Old seed.\n${FLOOR.split('\n')[2]!}\n`, { by: 'program', began: 'again', why: 'said twice' })).toMatch(/^"- The person decides\..*" is one of sccode's own lines, told before the seed and not part of it$/);
+    expect(await beginTrial({ home, history, now }, `Old seed.\n${rule}\n`, { by: 'program', began: 'again', why: 'said twice' })).toMatch(/^"- The person decides what is wanted\..*" is one of sccode's own lines, told before the seed and not part of it$/);
     // One the person put there by hand is theirs: a change beside it goes on.
-    writeFileSync(home.seed, `${FLOOR.split('\n')[2]!}\n`);
-    expect((await hand.run({ text: `${FLOOR.split('\n')[2]!}\nAnswer in one line.`, why: 'say it more briefly' }, ctx)).ok).toBe(true);
+    writeFileSync(home.seed, `${rule}\n`);
+    expect((await hand.run({ text: `${rule}\nAnswer in one line.`, why: 'say it more briefly' }, ctx)).ok).toBe(true);
+  });
+
+  it('a heading is no line of sccode\'s own: a seed headed with the same words as a part of the floor goes on trial', async () => {
+    const { home, hand } = setup();
+    const headings = FLOOR.split('\n').filter((row) => row.startsWith('# '));
+    expect(headings.length).toBeGreaterThan(0);
+    expect((await hand.run({ text: `Old seed.\n${headings.join('\n')}\n- Answer in one line.`, why: 'say it more briefly' }, ctx)).ok).toBe(true);
+    expect(readFileSync(home.seed, 'utf8')).toContain(headings[0]!);
   });
 });
 

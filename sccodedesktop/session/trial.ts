@@ -52,8 +52,8 @@ export interface Trial {
   readonly why: string;
 }
 
-/** The program's own lines: told before the seed, the same in every home. */
-const FIXED: ReadonlySet<string> = new Set(FLOOR.split('\n').filter((row) => row !== ''));
+/** The program's own lines: told before the seed, the same in every home. Not its headings: a seed may be headed with the same words. */
+const FIXED: ReadonlySet<string> = new Set(FLOOR.split('\n').filter((row) => row !== '' && !row.startsWith('# ')));
 
 export const seedHash = (text: string): string => createHash('sha256').update(text).digest('hex');
 export const seedNow = (home: Home): string => (existsSync(home.seed) ? readFileSync(home.seed, 'utf8') : '');

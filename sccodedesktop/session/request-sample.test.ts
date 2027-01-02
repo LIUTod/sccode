@@ -157,7 +157,8 @@ function differs(first: string, other: string): string {
   return [size, ...parts].join('\n');
 }
 
-const MOST_BYTES = 16_384;
+/** 16,384 until the floor was written anew: raised by what that took as it is sent, 2,117 bytes, and by nothing for any other part. */
+const MOST_BYTES = 18_501;
 it('the whole request of a first turn, on each system and for a member, is as it stands in the sample', async () => {
   const first = written(await requestOn(MACOS));
   const others: string[] = [];
