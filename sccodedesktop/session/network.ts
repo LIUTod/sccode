@@ -10,8 +10,7 @@ import { reachFar } from '@sccode/model/reaching';
 import { keepKeysAtTheirSite } from '@sccode/model/redirects';
 
 export function useThisNetwork({ env = process.env, said }: { readonly env?: NodeJS.ProcessEnv; readonly said?: (line: string) => void } = {}): void {
-  useEnvironmentProxy(env);
-  keepConnections();
+  keepConnections(useEnvironmentProxy(env) ? env : undefined);
   reachFar();
   keepKeysAtTheirSite();
   useOwnCertificates({ environment: () => personsEnvironment(), ...(said === undefined ? {} : { said }) });

@@ -10,6 +10,7 @@
  */
 
 import * as http from 'node:http';
+import { networkInterfaces } from 'node:os';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -90,14 +91,32 @@ let fresh: (() => void) | undefined;
 /** The computer slept, or its network is another: connections from before may be dead without a word of it. */
 export const leaveKept = (): void => fresh?.();
 
-/** From here on connections are kept. Called once, after the environment's proxy is set. */
-export function keepConnections(): void {
+/** The addresses this computer has on its networks. */
+function ownAddresses(): string {
+  try {
+    return Object.values(networkInterfaces()).flatMap((all) => (all ?? []).filter((one) => !one.internal).map((one) => one.address)).sort().join(' ');
+  } catch {
+    return '';
+  }
+}
+let had: string | undefined;
+/** Before each question: on another network than at the last one, it goes over new connections. */
+export function onThisNetwork(addresses: () => string = ownAddresses): void {
+  const now = addresses();
+  if (had !== undefined && had !== now) leaveKept();
+  had = now;
+}
+
+/** From here on connections are kept. Called once, after the environment's proxy is set: `through`, the environment that one is from. */
+export function keepConnections(through: Env = {}): void {
+  const named = (name: string): string | undefined => through[name] ?? through[name.toUpperCase()];
+  const proxies = Object.fromEntries([['httpProxy', named('http_proxy')], ['httpsProxy', named('https_proxy')], ['noProxy', named('no_proxy')]].filter(([, value]) => value !== undefined));
   // Node makes its agent once anything of fetch is used.
   void new Headers();
   const own = global[GLOBAL];
   const set = (): void => {
     const before = plain === undefined ? global[GLOBAL] : plain.dispatcher;
-    const kept = keeping(own);
+    const kept = keeping(own, proxies);
     if (kept === undefined || kept === own) return;
     if (plain === undefined) global[GLOBAL] = kept;
     else plain = { dispatcher: kept };
@@ -153,7 +172,8 @@ export function useSystemProxy(said: Ways, agentFor: (url: string) => Dispatcher
   global[GLOBAL] = {
     dispatch(options, handler) {
       const { proxy } = options.origin === undefined ? {} : wayTo(String(options.origin));
-      return (agents.get(proxy ?? '') ?? direct ?? plain!.dispatcher!).dispatch(options, handler);
+      // With none in use any more, what is still under way goes as without them.
+      return (agents.get(proxy ?? '') ?? direct ?? plain?.dispatcher ?? global[GLOBAL]!).dispatch(options, handler);
     },
   };
 }

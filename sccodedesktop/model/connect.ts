@@ -15,7 +15,7 @@ import { composing } from './composing.ts';
 import { levelsBetween, noneRefused, openDepth, type Between, type Depth, type Refused } from './depth.ts';
 import { ENDED_EARLY, failureKind, wordsOf, worthAsking } from './failures.ts';
 import { openSight, type Prepared, type Sight } from './pictures.ts';
-import { unreached } from './proxy.ts';
+import { onThisNetwork, unreached } from './proxy.ts';
 import { extrasOf, noExtras, openBeside, type Extras, type Service } from './beside.ts';
 import { fieldOf, givenBack, saidOfThinking, wantedBy, wantsOtherwise, type Wanted } from './thinking-back.ts';
 import { APIConnectionError, APIFinishReasonError, APIProviderRateLimitError, APIStatusError } from './wire/errors.ts';
@@ -225,6 +225,7 @@ export function modelOf(provider: ChatProvider, retry: RetryPolicy = DEFAULT_RET
       for (;;) {
         // Each attempt starts empty: nothing of a retried attempt is kept, and what it used is told apart from the next one's (`before`).
         const written: ContentPart[] = [];
+        onThisNetwork();
         const started = Date.now();
         let first: number | undefined;
         const writes = composing();
