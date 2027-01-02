@@ -15,6 +15,11 @@ class Place {
   removeEventListener(type: string, listener: Listener): void {
     this.listeners.get(type)?.delete(listener);
   }
+  /** Tells those who listen here; nothing goes on to what is around it. */
+  dispatchEvent(event: { readonly type: string }): boolean {
+    for (const listener of [...(this.listeners.get(event.type) ?? [])]) listener(event);
+    return true;
+  }
 }
 
 /** Tells those who watch a part of the page (`MutationObserver`) of what changed in it. */
