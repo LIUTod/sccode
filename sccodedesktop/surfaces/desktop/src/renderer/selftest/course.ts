@@ -392,13 +392,16 @@ async function ran(walk: Walk): Promise<void> {
       const at = places.findIndex((one) => one.folded);
       const [before, after] = [places.slice(0, Math.max(0, at)), places.slice(Math.max(0, at))];
       const ends = before.map((one) => one.bottom - one.behind);
+      // The last words may still come out as the turn ends: from their last line on.
+      const from = ends.findLastIndex((one, n) => n > 0 && Math.abs(one - ends[n - 1]!) > 1);
+      const [last, tail] = [Math.max(0, from), ends.slice(Math.max(0, from))];
       const card = rows(2).find((one) => one.classList.contains('changes'));
       const next = card?.nextElementSibling;
       const room = card === undefined || !(next instanceof HTMLElement) ? 0 : next.offsetTop - card.offsetTop;
       const went = (before.at(-1)?.bottom ?? NaN) - (after.at(-1)?.bottom ?? NaN);
-      const up = places.every((one, n) => n === 0 || one.bottom <= places[n - 1]!.bottom + 1);
+      const up = places.every((one, n) => n <= last || one.bottom <= places[n - 1]!.bottom + 1);
       const rests = after.filter((one) => one.when - after[0]!.when > 400).map((one) => one.bottom);
-      return (at > 0 && before.at(-1)!.behind <= 1 && Math.max(...ends) - Math.min(...ends) <= 1 && up && Math.abs(went - room) <= 1 && Math.max(...rests) - Math.min(...rests) <= 1) || (console.warn(`course: folded in frame ${String(at)}, ${String(Math.round(room))} came under the answer; it ended at ${places.map((one) => `${String(Math.round(one.bottom))}${one.behind > 1 ? ` (${String(Math.round(one.behind))} to go)` : ''}`).filter((one, n, all) => one !== all[n - 1]).join(', ')}`), false);
+      return (at > 0 && before.at(-1)!.behind <= 1 && Math.max(...tail) - Math.min(...tail) <= 1 && up && Math.abs(went - room) <= 1 && Math.max(...rests) - Math.min(...rests) <= 1) || (console.warn(`course: folded in frame ${String(at)}, ${String(Math.round(room))} came under the answer; it ended at ${places.map((one) => `${String(Math.round(one.bottom))}${one.behind > 1 ? ` (${String(Math.round(one.behind))} to go)` : ''}`).filter((one, n, all) => one !== all[n - 1]).join(', ')}`), false);
     }],
     ['ran-end', () => atEnd()],
     ['ran-wide', () => { const [well, card] = [courses(2)[0], all('.changes-card', rows(2).find((one) => one.classList.contains('changes')) ?? null)[0]].map((one) => one?.getBoundingClientRect()); return well !== undefined && card !== undefined && Math.abs(well.left + 8 - card.left) < 0.6 && Math.abs(well.right - 8 - card.right) < 0.6; }],

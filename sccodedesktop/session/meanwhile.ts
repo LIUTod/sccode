@@ -10,7 +10,7 @@ import { inWords, roomForEarlier, shortened, ONE_PART } from './handoff.ts';
 import { oneLine } from './requesthosts.ts';
 import { roughTokens } from './tokens.ts';
 import { transcript, type CallView, type TurnView } from './transcript.ts';
-import { longWords, step, turnLine } from './words.ts';
+import { longWords, stepAsRun, turnLine } from './words.ts';
 
 const NAMED = { person: 'The person', lead: 'The lead agent', agent: 'The agent' } as const;
 /** How a background command or a member ended, as the program tells the agent there. Told in other words here: by those a session finds what it was told of its own. */
@@ -33,7 +33,7 @@ interface Entry {
 function stepLine(call: CallView, project: string, jobs: ReadonlySet<string>, now: Date): string {
   const { result, gate } = call;
   const refused = gate?.allow === false;
-  const { verb, object } = step(call, project, 'en', result !== undefined && !refused);
+  const { verb, object } = stepAsRun(call, project, result !== undefined && !refused);
   const how = (): string => {
     if (result === undefined) {
       const so = call.began === undefined ? '' : `, ${longWords(now.getTime() - Date.parse(call.began), 'en')} so far`;

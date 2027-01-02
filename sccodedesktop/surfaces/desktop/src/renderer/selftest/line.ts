@@ -331,7 +331,8 @@ async function wheel(walk: Walk): Promise<void> {
   };
   const come = async (n: number): Promise<boolean> => {
     const before = rows().length;
-    return (await until(() => rows().length >= before + n, 12_000)) && (await pause(120), true);
+    // It glides to where it will stand.
+    return (await until(() => rows().length >= before + n, 12_000)) && (await pause(400), true);
   };
   await until(() => steps() !== null && steps()!.scrollHeight > steps()!.clientHeight + 56, 5000);
   await pause(400);

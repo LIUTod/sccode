@@ -327,6 +327,12 @@ function objectOf(call: CallView, project: string): string {
 /** What kind of step it is: for its icon, and how its result is shown. */
 export const kindOfStep = (called: CallView): Verb => verbOf(meant(called).at(-1)!.tool);
 
+/** The same in English, a command as it was run, not named by what it does: for the model, and where the command alone is kept. */
+export function stepAsRun(called: CallView, project: string, over: boolean): { readonly verb: string; readonly object: string } {
+  const call = meant(called).at(-1)!;
+  return verbOf(call.tool) === 'run' ? { verb: over ? PAST.run : VERBS.en.run.doing, object: objectOf(call, project) } : step(called, project, 'en', over);
+}
+
 /** One step, as a verb and its object (shown in monospace): "读取" "src/cart.ts"; `over`: it has ended. */
 export function step(called: CallView, project: string, language: Language, over = false): { readonly verb: string; readonly object: string } {
   const call = meant(called).at(-1)!;

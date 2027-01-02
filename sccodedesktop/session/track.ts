@@ -12,7 +12,7 @@
 import { mends, type Line, type ResultFact } from '@sccode/home/format';
 
 import { backFrom } from './undo.ts';
-import { meant, step } from './words.ts';
+import { meant, stepAsRun } from './words.ts';
 
 export interface TrackStep {
   /** The call's name in the record. */
@@ -174,7 +174,7 @@ export function tracking(project: string): Tracking {
         } else if (line.kind === 'call') {
           if (turns.length === 0 || line.tool === 'todo') continue;
           const call = { id: line.id, tool: line.tool, args: line.args, nested: [] };
-          const what = cut(step(call, project, 'en').object);
+          const what = cut(stepAsRun(call, project, false).object);
           const [its] = meant(call);
           due.push({ id: line.id, tool: its!.tool, ...(what === '' ? {} : { what }), hand: line.tool, library: its !== call, called: at, at, held: [], open: new Map() });
           next(at);
