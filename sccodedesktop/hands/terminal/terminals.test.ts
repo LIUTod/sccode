@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-import { atLeast, patience } from '../../limits.ts';
+import { atLeast, patience, until } from '../../limits.ts';
 import { real } from '../lock/places.ts';
 import { folderPrinted, posixShell, printFolder, takeAway } from '../testing.ts';
 import { Screen } from './screen.ts';
@@ -381,6 +381,28 @@ describe('terminals kept beside the sessions', () => {
       vi.useRealTimers();
     }
   });
+
+  it('many closed at once, one of them ending by itself meanwhile: all of them end, and nothing else does', async () => {
+    const { table, person, agent } = world();
+    // Not its prompt: a person's own shell on Windows does not always say when it is there.
+    const answers = (one: Terminal): Promise<string> => {
+      one.type('echo re""ady\r');
+      return shows(one, 'ready');
+    };
+    const stays = person();
+    expect(await answers(stays)).toBe('until');
+    // What went wrong on Windows did so now and then.
+    for (let round = 0; round < (windows ? 10 : 2); round += 1) {
+      const all = [...Array.from({ length: 6 }, () => person()), agent()];
+      expect(await Promise.all(all.map(answers))).toEqual(all.map(() => 'until'));
+      all[2]!.type('exit\r');
+      await Promise.all(all.map((one) => table.close(one.id)));
+      await until(() => all.every((one) => one.exited !== undefined), SOON);
+      expect(table.list()).toEqual([stays]);
+    }
+    stays.type('echo st""ays\r');
+    expect(await shows(stays, 'stays')).toBe('until');
+  }, atLeast(180_000));
 
   it('a session’s end takes its agent’s terminals, and leaves the person’s', async () => {
     const { agent, person, table, project } = world();

@@ -193,6 +193,22 @@ function writtenWhileOpen(terminal: IPty): () => void {
 }
 
 /**
+ * On Windows the library has its consoles in one list: threads of its own take out of it what has ended, and nothing
+ * keeps them from doing so while another is looked for in it, which ends the whole process. So one is closed after the
+ * other, of all there are; the next once the one before is out of that list, which is when its exit code is known.
+ */
+let closing: Promise<unknown> = Promise.resolve();
+function closedAlone(terminal: IPty, close: () => void | Promise<void>): Promise<void> {
+  const { _agent: its } = terminal as unknown as { readonly _agent?: { readonly exitCode?: number } };
+  const closed = closing.then(async () => {
+    await close();
+    for (const end = performance.now() + GRACE_MS; its?.exitCode === undefined && performance.now() < end; ) await new Promise((done) => setTimeout(done, 5));
+  });
+  closing = closed.catch(() => undefined);
+  return closed;
+}
+
+/**
  * What a program of the system prints; nothing when it cannot be run. A system that refuses to start one says so either
  * way: later, to the callback, or at once, by throwing (`EPERM`, as for `ps` where it may not run).
  */
@@ -634,9 +650,11 @@ export class Terminal {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const over = (): Promise<unknown> => Promise.race([this.#ending, new Promise((done) => (timer = setTimeout(done, GRACE_MS)))]).finally(() => clearTimeout(timer));
       if (process.platform === 'win32') {
-        // A console that closes tells what runs in it. What the agent left is ended before: once the shell is gone, nothing says what it had started.
-        if (this.by === 'agent' && this.#pty.pid > 0) await endShell(this.#pty.pid, this.#opening.shell);
-        if (this.#exited === undefined) this.#pty.kill();
+        await closedAlone(this.#pty, async () => {
+          // A console that closes tells what runs in it. What the agent left is ended before: once the shell is gone, nothing says what it had started.
+          if (this.by === 'agent' && this.#exited === undefined && this.#pty.pid > 0) await endShell(this.#pty.pid, this.#opening.shell);
+          if (this.#exited === undefined) this.#pty.kill();
+        });
         await over();
       } else {
         // Everything on this terminal is told it is going; what the agent left that does not listen is ended.
