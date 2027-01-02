@@ -435,15 +435,3 @@ export function turnLine(turn: TurnView, language: Language, now: Date = new Dat
   const state = turn.state === 'stopped' && turn.endedBy === 'app' ? 'lost' : turn.state;
   return [turn.left === undefined ? STATES[language][state] : leftLine(turn.left, language), tookWords(ended - Date.parse(turn.started), language), ...(turn.steps > 0 ? [steps] : [])].join(' · ');
 }
-
-/**
- * How many characters of the model's words to show after `elapsedMs`, when `shown` are on screen and `arrived` have
- * come: at least 60 a second, faster when they pile up — the backlog shrinks with a 100 ms time constant, so nearly
- * all of what arrived (95%) is out within 0.3 s and the rest a few frames later.
- */
-export function reveal(shown: number, arrived: number, elapsedMs: number): number {
-  if (shown >= arrived) return arrived;
-  const behind = arrived - shown;
-  const perMs = Math.max(60 / 1000, behind / 100);
-  return Math.min(arrived, shown + Math.max(1, Math.round(perMs * elapsedMs)));
-}

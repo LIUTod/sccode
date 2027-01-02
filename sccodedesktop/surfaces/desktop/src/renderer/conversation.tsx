@@ -30,6 +30,7 @@ import { sizeOf } from './filechange.tsx';
 import { crowdedWords } from './failures.ts';
 import { FindBar } from './findbar.tsx';
 import { setByModel } from './goaldraft.ts';
+import { Gliding } from './gliding.ts';
 import { follows, PRESSED_MS, stillFollowing, turnsUp } from './follow.ts';
 import { nothingSaid } from './fresh.ts';
 import { thoughtSeconds } from './thought.ts';
@@ -45,7 +46,7 @@ import { splitQuotes } from './inputs.ts';
 import { useGoingOn } from './justended.ts';
 import { keep, keptAt, useKept } from './kept.ts';
 import { Markdown } from './markdown.tsx';
-import { OUT, reducedMotion } from './motion.ts';
+import { MOVES, reducedMotion } from './motion.ts';
 import { newsOf, Noted } from './noted.tsx';
 import { CommentsSent } from './notes.tsx';
 import { ahead, whileRead, type Ahead } from './opening.ts';
@@ -71,7 +72,7 @@ import { useSeconds } from './still.ts';
 import { actions, getState, modelIn, onEnd, subscribe, useStore, waitsForYes, type Line, type SessionState } from './store.ts';
 import { goneOn as goneOnFor, seenAs } from './stepview.ts';
 import { joined, newsAt, runAt, stepsTold, wokenBy, workOf, type Piece, type Thinking, type Work } from './stretches.ts';
-import { firstShown, keysOf, nextShown, visibleText } from './stream.ts';
+import { firstShown, keysOf, paced, paceFrom, visibleText } from './stream.ts';
 import { standInsIn, standInWords, type StandInLine } from './standin.ts';
 import { switchAhead, switchesIn, type Switch } from './switches.ts';
 import { unseenIn, unseenWords } from './unseen.ts';
@@ -263,13 +264,17 @@ const HEAVY_MS = 5;
 export function AgentWords({ text, streaming }: { readonly text: string; readonly streaming: boolean }) {
   const came = useContext(Came);
   const [shown, setShown] = useState(() => firstShown(text.length, streaming, came));
+  const pace = useRef(paceFrom(shown));
   const last = useRef(performance.now());
   /** When the words now being drawn were let out, and how long the last ones took to be. */
   const asked = useRef(0);
   const cost = useRef(0);
   useEffect(() => {
     // The answer broke off and began again: its new words are let out from their start.
-    if (shown > text.length) return setShown(text.length);
+    if (shown > text.length) {
+      pace.current = paceFrom(text.length);
+      return setShown(text.length);
+    }
     if (shown === text.length) return;
     // Every frame; every second or third where drawing them takes a good part of one, so scrolling stays smooth.
     const every = 1 + Math.min(2, Math.floor(cost.current / HEAVY_MS));
@@ -278,14 +283,19 @@ export function AgentWords({ text, streaming }: { readonly text: string; readonl
         frame = requestAnimationFrame(look);
         return;
       }
-      const next = nextShown(shown, text.length, now - last.current, reducedMotion());
+      pace.current = paced(pace.current, { arrived: text.length, ended: !streaming }, now - last.current, reducedMotion());
       last.current = now;
+      const next = Math.floor(pace.current.out);
+      if (next <= shown) {
+        frame = requestAnimationFrame(look);
+        return;
+      }
       asked.current = performance.now();
       setShown(next);
     };
     let frame = requestAnimationFrame(look);
     return () => cancelAnimationFrame(frame);
-  }, [shown, text]);
+  }, [shown, text, streaming]);
   useLayoutEffect(() => {
     if (asked.current !== 0) cost.current = performance.now() - asked.current;
     asked.current = 0;
@@ -823,7 +833,7 @@ function beginning(entry: Entry, turn: number): Entry {
   return with_;
 }
 
-/** A turn is over and its last words are still coming out (`stream.ts`, `nextShown`): lines nearer to it, or to the one before, than this are theirs. */
+/** A turn is over and its last words are still coming out (`stream.ts`, `paced`): lines nearer to it, or to the one before, than this are theirs. */
 const LAST_WORDS_MS = 300;
 /** Less than this, in px, is a finger that rests on a touchpad; and so long the browser may take to begin what a wheel asked for. */
 const LEAST_TURN = 2;
@@ -832,6 +842,8 @@ const LIFTS_MS = 200;
 const measured = new Map<string, Map<string, number>>();
 /** How long the rows over a turn that is folded take to come down. */
 const FOLDS_MS = 200;
+/** So long after its turn was over, or after something in it went into a line, what changes in the view still moves. */
+const SETTLES_MS = 800;
 const measuredIn = (id: string): Map<string, number> => {
   const had = measured.get(id);
   if (had !== undefined) return had;
@@ -990,7 +1002,7 @@ function Whole({ id }: { readonly id: string }) {
   const asking = useStore((state) => waitsForYes(state, id));
   const tasks = useGoingOn(useStore((state) => tasksAtWork(state.members[id]?.members)), () => {
     // Once the last light is back they go into the line of their turn, and what stands over them comes down.
-    if (!reducedMotion()) stood.current = new Map(rowsDrawn().map((row) => [row.dataset['entry']!, topOf(row)]));
+    folds(rowsDrawn());
   });
   const chat = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
@@ -1031,6 +1043,13 @@ function Whole({ id }: { readonly id: string }) {
   }, [running]);
   /** When something in it was last opened or closed by hand; while a turn is under way, in its line. */
   const pressed = useRef(-Infinity);
+  /** How what is written pushes up what stands over it, and when something last went into a line. */
+  const gliding = useRef<Gliding | undefined>(undefined);
+  const folded = useRef(-Infinity);
+  const toItsEnd = (): void => {
+    const now = performance.now();
+    gliding.current?.toEnd(now - Math.max(ran.current, folded.current) < SETTLES_MS);
+  };
   const drawn = useRef<Span | undefined>(undefined);
   const [away, setAway] = useState(!following.current);
   const [unseen, setUnseen] = useState(false);
@@ -1119,6 +1138,8 @@ function Whole({ id }: { readonly id: string }) {
       }
       // Where a row begins was a guess until now, and with it which turn is being read (`spine.tsx`).
       chat.current?.dispatchEvent(new Event(MEASURED));
+      // In a view that is not full yet, a row that grows pushes those under it down, and the view stays as tall.
+      if (following.current && performance.now() - pressed.current >= PRESSED_MS) toItsEnd();
       // Shorter than they were taken for, the rows may end within the view.
       if (!following.current && drawn.current !== undefined && spanAt(standing.current!.rows, lastTop.current, view.current, drawn.current, passes.current !== undefined) !== drawn.current) redraw((n) => n + 1);
     });
@@ -1149,7 +1170,8 @@ function Whole({ id }: { readonly id: string }) {
     following.current = true;
     setAway(false);
     setUnseen(false);
-    box.scrollTo({ top: box.scrollHeight, behavior: smooth && !reducedMotion() ? 'smooth' : 'instant' });
+    if (smooth) gliding.current?.fromHere();
+    else gliding.current?.toEnd(false);
   };
 
   useLayoutEffect(() => {
@@ -1184,6 +1206,8 @@ function Whole({ id }: { readonly id: string }) {
     if (box === null || content === null) return;
     let tall = content.offsetHeight;
     wide.current = content.offsetWidth;
+    const glides = new Gliding({ box, content, rows: rowsDrawn, follows: () => following.current, seen: () => seenAt(box) });
+    gliding.current = glides;
     const keep = (): void => {
       view.current = box.clientHeight;
       if (!following.current && topmost.current !== undefined && content.offsetWidth !== wide.current) {
@@ -1193,14 +1217,14 @@ function Whole({ id }: { readonly id: string }) {
       wide.current = content.offsetWidth;
       if (performance.now() - pressed.current < PRESSED_MS) {
         // Opened by hand under a view at its end: it opens downward, and what was pressed stays under the pointer.
-        following.current = box.scrollHeight - box.scrollTop - box.clientHeight <= 1;
+        following.current = box.scrollHeight - box.scrollTop - box.clientHeight - glides.late <= 1;
+        glides.stay();
         setAway(!following.current);
         seenAt(box);
       } else if (following.current) {
         const now = performance.now();
         if (ran.current !== Infinity && now - ran.current < LAST_WORDS_MS) ran.current = now;
-        box.scrollTop = box.scrollHeight;
-        seenAt(box);
+        toItsEnd();
       } else if (content.offsetHeight > tall && getState().sessions[id]?.running === true) setUnseen(true);
       tall = content.offsetHeight;
     };
@@ -1208,7 +1232,10 @@ function Whole({ id }: { readonly id: string }) {
     watching.observe(content);
     // The room left for the input is this box's padding: its content box changes when the input grows.
     watching.observe(box);
-    return () => watching.disconnect();
+    return () => {
+      watching.disconnect();
+      glides.stay();
+    };
   }, []);
   // What was brought in is opened in place: the view stays at its beginning, and is back there when it is folded.
   const wasOpen = useRef(reading !== undefined);
@@ -1226,10 +1253,7 @@ function Whole({ id }: { readonly id: string }) {
   }, [entries]);
   useLayoutEffect(() => {
     const box = chat.current;
-    if (box !== null && following.current) {
-      box.scrollTop = box.scrollHeight;
-      seenAt(box);
-    }
+    if (box !== null && following.current) toItsEnd();
   }, [entries]);
 
   /** Nothing was said yet: what there is to begin with stands around the input (`newpage.tsx`). */
@@ -1239,6 +1263,11 @@ function Whole({ id }: { readonly id: string }) {
   const rowsDrawn = (): readonly HTMLElement[] => [...(column.current?.querySelectorAll<HTMLElement>('[data-entry]') ?? [])];
   /** Where the rows stood before a turn was folded: those over it come down to where they are now. */
   const stood = useRef<ReadonlyMap<string, number> | undefined>(undefined);
+  /** Something goes into a line: at the end of the view they come down by how that is kept (`gliding.ts`). */
+  const folds = (all: readonly HTMLElement[]): void => {
+    folded.current = performance.now();
+    if (!following.current && !reducedMotion()) stood.current = new Map(all.map((row) => [row.dataset['entry']!, topOf(row)]));
+  };
   const [again, lookAgain] = useState(0);
   // What was said on the way in a turn that ran in view goes into its line once that moves nothing the person reads: the view is
   // at its end and stays filled, or the next turn has begun; and neither the keyboard nor a selection is in what goes, nor
@@ -1249,7 +1278,7 @@ function Whole({ id }: { readonly id: string }) {
     if (stood.current !== undefined && box !== null) {
       for (const row of drawnRows) {
         const by = (stood.current.get(row.dataset['entry']!) ?? topOf(row)) - topOf(row);
-        if (by !== 0 && Math.abs(by) < box.clientHeight) row.animate([{ transform: `translateY(${String(by)}px)` }, { transform: 'none' }], { duration: FOLDS_MS, easing: OUT });
+        if (by !== 0 && Math.abs(by) < box.clientHeight) row.animate([{ transform: `translateY(${String(by)}px)` }, { transform: 'none' }], { duration: FOLDS_MS, easing: MOVES });
       }
       stood.current = undefined;
     }
@@ -1294,7 +1323,7 @@ function Whole({ id }: { readonly id: string }) {
       }
     }
     if (next.size === its.size && [...next].every(([n, how]) => its.get(n) === how)) return;
-    if (!reducedMotion()) stood.current = new Map(drawnRows.map((row) => [row.dataset['entry']!, topOf(row)]));
+    folds(drawnRows);
     unfolded.set(id, next);
     redraw((n) => n + 1);
   }, [entries, running, unsaved, away, again]);

@@ -12,6 +12,8 @@ import { flushSync } from 'react-dom';
 export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.hasAttribute('data-still');
 
 export const OUT = 'cubic-bezier(0.16, 1, 0.3, 1)';
+/** Of what moves from one place to another, or opens and closes: the way is seen, where `OUT` is half through it in the first frame (`--ease-move`). */
+export const MOVES = 'cubic-bezier(0.3, 0.3, 0.1, 1)';
 /** Over a wallpaper a window that lies on words shows the picture in its place (`styles/settings.css`), and only while it is neither moved nor scaled as a whole: it is uncovered instead. */
 const inPlace = (window: HTMLElement): boolean => !window.classList.contains('side-dock') && document.documentElement.hasAttribute('data-wall');
 const COMES_MS = 160;

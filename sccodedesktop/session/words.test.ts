@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CallView, TurnView } from './transcript.ts';
-import { answersIn, answersSaid, goingWords, kindOfStep, meant, reveal, step, stretch, tookWords, turnLine } from './words.ts';
+import { answersIn, answersSaid, goingWords, kindOfStep, meant, step, stretch, tookWords, turnLine } from './words.ts';
 
 const call = (tool: string, args: unknown): CallView => ({ id: 'c1.1', tool, args, nested: [] });
 const project = '/work/shop';
@@ -232,22 +232,6 @@ describe('the line a turn ends with', () => {
     // While it goes on none is left out and none is ahead of its time: the words stay as wide.
     expect([0, 59_900, 60_000, 304_000, 3_725_000].map((ms) => goingWords(ms, 'zh'))).toEqual(['0 秒', '59 秒', '1 分 00 秒', '5 分 04 秒', '1 小时 2 分']);
     expect(goingWords(304_000, 'en')).toBe('5m 04s');
-  });
-});
-
-describe('the pace of the model\'s words', () => {
-  it('at least 60 a second; faster when they pile up, all out within 0.3 s; never past what arrived', () => {
-    expect(reveal(0, 100, 16)).toBe(16);
-    expect(reveal(0, 5, 16)).toBe(1);
-    expect(reveal(0, 5, 1000)).toBe(5);
-    expect(reveal(10, 10, 16)).toBe(10);
-    let shown = 0;
-    let t = 0;
-    for (; t < 300; t += 16) shown = reveal(shown, 600, 16);
-    expect(shown).toBeGreaterThanOrEqual(570);
-    for (; shown < 600; t += 16) shown = reveal(shown, 600, 16);
-    expect(t).toBeLessThan(600);
-    expect(reveal(590, 600, 1000)).toBe(600);
   });
 });
 

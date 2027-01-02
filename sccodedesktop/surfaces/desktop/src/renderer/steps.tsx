@@ -135,7 +135,7 @@ export function Fold({ open, over, children }: { readonly open: boolean; readonl
   if (open && !there) setThere(true);
   useEffect(() => {
     if (open || !there) return;
-    const timer = setTimeout(() => setThere(false), 170);
+    const timer = setTimeout(() => setThere(false), 210);
     return () => clearTimeout(timer);
   }, [open, there]);
   if (!there) return null;

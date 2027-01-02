@@ -253,7 +253,7 @@ describe('members at work', () => {
     expect([steps, under()]).toEqual([expect.stringMatching(/^: .+a\.ts$/), [steps]]);
     await told([over(ada, { last: 'All of it.' })]);
     expect(under()).toEqual([`over${steps!}`, 'All of it.']);
-    await later(200);
+    await later(240);
     expect(under()).toEqual(['over: ', 'All of it.']);
     // One that had ended before has none that fold away.
     await leave();

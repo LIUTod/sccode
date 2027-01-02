@@ -66,6 +66,8 @@
   --t-open: 160ms;
   --t-slide: 200ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Of what opens, closes or changes its place among others: the first covers half its way in one frame. */
+  --ease-move: cubic-bezier(0.3, 0.3, 0.1, 1);
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Noto Sans SC", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace;
   /* 一條邊距：標籤、工具、工作台、對話都從這裡起；窄窗 16 */
@@ -451,8 +453,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 
 /* Messages */
 .msg { font-size: 14px; line-height: 1.65; min-width: 0; overflow-wrap: anywhere; }
-.msg.enter { animation: rise var(--t-slide) var(--ease-out); }
-@keyframes rise { from { opacity: 0.2; transform: translateY(6px); } }
+.msg.enter { animation: rise var(--t-slide) var(--ease-move); }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 /* 欄寬不隨按鈕那行撐大：窄的時候按鈕那行往左伸，氣泡仍貼右邊。 */
 .msg.person { align-self: flex-end; max-width: 82%; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; gap: 4px; }
 .bubble { background: var(--bubble); padding: 10px 16px; border-radius: var(--r-float); white-space: pre-wrap; }

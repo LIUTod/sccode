@@ -3,6 +3,8 @@
  * at the end; scrolled up, it stays where they are, and follows again once they have gone back to the end themselves.
  */
 
+import { Gliding } from './gliding.ts';
+
 /** How near the end a view set somewhere (not scrolled there by hand) counts as at it. */
 export const FOLLOW_WITHIN = 24;
 
@@ -74,11 +76,13 @@ export function keepAtEnd(box: HTMLElement, rows?: Rows): () => void {
     if (open !== was) box.style.setProperty('--opened', `${String(open)}px`);
     return open < was;
   };
-  const toEnd = (): void => {
-    if (!following) return;
-    box.scrollTop = box.scrollHeight;
+  const seen = (): void => {
     before = box.scrollTop;
     tall = box.scrollHeight;
+  };
+  const glides = new Gliding({ box, content: box, follows: () => following, seen });
+  const toEnd = (): void => {
+    if (following) glides.toEnd(true);
   };
   fit();
   if (rows?.from !== undefined) {
@@ -95,6 +99,7 @@ export function keepAtEnd(box: HTMLElement, rows?: Rows): () => void {
   const laidOut = (): void => {
     const closed = fit();
     if (performance.now() - pressed >= PRESSED_MS) return toEnd();
+    glides.stay();
     // With less in it the browser has moved the view already, before it was given less room.
     box.scrollTop = before;
     if (closed) following = box.scrollHeight - box.scrollTop - box.clientHeight <= 1;
@@ -119,6 +124,7 @@ export function keepAtEnd(box: HTMLElement, rows?: Rows): () => void {
     box.removeEventListener('click', press, { capture: true });
     if (rows !== undefined) window.removeEventListener('resize', toEnd);
     watcher.disconnect();
+    glides.stay();
     rows?.left(following ? undefined : before);
   };
 }

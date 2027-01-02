@@ -161,10 +161,10 @@
 /* Opening by hand: to the height of what is in it. */
 .step-fold { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; }
 .step-fold > div { min-height: 0; min-width: 0; }
-.step-fold.opens { animation: fold-open var(--t-open) var(--ease-out); }
-.step-fold.closes { animation: fold-close var(--t-open) var(--ease-out) forwards; }
+.step-fold.opens { animation: fold-open var(--t-slide) var(--ease-move); }
+.step-fold.closes { animation: fold-close var(--t-slide) var(--ease-move) forwards; }
 /* Cut off while it moves; once it stands, what its rows bring up may leave it. */
-.step-fold.opens > div { animation: fold-cut var(--t-open); }
+.step-fold.opens > div { animation: fold-cut var(--t-slide); }
 .step-fold.closes > div { overflow: hidden; }
 @keyframes fold-cut { from, to { overflow: hidden; } }
 @keyframes fold-open { from { grid-template-rows: 0fr; opacity: 0; } }

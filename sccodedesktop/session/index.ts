@@ -18,7 +18,7 @@ export { NOTE_KINDS } from '@sccode/home/format';
 export { NOTE_CHARACTERS } from './notes.ts';
 export { recallHand, type RecallSetup } from './recall.ts';
 export { transcript, type CallView, type Item, type Transcript, type TurnView } from './transcript.ts';
-export { reveal, step, stretch, turnLine, type Language } from './words.ts';
+export { step, stretch, turnLine, type Language } from './words.ts';
 export { APP_SEED, DEFAULT_WINDOW, HANDOFF, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
 export { connect } from '@sccode/model';
 export { personsEnvironment } from '@sccode/hands/shell';

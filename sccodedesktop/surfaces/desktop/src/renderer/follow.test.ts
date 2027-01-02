@@ -113,6 +113,8 @@ describe('a small view keeps to its end (the side question)', () => {
   }
   let laidOut = (): void => {};
   const kept = (): Box => {
+    // Out of sight nothing glides (`gliding.test.ts` has that): the view is at its end at once.
+    vi.stubGlobal('document', { hidden: true });
     vi.stubGlobal('ResizeObserver', class { constructor(seen: () => void) { laidOut = seen; } observe(): void {} disconnect(): void {} });
     const box = new Box();
     keepAtEnd(box as unknown as HTMLElement);
@@ -167,6 +169,7 @@ describe('a small view keeps to its end (the side question)', () => {
     const rows = (from?: number): { readonly box: Rows; readonly stop: () => void } => {
       vi.stubGlobal('ResizeObserver', class { constructor(seen: () => void) { laidOut = seen; } observe(): void {} disconnect(): void {} });
       vi.stubGlobal('window', new EventTarget());
+      vi.stubGlobal('document', { hidden: true });
       [open, left] = [0, undefined];
       const box = new Rows();
       box.scrollHeight = 1000;

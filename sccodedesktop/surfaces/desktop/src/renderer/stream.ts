@@ -4,8 +4,6 @@
  * reveals what has arrived, and the blocks Markdown is worked out in.
  */
 
-import { reveal } from '@sccode/session/words';
-
 import { blocksOf, endsInCode } from './blocks.ts';
 
 /** A turn's n-th answer: the same while it streams and once it is in the record. */
@@ -34,16 +32,46 @@ export function keysOf({ n, items }: { readonly n: number; readonly items: reado
 /** The key of the words streaming now: the turn's next answer, the one they become in the record. */
 export const liveKey = (turn: number, items: readonly ItemLike[]): string => wordsKey(turn, items.filter(isAnswer).length);
 
-/**
- * The longest frame the clock counts: two frames at 60 Hz. `reveal` catches up with what is behind in about 100 ms, so
- * a frame counted longer than that (the first after a quiet while) would show everything at once.
- */
+/** The longest frame the clock counts, two at 60 Hz: one counted longer, the first after a quiet while, would show a piece at once. */
 const LONGEST_FRAME_MS = 34;
+/** The least that is kept back, as the time it takes to come out, and the most; once all of it has arrived, no more than this. */
+const LEAST_KEPT_MS = 250;
+const MOST_KEPT_MS = 800;
+const ENDS_MS = 160;
+/** Nothing for longer than this is a pause, not the time between two gusts. */
+const PAUSE_MS = 1200;
+/** However little there is, it comes out no slower than this, in code units per ms. */
+const SLOWEST = 0.03;
 
-/** How much of what arrived is shown after a frame of `elapsedMs`; with less motion asked for, all of it. */
-export function nextShown(shown: number, arrived: number, elapsedMs: number, lessMotion: boolean): number {
-  if (lessMotion) return arrived;
-  return reveal(shown, arrived, Math.min(elapsedMs, LONGEST_FRAME_MS));
+/** How an answer is let out: services send words in gusts, and a person reads them at one pace. */
+export interface Pace {
+  /** How much of it is out; between two characters as well. */
+  readonly out: number;
+  /** In code units per ms. */
+  readonly speed: number;
+  readonly arrived: number;
+  /** How long ago the last of it arrived, and how far apart the gusts are. */
+  readonly since: number;
+  readonly apart: number;
+}
+export const paceFrom = (shown: number): Pace => ({ out: shown, speed: SLOWEST, arrived: shown, since: 0, apart: 0 });
+
+/**
+ * The pace after a frame of `elapsedMs`. Of what has arrived, so much is kept back as bridges the gaps between the
+ * gusts, and the speed is led to what empties that in the same time: it changes slowly, and never stops between two
+ * gusts. With less motion asked for, all of it is out.
+ */
+export function paced({ out, speed, arrived, since, apart }: Pace, now: { readonly arrived: number; readonly ended: boolean }, elapsedMs: number, lessMotion: boolean): Pace {
+  const came = now.arrived > arrived;
+  const waited = since + elapsedMs;
+  const gap = came && arrived > 0 && waited < PAUSE_MS ? Math.max(waited, apart * 0.97) : apart;
+  const next = { arrived: now.arrived, since: came ? 0 : waited, apart: gap };
+  if (lessMotion) return { ...next, out: now.arrived, speed };
+  const ms = Math.min(elapsedMs, LONGEST_FRAME_MS);
+  const kept = now.ended ? ENDS_MS : Math.min(MOST_KEPT_MS, Math.max(LEAST_KEPT_MS, gap * 1.5));
+  const led = speed + ((now.arrived - out) / kept - speed) * (1 - Math.exp((-2 * ms) / kept));
+  const then = Math.max(SLOWEST, led);
+  return { ...next, out: Math.min(now.arrived, out + then * ms), speed: then };
 }
 
 /** The most an answer has said when its row is first drawn, if it is drawn from its beginning. */
@@ -90,6 +118,35 @@ function arrived(block: string): string | undefined {
   return RULE.test(lines[1]!) ? all.slice(0, -1).join('\n') : block;
 }
 
+/** A last line that says only what the next words will be, if anything: an item, a heading, a quote, a rule, the line under a heading, a fence with its language. */
+const ONLY_BEGUN = /^\s*(?:>\s*)*(?:(?:[-*+]|\d{1,9}[.)]?)?\s*(?:#{1,6}|[-=*_]*)|(?:`{3,}|~{3,})[^`]*)\s*$/;
+/** A link whose address has not all arrived. */
+const HALF_A_LINK = /!?\[([^\]]*)\]\([^)]*$/;
+
+/**
+ * Half-written marks as they will be: what is in bold or code is so from its first letter, with no stars or ticks seen
+ * that go again, and a line that has only begun is not drawn yet, or the one over it would turn into a heading, or an
+ * item into a list within itself, for the moment until its words come.
+ */
+export function settled(block: string): string | undefined {
+  const at = block.lastIndexOf('\n') + 1;
+  const [before, line] = [block.slice(0, at), block.slice(at)];
+  const without = before.trim() === '' ? undefined : before.replace(/\n$/, '');
+  if (endsInCode(before)) return endsInCode(block) && /^\s*(?:`+|~+)\s*$/.test(line) ? without : block;
+  if (line === '') return block;
+  if (ONLY_BEGUN.test(line)) return without;
+  let its = line.replace(HALF_A_LINK, '$1').replace(/[*_~`\\]+$/, '');
+  if (ONLY_BEGUN.test(its)) return without;
+  // Code first: stars in it are its own.
+  const code = its.split('`');
+  const open = code.length % 2 === 0;
+  const said = code.filter((_, n) => n % 2 === 0 && !(open && n === code.length - 1)).join('');
+  const odd = (mark: string): boolean => said.split(mark).length % 2 === 0;
+  if (open) its += '`';
+  for (const mark of ['**', '~~']) if (odd(mark)) its = `${its.trimEnd()}${mark}`;
+  return before + its;
+}
+
 /**
  * The words as blocks; while they stream, the last block's open fence stays plain so colouring does not run on it.
  * `split`: how the words are split, when their earlier state is known (`growingBlocks`).
@@ -99,7 +156,8 @@ export function blockStates(text: string, streaming: boolean, split: (text: stri
   if (!streaming) return blocks.map((block) => ({ text: block, plain: false }));
   return blocks.flatMap((block, at) => {
     if (at < blocks.length - 1) return [{ text: block, plain: false }];
-    const shown = arrived(block);
+    const whole = arrived(block);
+    const shown = whole === undefined ? undefined : settled(whole);
     return shown === undefined ? [] : [{ text: shown, plain: endsInCode(shown) }];
   });
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { answerKeys, blockStates, firstShown, liveKey, nextShown, visibleText, wordsKey } from './stream.ts';
+import { answerKeys, blockStates, firstShown, liveKey, paced, paceFrom, settled, type Pace, visibleText, wordsKey } from './stream.ts';
 
 describe('the model’s words from the stream to the record (plan-ui-polish 二)', () => {
   it('a turn’s words keep one key while they stream and after they land in the record', () => {
@@ -15,11 +15,42 @@ describe('the model’s words from the stream to the record (plan-ui-polish 二)
     expect(liveKey(8, [])).not.toBe(live);
   });
 
+  /** An answer that arrives so, drawn at 60 frames a second: how much came out with each frame, and how long the rest took once all was there. */
+  const drawnAs = (arrivals: readonly (readonly [at: number, units: number])[]): { readonly frames: readonly number[]; readonly rest: number } => {
+    const total = arrivals.reduce((sum, [, units]) => sum + units, 0);
+    const last = arrivals.at(-1)![0];
+    const frames: number[] = [];
+    let pace: Pace = paceFrom(0);
+    let t = 0;
+    for (; pace.out < total && t < 60_000; ) {
+      t += 1000 / 60;
+      const arrived = arrivals.filter(([at]) => at <= t).reduce((sum, [, units]) => sum + units, 0);
+      const before = Math.floor(pace.out);
+      pace = paced(pace, { arrived, ended: t >= last }, 1000 / 60, false);
+      frames.push(Math.floor(pace.out) - before);
+    }
+    return { frames, rest: t - last };
+  };
+
+  it('words that come in gusts go out at one pace: no stop between two of them, and none at a stroke', () => {
+    const { frames, rest } = drawnAs(Array.from({ length: 12 }, (_, n) => [n * 400, 100] as const));
+    const settled = frames.slice(90, 260);
+    expect(Math.min(...settled)).toBeGreaterThan(0);
+    expect(Math.max(...frames)).toBeLessThan(20);
+    expect(rest).toBeLessThan(600);
+  });
+
+  it('a fast service is kept up with: what is kept back is no more than what comes in a little over a quarter of a second', () => {
+    let pace: Pace = paceFrom(0);
+    for (let n = 1; n <= 300; n += 1) pace = paced(pace, { arrived: n * 50, ended: false }, 1000 / 60, false);
+    expect(300 * 50 - pace.out).toBeLessThan(50 * 60 * 0.3);
+  });
+
   it('after a quiet while, the next frame reveals no more than two frames would, not everything at once', () => {
-    const afterIdle = nextShown(0, 4000, 5000, false);
-    const afterFrame = nextShown(0, 4000, 34, false);
-    expect(afterIdle).toBe(afterFrame);
-    expect(afterIdle).toBeLessThan(4000);
+    const begun = paced(paceFrom(10), { arrived: 10, ended: false }, 16, false);
+    const afterIdle = paced(begun, { arrived: 4000, ended: false }, 5000, false).out;
+    expect(afterIdle).toBe(paced(begun, { arrived: 4000, ended: false }, 34, false).out);
+    expect(afterIdle).toBeLessThan(200);
   });
 
   it('an answer drawn from its beginning is let out from there; one gone back to while it streams is there at once', () => {
@@ -33,7 +64,7 @@ describe('the model’s words from the stream to the record (plan-ui-polish 二)
   });
 
   it('when the system asks for less motion, everything that arrived is shown at once', () => {
-    expect(nextShown(0, 4000, 16, true)).toBe(4000);
+    expect(paced(paceFrom(0), { arrived: 4000, ended: false }, 16, true).out).toBe(4000);
   });
 
   it('a cut never falls inside a character made of two code units', () => {
@@ -74,5 +105,29 @@ describe('the model’s words from the stream to the record (plan-ui-polish 二)
   it('while streaming, code in an item of a list stays plain too until it is closed', () => {
     expect(blockStates('1. 甲\n\n    ```ts\n    const a = 1;', true).map((block) => block.plain)).toEqual([true]);
     expect(blockStates('1. 甲\n\n    ```ts\n    const a = 1;\n    ```', true).map((block) => block.plain)).toEqual([false]);
+  });
+});
+
+describe('half-written marks', () => {
+  it('bold and code are so from their first letter; a link is its words until its address is there', () => {
+    expect(settled('- **样')).toBe('- **样**');
+    expect(settled('- **样式*')).toBe('- **样式**');
+    expect(settled('- **样式**：只改了 `web/ta')).toBe('- **样式**：只改了 `web/ta`');
+    expect(settled('先运行 `a ** b` 再')).toBe('先运行 `a ** b` 再');
+    expect(settled('见 [说明](https://exam')).toBe('见 说明');
+    expect(settled('数量*（单价+税）')).toBe('数量*（单价+税）');
+    expect(settled('**注意 ')).toBe('**注意**');
+  });
+
+  it('a line that has only begun waits for its words, and the one over it stays what it is', () => {
+    for (const begun of ['-', '- ', '- *', '- **', '2', '2.', '##', '>', '---', '==', '```', '```ts', '``']) expect(settled(`先看这里\n${begun}`), begun).toBe('先看这里');
+    expect(settled('- ')).toBeUndefined();
+    // In code what is there is there; only the fence that closes it is not.
+    expect(settled('```ts\nconst a = 1;\n- ')).toBe('```ts\nconst a = 1;\n- ');
+    expect(settled('```ts\nconst a = 1;\n``')).toBe('```ts\nconst a = 1;');
+  });
+
+  it('once they are all there, the words are as they were written', () => {
+    expect(blockStates('- **样', false)).toEqual([{ text: '- **样', plain: false }]);
   });
 });
