@@ -11,7 +11,7 @@ import { asides } from './asides.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { addQuote, focusInput, type Paste, type Quote } from './inputs.ts';
-import { copiedIcon, copiedWords, copyText, useCopied } from './copying.tsx';
+import { CopiedSign, copiedWords, copyText, useCopied } from './copying.tsx';
 import { usePassing } from './passing.ts';
 import { KeptPictures } from './pictures.tsx';
 import { answerOfKey } from './pieces.ts';
@@ -44,7 +44,7 @@ function Taking({ words, turn, session, aside, onDone }: { readonly words: () =>
         </button>
       ) : null}
       <button type="button" data-act="copy" title={t('复制')} onClick={() => take(copyText(words()))}>
-        <Icon name={copiedIcon(how)} />
+        <CopiedSign how={how} />
         <span>{copiedWords(how, t('复制'))}</span>
       </button>
     </>

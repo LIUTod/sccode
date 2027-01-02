@@ -10,8 +10,10 @@ import { useEffect, useRef, type ReactNode } from 'react';
 
 import { phrase, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { Leaving } from './leaving.ts';
 import { within } from './longlist.tsx';
 import type { Fn, Menu } from './slash.ts';
+import { stays } from './store.ts';
 
 const GROUPS: Readonly<Record<Fn['group'], string>> = { session: phrase('会话'), skills: phrase('技能'), agent: phrase('交给 Agent'), choose: phrase('模型和权限'), look: phrase('打开'), add: '' };
 const HOW: Readonly<Record<Fn['how'], string>> = { now: phrase('立即执行'), type: phrase('继续输入'), agent: phrase('交给 Agent'), open: phrase('打开') };
@@ -101,7 +103,7 @@ export function FnMenu({ id, items, view, over, whom, at, onPick, onHover }: { r
   const inHand = items[at];
   const none = view?.kind === 'values' ? t('没有匹配的选项') : t('没有匹配的功能');
   return (
-    <div className={`fn ${view === undefined ? 'short' : 'lines'}`}>
+    <Leaving seen={stays()} className={`fn ${view === undefined ? 'short' : 'lines'}`}>
       {view?.kind === 'unknown' ? <p className="fn-said">{t('没有 /{name} 功能', { name: view.name })}</p> : null}
       <div className="fn-list" id={id} role="listbox" aria-label={t('功能')} ref={list}>
         {items.length === 0 ? <div className="fn-none">{none}</div> : rows}
@@ -136,6 +138,6 @@ export function FnMenu({ id, items, view, over, whom, at, onPick, onHover }: { r
           </span>
         </div>
       )}
-    </div>
+    </Leaving>
   );
 }

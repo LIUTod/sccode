@@ -5,6 +5,7 @@
 
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 
+import { GOING } from './leaving.ts';
 import { MOVES, OUT, reducedMotion } from './motion.ts';
 
 /** As long as what changes its place takes (`--t-slide`). */
@@ -47,7 +48,7 @@ export function useGivesWay(box: RefObject<HTMLElement | null>, which: string, o
     const row = box.current;
     const was = stood.current;
     if (row === null) return void (stood.current = undefined);
-    const places = new Map([...row.querySelectorAll<HTMLElement>(which)].filter((one) => one.offsetWidth > 0).map((one): [HTMLElement, Place] => [one, [one.offsetLeft - (atEnd !== undefined && one.matches(atEnd) ? row.offsetWidth : 0), one.offsetTop]]));
+    const places = new Map([...row.querySelectorAll<HTMLElement>(which)].filter((one) => one.offsetWidth > 0 && !one.hasAttribute(GOING)).map((one): [HTMLElement, Place] => [one, [one.offsetLeft - (atEnd !== undefined && one.matches(atEnd) ? row.offsetWidth : 0), one.offsetTop]]));
     stood.current = { of, wide: row.offsetWidth, places };
     if (was === undefined || was.of !== of || (atEnd === undefined && was.wide !== row.offsetWidth) || reducedMotion()) return;
     for (const [one, [x, y]] of places) {

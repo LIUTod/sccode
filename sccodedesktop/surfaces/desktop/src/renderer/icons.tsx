@@ -1,5 +1,7 @@
 /** The icons: drawn for sccode, one stroke weight, on a 20-unit grid. */
 
+import type { Ref } from 'react';
+
 const PATHS = {
   grid: '<rect x="3" y="3" width="6" height="6" rx="1.6"/><rect x="11" y="3" width="6" height="6" rx="1.6"/><rect x="3" y="11" width="6" height="6" rx="1.6"/><rect x="11" y="11" width="6" height="6" rx="1.6"/>',
   joins: '<path d="M4.5 4v5a3 3 0 003 3h8M12 8.5l3.5 3.5-3.5 3.5"/>',
@@ -101,7 +103,7 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-export function Icon({ name, className }: { readonly name: IconName; readonly className?: string }) {
+export function Icon({ name, className, ref }: { readonly name: IconName; readonly className?: string; readonly ref?: Ref<SVGSVGElement> }) {
   // The drawings are this file's own constants, never text from outside.
-  return <svg viewBox="0 0 20 20" aria-hidden="true" className={className === undefined ? 'glyph' : `glyph ${className}`} dangerouslySetInnerHTML={{ __html: PATHS[name] }} />;
+  return <svg ref={ref} viewBox="0 0 20 20" aria-hidden="true" className={className === undefined ? 'glyph' : `glyph ${className}`} dangerouslySetInnerHTML={{ __html: PATHS[name] }} />;
 }

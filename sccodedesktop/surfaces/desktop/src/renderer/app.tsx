@@ -21,6 +21,7 @@ import { phrase, t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { focusInput } from './inputs.ts';
 import { secondPress } from './keys.ts';
+import { Leaving, useLeaving } from './leaving.ts';
 import { LevelDot } from './level.tsx';
 import { balanceIn } from './money.ts';
 import { least, useLeft } from './settings/plan.tsx';
@@ -36,6 +37,7 @@ import { Renaming, tabRenamed } from './renaming.tsx';
 import { fillsPage, wide } from './dock.ts';
 import { over } from './enlarged.tsx';
 import { Named } from './named.tsx';
+import { useSettles, useSwaps } from './settling.ts';
 import { SideDock } from './sidedock.tsx';
 import { sessionsKey } from './sessionsview.ts';
 import { reducedMotion } from './motion.ts';
@@ -106,6 +108,10 @@ function SessionTab({ id, project, on, stop }: { readonly id: string; readonly p
   const dot = stands !== undefined && (unread || !['bad', 'hold'].includes(stands.dot)) ? stands.dot : undefined;
   const closes = middleCloses(() => actions.close(id));
   useGivesWay(tab, '.dot, .name, .twin-words', id);
+  useLeaving(tab);
+  useSettles(tab, dot, id);
+  const named = useRef<HTMLSpanElement>(null);
+  useSwaps(named, title, id);
   return (
     <div
       ref={tab}
@@ -133,7 +139,7 @@ function SessionTab({ id, project, on, stop }: { readonly id: string; readonly p
       {summary !== undefined ? (
         <Renaming summary={summary} onDone={(back) => (tabRenamed.set({ id: undefined }), back && tab.current?.focus())} />
       ) : apart === undefined ? (
-        <span className="name">{title}</span>
+        <span className="name" ref={named}>{title}</span>
       ) : (
         <span className="twin-words">
           <span className="name">{title}</span>
@@ -171,6 +177,10 @@ function Waits({ id, side }: { readonly id: string; readonly side: 'before' | 'a
     </button>
   );
 }
+
+/** The tabs of the row; the picture of one just closed is none (`leaving.ts`). */
+const TABS = '.tab:not([data-parting])';
+const FRONT_TAB = `${TABS}.on`;
 
 /** As far as the row of tabs slides, in pixels: about as long as the lens takes. */
 const SLIDES = 400;
@@ -217,7 +227,7 @@ function Tabs() {
     const [before, after] = [from > 1, to < box.scrollWidth - 1];
     box.toggleAttribute('data-before', before);
     box.toggleAttribute('data-after', after);
-    const front = box.querySelector<HTMLElement>('.tab.on');
+    const front = box.querySelector<HTMLElement>(FRONT_TAB);
     if (sight.current.width === box.clientWidth) sight.current.on = front !== null && front.offsetLeft >= from - 1 && front.offsetLeft + front.offsetWidth <= to + 1;
     const dots = (waits.current === '' ? [] : waits.current.split('\n')).flatMap((id) => {
       const tab = box.querySelector<HTMLElement>(`[data-session="${CSS.escape(id)}"]`);
@@ -231,7 +241,7 @@ function Tabs() {
   const show = (slide: boolean): void => {
     const box = list.current;
     const from = box?.scrollLeft ?? 0;
-    const on = box?.querySelector('.tab.on');
+    const on = box?.querySelector(FRONT_TAB);
     on?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
     slides.current = false;
     if (box === null || !slide || reducedMotion() || box.scrollLeft === from) return;
@@ -244,7 +254,7 @@ function Tabs() {
   // The lens slides under the tab in front; the first time, and when the window changes size, it is simply there.
   const place = (slide: boolean): void => {
     const shape = lens.current;
-    const on = list.current?.querySelector<HTMLElement>('.tab.on') ?? null;
+    const on = list.current?.querySelector<HTMLElement>(FRONT_TAB) ?? null;
     // The workbench in front: no tab is, and the lens is away. Left where it stood it would hold the row open as far as there.
     if (shape !== null && on === null) {
       shape.classList.add('still');
@@ -279,7 +289,7 @@ function Tabs() {
     // A tab gets wider or narrower by itself (its name, what tells it from another): the one in front stays in sight, and the lens goes with it at once.
     const sizes = new ResizeObserver(() => {
       if (!turned.current && !slides.current) show(false);
-      const on = box.querySelector<HTMLElement>('.tab.on');
+      const on = box.querySelector<HTMLElement>(FRONT_TAB);
       const shape = lens.current;
       if (on === null || shape === null || (shape.style.width === `${String(on.offsetWidth)}px` && shape.style.transform === `translateX(${String(on.offsetLeft)}px)`)) return ends();
       place(false);
@@ -310,7 +320,7 @@ function Tabs() {
   }, []);
 
   useEffect(() => {
-    const now = [...(list.current?.querySelectorAll('.tab') ?? [])];
+    const now = [...(list.current?.querySelectorAll(TABS) ?? [])];
     for (const tab of now) each.current?.observe(tab);
     return () => now.forEach((tab) => each.current?.unobserve(tab));
   }, [tabs]);
@@ -484,7 +494,7 @@ function RailMenu() {
   const [update, setUpdate] = useState(false);
   useEffect(() => {
     if (!open) return;
-    box.current?.querySelector<HTMLButtonElement>('.rail-pop button')?.focus();
+    box.current?.querySelector<HTMLButtonElement>('.rail-pop:not([data-parting]) button')?.focus();
     const away = (event: MouseEvent): void => void (box.current?.contains(event.target as Node) === true || setOpen(false));
     window.addEventListener('mousedown', away);
     return () => window.removeEventListener('mousedown', away);
@@ -496,7 +506,7 @@ function RailMenu() {
       ref={box}
       onKeyDown={(event) => {
         if (!open) return;
-        const rows = [...(box.current?.querySelectorAll<HTMLButtonElement>('.rail-pop button') ?? [])];
+        const rows = [...(box.current?.querySelectorAll<HTMLButtonElement>('.rail-pop:not([data-parting]) button') ?? [])];
         const at = rows.indexOf(document.activeElement as HTMLButtonElement);
         const to = event.key === 'ArrowDown' ? at + 1 : event.key === 'ArrowUp' ? at - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : undefined;
         if (event.key === 'Escape') {
@@ -513,7 +523,7 @@ function RailMenu() {
         {count ?? (fresh ? <i className="dot unread" /> : null)}
       </button>
       {open ? (
-        <div className="rail-pop" role="menu" aria-label={t('主菜单')}>
+        <Leaving className="rail-pop" role="menu" aria-label={t('主菜单')}>
           {[...RAIL, MODELS, SETTINGS].map((item) => (
             <Fragment key={item.id}>
               {item === MODELS ? <span className="rail-sep" aria-hidden="true" /> : null}
@@ -548,7 +558,7 @@ function RailMenu() {
               </button>
             </Fragment>
           ))}
-        </div>
+        </Leaving>
       ) : null}
       {update ? <UpdateCard at={box.current!.querySelector('.rail-btn')!} onClose={() => setUpdate(false)} /> : null}
     </div>

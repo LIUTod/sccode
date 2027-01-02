@@ -285,6 +285,12 @@ function titleFor(id: string): string {
   return first?.kind === 'said' && first.text !== undefined && first.text !== '' ? first.text.slice(0, 60) : t('会话');
 }
 
+/** Asked later: whether the page still shows the session it shows now. What goes as it is asked is seen to go only then (`leaving.ts`). */
+export const stays = (): (() => boolean) => {
+  const { active } = getState();
+  return () => getState().active === active;
+};
+
 /**
  * A system notification, when the person allows them and the window is not in front: clicked, the window comes to the
  * front with that session.

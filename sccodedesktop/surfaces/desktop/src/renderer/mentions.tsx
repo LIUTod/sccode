@@ -15,10 +15,11 @@ import { folderNames } from './historyrows.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { draftOf, keepDraft, useDraft } from './inputs.ts';
+import { Leaving } from './leaving.ts';
 import { within } from './longlist.tsx';
 import { cut, filesFor, named, namingAt, partsOf, put, standing, takenBack, without, type Known, type Mention, type MentionRow, type Naming } from './mention.ts';
 import { askNames, namesIn } from './projectfiles.ts';
-import { actions, BENCH, getState } from './store.ts';
+import { actions, BENCH, getState, stays } from './store.ts';
 import { servers } from './servers.ts';
 import { lineOf } from './serverwords.ts';
 import { Told } from './told.tsx';
@@ -222,7 +223,7 @@ export function MentionList({ id, list }: { readonly id: string; readonly list: 
   const group = (row: MentionRow | undefined): string | undefined => (row === undefined ? undefined : (row.to?.under ?? (row.kind === 'folder' ? 'file' : row.kind)));
   const names: Readonly<Record<string, string>> = { file: list.project === '' ? t('文件') : `${t('文件')} · ${list.project.split(/[\\/]/).at(-1) ?? ''}`, session: t('会话'), note: t('Agent 笔记'), server: t('服务器') };
   return (
-    <div className="fn mention">
+    <Leaving seen={stays()} className="fn mention">
       <div className="fn-list" id={id} role="listbox" aria-label={t('引用')} ref={box}>
         {rows.length === 0 ? <div className="fn-none">{t('输入文件名、会话标题或 Agent 笔记内容')}</div> : null}
         {rows.flatMap((row, at) => [
@@ -255,7 +256,7 @@ export function MentionList({ id, list }: { readonly id: string; readonly list: 
           {t('关闭')}
         </span>
       </div>
-    </div>
+    </Leaving>
   );
 }
 

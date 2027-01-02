@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { copiedAnew } from './picturecopy.ts';
+import { Ticked } from './settling.ts';
 
 /** Puts text on the clipboard; the page's own way when the clipboard interface refuses or is not there. Gives whether it is there now. */
 export async function copyText(text: string): Promise<boolean> {
@@ -55,13 +56,16 @@ export function useCopied(): { readonly how: Copied | undefined; readonly take: 
 
 /** What stands in the key: `name`, or for that moment how it went. */
 export const copiedWords = (how: Copied | undefined, name: string): string => (how === undefined ? name : how === 'copied' ? t('已复制') : t('未能复制'));
-export const copiedIcon = (how: Copied | undefined): IconName => (how === undefined ? 'copy' : how === 'copied' ? 'check' : 'warn');
+const copiedIcon = (how: Copied | undefined): IconName => (how === undefined ? 'copy' : how === 'copied' ? 'check' : 'warn');
+
+/** The sign of a key that copies, and for that moment of how it went: that it is there is drawn. */
+export const CopiedSign = ({ how }: { readonly how: Copied | undefined }) => (how === 'copied' ? <Ticked /> : <Icon name={copiedIcon(how)} />);
 
 /** How it went, where the key has no words of its own. */
 export function CopiedSaid({ how, className = '' }: { readonly how: Copied; readonly className?: string }) {
   return (
     <span className={`copied${how === 'failed' ? ' failed' : ''}${className === '' ? '' : ` ${className}`}`} role="status">
-      <Icon name={copiedIcon(how)} />
+      <CopiedSign how={how} />
       {copiedWords(how, '')}
     </span>
   );

@@ -10,8 +10,9 @@ import { alongside, alongsideWords } from './alongside.ts';
 import { bench } from './bench.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { Leaving } from './leaving.ts';
 import { transcriptOf } from './steady.ts';
-import { actions, useStore, type Line } from './store.ts';
+import { actions, stays, useStore, type Line } from './store.ts';
 
 const NONE: readonly Line[] = [];
 
@@ -32,12 +33,12 @@ export function AlongsideLine({ session }: { readonly session: string }) {
   if (found === undefined) return null;
   const words = alongsideWords(found);
   return (
-    <button type="button" className="alongside on-line" title={`${words}\n${t('打开该会话')}`} data-session={found.session} onClick={() => void actions.open(found.session)}>
+    <Leaving as="button" seen={stays()} type="button" className="alongside on-line" title={`${words}\n${t('打开该会话')}`} data-session={found.session} onClick={() => void actions.open(found.session)}>
       <span className="slot">
         <i className={`dot ${found.held ? 'waiting' : 'running'}`} />
       </span>
       <span className="ell">{words}</span>
       <Icon name="right" />
-    </button>
+    </Leaving>
   );
 }

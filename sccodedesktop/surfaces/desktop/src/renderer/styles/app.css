@@ -1044,6 +1044,9 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* In English some levels take two lines: the menu stays as high as it is from one to the next. */
 :root:lang(en) .pop.model > .pop-note:not([data-note]) { min-height: 42px; }
 .pop-sep { height: 1px; margin: 4px 8px; background: var(--edge); }
+/* What is gone from the page, seen to go (`leaving.ts`): nothing in it begins anew. */
+[data-parting], [data-parting] *, [data-parting] ::before, [data-parting] ::after { animation: none !important; transition: none !important; }
+[data-parting] { pointer-events: none; }
 @keyframes pop-in { from { opacity: 0; transform: translateY(4px) scale(0.96); } }
 .pop-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 600; }
 .pop-head small { font-size: 12px; font-weight: 400; color: var(--fg-3); }

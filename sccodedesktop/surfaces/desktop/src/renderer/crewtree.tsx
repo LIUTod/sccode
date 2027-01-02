@@ -26,6 +26,7 @@ import { useKept } from './kept.ts';
 import { Lately } from './lately.tsx';
 import { Markdown } from './markdown.tsx';
 import { OUT, reducedMotion } from './motion.ts';
+import { useSettles } from './settling.ts';
 import type { Shape } from './stagelines.ts';
 import { inTurn, OVER, useLines } from './stageparts.tsx';
 import { Fold } from './steps.tsx';
@@ -144,6 +145,8 @@ function Limb({ session, project, call, branch, member, question, from, letGo }:
   const [open, setOpen] = useKept(branchName(session, call.id), false);
   const { state, said, steps, edited, took, began } = branch;
   const going = isGoing(branch);
+  const mark = useRef<HTMLSpanElement>(null);
+  useSettles(mark, dotNow(branch, question), branchName(session, call.id));
   /** Its steps as they were last, where it has been at work here: what folds away once it has ended. */
   const lately = useRef<Branch['lately'] | undefined>(undefined);
   if (going) lately.current = branch.lately;
@@ -157,7 +160,7 @@ function Limb({ session, project, call, branch, member, question, from, letGo }:
       <div className="branch-row" data-step={call.id}>
         <i className="limb-glow" aria-hidden="true" />
         <button type="button" className="branch-line on-line" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="slot">
+          <span className="slot" ref={mark}>
             <i className={`dot ${dotNow(branch, question)}`} />
           </span>
           <b>{branch.name}</b>

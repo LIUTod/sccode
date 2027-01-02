@@ -13,6 +13,7 @@ import { tail } from './extendwords.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { copiedWords, copyText, useCopied } from './copying.tsx';
+import { Leaving } from './leaving.ts';
 import { actions, BENCH, useStore, type Message, type Problem } from './store.ts';
 import { openTasks } from './taskview.ts';
 import { terms } from './terminals.ts';
@@ -35,10 +36,10 @@ function Reaching() {
   }, [reaching]);
   if (!reaching || !(late || down)) return null;
   return (
-    <div className="banner" role="status">
+    <Leaving className="banner" role="status">
       <i className="dot running" aria-hidden="true" />
       <span>{down ? t('sccode 正在重新启动…') : t('正在连接 sccode…')}</span>
-    </div>
+    </Leaving>
   );
 }
 
@@ -51,7 +52,7 @@ function Said({ message }: { readonly message: Message }) {
   }, [message, held]);
   const { text, act, ok, path } = message;
   return (
-    <div className="banner" role="status" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
+    <Leaving className="banner" role="status" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
       {ok === true ? <i className="dot ok" aria-hidden="true" /> : null}
       <span>
         {text}
@@ -62,7 +63,7 @@ function Said({ message }: { readonly message: Message }) {
           {act.label}
         </button>
       )}
-    </div>
+    </Leaving>
   );
 }
 
@@ -80,7 +81,7 @@ function Failed({ problem }: { readonly problem: Problem }) {
   const id = useId();
   const head = why === undefined ? what : t('{what}：{why}', { what, why });
   return (
-    <section className="banner card" role="alert">
+    <Leaving as="section" className="banner card" role="alert">
       <header className="banner-head">
         <i className="dot bad" aria-hidden="true" />
         <span className="what" title={head}>
@@ -105,7 +106,7 @@ function Failed({ problem }: { readonly problem: Problem }) {
           {note === undefined ? null : <p>{note}</p>}
         </div>
       ) : null}
-    </section>
+    </Leaving>
   );
 }
 
@@ -118,7 +119,7 @@ function Fell() {
   if (!fell) return null;
   const here = project !== undefined && ended.some((one) => one.project === project);
   return (
-    <section className="banner card" role="status">
+    <Leaving as="section" className="banner card" role="status">
       <header className="banner-head">
         <i className="dot missed" aria-hidden="true" />
         <span className="what">{ended.length === 0 ? t('sccode 意外停止，已重新启动') : t('sccode 意外停止，已重新启动；{n} 个终端已结束', { n: ended.length })}</span>
@@ -129,7 +130,7 @@ function Fell() {
         ) : null}
         <Close onClick={actions.closeFell} />
       </header>
-    </section>
+    </Leaving>
   );
 }
 
@@ -158,7 +159,7 @@ function Missed() {
     </li>
   );
   return (
-    <section className="banner card" role="status">
+    <Leaving as="section" className="banner card" role="status">
       <header className="banner-head">
         <button type="button" className="banner-fold only" aria-expanded={open} aria-controls={id} aria-label={t('详情')} onClick={() => setOpen(!open)}>
           <Icon name="right" />
@@ -182,7 +183,7 @@ function Missed() {
           <p>{t('错过的运行不再补做，下次按计划运行。')}</p>
         </div>
       ) : null}
-    </section>
+    </Leaving>
   );
 }
 

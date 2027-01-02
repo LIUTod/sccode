@@ -9,6 +9,7 @@
  * the person (3.3, 3.4, 3.8), and the words with all that goes with them (`input.tsx`).
  */
 
+import { GOING, Leaving } from './leaving.ts';
 import { PlanLine } from './settings/plan.tsx';
 import type { SettingsView } from '@sccode/session/protocol';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -26,7 +27,7 @@ import { forSession } from './commands.ts';
 import { Depth, Roll } from './depth.tsx';
 import { onFunction } from './finding.ts';
 import { fresh } from './fresh.ts';
-import { goes } from './giving.ts';
+import { GIVES_MS, goes } from './giving.ts';
 import { GOAL_WIDE, GoalPill, GoalPop } from './goalpop.tsx';
 import { handed } from './handed.ts';
 import { phrase, sentences, t } from './i18n.ts';
@@ -46,9 +47,10 @@ import { ServerPill } from './serversbox.tsx';
 import { lacksKey } from './settings/models.tsx';
 import { aboutModel, isLocal, modelTitle, titleIn, whereOf } from './settings/whose.ts';
 import { openConnect, openSettings } from './settings/nav.ts';
+import { useSwaps } from './settling.ts';
 import { TodoStrip } from './todo.tsx';
 import { modeShort, useShutIn } from './shutin.ts';
-import { actions, BENCH, getState, modelIn, questionsIn, useStore, type Pick, type Question } from './store.ts';
+import { actions, BENCH, getState, modelIn, questionsIn, stays, useStore, type Pick, type Question } from './store.ts';
 import { SessionRules } from './sessionrules.tsx';
 
 // The words in these tables are keys: each is translated where it is shown (`t()`), in the language of the moment.
@@ -250,6 +252,12 @@ export function Composer() {
     wasOpen.current = pop !== undefined;
   }, [pop]);
 
+  const [modeNow, modelNow] = [useRef<HTMLSpanElement>(null), useRef<HTMLSpanElement>(null)];
+  /** Whose these are; while its own are not known yet, no one's. */
+  const whose = session === undefined ? '' : active;
+  useSwaps(modeNow, mode, whose);
+  useSwaps(modelNow, model, whose);
+
   /** Nothing was said here yet: it stands in the middle of the page, and goes down with the first words (`fresh.ts`). */
   const middle = fresh.use((now) => now.session === active);
   const goesFrom = fresh.use((now) => (now.begun?.session === active ? now.begun.top : undefined));
@@ -281,6 +289,8 @@ export function Composer() {
     stood.current = { active, id: waiting?.id };
     if (was.active !== active || was.id === waiting?.id || tall.current === 0 || dock.current === null || capsule.current === null || reducedMotion()) return;
     goes(dock.current, [0, capsule.current.offsetHeight - tall.current]);
+    // What is in it now comes into sight on the way: the card's words and the input's are never read through each other.
+    for (const one of capsule.current.children) if (!one.hasAttribute(GOING)) one.animate([{ opacity: 0 }, { opacity: 1 }], { duration: GIVES_MS, easing: 'linear' });
   }, [active, waiting?.id]);
 
   return (
@@ -324,7 +334,7 @@ export function Composer() {
           >
             <Icon name={MODES[mode].icon} />
             <span className="dim">{t('权限')}</span>
-            <span className="now">{t(MODES[mode].name)}</span>
+            <span className="now" ref={modeNow}>{t(MODES[mode].name)}</span>
             <Icon name="down" className="chev" />
           </button>
           )}
@@ -356,7 +366,7 @@ export function Composer() {
             disabled={!ready}
             onClick={() => actions.setPop(pop === 'model' ? undefined : 'model')}
           >
-            <span className="name">
+            <span className="name" ref={modelNow}>
               {called.head === '' ? null : <span className="head">{called.head}</span>}
               <span className="tail">{called.tail}</span>
               {called.whose === '' ? null : <span className={called.spare ? 'whose spare' : 'whose'}>{called.whose}</span>}
@@ -381,11 +391,11 @@ export function Composer() {
         </div>
         )}
         {pop === 'goal' && active !== BENCH ? (
-          <div className="pop goal" role="dialog" aria-label={t('目标')} style={{ '--left': `${String(left)}px`, '--from': `${String(Math.round(from))}px` } as CSSProperties}>
+          <Leaving seen={stays()} className="pop goal" role="dialog" aria-label={t('目标')} style={{ '--left': `${String(left)}px`, '--from': `${String(Math.round(from))}px` } as CSSProperties}>
             <GoalPop id={active} onEdit={() => (actions.setPop(undefined), hands.goal(''))} />
-          </div>
+          </Leaving>
         ) : pop === undefined || pop === 'goal' ? null : (
-          <div className={`pop ${pop}`} role="dialog" aria-label={t(TITLES[pop])} onKeyDown={alongRows} style={{ left, '--from': `${String(Math.round(from))}px` } as CSSProperties}>
+          <Leaving key={pop} seen={stays()} className={`pop ${pop}`} role="dialog" aria-label={t(TITLES[pop])} onKeyDown={alongRows} style={{ left, '--from': `${String(Math.round(from))}px` } as CSSProperties}>
             <div className="pop-head">
               <span>{t(TITLES[pop])}</span>
               <small>{scope}</small>
@@ -475,7 +485,7 @@ export function Composer() {
                 </p>
               </>
             )}
-          </div>
+          </Leaving>
         )}
       </div>
       {middle || goesFrom !== undefined ? <NewFoot key={`foot-${active}`} id={active} /> : null}

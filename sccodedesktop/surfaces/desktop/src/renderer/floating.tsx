@@ -11,6 +11,7 @@ import { moved, placed, type Room } from './floatplace.ts';
 import { GLIDED } from './gliding.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
+import { useLeaving } from './leaving.ts';
 
 /** Where it opens: at the pointer (`of`: on what), or under an element. */
 export type At = { readonly x: number; readonly y: number; readonly of?: Element } | Element;
@@ -45,6 +46,7 @@ const windowOf = (at: At): Room | undefined => {
 export function Floating({ at, onClose, className, role, label, first, onKeyDown, inside = false, begin = role === 'dialog', beside = false, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const back = useRef<Element | null>(document.activeElement);
+  useLeaving(box);
   // Again when it is about something else: a press on the next row's button closes it over this one, and opens it over that.
   useLayoutEffect(() => {
     const element = box.current;

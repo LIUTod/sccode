@@ -38,10 +38,10 @@ export async function openCrew(which = '.crew'): Promise<void> {
     if (!present(which)) [...document.querySelectorAll<HTMLElement>('.course-button[aria-expanded="false"]')].at(-1)?.click();
   }
 }
-/** On screen, not only in the page: an element hidden by a style does not count. */
+/** On screen, not only in the page: an element hidden by a style does not count, nor the picture of one that is going (`leaving.ts`). */
 export const present = (selector: string): boolean => {
-  const element = document.querySelector(selector);
-  return element !== null && element.getClientRects().length > 0;
+  const element = [...document.querySelectorAll(selector)].find((one) => one.closest('[data-parting]') === null);
+  return element !== undefined && element.getClientRects().length > 0;
 };
 
 /** Waits until `what` holds, at most `ms`; says whether it came to hold. */

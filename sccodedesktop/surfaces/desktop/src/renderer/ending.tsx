@@ -23,7 +23,7 @@ import { goalEnded, goalEndWords, goalIn } from './goalview.ts';
 import { phrase, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { useKept } from './kept.ts';
-import { copiedIcon, copiedWords, copyText, useCopied } from './copying.tsx';
+import { CopiedSign, copiedWords, copyText, useCopied } from './copying.tsx';
 import { tokens } from './meters.ts';
 import { AnswerLineActs, type AnswerSaid } from './quote.tsx';
 import { toggleSmallWindow } from './panels.tsx';
@@ -43,7 +43,7 @@ export function CopyWords({ text, label, icon = false }: { readonly text: () => 
   const { how, take } = useCopied();
   return (
     <button type="button" data-act="copy" title={label} onClick={() => take(copyText(text()))}>
-      {icon ? <Icon name={copiedIcon(how)} /> : null}
+      {icon ? <CopiedSign how={how} /> : null}
       {copiedWords(how, t('复制'))}
     </button>
   );

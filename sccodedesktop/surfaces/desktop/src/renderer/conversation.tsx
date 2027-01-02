@@ -34,6 +34,7 @@ import { setByModel } from './goaldraft.ts';
 import { GLIDED, Gliding } from './gliding.ts';
 import { follows, PRESSED_MS, stillFollowing, turnsUp } from './follow.ts';
 import { nothingSaid } from './fresh.ts';
+import { Leaving } from './leaving.ts';
 import { thoughtSeconds } from './thought.ts';
 import { WordsOf } from './filelinks.tsx';
 import { isCopy } from './handed.ts';
@@ -70,7 +71,7 @@ import { Steps, workWords } from './steps.tsx';
 import { useModelTitle } from './modeltitle.ts';
 import { Wave } from './controls.tsx';
 import { useSeconds } from './still.ts';
-import { actions, getState, modelIn, onEnd, subscribe, useStore, waitsForYes, type Line, type SessionState } from './store.ts';
+import { actions, getState, modelIn, onEnd, subscribe, stays, useStore, waitsForYes, type Line, type SessionState } from './store.ts';
 import { goneOn as goneOnFor, seenAs } from './stepview.ts';
 import { joined, newsAt, runAt, stepsTold, wokenBy, workOf, type Piece, type Thinking, type Work } from './stretches.ts';
 import { firstShown, keysOf, paced, paceFrom, visibleText } from './stream.ts';
@@ -1434,10 +1435,10 @@ function Whole({ id }: { readonly id: string }) {
     <FindBar session={id} chat={chat} entries={entries} drawn={drawn.current} draw={draw} leaveEnd={leaveEnd} />
     <SelectionBar chat={chat} session={id} aside={member === undefined} />
     {away ? (
-      <button type="button" className={`to-latest${unseen ? ' unseen' : ''}`} onClick={() => toEnd(true)}>
+      <Leaving as="button" seen={stays()} type="button" className={`to-latest${unseen ? ' unseen' : ''}`} onClick={() => toEnd(true)}>
         <Icon name="down" />
         {unseen ? t('有新内容') : t('回到最新')}
-      </button>
+      </Leaving>
     ) : null}
     </WordsOf.Provider>
   );

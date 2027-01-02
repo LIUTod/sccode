@@ -34,6 +34,7 @@ import { KeptPictures } from './pictures.tsx';
 import { getPrefs } from './prefs.ts';
 import { Inked, Output } from './printed.tsx';
 import { followLink } from './following.ts';
+import { useSettles } from './settling.ts';
 import { seePage } from './shownpages.tsx';
 import { useSeconds } from './still.ts';
 import { KeptRule, Refused, StepAnswer } from './stepanswer.tsx';
@@ -494,13 +495,15 @@ export const StepRow = memo(function StepRow({ call, prints = false, inside = fa
   const [open, setOpen] = useKept(`step:${session}:${call.id}`, false);
   const going = state === 'running' || state === 'waiting';
   const long = useLong(call.began, state === 'running');
+  const mark = useRef<HTMLSpanElement>(null);
+  useSettles(mark, state, call.id);
   const word = openWord(call, state, open);
   const inner = open || going || call.nested.length <= INNER + 1 ? call.nested : call.nested.slice(0, INNER);
   return (
     <li className={`step ${state}${open ? ' open' : ''}`} data-step={call.id}>
       <div className="step-row">
         <button type="button" className="step-line" data-more={call.nested.length > inner.length ? '' : undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="slot">{state === 'running' ? <i className="spin" /> : state === 'waiting' ? <i className={shared.answers ? 'dot waiting answer' : 'dot waiting'} /> : state === 'failed' ? <i className="dot bad" /> : <Icon name={STEP_ICONS[kindOfStep(call)]} className="step-icon" />}{going || word !== undefined ? null : <Icon name="right" className="chev" />}</span>
+          <span className="slot" ref={mark}>{state === 'running' ? <i className="spin" /> : state === 'waiting' ? <i className={shared.answers ? 'dot waiting answer' : 'dot waiting'} /> : state === 'failed' ? <i className="dot bad" /> : <Icon name={STEP_ICONS[kindOfStep(call)]} className="step-icon" />}{going || word !== undefined ? null : <Icon name="right" className="chev" />}</span>
           <Did call={call} {...shared} approved>
             {long ? <Running began={call.began} said /> : null}
           </Did>

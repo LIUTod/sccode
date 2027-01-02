@@ -445,8 +445,8 @@ export const walk: AreaWalk = {
     const there = getState().sessions[getState().active]?.project;
     actions.close(getState().active);
     document.querySelector<HTMLElement>('.tab-add.more')?.click();
-    await until(() => present('[data-item="import"]'), 3000);
-    document.querySelector<HTMLElement>('[data-item="import"]')?.click();
+    await until(() => present('.floating:not([data-parting]) [data-item="import"]'), 3000);
+    document.querySelector<HTMLElement>('.floating:not([data-parting]) [data-item="import"]')?.click();
     await until(() => present('.is-sessions .bring'), 3000);
     await step('tabs-ways-import', [['tabs-ways-there', () => there === elsewhere && present('.is-sessions .bring')]]);
     closeSmallWindow();

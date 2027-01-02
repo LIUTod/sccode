@@ -10,12 +10,27 @@ import { todoIn } from '@sccode/session/todo';
 
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { Leaving } from './leaving.ts';
+import { useSettles } from './settling.ts';
 import { transcriptOf } from './steady.ts';
-import { useStore, type Line } from './store.ts';
+import { stays, useStore, type Line } from './store.ts';
 
 const NONE: readonly Line[] = [];
 /** Whether the person last had the list open: kept from one session to the next. */
 let opened = false;
+
+function Item({ state, text, running, of }: { readonly state: 'todo' | 'doing' | 'done'; readonly text: string; readonly running: boolean; readonly of: string }) {
+  const row = useRef<HTMLLIElement>(null);
+  useSettles(row, state === 'doing' ? 'running' : state, `${of} ${text}`);
+  return (
+    <li ref={row} data-state={state}>
+      <span className={state === 'done' ? 'task-mark done' : state === 'doing' ? `task-mark doing${running ? ' live' : ''}` : 'task-mark'} role="img" aria-label={state === 'done' ? t('已完成') : state === 'doing' ? t('进行中') : t('未开始')}>
+        {state === 'done' ? <Icon name="check" /> : null}
+      </span>
+      <span>{text}</span>
+    </li>
+  );
+}
 
 export function TodoStrip({ id }: { readonly id: string }) {
   const lines = useStore((state) => state.sessions[id]?.lines ?? NONE);
@@ -35,7 +50,7 @@ export function TodoStrip({ id }: { readonly id: string }) {
   const all = todo.items.length;
   const now = todo.items.find((item) => item.state === 'doing') ?? todo.items.find((item) => item.state === 'todo');
   return (
-    <section className={open ? 'todo open' : 'todo'} aria-label={t('待办')}>
+    <Leaving as="section" seen={stays()} className={open ? 'todo open' : 'todo'} aria-label={t('待办')}>
       <button
         type="button"
         className="todo-head on-line"
@@ -59,15 +74,10 @@ export function TodoStrip({ id }: { readonly id: string }) {
       <div className="todo-fold">
         <ul ref={list}>
           {todo.items.map((item, n) => (
-            <li key={n} data-state={item.state}>
-              <span className={item.state === 'done' ? 'task-mark done' : item.state === 'doing' ? `task-mark doing${running ? ' live' : ''}` : 'task-mark'} role="img" aria-label={item.state === 'done' ? t('已完成') : item.state === 'doing' ? t('进行中') : t('未开始')}>
-                {item.state === 'done' ? <Icon name="check" /> : null}
-              </span>
-              <span>{item.text}</span>
-            </li>
+            <Item key={n} state={item.state} text={item.text} running={running} of={id} />
           ))}
         </ul>
       </div>
-    </section>
+    </Leaving>
   );
 }

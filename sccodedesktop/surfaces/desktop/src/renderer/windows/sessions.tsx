@@ -239,7 +239,7 @@ export function Sessions() {
   useEffect(() => {
     const keys = (event: globalThis.KeyboardEvent): void => {
       const from = event.target instanceof HTMLElement ? event.target : undefined;
-      if (front.current.away || event.isComposing || event.repeat || document.querySelector('.floating, .choices:popover-open') !== null || from?.classList.contains('rename') === true) return;
+      if (front.current.away || event.isComposing || event.repeat || document.querySelector('.floating:not([data-parting]), .choices:popover-open:not([data-parting])') !== null || from?.classList.contains('rename') === true) return;
       const { covers, look, lookAway, picking } = front.current;
       if (event.key === 'Escape' && look && covers()) lookAway();
       else if (event.key === 'ArrowLeft' && look && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey && from?.closest('.ses-look') != null) lookAway();

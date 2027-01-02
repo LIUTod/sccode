@@ -9,6 +9,7 @@ import type { BranchView } from '@sccode/session/requests/changes';
 
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { useLeaving } from './leaving.ts';
 import { causeOf } from './problems.ts';
 import { branchesOf, move } from './repository.ts';
 import { openTool, setView } from './review.ts';
@@ -43,6 +44,7 @@ export function BranchPlace({ project, git, counted = false, open, setOpen, besi
 
 function Branches({ project, changed, under, onClose }: { readonly project: string; readonly changed: number; readonly under: () => HTMLElement | null; readonly onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
+  useLeaving(box);
   const [found, setFound] = useState<readonly BranchView[] | string | undefined>();
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
