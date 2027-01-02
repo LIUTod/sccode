@@ -262,8 +262,8 @@ export const walk: AreaWalk = {
       await until(() => present('.pop.model'), 3000);
       await pause(300);
     };
-    /** All of the words are there, in the room they are given. */
-    const saidWhole = (): boolean => ((one) => one !== null && one.clientHeight > 30 && one.scrollHeight <= one.clientHeight + 1)(document.querySelector('.pop.model [data-note="again"]'));
+    /** All of the words are there, in the room they are given: one line or two, as wide as the system's letters are. */
+    const saidWhole = (): boolean => ((one) => one !== null && one.clientHeight > 12 && one.scrollHeight <= one.clientHeight + 1)(document.querySelector('.pop.model [data-note="again"]'));
     await openModels();
     await step('again-model', [['again-keeps', () => again().includes('已有的 3.1 万 token') && again().includes('改思考强度不会')], ['again-whole', saidWhole], ['again-room', inRoom]]);
     await sizeTo(1000, 560);
