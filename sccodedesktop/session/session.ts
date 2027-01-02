@@ -5,7 +5,7 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -34,7 +34,7 @@ import type { ServerAsked, ServersForSessions, SessionServer, SessionWay } from 
 import { cannotAdd, stands as isThere, together, usable, type FolderNow, type FolderWhy } from './folders.ts';
 import { foundNews, type Earlier } from './found.ts';
 import { accountHand } from './friction.ts';
-import { carried, HANDOFF, HANDOFF_ASKED, handoffAsked, keptFrom, NO_HANDOFF, retold, roomIn, setAsideHere, unanswered } from './handoff.ts';
+import { allSaid, carried, HANDOFF, HANDOFF_ASKED, handoffAsked, keptFrom, NO_HANDOFF, retold, roomIn, setAsideHere, unanswered } from './handoff.ts';
 import { openLater, type LaterWords } from './later.ts';
 import { privateIn } from './learning.ts';
 import { openLimits, type Limits } from './limits.ts';
@@ -1226,7 +1226,14 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   /** After memory was set aside: what the person said, and what the turn is about, from the record (`handoff.ts`). */
   const carryOver = (): void => {
     const forgot = writer.lines().findLast((line) => line.kind === 'forgot');
-    const parts = [carried(writer.lines(), forgot?.kind === 'forgot' ? forgot.keep_from : 0, windowNow()), besideNow()].filter((part) => part !== undefined);
+    // All the person said, in a file to be read whole: told here is what there is room for. Without the disk, recall finds it in the record.
+    let all: string | undefined = join(folder.dir, 'said.md');
+    try {
+      writeFileSync(all, allSaid(writer.lines()));
+    } catch {
+      all = undefined;
+    }
+    const parts = [carried(writer.lines(), forgot?.kind === 'forgot' ? forgot.keep_from : 0, windowNow(), all), besideNow()].filter((part) => part !== undefined);
     if (parts.length > 0) write({ kind: 'said', who: 'app', text: parts.join('\n\n') });
   };
   /** Aborted as the session closes: what was asked beside its turns is not waited for. */

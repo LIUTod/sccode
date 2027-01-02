@@ -4,8 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Fact, Line } from '@sccode/home/format';
 
-import { EARLIER_TOKENS } from './handoff.ts';
-import { meanwhile } from './meanwhile.ts';
+import { meanwhile, MEANWHILE_TOKENS } from './meanwhile.ts';
 import { roughTokens } from './tokens.ts';
 
 const ABOUT = { session: 's1', project: '/p' };
@@ -103,7 +102,7 @@ describe('what went on meanwhile', () => {
 
   it('is bounded however much there was: the newest of it, one long message by its start, and how much there is before', () => {
     const many = record([...FIRST, ...Array.from({ length: 400 }, (_, at) => [start(at + 2), said('person', `Q${String(at + 2)} ${'字'.repeat(at === 399 ? 9_000 : 20)}`), ...ran(`c${String(at + 2)}.1`, `npm test ${String(at)} ${'x'.repeat(900)}`), said('agent', 'So.'), end(at + 2)]).flat()]);
-    for (const [window, most] of [[200_000, EARLIER_TOKENS], [32_000, 1_000]] as const) {
+    for (const [window, most] of [[200_000, MEANWHILE_TOKENS], [32_000, 1_000]] as const) {
       const text = meanwhile(many, 5, { ...ABOUT, window }, new Date(at(9_000)))!;
       expect(roughTokens(text)).toBeLessThan(most + 150);
       expect(roughTokens(text)).toBeGreaterThan(most * 0.8);

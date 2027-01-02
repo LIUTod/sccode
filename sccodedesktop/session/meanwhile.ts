@@ -6,11 +6,15 @@
 
 import type { Line } from '@sccode/home/format';
 
-import { inWords, roomForEarlier, shortened, ONE_PART } from './handoff.ts';
+import { inWords, shortened, ONE_PART } from './handoff.ts';
 import { oneLine } from './requesthosts.ts';
 import { roughTokens } from './tokens.ts';
 import { transcript, type CallView, type TurnView } from './transcript.ts';
 import { longWords, stepAsRun, turnLine } from './words.ts';
+
+/** What went on is told within this many tokens, and within this part of the model's window. */
+export const MEANWHILE_TOKENS = 4_000;
+const MEANWHILE_PART = 32;
 
 const NAMED = { person: 'The person', lead: 'The lead agent', agent: 'The agent' } as const;
 /** How a background command or a member ended, as the program tells the agent there. Told in other words here: by those a session finds what it was told of its own. */
@@ -108,7 +112,7 @@ export function meanwhile(lines: readonly Line[], since: number, about: { readon
   }
   if (!news) return undefined;
 
-  const most = roomForEarlier(about.window);
+  const most = Math.min(MEANWHILE_TOKENS, (about.window ?? Infinity) / MEANWHILE_PART);
   const headed = (turn: TurnView): string => `Turn ${String(turn.n)} · ${turnLine(turn, 'en', now)}${turn.error === undefined ? '' : ` · ${oneLine(turn.error)}`}`;
   const told: string[] = [];
   let left = most;

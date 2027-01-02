@@ -13,20 +13,28 @@ import { ASK_SKIPPED } from './words.ts';
 
 /** Before the next question once so much of the window is used: never earlier than at this share of it, never later than at that, and in between so that there is room left to go on in. */
 const [EARLIEST, LATEST, LEFT] = [0.8, 0.9, 32_768];
+/**
+ * And at so many tokens in a window however large: every step sends them all again. The first word of a step came 0.7 s
+ * later for each 100,000 tokens before it, all of them from the service's cache; with 430,000 that were not, after 19 s.
+ */
+export const MOST_AT_WORK = 300_000;
 /** The tokens at which the model is asked for a handoff. */
-export const roomIn = (window: number): number => Math.round(Math.max(window * EARLIEST, Math.min(window * LATEST, window - LEFT)));
+export const roomIn = (window: number): number => Math.round(Math.min(MOST_AT_WORK, Math.max(window * EARLIEST, Math.min(window * LATEST, window - LEFT))));
 
 const NEARLY_FULL =
   'Your working memory is nearly full. Write a handoff for yourself to carry on from: what the person asked, what was decided, what you have done and found, what did not work, what is left, and anything you would need to know. Answer with the handoff only, without calling tools. ';
 /** What the program says to the model when its working memory is nearly full. */
-export const HANDOFF = `${NEARLY_FULL}Everything before it but the last steps, where they are short, will be set aside; the whole record stays on disk, and recall finds anything in it.`;
-/** The same in older records, from when no step was kept. */
-const HANDOFF_BEFORE = `${NEARLY_FULL}Everything before it will be set aside; the whole record stays on disk, and recall finds anything in it.`;
+export const HANDOFF = `${NEARLY_FULL}What the person said and the last steps stay beside it word for word, as far as there is room; everything else before it will be set aside. The whole record stays on disk, and recall finds anything in it.`;
+/** The same in older records, from when the person's words were not named, and from when no step was kept. */
+const HANDOFFS_BEFORE = ['Everything before it but the last steps, where they are short, will be set aside', 'Everything before it will be set aside'].map((what) => `${NEARLY_FULL}${what}; the whole record stays on disk, and recall finds anything in it.`);
 
 /** What the program says to the model when the person asks for its working memory to be set aside now. */
-export const HANDOFF_ASKED =
+const ASKED =
   'The person asked for your working memory to be set aside now. Write a handoff for yourself to carry on from: what the person asked, what was decided, what you have done and found, what did not work, what is left, and anything you would need to know. ' +
-  'Answer with the handoff only, without calling tools. Everything before it will be set aside; the whole record stays on disk, and recall finds anything in it.';
+  'Answer with the handoff only, without calling tools. ';
+export const HANDOFF_ASKED = `${ASKED}What the person said stays beside it word for word, as far as there is room; everything else before it will be set aside. The whole record stays on disk, and recall finds anything in it.`;
+/** The same in older records. */
+const ASKED_BEFORE = `${ASKED}Everything before it will be set aside; the whole record stays on disk, and recall finds anything in it.`;
 
 /** The same in older records, from when a model whose window the conversation was over was taken only after the one before had written this. */
 export const HANDOFF_SMALLER =
@@ -43,7 +51,8 @@ export const forSmaller = (text: string): boolean => text === HANDOFF_SMALLER ||
 /** Whether the program's words are such a request, and why it asked. */
 export const handoffRequest = (text: string): 'full' | 'asked' | undefined => {
   const is = (request: string): boolean => text === request || text === asBefore(request);
-  return is(HANDOFF) || is(HANDOFF_BEFORE) ? 'full' : is(HANDOFF_ASKED) || forSmaller(text) || [HANDOFF_ASKED, asBefore(HANDOFF_ASKED)].some((request) => text.startsWith(`${request}\n`)) ? 'asked' : undefined;
+  const asked = [HANDOFF_ASKED, ASKED_BEFORE];
+  return [HANDOFF, ...HANDOFFS_BEFORE].some(is) ? 'full' : asked.some(is) || forSmaller(text) || asked.flatMap((request) => [request, asBefore(request)]).some((request) => text.startsWith(`${request}\n`)) ? 'asked' : undefined;
 };
 
 /** What was done last stays word for word beside a handoff, within this many tokens and this part of the window. */
@@ -144,25 +153,31 @@ export function retold(messages: readonly Message[], most: number, noted = false
   return [`The conversation so far, in short: as it stands it no longer fits. Thinking is left out, arguments and results are cut, pictures and files stand by name.${without}`, ...first, ...rest.slice(from)].join('\n\n');
 }
 
-/** Of the words of a turn, at most this many characters are told again: of what began it the start, and of what came after it the newest, each at most a part of them. */
-const WORDS_CHARACTERS = 4_000;
+/** Of the words of a turn, at most this many characters are told again, in a window too small for that fewer, and never fewer than the least: of what began it the start, and of what came after it the newest, each at most a part of them. */
+const [WORDS_LEAST, WORDS_CHARACTERS] = [4_000, 16_000];
+const WORDS_PART = 8;
 const LATER_PART = 4;
+const charactersOfTurn = (window: number): number => Math.round(Math.max(WORDS_LEAST, Math.min(WORDS_CHARACTERS, window / WORDS_PART)));
 
 /**
  * What the person said in the turns before it is told again within this many tokens, and within this part of the
- * model's window (which is that many for the window of 128,000 taken when none is known): each question until the next
- * handoff carries them, and at such a size a stretch of the work costs a few hundredths more, most of it from a cache.
+ * model's window: a conversation goes on for months, and each handoff is written from the one before it, while these
+ * are their own words every time. Each question until the next handoff carries them, from the service's cache.
  */
-export const EARLIER_TOKENS = 4_000;
-const EARLIER_PART = 32;
-/** Tokens told again may take, of a window of so many. */
-export const roomForEarlier = (window = Infinity): number => Math.min(EARLIER_TOKENS, window / EARLIER_PART);
-/** One message takes at most this part of that; of a longer one, the start. */
+export const SAID_TOKENS = 20_000;
+const SAID_PART = 12;
+const roomForSaid = (window: number): number => Math.min(SAID_TOKENS, window / SAID_PART);
+/** One message takes at most this part of that; of a longer one, the start. And of what there is no room for, the first ones stay, within this part: what it all began with. */
+const ONE_SAID = 10;
+const FIRST_SAID = 8;
+
+/** In a telling of other things, one of them takes at most this part of the room; of a longer one, the start. */
 export const ONE_PART = 4;
 
 /** Words said to the model in a turn by someone: the person, a lead agent, the program. */
 interface Words {
   readonly turn: number;
+  readonly at: string;
   readonly who: string;
   readonly text: string;
   /** Said with an answer: to a question of the model's, or with a no to a call. */
@@ -181,12 +196,12 @@ function heardIn(lines: readonly Line[], turns: readonly number[]): Words[] {
     // What the person decided on a card is theirs as much as what they typed. In a member's session the words told again are its lead's.
     if (turn !== undefined && turns.includes(turn) && !led) {
       const call = line.kind === 'result' || line.kind === 'gate' ? calls.get(line.call) : undefined;
-      if (line.kind === 'result' && call?.tool === 'ask' && line.ok && line.text !== undefined && line.text !== ASK_SKIPPED) heard.push({ turn, who: 'person', text: `(asked: ${String((call.args as { question?: unknown } | undefined)?.question ?? '')}) ${line.text}`, answer: true });
-      if (line.kind === 'gate' && call !== undefined && line.by === 'person' && line.words !== undefined && line.words.trim() !== '') heard.push({ turn, who: 'person', text: `(${line.allow ? 'allowing' : 'refusing'} ${call.tool} ${ends(JSON.stringify(call.args ?? {}), ABOUT_CHARACTERS)}) ${line.words.trim()}`, answer: true });
+      if (line.kind === 'result' && call?.tool === 'ask' && line.ok && line.text !== undefined && line.text !== ASK_SKIPPED) heard.push({ turn, at: line.at, who: 'person', text: `(asked: ${String((call.args as { question?: unknown } | undefined)?.question ?? '')}) ${line.text}`, answer: true });
+      if (line.kind === 'gate' && call !== undefined && line.by === 'person' && line.words !== undefined && line.words.trim() !== '') heard.push({ turn, at: line.at, who: 'person', text: `(${line.allow ? 'allowing' : 'refusing'} ${call.tool} ${ends(JSON.stringify(call.args ?? {}), ABOUT_CHARACTERS)}) ${line.words.trim()}`, answer: true });
     }
     if (line.kind !== 'said' || line.who === 'agent' || turn === undefined || !turns.includes(turn)) continue;
     const text = (line.text ?? (line.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : 'path' in part ? [`[${part.type}: ${part.path}]`] : [])).join('\n')).trim();
-    if (text !== '') heard.push({ turn, who: line.who, text });
+    if (text !== '') heard.push({ turn, at: line.at, who: line.who, text });
   }
   return heard;
 }
@@ -194,15 +209,15 @@ function heardIn(lines: readonly Line[], turns: readonly number[]): Words[] {
 /** Whose words these are: a member's session has its lead's. */
 const whose = (words: readonly Words[]): string => (words.some((one) => one.who === 'person') ? 'the person' : 'the lead agent');
 
-/** What was said in one turn, in order: whole, or within `WORDS_CHARACTERS` what began it by its start, and the newest of what came after. */
-function toldOfTurn(words: readonly Words[]): string {
+/** What was said in one turn, in order: whole, or within `most` characters what began it by its start, and the newest of what came after. */
+function toldOfTurn(words: readonly Words[], most: number): string {
   const whole = words.map((one) => one.text).join('\n\n');
   const [first, ...later] = words.map((one) => one.text);
-  if (first === undefined || later.length === 0 || whole.length <= WORDS_CHARACTERS) return whole.slice(0, WORDS_CHARACTERS);
-  const part = WORDS_CHARACTERS / LATER_PART;
+  if (first === undefined || later.length === 0 || whole.length <= most) return whole.slice(0, most);
+  const part = most / LATER_PART;
   const cut = (text: string, most: number): string => (text.length <= most ? text : `${wholeCharacters(text.slice(0, most))}\n[… ${(text.length - most).toLocaleString('en-US')} more characters; recall finds the rest]`);
   const kept: string[] = [];
-  let left = WORDS_CHARACTERS - Math.min(first.length, part);
+  let left = most - Math.min(first.length, part);
   for (const text of later.toReversed()) {
     const its = cut(text, part);
     if (its.length > left) break;
@@ -231,19 +246,47 @@ const ABOUT_CHARACTERS = 160;
 /** So many of the skills it had read are named after a handoff. */
 const SKILLS_TOLD = 3;
 
-/** The newest of them that fit within `most` tokens, in the order they were said, each with its turn; undefined when none does. */
-function newest(words: readonly Words[], most: number): string | undefined {
-  const said: string[] = [];
+/** The day it was here when something was said. */
+const dayOf = (at: string): string => new Date(at).toLocaleDateString('sv');
+/** Each with its turn, a day's under its date where they are of more than one (`today` counts as one). */
+const byDay = (words: readonly Words[], today: string | undefined, told: (one: Words) => string): string[] => {
+  const dated = words.some((one) => dayOf(one.at) !== (today ?? dayOf(words[0]!.at)));
+  return words.map((one, i) => `${dated && (i === 0 || dayOf(words[i - 1]!.at) !== dayOf(one.at)) ? `${dayOf(one.at)}\n` : ''}[turn ${String(one.turn)}] ${told(one)}`);
+};
+
+/**
+ * Of what was said in earlier turns, what fits within `most` tokens: the first ones and the newest, in the order they
+ * were said, with how many are between them and the file that has every one of them (`all`). Undefined when none fits.
+ */
+function earlierWords(words: readonly Words[], most: number, today: string, all: string | undefined): string | undefined {
+  const told = byDay(words, today, (one) => shortened(one.text, most / ONE_SAID));
+  const size = told.map(roughTokens);
   let left = most;
-  for (const one of words.toReversed()) {
-    const text = `[turn ${String(one.turn)}] ${shortened(one.text, most / ONE_PART)}`;
-    left -= roughTokens(text);
-    if (left < 0) break;
-    said.unshift(text);
-  }
-  if (said.length === 0) return undefined;
-  const some = said.length === words.length ? '' : ` (the last ${String(said.length)} of ${String(words.length)} messages; recall finds the others)`;
-  return `What ${whose(words)} said in earlier turns, word for word${some}:\n${said.join('\n\n')}`;
+  const take = (i: number, room: number): boolean => {
+    if (size[i]! > Math.min(left, room)) return false;
+    left -= size[i]!;
+    return true;
+  };
+  let first = 0;
+  let last = told.length;
+  if (size.reduce((sum, one) => sum + one, 0) <= most) first = last;
+  // The one it all began with has the room of any; those after it stay while they are short.
+  else if (take(0, most)) for (first = 1; first < last && take(first, left - most * (1 - 1 / FIRST_SAID)); ) first += 1;
+  while (last > first && take(last - 1, left)) last -= 1;
+  const without = last - first;
+  if (without === told.length) return undefined;
+  const cut = words.some((one) => roughTokens(one.text) > most / ONE_SAID);
+  const where = all === undefined ? 'recall finds the others' : `every one of them, whole, is in ${all}`;
+  const head = without > 0 ? ` (${String(told.length - without)} of ${String(told.length)} messages; ${where})` : cut && all !== undefined ? ` (each whole in ${all})` : '';
+  const between = without > 0 && first > 0 ? [`[… ${String(without)} more, turns ${String(words[first]!.turn)} to ${String(words[last - 1]!.turn)} …]`] : [];
+  return `What ${whose(words)} said in earlier turns, word for word${head}:\n${[...told.slice(0, first), ...between, ...told.slice(last)].join('\n\n')}`;
+}
+
+/** Every word said to the model by the person (or its lead) in the turns the conversation stands on, for a file it can read; '' when there is none. */
+export function allSaid(lines: readonly Line[]): string {
+  const start = lines.findLast((line) => line.kind === 'turn-start');
+  const words = start?.kind !== 'turn-start' ? [] : heardIn(lines, chainOf(lines, start.n)).filter((one) => one.who !== 'app');
+  return words.length === 0 ? '' : `${byDay(words, '', (one) => one.text).join('\n\n')}\n`;
 }
 
 /**
@@ -252,9 +295,10 @@ function newest(words: readonly Words[], most: number): string | undefined {
  * said (with them goes the language they were in, and what was asked for in passing); and the steps it last showed the
  * person, when some are left. Worked out from the whole record each time, so that nothing is told twice or lost at the
  * handoff after this one. `until`: the lines before it are set aside; what stands after them is not told again.
+ * `all`: the file with every word of the person's (`allSaid`).
  * Undefined when there is none of these.
  */
-export function carried(lines: readonly Line[], until: number, window = Infinity): string | undefined {
+export function carried(lines: readonly Line[], until: number, window = Infinity, all?: string): string | undefined {
   const aside = lines.filter((line) => line.line < until);
   const start = lines.findLast((line) => line.kind === 'turn-start');
   if (start?.kind !== 'turn-start') return undefined;
@@ -266,12 +310,13 @@ export function carried(lines: readonly Line[], until: number, window = Infinity
   const began = !theirs.some((one) => one.answer !== true) && (start.by === 'schedule' || start.by === 'app') ? heard.filter((one) => one.who === 'app').slice(0, 1) : [];
   const parts: string[] = [];
   const before = heardIn(aside, chainOf(lines, start.n).filter((n) => !about.includes(n))).filter((one) => one.who !== 'app');
-  const earlier = newest(before, roomForEarlier(window));
+  const earlier = before.length === 0 ? undefined : earlierWords(before, roomForSaid(window), dayOf(start.at), all);
   if (earlier !== undefined) parts.push(earlier);
   for (const [what, words] of [['What this turn began with', began], [`What ${whose(theirs)} said in this turn before that`, theirs]] as const) {
     if (words.length === 0) continue;
-    const cut = words.length === 1 && words[0]!.text.length > WORDS_CHARACTERS;
-    parts.push(`${what}, word for word${cut ? ` (its first ${WORDS_CHARACTERS.toLocaleString('en-US')} characters; recall finds the rest)` : ''}:\n${toldOfTurn(words)}`);
+    const most = charactersOfTurn(window);
+    const cut = words.length === 1 && words[0]!.text.length > most;
+    parts.push(`${what}, word for word${cut ? ` (its first ${most.toLocaleString('en-US')} characters; ${all === undefined ? 'recall finds the rest' : `the whole is in ${all}`})` : ''}:\n${toldOfTurn(words, most)}`);
   }
   const shown = lines.findLast((line) => line.kind === 'call' && line.tool === 'todo' && itemsOf(line.args) !== undefined);
   const items = (shown?.kind === 'call' && (shown.line < until || shown.parent !== undefined) ? itemsOf(shown.args) : undefined) ?? [];

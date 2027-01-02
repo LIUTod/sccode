@@ -3,7 +3,7 @@
 import type { Line, Message } from '@sccode/home/format';
 import { describe, expect, it } from 'vitest';
 
-import { carried, EARLIER_TOKENS, forSmaller, HANDOFF, HANDOFF_ASKED, HANDOFF_SMALLER, handoffRequest, keptFrom, retold, unanswered } from './handoff.ts';
+import { allSaid, carried, forSmaller, HANDOFF, HANDOFF_ASKED, HANDOFF_SMALLER, handoffRequest, keptFrom, retold, roomIn, SAID_TOKENS, unanswered } from './handoff.ts';
 import { roughTokens } from './tokens.ts';
 import { ASK_SKIPPED } from './words.ts';
 
@@ -32,7 +32,7 @@ describe('what goes on beside a handoff', () => {
     const ask = { kind: 'call', id: 'c1.1', tool: 'ask', args: { question: 'Which database?' } };
     const run = { kind: 'call', id: 'c1.2', tool: 'shell', args: { command: 'sudo make install' } };
     const record = lines(
-      start(1, 'person'), said('person', `The log: ${'x'.repeat(5_000)}`),
+      start(1, 'person'), said('person', `The log: ${'x'.repeat(20_000)}`),
       ask, { kind: 'result', call: 'c1.1', ok: true, text: 'SQLite' },
       run, { kind: 'gate', call: 'c1.2', allow: false, by: 'person', words: 'no sudo here' },
       said('person', 'Leave the settings alone.'),
@@ -40,9 +40,9 @@ describe('what goes on beside a handoff', () => {
     const text = carried(record, 99)!;
     expect(text).toMatch(/^What the person said in this turn before that, word for word:\nThe log: x/);
     expect(text).toContain('more characters; recall finds the rest]\n\n(asked: Which database?) SQLite\n\n(refusing shell {"command":"sudo make install"}) no sudo here\n\nLeave the settings alone.');
-    expect(text.length).toBeLessThan(4_300);
+    expect(text.length).toBeLessThan(16_300);
     // Too many of them: the newest stay.
-    const many = carried(lines(start(1, 'person'), said('person', 'Begin.'), ...Array.from({ length: 30 }, (_, n) => said('person', `${String(n)} ${'y'.repeat(400)}`))), 99)!;
+    const many = carried(lines(start(1, 'person'), said('person', 'Begin.'), ...Array.from({ length: 30 }, (_, n) => said('person', `${String(n)} ${'y'.repeat(1_600)}`))), 99)!;
     expect(many).toMatch(/:\nBegin\.\n\n\[… \d+ more messages; recall finds them\]\n\n/);
     expect(many).toContain('\n\n29 y');
     expect(many).not.toContain('\n\n1 y');
@@ -52,6 +52,11 @@ describe('what goes on beside a handoff', () => {
   });
 
   it('a request for a handoff in an older record is known as one', () => {
+    const before = (what: string, request: string): string => `${request.slice(0, request.indexOf('without calling tools. ') + 23)}${what} will be set aside; the whole record stays on disk, and recall finds anything in it.`;
+    expect(handoffRequest(before('Everything before it but the last steps, where they are short,', HANDOFF))).toBe('full');
+    expect(handoffRequest(before('Everything before it', HANDOFF))).toBe('full');
+    expect(handoffRequest(before('Everything before it', HANDOFF_ASKED))).toBe('asked');
+    expect(handoffRequest(`${before('Everything before it', HANDOFF_ASKED)}\nThe person said of it: keep the names`)).toBe('asked');
     for (const request of [HANDOFF, HANDOFF_ASKED, HANDOFF_SMALLER]) {
       const older = request.replace('what was decided, ', '').replace('what did not work, ', '');
       expect(older).not.toBe(request);
@@ -79,33 +84,60 @@ describe('what goes on beside a handoff', () => {
     expect(carried(lines(start(1, 'lead'), said('lead', 'Write it.'), start(2, 'lead'), said('lead', 'Again.')), 99)).toBe('What the lead agent said in earlier turns, word for word:\n[turn 1] Write it.\n\nWhat the lead agent said in this turn before that, word for word:\nAgain.');
   });
 
-  it('many earlier words: the newest that fit, whole, and how many there were; a very long one by its start, saying so', () => {
-    const turns = Array.from({ length: 200 }, (_, i) => [start(i + 1, 'person'), said('person', `Message ${String(i + 1)}: ${'word '.repeat(40)}`.trim())]).flat();
-    const text = carried(lines(...turns, start(201, 'person'), said('person', 'Now.')), 999)!;
-    const earlier = text.slice(0, text.indexOf('\n\nWhat the person said in this turn'));
-    const told = [...earlier.matchAll(/^\[turn (\d+)\] Message \1: (?:word ){39}word$/gm)].map((one) => Number(one[1]));
-    expect(told.length).toBeGreaterThan(40);
-    expect(told).toEqual(Array.from({ length: told.length }, (_, i) => 201 - told.length + i));
-    expect(earlier).toContain(`What the person said in earlier turns, word for word (the last ${String(told.length)} of 200 messages; recall finds the others):\n`);
-    expect(roughTokens(earlier)).toBeLessThan(EARLIER_TOKENS + 60);
+  it('many earlier words: the first ones and the newest that fit, whole, and how many are between; a very long one by its start, saying so', () => {
+    const turns = (many: number): object[] => Array.from({ length: many }, (_, i) => [start(i + 1, 'person'), said('person', `Message ${String(i + 1)}: ${'word '.repeat(40)}`.trim())]).flat();
+    const of = (many: number, window?: number, all?: string): string => {
+      const text = carried(lines(...turns(many), start(many + 1, 'person'), said('person', 'Now.')), 9_999, window, all)!;
+      return text.slice(0, text.indexOf('What the person said in this turn')).trim();
+    };
+    const toldIn = (text: string): number[] => [...text.matchAll(/^\[turn (\d+)\] Message \1: (?:word ){39}word$/gm)].map((one) => Number(one[1]));
+    // Two hundred and fifty messages of a conversation that goes on for months are all there.
+    expect(toldIn(of(250))).toHaveLength(250);
+    expect(of(250)).not.toContain('recall');
+    const many = of(1_000, undefined, '/s/said.md');
+    const told = toldIn(many);
+    const gap = told.findIndex((n, i) => n !== i + 1);
+    expect(gap).toBeGreaterThan(20);
+    expect(told.slice(gap)).toEqual(Array.from({ length: told.length - gap }, (_, i) => 1_001 - (told.length - gap) + i));
+    expect(many).toContain(`What the person said in earlier turns, word for word (${String(told.length)} of 1000 messages; every one of them, whole, is in /s/said.md):\n[turn 1] `);
+    expect(many).toContain(`\n\n[… ${String(1_000 - told.length)} more, turns ${String(gap + 1)} to ${String(told[gap]! - 1)} …]\n\n`);
+    expect(roughTokens(many)).toBeLessThan(SAID_TOKENS * 1.02);
+    expect(roughTokens(many)).toBeGreaterThan(SAID_TOKENS * 0.95);
     // A smaller window has less room for them, and one far too small none.
-    const small = carried(lines(...turns, start(201, 'person'), said('person', 'Now.')), 999, 32_000)!;
-    expect(roughTokens(small)).toBeLessThan(1_100);
-    expect(carried(lines(...turns, start(201, 'person'), said('person', 'Now.')), 999, 100)).toBe('What the person said in this turn before that, word for word:\nNow.');
+    expect(roughTokens(of(1_000, 32_000))).toBeLessThan(2_750);
+    expect(of(1_000, 32_000)).toContain('; recall finds the others):\n[turn 1] ');
+    expect(of(1_000, 100)).toBe('');
     // One message does not take the room of the others.
-    const long = carried(lines(start(1, 'person'), said('person', 'Keep the old name.'), start(2, 'person'), said('person', '長'.repeat(9_000)), start(3, 'person')), 99)!;
-    expect(long).toContain('[turn 1] Keep the old name.\n\n[turn 2] 長長');
-    expect(long).toMatch(/長\n\[… 8,0\d\d more characters; recall finds the rest\]$/);
+    const long = lines(start(1, 'person'), said('person', 'Keep the old name.'), start(2, 'person'), said('person', '長'.repeat(9_000)), start(3, 'person'));
+    expect(carried(long, 99)).toContain('[turn 1] Keep the old name.\n\n[turn 2] 長長');
+    expect(carried(long, 99)).toMatch(/長\n\[… 7,0\d\d more characters; recall finds the rest\]$/);
+    expect(carried(long, 99, 200_000, '/s/said.md')).toContain('word for word (each whole in /s/said.md):\n');
     // Never half a character.
     expect(carried(lines(start(1, 'person'), said('person', '😀'.repeat(9_000)), start(2, 'person')), 99)).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+  });
+
+  it('words of other days stand under their dates; the file has every one of them whole, without those of turns undone', () => {
+    const on = (day: string, fact: object): object => ({ ...fact, at: `${day}T12:00:00.000Z` });
+    const record = lines(
+      on('2026-11-03', start(1, 'person')), on('2026-11-03', said('person', 'Use tabs.')), on('2026-11-03', start(2, 'person')), on('2026-11-03', said('person', 'Undone.')), on('2026-11-03', { kind: 'undo', to: 1 }),
+      on('2026-11-03', start(3, 'person', { after: 1 })), on('2026-11-03', said('person', 'No, spaces.')), on('2026-12-30', start(4, 'person')), on('2026-12-30', said('person', '長'.repeat(9_000))), on('2026-12-31', start(5, 'person')), on('2026-12-31', said('person', 'Now.')),
+    );
+    expect(carried(record, 99)).toMatch(/word for word:\n2026-11-03\n\[turn 1\] Use tabs\.\n\n\[turn 3\] No, spaces\.\n\n2026-12-30\n\[turn 4\] 長+/);
+    expect(allSaid(record)).toBe(`2026-11-03\n[turn 1] Use tabs.\n\n[turn 3] No, spaces.\n\n2026-12-30\n[turn 4] ${'長'.repeat(9_000)}\n\n2026-12-31\n[turn 5] Now.\n`);
+    expect(allSaid(lines(said('app', 'x')))).toBe('');
+  });
+
+  it('a handoff is asked for while there is room left to go on in, and in a very large window long before it is full', () => {
+    expect([32_000, 200_000, 400_000, 1_048_576].map(roomIn)).toEqual([25_600, 167_232, 300_000, 300_000]);
   });
 
   it('the steps last shown while some are left; long words by their start, saying so', () => {
     expect(carried(lines(start(1, 'person'), todo('done', 'doing', 'todo')), 99)).toBe('The steps as you last showed them to the person (todo):\n- done: step 1\n- doing: step 2\n- todo: step 3');
     expect(carried(lines(start(1, 'person'), todo('todo'), todo('done')), 99)).toBeUndefined();
-    const long = carried(lines(start(1, 'person'), said('person', 'x'.repeat(5_000))), 99)!;
-    expect(long).toContain('(its first 4,000 characters; recall finds the rest):\n');
-    expect(long.length).toBeLessThan(4_200);
+    const one = lines(start(1, 'person'), said('person', 'x'.repeat(20_000)));
+    expect(carried(one, 99)).toContain('(its first 16,000 characters; recall finds the rest):\n');
+    expect(carried(one, 99)!.length).toBeLessThan(16_200);
+    expect(carried(one, 99, 32_000, '/s/said.md')).toContain('(its first 4,000 characters; the whole is in /s/said.md):\n');
   });
 });
 
