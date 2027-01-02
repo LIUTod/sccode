@@ -27,6 +27,10 @@
 .aside-q { font-weight: 600; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
 .aside-one .md { margin-top: 6px; overflow-wrap: anywhere; }
 .aside-one .md > :last-child { margin-bottom: 0; }
+/* In the card, as small as it is, the rows of a list stand closer than on the page, and the last has no room of its own under it. */
+.aside .md li { margin: 2px 0; }
+.aside .md li > :is(ul, ol) { margin-top: 2px; }
+.aside .md > :last-child > li:last-child { margin-bottom: 0; }
 .aside-doing, .aside-steps, .aside-end { display: flex; align-items: center; gap: 8px; margin-top: 6px !important; font-size: 12px; color: var(--fg-3); }
 .aside-doing .num { font-variant-numeric: tabular-nums; }
 .aside-end { color: var(--fg-2); }
