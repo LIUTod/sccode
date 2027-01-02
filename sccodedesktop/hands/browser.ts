@@ -31,6 +31,9 @@ import type { Lock } from './lock/lock.ts';
 import { fromHome, real } from './lock/places.ts';
 import { firstOf } from './output.ts';
 
+/** What a picture of a page may weigh as a PNG. */
+const LIGHT_BYTES = 500_000;
+
 export { type SiteView } from './browser/sites.ts';
 export { Browsing, addressOf, type ActView, type BrowserView, type BrowsingEvent, type BrowsingSetup, type FileView, type Look, type PageView, type StepView } from './browser/browsing.ts';
 export { VIEW, type Choices } from './browser/page.ts';
@@ -1111,8 +1114,8 @@ export function browserHands(setup: BrowserSetup): BrowserHands {
           let { bytes, cut } = await its.shoot('png', full);
           let ext = '.png';
           let mime = 'image/png';
-          // Too big for the model services as a PNG: a JPEG of it.
-          if (bytes.length > PICTURE_BYTES) {
+          // It goes with every question from here on, and each of its megabytes is a second or more before the answer begins: a heavy one is taken as a JPEG.
+          if (bytes.length > LIGHT_BYTES) {
             ({ bytes, cut } = await its.shoot('jpeg', full));
             ext = '.jpg';
             mime = 'image/jpeg';

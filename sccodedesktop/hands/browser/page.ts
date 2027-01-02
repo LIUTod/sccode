@@ -1161,7 +1161,7 @@ export class Page {
     for (let attempt = 0; ; attempt += 1) {
       try {
         const { clip, cut } = await this.#bounds(whole);
-        const data = await this.#take({ format, ...(format === 'jpeg' ? { quality: 70 } : {}), captureBeyondViewport: whole, ...(clip === undefined ? {} : { clip }) }, LOAD_MS);
+        const data = await this.#take({ format, ...(format === 'jpeg' ? { quality: 80 } : {}), captureBeyondViewport: whole, ...(clip === undefined ? {} : { clip }) }, LOAD_MS);
         return { bytes: Buffer.from(data, 'base64'), ...(cut === undefined ? {} : { cut }) };
       } catch (error) {
         // Of the page it went on to, then.

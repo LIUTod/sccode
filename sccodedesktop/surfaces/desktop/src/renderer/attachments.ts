@@ -38,8 +38,8 @@ export function pictures(ask: AskKept): (session: string, path: string) => Promi
 
 /** The longest side a picture goes with: the services make it no larger before the model sees it. */
 export const PICTURE_LONGEST = 2000;
-/** What a picture may weigh as it goes; as base64 it is a third more, and the strictest service takes 5 MB of that. */
-export const PICTURE_HEAVIEST = 3_750_000;
+/** What a picture may weigh as it goes: it goes again with every question after, and each megabyte is a second or more before the answer begins. */
+export const PICTURE_HEAVIEST = 1_000_000;
 
 /** The size a picture is drawn at before it goes with words; undefined: it goes as it is. */
 export function fitted(size: { readonly width?: number | undefined; readonly height?: number | undefined; readonly bytes: number }): { readonly width: number; readonly height: number } | undefined {
