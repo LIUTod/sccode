@@ -32,7 +32,7 @@ import { whyOf } from './problems.ts';
 import { openSettings } from './settings/nav.ts';
 import { goOn } from './stageparts.tsx';
 import { useModelTitle } from './modeltitle.ts';
-import { actions, useStore, type Line } from './store.ts';
+import { actions, useStore } from './store.ts';
 import { stepsTold } from './stretches.ts';
 import { modelAsked } from './switches.ts';
 import { openTasks } from './taskview.ts';

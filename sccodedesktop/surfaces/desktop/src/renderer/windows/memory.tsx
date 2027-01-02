@@ -22,7 +22,7 @@ import { t } from '../i18n.ts';
 import { tokens } from '../meters.ts';
 import { noteDrafts, stoodIn, type KeptNote } from '../notedrafts.ts';
 import { notes, place, takeTidyBack, tidyNow, useFresh, useNotes, type MemoryPart } from '../notes.ts';
-import { failingWords, fileWords, keeps, rowsOf, tidyCounts, tidyWhy, type Kind, type NoteRow, type Section } from '../notesrows.ts';
+import { failingWords, fileWords, keeps, rowsOf, tidyCounts, tidyWhy, type Kind, type Section } from '../notesrows.ts';
 import { FindField, HeadAdd, Part, Sectioned, Way, type SectionOf } from '../sections.tsx';
 import { entryOf } from '../settings/entries.ts';
 import { UpkeepSwitch } from '../settings/growing.tsx';

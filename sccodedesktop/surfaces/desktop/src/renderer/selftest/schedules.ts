@@ -2,7 +2,7 @@
 
 import { bench } from '../bench.ts';
 import { bridge } from '../bridge.ts';
-import { getPrefs, NO_BACKING, setPrefs, type Backing } from '../prefs.ts';
+import { getPrefs, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { draftOf, drafts, keepDraft } from '../taskdrafts.ts';
 import { openTasks } from '../taskview.ts';
@@ -86,7 +86,6 @@ function holds(name: string): boolean {
   return own.widths + own.wider + long.widths + long.wider === 0 && (without.widths > 0 || /[a-z]\.$/.test(words('.sentence-says')));
 }
 
-const dusk: Backing = { ...NO_BACKING, kind: 'drawn', id: 'dusk' };
 type Stand = 'needs' | 'on' | 'off';
 /** The rows of those that stand so, in the order they are seen. */
 const rowsOf = (stand: Stand): HTMLElement[] => all(`[data-schedule][data-stand="${stand}"]`);

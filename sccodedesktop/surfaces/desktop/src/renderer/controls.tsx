@@ -4,7 +4,7 @@
  * is: the ring of the context, the bars of a session at work.
  */
 
-import { useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 
 import { t } from './i18n.ts';
 import { reducedMotion } from './motion.ts';

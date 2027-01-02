@@ -50,7 +50,6 @@ function counting(): () => void {
   const { animate } = Element.prototype;
   const { clearRect, stroke } = CanvasRenderingContext2D.prototype;
   Element.prototype.animate = function (this: HTMLElement, frames, how) {
-    const own = typeof how === 'object' ? how : {};
     if (this.matches('.limb-own')) now.grown.push(this.closest<HTMLElement>('.limb')?.dataset['member'] ?? '');
     if (this.matches('.limb-glow, .st-glow')) {
       const its = this.closest<HTMLElement>('.limb, .st-mate');

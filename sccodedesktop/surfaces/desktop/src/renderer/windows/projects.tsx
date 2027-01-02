@@ -12,7 +12,7 @@ import { standIn } from '@sccode/session/standinpath';
 import { projectOf } from '../belongs.ts';
 import { bridge } from '../bridge.ts';
 import { beginInCopy, CopyList } from '../copies.tsx';
-import { chooseThere, openThere } from '../farchoose.ts';
+import { chooseThere } from '../farchoose.ts';
 import { Menu, type At, type MenuItem } from '../floating.tsx';
 import { shownPath } from '../foldername.ts';
 import { FolderList } from '../folders.tsx';

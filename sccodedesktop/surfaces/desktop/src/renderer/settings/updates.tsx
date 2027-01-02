@@ -126,7 +126,7 @@ export function Updates() {
 }
 
 function Now({ state }: { readonly state: UpdateState }) {
-  const { phase, version = '', current, trouble, byHand } = state;
+  const { phase, version = '', trouble, byHand } = state;
   const [open, setOpen] = useState(false);
   const button = (name: string, what: 'page' | Parameters<typeof sayUpdate>[0], primary = true) => (
     <button type="button" className={`btn small ${primary ? 'primary' : 'quiet'}`} onClick={() => (what === 'page' ? void updatePage() : sayUpdate(what))}>

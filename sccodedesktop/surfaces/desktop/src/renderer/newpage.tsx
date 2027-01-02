@@ -30,7 +30,6 @@ import { EXAMPLES, kindOf, lastOf, type Example, type FolderKind } from './newpa
 import { Noted } from './noted.tsx';
 import { setPrefs, usePrefs } from './prefs.ts';
 import { gitOf, isFar, listOf } from './reading.ts';
-import { setView } from './review.ts';
 import { openSessions } from './sessionsview.ts';
 import { Sentence } from './sentence.tsx';
 import { actions, BENCH, getState, useStore } from './store.ts';

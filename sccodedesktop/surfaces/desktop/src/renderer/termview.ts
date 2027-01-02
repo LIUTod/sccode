@@ -128,7 +128,6 @@ export class TermView {
     this.#setup = setup;
     const { engine, box } = setup;
     this.#theme = themeOf(box);
-    const mac = bridge.platform === 'darwin';
     const term = new engine.Terminal({
       allowProposedApi: true,
       cols: 80,

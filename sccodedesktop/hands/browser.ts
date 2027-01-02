@@ -27,7 +27,6 @@ import { PICTURE_BYTES } from './files.ts';
 import { toGate } from './gate.ts';
 import { addressAsWindows } from './gitbash.ts';
 import { keep } from './keep.ts';
-import type { Lock } from './lock/lock.ts';
 import { fromHome, real } from './lock/places.ts';
 import { firstOf } from './output.ts';
 

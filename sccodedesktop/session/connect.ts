@@ -17,7 +17,7 @@ import {
   approvalOf, approveServices, changeService, expandService, joinLine, pastedServices, projectServices, readServices, readSignIn, rulesNow, setProjectService, splitLine, writeSignIn,
   type Home, type ProjectServices, type Rule, type Services, type ServiceSettings,
 } from '@sccode/home/store';
-import { commandPath, connectServer, endTogether, lockOf, openedTo, personsEnvironment, placesFor, programMissed, ruling, signIn, SignInTrouble, signOut, START_MS, unfenced, withoutKeys, type Confinement, type Environment, type Offer, type Server, type SignInKind, type TroubleKind, type Why } from '@sccode/hands';
+import { commandPath, connectServer, endTogether, lockOf, openedTo, personsEnvironment, placesFor, programMissed, ruling, signIn, SignInTrouble, signOut, START_MS, unfenced, withoutKeys, type Confinement, type Environment, type Offer, type SignInKind, type TroubleKind, type Why } from '@sccode/hands';
 
 import { holdsKey } from './notes.ts';
 import { PRESETS, presetOf, seenAt, settingsOf, type Preset } from './presets.ts';

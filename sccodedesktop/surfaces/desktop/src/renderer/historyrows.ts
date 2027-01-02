@@ -66,7 +66,6 @@ export interface SessionItem {
   readonly found?: Marked;
 }
 
-const above = (path: string): string => path.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '') || path;
 
 /** How a session stands, when that is something to see at a glance. `word`: the same, for a place that holds one word. */
 export function stateOf(summary: SessionSummary, waiting: Asking, unread: ReadonlySet<string>): { readonly dot: string; readonly label: string; readonly word?: string } | undefined {

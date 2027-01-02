@@ -16,7 +16,7 @@ import { homeOf, markOf, otherAgents, type OtherAgent } from './catalog.ts';
 import { beginning, besideOf, eachRecord, filesOf, hasFiles, type FoundFile, type Pause } from './files.ts';
 import { conversationOf, readerOf, whenOf, type Format, type Reader } from './formats.ts';
 import { readyServices, type Ready } from './offered.ts';
-import { markdown, titleOf, together, type Conversation, type Said } from './said.ts';
+import { markdown, titleOf, together, type Conversation } from './said.ts';
 import { hereNow, offersOf, type Here, type Offers } from './setup.ts';
 import { hasStore, isLarge, openCopies, readStored, storedIn } from './stores.ts';
 

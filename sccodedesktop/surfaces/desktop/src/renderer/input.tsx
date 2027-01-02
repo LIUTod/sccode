@@ -621,7 +621,7 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
 
 /** `says`: what the empty input says when words to the agent are all it takes; `keys`: those that stand beside the words, where the row under them is away; `blind`: the model they go to is known to take no pictures, or the names of the sessions of which that is known. */
 export function InputWords({ now, says, blind, keys }: { readonly now: InputNow; readonly says: string; readonly blind: boolean | readonly string[]; readonly keys?: ReactNode }) {
-  const { id, goes, to, running, card, key, page, danger, cards, ready, input, commanding, chip, setChip, dropChip, quotes, pastes, goal, files, add, remove, menu, free, setMenu, value, setValue, closedOn, view, viewOf, items, chosen, noted, writing, setWriting, besideWords, onCard, tall, grow, look, write, setByKeys, naming, recalled, setRecalled, recall, ownIn, send, nameFolder, choose, enterCommand } = now;
+  const { id, goes, to, running, card, key, page, danger, cards, ready, input, commanding, chip, setChip, dropChip, quotes, pastes, goal, files, add, remove, menu, free, setMenu, value, setValue, closedOn, view, viewOf, items, chosen, noted, setWriting, besideWords, onCard, tall, grow, look, write, setByKeys, naming, recalled, setRecalled, recall, ownIn, send, nameFolder, choose, enterCommand } = now;
   const settings = useStore((state) => state.settings);
   const sendKeys = useSendKeys();
   const talking = useOnCard(id);

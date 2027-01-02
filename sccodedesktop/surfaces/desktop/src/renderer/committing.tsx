@@ -10,7 +10,6 @@ import type { Chosen, NotDone, RepositoryView } from '@sccode/session/requests/c
 
 import { Choose } from './choose.tsx';
 import type { Choice } from './chosen.ts';
-import { Waiting } from './controls.tsx';
 import { phrase, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { causeOf } from './problems.ts';

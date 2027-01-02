@@ -225,7 +225,7 @@ function seedRows(home: Home, all: ReturnType<typeof trials>): SeedRow[] {
 }
 
 /** Every trial, with how it ended, in order. */
-function trials(home: Home, lines: readonly GrowthLine[]): { readonly line: TrialLine; readonly verdict: VerdictLine | undefined }[] {
+function trials(lines: readonly GrowthLine[]): { readonly line: TrialLine; readonly verdict: VerdictLine | undefined }[] {
   return lines.flatMap((line) => (line.kind === 'trial' ? [{ line, verdict: lines.find((one): one is VerdictLine => one.kind === 'verdict' && one.trial === line.id) }] : []));
 }
 
@@ -257,7 +257,7 @@ export async function growthView(setup: GrowSetup, drafting: boolean): Promise<G
   const lines = readGrowth(home);
   const state = growthNow(home);
   const due = toDraft(setup);
-  const all = trials(home, lines);
+  const all = trials(lines);
   const running = trialNow(home);
   const trial = running === undefined ? undefined : all.find(({ line, verdict }) => verdict === undefined && line.id === running.id);
   const over = all.at(-1);
@@ -358,7 +358,7 @@ function stepOf(home: Home, shutIn: boolean, change: Change, trial: (change: str
 export async function growthSteps(home: Home, history: History, limit: number, shutIn: boolean): Promise<{ readonly steps: readonly GrowthStep[]; readonly more: boolean; readonly problem?: string }> {
   const changes = await history.changes(limit + 1);
   const lines = readGrowth(home);
-  const all = trials(home, lines);
+  const all = trials(lines);
   const back = takenBack(changes);
   const running = trialNow(home)?.id;
   const ends = new Map(lines.flatMap((line) => (line.kind === 'verdict' && line.change !== undefined ? [[line.change, line] as const] : [])));

@@ -9,9 +9,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Reac
 import type { CopyAct, CopyDone, CopyFile, CopyView, OnlyHere } from '@sccode/session/requests/copies';
 
 import { projectOf } from './belongs.ts';
-import { bridge } from './bridge.ts';
 import { failure } from './client.ts';
-import { Empty, Segmented, Waiting } from './controls.tsx';
+import { Segmented, Waiting } from './controls.tsx';
 import type { At } from './floating.tsx';
 import { nameOf } from './found.ts';
 import { t } from './i18n.ts';
@@ -22,7 +21,7 @@ import { pressed } from './programs.tsx';
 import { moved } from './repository.ts';
 import { Part } from './sections.tsx';
 import { carryOn } from './sessionacts.ts';
-import { actions, BENCH, getState, useStore, type SessionState } from './store.ts';
+import { actions, getState, useStore, type SessionState } from './store.ts';
 import { dayAndTime } from './when.ts';
 
 type Listed = CopyView & { readonly sessions: readonly string[]; readonly problem?: string };

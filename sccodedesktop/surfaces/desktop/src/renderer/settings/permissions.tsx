@@ -9,7 +9,7 @@ import type { Response } from '@sccode/session/protocol';
 
 import { bridge } from '../bridge.ts';
 import { Segmented } from '../controls.tsx';
-import { phrase, t } from '../i18n.ts';
+import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { partsOfRule } from '../keyed.ts';
 import { MODES, TIERS } from '../modes.ts';

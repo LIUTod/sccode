@@ -20,7 +20,6 @@ export interface ThinkingWays {
   readonly budget?: true;
 }
 
-const isLevel = (name: string): name is ThinkingEffort => (LEVELS as readonly string[]).includes(name);
 
 /** The catalogue's `reasoning_options`; undefined when it does not say. */
 export function readWays(options: unknown): ThinkingWays | undefined {

@@ -7,8 +7,7 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { foundOf } from '@sccode/session/found';
-import { handoffFrom, transcript, type CallView, type Item, type TurnView } from '@sccode/session/transcript';
-import { step } from '@sccode/session/words';
+import { handoffFrom, transcript, type Item, type TurnView } from '@sccode/session/transcript';
 
 import { appWords, goalBegun } from './appwords.ts';
 import { EndedRows, wordsOfEnded } from './endedrows.tsx';
@@ -72,7 +71,7 @@ import { useModelTitle } from './modeltitle.ts';
 import { Wave } from './controls.tsx';
 import { useSeconds } from './still.ts';
 import { actions, getState, modelIn, onEnd, subscribe, stays, useStore, waitsForYes, type Line, type SessionState } from './store.ts';
-import { goneOn as goneOnFor, seenAs } from './stepview.ts';
+import { goneOn as goneOnFor } from './stepview.ts';
 import { joined, newsAt, runAt, stepsTold, wokenBy, workOf, type Piece, type Thinking, type Work } from './stretches.ts';
 import { firstShown, keysOf, paced, paceFrom, visibleText } from './stream.ts';
 import { standInsIn, standInWords, type StandInLine } from './standin.ts';
@@ -438,7 +437,7 @@ function asidesOf({ lines, id: session, project, model, running }: Shown): Reado
   for (const [turn, unseen] of unseenIn(lines)) for (const one of unseen) add(turn, { line: one.line, of: `unseen${String(one.line)}${one.why}`, body: unseenWords(one), during: true });
   for (const [turn, answers] of standInsIn(lines)) for (const one of answers) add(turn, { line: one.line, of: `standin${String(one.line)}`, body: <StoodIn line={one} />, during: true });
   for (const one of commandsIn(lines)) {
-    const { command, end } = one;
+    const { end } = one;
     const printed = Math.min(12, (end?.text ?? '').split('\n').length) * 18;
     add(one.turn, {
       line: one.line,

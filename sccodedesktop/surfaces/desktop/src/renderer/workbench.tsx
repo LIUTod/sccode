@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import type { ComputerView, SessionSummary } from '@sccode/session/protocol';
+import type { ComputerView } from '@sccode/session/protocol';
 import { taskName } from '@sccode/session/titles';
 
 import { pointed } from './askrow.tsx';

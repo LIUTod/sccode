@@ -36,7 +36,6 @@ const on = (): string => strip().filter((one) => one.classList.contains('on')).m
 /** Those there are to be: other areas may have left terminals in the project, and the numbers go on from theirs. */
 const shells = (): string[] => terms.get().all.filter((one) => one.project === getState().sessions[getState().active]?.project).map((one) => `terminal ${String(one.n)}`);
 const web = (): string[] => (pages.get().views[getState().active]?.pages ?? []).map((one) => `browser ${String(one.page)}`);
-const text = (selector: string): string => document.querySelector(selector)?.textContent ?? '';
 /** Everything in a small window's head is within it, on one line. */
 const heads = (): boolean => {
   const head = document.querySelector('.panel .panel-head')?.getBoundingClientRect();

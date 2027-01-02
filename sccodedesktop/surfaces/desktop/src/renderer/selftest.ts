@@ -10,7 +10,7 @@ import { t } from './i18n.ts';
 import { setPrefs } from './prefs.ts';
 import { AREA_WALKS } from './selftest/index.ts';
 import { dealt } from './selftest/parts.ts';
-import { pause, present, until, running, show, press, box, typeIn, setField, keyIn, slashPick, chat, atEnd, clearOfInput, approveAll, sizeTo, toolButtons, walking } from './selftest/kit.ts';
+import { pause, present, until, running, show, press, typeIn, setField, keyIn, slashPick, chat, atEnd, clearOfInput, approveAll, sizeTo, toolButtons, walking } from './selftest/kit.ts';
 import { actions, BENCH, getState } from './store.ts';
 
 export async function run(): Promise<void> {

@@ -768,7 +768,7 @@ function Ways({ start, onAt, query, onQuery, first, onKept, onWay }: { readonly 
 }
 
 /** The form a way leads to. */
-function Form({ way, first, onKept, onWay }: { readonly way: Exclude<Way, { at: 'few' | 'services' }>; readonly first: boolean; readonly onKept: Kept; readonly onWay: (way: Way) => void }) {
+function Form({ way, first, onKept }: { readonly way: Exclude<Way, { at: 'few' | 'services' }>; readonly first: boolean; readonly onKept: Kept }) {
   if (way.at === 'service') return <Service key={way.provider.id} provider={way.provider} query={way.query} first={first} onKept={onKept} />;
   if (way.at === 'chatgpt') return <ChatGpt first={first} onKept={onKept} />;
   return <Address key={way.preset?.name ?? ''} first={first} preset={way.preset} given={way.address} onKept={onKept} />;
@@ -818,7 +818,7 @@ export function Adding() {
   useEffect(() => () => nav.set({ inside: undefined }), []);
   return (
     <section className="connect" aria-label={t('添加模型')} ref={box} data-row="connect">
-      {way.at === 'services' || way.at === 'few' ? <Ways start={kind.current} onAt={(next) => (kind.current = next)} query={query.current} onQuery={(next) => (query.current = next)} first={false} onKept={() => goTo('models')} onWay={go} /> : <Form way={way} first={false} onKept={() => goTo('models')} onWay={go} />}
+      {way.at === 'services' || way.at === 'few' ? <Ways start={kind.current} onAt={(next) => (kind.current = next)} query={query.current} onQuery={(next) => (query.current = next)} first={false} onKept={() => goTo('models')} onWay={go} /> : <Form way={way} first={false} onKept={() => goTo('models')} />}
       <Said way={way} />
     </section>
   );
@@ -867,7 +867,7 @@ export function Connect({ first, onAlone }: { readonly first: boolean; readonly 
         <h4>{!first && way.at === 'few' ? t('添加模型') : nameOf(way)}</h4>
         <Documents way={way} />
       </header>
-      {way.at === 'few' ? <Few onWay={go} /> : way.at === 'services' ? <Ways first={first} onKept={() => (setWay({ at: 'few' }), onAlone(false, true))} onWay={go} /> : <Form way={way} first={first} onKept={() => (setWay({ at: 'few' }), onAlone(false, true))} onWay={go} />}
+      {way.at === 'few' ? <Few onWay={go} /> : way.at === 'services' ? <Ways first={first} onKept={() => (setWay({ at: 'few' }), onAlone(false, true))} onWay={go} /> : <Form way={way} first={first} onKept={() => (setWay({ at: 'few' }), onAlone(false, true))} />}
       <Said way={way} />
     </section>
   );

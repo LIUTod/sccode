@@ -7,7 +7,6 @@ import type { ComputerView } from '@sccode/session/protocol';
 import { bridge } from '../bridge.ts';
 import { CopiedSign, copiedWords, copyText, useCopied } from '../copying.tsx';
 import { t } from '../i18n.ts';
-import { Icon } from '../icons.tsx';
 import { actions } from '../store.ts';
 import { More, Part } from '../sections.tsx';
 import { ComputerWay } from './computer.tsx';

@@ -16,7 +16,7 @@
  * press, or Enter, opens it.
  */
 
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
 import type { MemoryView, SessionSummary } from '@sccode/session/protocol';
 

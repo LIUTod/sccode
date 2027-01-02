@@ -8,7 +8,6 @@ import type { Request } from '@sccode/session/protocol';
 import { amountOf, grouped } from './amounts.ts';
 import { bench, type Schedules } from './bench.ts';
 import { everyOf, formOf, type EveryForm } from './every.ts';
-import { t } from './i18n.ts';
 import { writeDrafts } from './keeping.ts';
 import { live } from './live.ts';
 import { localZone } from './zones.ts';

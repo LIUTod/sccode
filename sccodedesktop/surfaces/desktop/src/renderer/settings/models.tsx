@@ -15,7 +15,6 @@ import { t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { FIXED, LEVEL_NAMES, levelsFor } from '../levels.ts';
 import { live } from '../live.ts';
-import { tokens } from '../meters.ts';
 import { focusInput } from '../inputs.ts';
 import { causeOf } from '../problems.ts';
 import { openPage } from '../saved.ts';

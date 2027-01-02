@@ -87,7 +87,7 @@ export function cutWords({ by, code, turns = 0, bad = 0, why }: LimbCut): string
 }
 
 export function learnWords(facts: LearnFacts): string {
-  const { by, now, zone, last, turns, account, since, grown, cut, found, project, skills, web, commands, left } = facts;
+  const { by, zone, last, turns, account, since, grown, cut, found, project, skills, web, commands, left } = facts;
   const none = 'No command runs here but `sccode` calls: nothing on this computer keeps a command from the network. read reads files and folders.';
   const projects = new Map<string, number>();
   for (const turn of turns) projects.set(turn.project, (projects.get(turn.project) ?? 0) + 1);

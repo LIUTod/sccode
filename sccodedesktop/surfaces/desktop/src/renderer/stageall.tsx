@@ -26,7 +26,7 @@ import { Inside, useFresh } from './stageopen.tsx';
 import { At, Clock, Lasts, OVER, SaidLast, Steps, useAtWork, useLines, useTold } from './stageparts.tsx';
 import { Say, SayKey, useDropped, type Saying } from './stagesay.tsx';
 import { cardOf, headOf, headsOf, openNow, openOf, type SessionCard } from './stagerows.ts';
-import { actions, useStore } from './store.ts';
+import { actions } from './store.ts';
 import { useTrack, useTracks } from './tracks.ts';
 import { counted, Wheel } from './wheel.tsx';
 

@@ -4,7 +4,6 @@
  * waits and what runs, in the person's words, and only when that changed.
  */
 
-import type { SessionSummary } from '@sccode/session/protocol';
 
 import { cardsOf } from './answering.ts';
 import { atWork as rowsAtWork, type Doings } from './benchrows.ts';

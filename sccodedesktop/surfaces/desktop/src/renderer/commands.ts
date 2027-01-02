@@ -137,7 +137,7 @@ export function runCommand(item: Fn, words: string, input: Input): void {
 
 /** What the commands' words are chosen from now, for a session. */
 export function listsNow(active: string, names: { readonly modes: readonly { readonly value: Mode; readonly name: string }[]; readonly goal: boolean }): Lists {
-  const { settings, summaries, tabs, sessions } = getState();
+  const { settings, summaries, tabs } = getState();
   const { name: model } = modelIn(getState(), active);
   // This project's first, then the others', each the latest first.
   const project = projectIn(getState(), active);

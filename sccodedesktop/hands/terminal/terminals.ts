@@ -22,7 +22,7 @@ import { endShell } from '../ending.ts';
 import { firstOf } from '../output.ts';
 import { Pace, SEEN, UNSEEN } from '../pace.ts';
 import { Following, type Told } from './follow.ts';
-import { Screen, type Colors, type Mark } from './screen.ts';
+import { Screen, type Mark } from './screen.ts';
 import { shellName, type Start } from './shells.ts';
 
 export type { Told } from './follow.ts';

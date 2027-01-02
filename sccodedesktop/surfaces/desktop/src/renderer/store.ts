@@ -31,7 +31,6 @@ import { connectClient, cutOff, failure, type Asking } from './client.ts';
 import { failureWords } from './failures.ts';
 import { causeOf, whyOf } from './problems.ts';
 import { t } from './i18n.ts';
-import { modelTitle } from './settings/whose.ts';
 import { modelName } from './switches.ts';
 import { grouped, placedIn } from './tabgroups.ts';
 

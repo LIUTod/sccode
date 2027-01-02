@@ -132,7 +132,7 @@ export interface Ground {
 
 /** This computer. `home`: sccode's own, which stays closed. `spare`: where an empty repository may be kept, for projects that are none. */
 export function ownGround(setup: { readonly home: string; readonly spare: string; /** The person's own folder. */ readonly person?: string }): Ground {
-  const { isAbsolute, join, relative, sep } = nodePath;
+  const { join, relative, sep } = nodePath;
   const git = (cwd: string, args: readonly string[], input?: string, env?: Readonly<Record<string, string>>, round?: Round): Promise<{ readonly code: number | null; readonly out: Buffer }> =>
     new Promise((done) => {
       if (round?.ended !== undefined) return done({ code: null, out: Buffer.alloc(0) });

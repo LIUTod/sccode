@@ -4,8 +4,6 @@
  * styles have one set of rules for both (`scripts/worn.mjs`); what draws by itself asks here.
  */
 
-import { useSyncExternalStore } from 'react';
-
 // Tested under Node, there is no page.
 const theme = typeof matchMedia === 'undefined' ? undefined : matchMedia('(prefers-color-scheme: dark)');
 let worn = false;
@@ -22,7 +20,6 @@ export function onDark(changed: () => void): () => void {
     listeners.delete(changed);
   };
 }
-export const useDark = (): boolean => useSyncExternalStore(onDark, isDark);
 
 /** The wallpaper asks for light words in the light theme, or no longer. */
 export function wear(dark: boolean): void {

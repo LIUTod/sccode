@@ -11,7 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { belongsTo, readLines, rebuild, type Line, type Part, type SessionFact, type ShownPage } from '@sccode/home/format';
 import { AGENT, VERSION } from '@sccode/home/identity';
-import { addRule, BadSettings, changeModels, defaultHome, due, homeModels, lastTurn, listSessions, removeRule, rulesNow, rulesOfRecord, settleAfterSleep, markMissed, markRan, openHistory, openHome, readRecord, readRecordInParts, readSchedules, removeSchedule, openSearch, sessionFolder, type Home, type Models, type ModelSettings, keepSession, localZone, noteRun, readRuns, type ReadRecord, type Rule, type RulesNow, type Schedule } from '@sccode/home/store';
+import { addRule, BadSettings, changeModels, defaultHome, due, homeModels, lastTurn, listSessions, removeRule, rulesNow, rulesOfRecord, settleAfterSleep, markMissed, markRan, openHistory, openHome, readRecord, readRecordInParts, readSchedules, removeSchedule, openSearch, sessionFolder, type Home, type Models, type ModelSettings, keepSession, localZone, noteRun, readRuns, type ReadRecord, type RulesNow, type Schedule } from '@sccode/home/store';
 import { browserOn, defaultShell, describeRule, endAsked, findConfinement, findPython, keep, onPath, personsEnvironment, Terminals, textIn, type Confinement, type Environment, type Mode, real } from '@sccode/hands';
 import type { Cost, Model } from '@sccode/kernel';
 import { endedBy, openAllowance, spentThen } from './allowance.ts';
@@ -63,7 +63,6 @@ import { openSkillBook } from './skillbook.ts';
 import { projectOf } from './requests/extend.ts';
 import { openAreas } from './requests/index.ts';
 import { wrongIn } from './requests/settings.ts';
-import { sidesOf } from './side.ts';
 import { Places } from './atonce.ts';
 import { APP_SEED, openSession, type Session, type SessionEvent, type SessionSetup } from './session.ts';
 import { CHECK_TOKENS, checkOf, namedIn, openServers, pointedAt, type ServerAsked, type ServersSetup } from './servers.ts';

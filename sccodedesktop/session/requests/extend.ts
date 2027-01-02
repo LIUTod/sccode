@@ -5,7 +5,7 @@
  */
 
 import { rm, rmdir } from 'node:fs/promises';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 
 import { setSkill } from '@sccode/home/store';
 

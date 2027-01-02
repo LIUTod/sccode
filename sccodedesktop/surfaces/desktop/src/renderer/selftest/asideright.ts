@@ -5,7 +5,6 @@
  */
 
 import { asides, talkOf } from '../asides.ts';
-import { bridge } from '../bridge.ts';
 import { closeSmallWindow } from '../panels.tsx';
 import { getPrefs, setPrefs } from '../prefs.ts';
 import { openSessions } from '../sessionsview.ts';

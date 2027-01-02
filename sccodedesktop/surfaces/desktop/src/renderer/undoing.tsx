@@ -26,7 +26,7 @@ import { picture } from './pictures.tsx';
 import { causeOf } from './problems.ts';
 import { commentsOf, lookAtUndo, nameIn, planOf, setComments, undo, type Of } from './review.ts';
 import { handedName } from './requestnow.ts';
-import { actions, getState } from './store.ts';
+import { actions } from './store.ts';
 import { Tick } from './tick.tsx';
 import { whatHappens } from './undoplan.ts';
 

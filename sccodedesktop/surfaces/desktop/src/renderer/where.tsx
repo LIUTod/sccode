@@ -8,7 +8,6 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { BranchPlace } from './branches.tsx';
-import { bridge } from './bridge.ts';
 import { CopyMark } from './copies.tsx';
 import { openThere } from './farchoose.ts';
 import { Menu, type At, type MenuItem } from './floating.tsx';

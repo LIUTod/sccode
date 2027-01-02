@@ -8,11 +8,6 @@ import { aligned } from './aligned.ts';
 import { approveAll, box, keyIn, pause, present, running, setField, show, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
 
 const all = <E extends HTMLElement>(selector: string): readonly E[] => [...document.querySelectorAll<E>(selector)];
-const centre = (element: Element | undefined): number => {
-  const at = element?.getBoundingClientRect();
-  return at === undefined ? Number.NaN : at.left + at.width / 2;
-};
-const ground = (selector: string): string => (document.querySelector(selector) === null ? '' : getComputedStyle(document.querySelector(selector)!).backgroundColor);
 const ended = async (): Promise<void> => {
   await until(running, 5000);
   await until(() => (approveAll(), !running()), 60_000);
@@ -841,7 +836,6 @@ export const walk: AreaWalk = {
       ['talk-link-line', () => all('.msg.agent a.outward').every((link) => getComputedStyle(link).display === 'inline' && ([...link.getClientRects()].at(-1)?.width ?? 0) > 18)],
       ['talk-bubble', () => new Set(['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomLeftRadius', 'borderBottomRightRadius'].map((corner) => (document.querySelector('.bubble') === null ? corner : getComputedStyle(document.querySelector('.bubble')!)[corner as 'borderTopLeftRadius']))).size === 1],
     ]);
-    const col = (): number => centre(document.querySelector('.col') ?? undefined);
     const last = (): HTMLElement | undefined => all('.msg.ended .foot-line').at(-1);
     last()?.scrollIntoView({ block: 'center' });
     await step('talk-end', [

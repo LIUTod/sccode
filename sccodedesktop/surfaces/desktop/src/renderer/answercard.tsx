@@ -14,7 +14,7 @@ import { foldCard, OfMember, Pager, StopTurn, unfoldCard, useFolded } from './ap
 import type { Row } from './approving.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { actions, useStore, type Line, type Question } from './store.ts';
+import { actions, useStore, type Line } from './store.ts';
 
 const NO_LINES: readonly Line[] = [];
 /** After a press that chose the only answer, the mark is seen before the next question opens. */

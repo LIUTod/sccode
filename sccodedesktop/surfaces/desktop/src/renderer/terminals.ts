@@ -8,7 +8,6 @@ import { useEffect } from 'react';
 
 import type { Notice, Response } from '@sccode/session/protocol';
 
-import { bridge } from './bridge.ts';
 import { failure, type Asking } from './client.ts';
 import { t } from './i18n.ts';
 import { live } from './live.ts';

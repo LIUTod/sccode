@@ -86,7 +86,6 @@ function Days({ days, day: seen }: { readonly days: readonly UsageDay[]; readonl
   const { top, cut } = useMemo(() => cutOf(days), [days]);
   const last = days.length - 1;
   const step = days.length <= 7 ? 1 : days.length <= 31 ? 7 : 15;
-  const across = (index: number): string => `${String(((index + 0.5) / days.length) * 100)}%`;
   /** Words under or over the middle of a column; too wide for the room beside it, they end where the page does (at the left, a little into the scale's column). */
   const middle = (index: number): React.CSSProperties => {
     const at = (index + 0.5) / days.length;
