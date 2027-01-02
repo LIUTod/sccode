@@ -10,7 +10,7 @@ import { check, type Line } from '@sccode/home/format';
 import { openHome, readRecord, sessionFolder } from '@sccode/home/store';
 import type { Answer } from '@sccode/kernel';
 
-import type { Goal, NextGoal } from './goal.ts';
+import { NO_STEP, type Goal, type NextGoal } from './goal.ts';
 import { openHost, type Host } from './host.ts';
 import type { Request } from './protocol.ts';
 import { asCrashed, LONG_MS, posixShell, until as came } from './testing.ts';
@@ -249,6 +249,8 @@ describe('said of a goal in a turn sccode stops in', () => {
       const now = next === undefined ? there : { text: next.text, state: next.held === true ? 'paused' : 'active' };
       // A turn of the person's own is theirs to go on with: the goal waits with it, and says so.
       if (carried?.length === 0 && last?.state === 'active' && there?.why === NOT_TAKEN_UP) last = { ...last, state: 'paused' };
+      // Nor does it go on by itself after some turns without a step: how many there were in a row is a matter of how fast this runs.
+      if (last?.state === 'active' && there?.why === NO_STEP) last = { ...last, state: 'paused' };
       const where = done.join(', ');
       if (last === undefined || last.state === 'ended') expect([undefined, null, 'ended'], where).toContain(now?.state ?? null);
       else expect({ text: now?.text, state: now?.state, where }).toEqual({ ...last, where });
