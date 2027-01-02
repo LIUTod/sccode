@@ -100,7 +100,7 @@ button.st-name:active { transform: none; }
 
 .st-steps { list-style: none; align-self: center; height: calc(3 * var(--row)); margin: 0 0 0 calc(28px / 2); padding: 0; overflow: hidden; }
 .st-steps > li { position: relative; display: flex; align-items: baseline; gap: 8px; height: var(--row); line-height: var(--row); padding-left: 24px; font-size: 13px; color: var(--fg-3); }
-.st-steps > li::before, .st-steps > li:not(:last-child)::after { content: ""; position: absolute; left: 0; top: 0; width: 14px; height: 15px; border: solid color-mix(in srgb, var(--fg) 20%, transparent); border-width: 0 0 1px 1px; border-radius: 0 0 0 var(--r-row); }
+.st-steps > li::before, .st-steps > li:not(:last-child)::after { content: ""; position: absolute; left: 0; top: 0; width: 22px; height: 15px; border: solid color-mix(in srgb, var(--fg) 30%, transparent); border-width: 0 0 1px 1px; border-radius: 0 0 0 var(--r-row); }
 .st-steps > li:not(:last-child)::after { width: 0; height: 100%; border-width: 0 0 0 1px; border-radius: 0; }
 .st-steps svg { flex: none; align-self: center; width: 14px; height: 14px; }
 .st-steps span { flex: none; }

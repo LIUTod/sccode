@@ -97,7 +97,18 @@ interface Given {
 }
 
 /** The lines are the page's own (`styles/crew.css`): only the light that runs on them is drawn. */
-const TREE: Shape = { lead: '.crew-head, .crew-from', node: 'branch', row: '.branch-row', ink: '.crew-ink', glow: '.limb-glow', inset: 15, bend: 6, way: 'down', bare: true };
+const TREE: Shape = { lead: '.crew-head, .crew-from', node: 'branch', row: '.branch-row', ink: '.crew-ink', glow: '.limb-glow', inset: 15, bend: 8, out: -8, into: 6, way: 'down', bare: true };
+/** In points of a branch: where the trunk stands, how high its dot does, where that begins (a ring is wider), and how far over the first of them the trunk begins: under the arrow of their head, or, for one alone, at the words over it. */
+const [TRUNK, MIDDLE, ROUND, DOT, RING, UNDER_HEAD, UNDER_WORDS, BETWEEN] = [15, 14, 8, 31.5, 29.5, -8, -4, -2.25];
+/** From the trunk to one of them, one stroke up to its dot; and the trunk on to the next. */
+function Line({ from, ring }: { readonly from: number; readonly ring: boolean }) {
+  return (
+    <svg className="limb-line" aria-hidden="true">
+      <line className="limb-down" pathLength={1} x1={TRUNK} x2={TRUNK} y1={from} y2="100%" />
+      <path className="limb-own" pathLength={1} d={`M${String(TRUNK)} ${String(from)}V${String(MIDDLE - ROUND)}a${String(ROUND)} ${String(ROUND)} 0 0 0 ${String(ROUND)} ${String(ROUND)}H${String(ring ? RING : DOT)}`} />
+    </svg>
+  );
+}
 /** The latest of its steps. One that is not waited for has its call answered before it is told of: that is no end of it. */
 const signOf = (branch: Branch): string => (isGoing(branch) || branch.state === 'given' ? (branch.lately.at(-1)?.id ?? 'given') : OVER);
 const dotNow = (branch: Branch, question: Question | undefined): string => (question === undefined ? dotOf(branch) : WAITING_DOTS[question.kind]);
@@ -115,13 +126,13 @@ const DOWN_MS = 80;
 /** In `after` ms the line to it grows, out of the line of the one before it, and its row comes as the line is there. */
 function grows(limb: HTMLElement, after: number): void {
   const how = { duration: 200, easing: OUT, fill: 'backwards' } as const;
-  const down = (of: Element, pseudoElement: string, delay: number): void => void of.animate({ clipPath: ['inset(0 0 100% 0)', 'inset(0)'] }, { ...how, pseudoElement, delay });
+  const draws = (line: Element | null, delay: number): void => void line?.animate({ strokeDasharray: ['1', '1'], strokeDashoffset: [1, 0] }, { ...how, delay });
   const all = [...limb.parentElement!.children];
   const before = all[all.indexOf(limb) - 1];
   const at = before === undefined ? after : Math.max(after, DOWN_MS);
-  if (before !== undefined) down(before, '::after', at - DOWN_MS);
-  down(limb, '::before', at);
-  const [row, ...rest] = limb.children;
+  if (before !== undefined) draws(before.querySelector('.limb-down'), at - DOWN_MS);
+  draws(limb.querySelector('.limb-own'), at);
+  const [, row, ...rest] = limb.children;
   const [comes, fades, moves] = [{ ...how, delay: at + 140 }, { opacity: [0, 1] }, { transform: ['translateX(-6px)', 'none'] }];
   // All of the row, also what is told of it on its way; only what is in it moves, as the light goes to where the row stands.
   row!.animate(fades, comes);
@@ -129,7 +140,7 @@ function grows(limb: HTMLElement, after: number): void {
   for (const one of rest) one.animate({ ...fades, ...moves }, comes);
 }
 
-function Limb({ session, project, call, branch, member, question, letGo }: Given & { readonly session: string; readonly project: string; readonly letGo: ReactNode }) {
+function Limb({ session, project, call, branch, member, question, from, letGo }: Given & { readonly session: string; readonly project: string; readonly from: number; readonly letGo: ReactNode }) {
   const [open, setOpen] = useKept(branchName(session, call.id), false);
   const { state, said, steps, edited, took, began } = branch;
   const going = isGoing(branch);
@@ -142,6 +153,7 @@ function Limb({ session, project, call, branch, member, question, letGo }: Given
   const files = member !== undefined && isAt(member, task) ? member.edited : [];
   return (
     <li className="limb" data-member={branch.name} data-state={state} data-branch={call.id}>
+      <Line from={from} ring={dotNow(branch, question) === 'running'} />
       <div className="branch-row" data-step={call.id}>
         <i className="limb-glow" aria-hidden="true" />
         <button type="button" className="branch-line on-line" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -273,8 +285,8 @@ export const CrewTree = memo(function CrewTree({ session, project, name, calls, 
       <Fold open={one || !shut}>
         {() => (
           <ol className="branches">
-            {limbs.map((limb) => (
-              <Limb key={limb.call.id} session={session} project={project} {...limb} letGo={one ? letGo : null} />
+            {limbs.map((limb, at) => (
+              <Limb key={limb.call.id} session={session} project={project} {...limb} from={at > 0 ? BETWEEN : one ? UNDER_WORDS : UNDER_HEAD} letGo={one ? letGo : null} />
             ))}
           </ol>
         )}

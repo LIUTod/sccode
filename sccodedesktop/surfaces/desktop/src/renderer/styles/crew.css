@@ -30,21 +30,24 @@ button:is(.crew-head, .branch-line):active:not(:disabled) { transform: none; }
 .crew-behind + div { grid-column: 1 / -1; }
 @container app (max-width: 619px) { .crew-behind > span { display: none; } }
 
-/* 主幹從箭頭正下方往下，每個成員一條分支；最後一條分支之後沒有線。從主會話到一個成員整條一個顏色：在做是強調色，等人是等待的顏色，其餘是平時的線；幾個成員共用的一段，跟它下面最要緊的一個。
-   線和點都用邊框畫：高對比主題會抹掉背景色。線半透明，壁紙的亮處暗處都看得見；共用的一段只由一條畫，相疊處不會更重 */
-.branches { --limb: color-mix(in srgb, var(--fg) 18%, transparent); --limb-works: color-mix(in srgb, var(--accent-mark) 62%, transparent); isolation: isolate; list-style: none; margin: 0; padding: 0 0 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+/* 主幹從箭頭正下方往下，每個成員一條分支，一筆畫到它的圓點；最後一條分支之後沒有線。從主會話到一個成員整條一個顏色：在做是強調色，等人是等待的顏色，其餘是平時的線；幾個成員共用的一段，跟它下面最要緊的一個。
+   線半透明，壁紙的亮處暗處都看得見；共用的一段只由一條畫，相疊處不會更重（分支從主幹的右邊沿起畫） */
+.branches { --limb: color-mix(in srgb, var(--fg) 30%, transparent); --limb-works: color-mix(in srgb, var(--accent-mark) 78%, transparent); isolation: isolate; list-style: none; margin: 0; padding: 0 0 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 /* 到它的一段，和從它往下的一段；結束後等光走過，才回到平時的線 */
 .limb { --own: var(--limb); --down: var(--limb); --own-late: 480ms; --down-late: 480ms; position: relative; min-width: 0; padding-left: 24px; }
 .limb[data-state="running"] { --own: var(--limb-works); --own-late: 0ms; }
 .limb[data-state="waiting"] { --own: var(--wait-mark); --own-late: 0ms; }
 .limb:has(~ .limb[data-state="running"]) { --down: var(--limb-works); --down-late: 0ms; }
 .limb:has(~ .limb[data-state="waiting"]) { --down: var(--wait-mark); --down-late: 0ms; }
-.limb::before { content: ""; position: absolute; left: 14.5px; top: -2px; width: 10px; height: 16px; border: solid var(--own); border-width: 0 0 1px 1px; border-bottom-left-radius: var(--r-chip); pointer-events: none; transition: border-color var(--t-open) linear var(--own-late), clip-path 0s calc(var(--own-late) * 1.5); }
-.limb:not(:last-child)::before { clip-path: inset(0 0 0 1px); }
-.limb:not(:last-child)::after { content: ""; position: absolute; left: 14.5px; top: -2px; bottom: 0; width: 0; border-left: 1px solid var(--down); pointer-events: none; transition: border-color var(--t-open) linear var(--down-late), clip-path 0s calc(var(--own-late) * 1.5); }
+.limb-line { position: absolute; z-index: 1; left: 0; top: 0; width: 40px; height: 100%; overflow: visible; fill: none; stroke-width: 1.5; stroke-linecap: butt; pointer-events: none; }
+.limb-own { stroke: var(--own); transition: stroke var(--t-open) linear var(--own-late), clip-path 0s calc(var(--own-late) * 1.5); }
+.limb-down { stroke: var(--down); transition: stroke var(--t-open) linear var(--down-late), clip-path 0s calc(var(--own-late) * 1.5); }
+.limb:last-child .limb-down { display: none; }
+.limb:not(:last-child) .limb-own { clip-path: inset(-10px 0 0 15.75px) view-box; }
 /* 往下沒有同樣要緊的：它的顏色到轉角為止，主幹在轉角以下才是別的 */
-.limb[data-state="running"]:not(:has(~ .limb:is([data-state="running"], [data-state="waiting"])))::before, .limb[data-state="waiting"]:not(:has(~ .limb[data-state="waiting"]))::before { clip-path: none; }
-.limb[data-state="running"]:not(:last-child, :has(~ .limb:is([data-state="running"], [data-state="waiting"])))::after, .limb[data-state="waiting"]:not(:last-child, :has(~ .limb[data-state="waiting"]))::after { clip-path: inset(13px 0 0); }
+.limb[data-state="running"]:not(:has(~ .limb:is([data-state="running"], [data-state="waiting"]))) .limb-own, .limb[data-state="waiting"]:not(:has(~ .limb[data-state="waiting"])) .limb-own { clip-path: none; }
+.limb[data-state="running"]:not(:has(~ .limb:is([data-state="running"], [data-state="waiting"]))) .limb-down, .limb[data-state="waiting"]:not(:has(~ .limb[data-state="waiting"])) .limb-down { clip-path: inset(6px -20px 0 0) view-box; }
+@media (forced-colors: active) { .branches { --limb: CanvasText; --limb-works: CanvasText; } }
 .branch-row { display: flex; align-items: baseline; min-width: 0; gap: 8px; padding-right: 8px; }
 /* A row of little room is the name's, the time's and the question's; the way to its work is cut before they are. */
 .branch-row > .link { flex: none; font-size: 12px; font-weight: 400; color: var(--fg-3); }
@@ -71,7 +74,7 @@ button:is(.crew-head, .branch-line):active:not(:disabled) { transform: none; }
 .lately { max-height: 66px; margin: 0 8px 8px 24px; overflow: hidden; }
 .lately ol { list-style: none; margin: 0; padding: 0; }
 .lately li { display: flex; align-items: baseline; gap: 6px; height: 22px; line-height: 22px; min-width: 0; color: var(--fg-3); font-size: 12px; }
-.lately li[data-new] { animation: lately-in var(--t-open) var(--ease-out); }
+.lately li[data-new] { animation: lately-in var(--t-slide) var(--ease-move); }
 .lately li.now { color: var(--fg); }
 /* 光暈在這幾行裡會被切掉半圈：點自己夠了 */
 .lately .dot::after { display: none; }
@@ -81,9 +84,10 @@ button:is(.crew-head, .branch-line):active:not(:disabled) { transform: none; }
 .lately .verb { flex: none; }
 .lately .on { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; line-height: 16px; }
 @keyframes lately-in { from { opacity: 0; height: 0; } }
+:is(.crew-behind, .crew-count.wait, .branch-ask) { animation: fade var(--t-slide) linear; }
 /* 做完的收起，和它的回答展開同一條曲線、同一段時間：下面的行只往一個方向走，不先讓開再退回 */
 .limb-steps { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; }
-.limb-steps[data-over] { grid-template-rows: 0fr; opacity: 0; animation: limb-steps-over var(--t-open) var(--ease-out); }
+.limb-steps[data-over] { grid-template-rows: 0fr; opacity: 0; animation: limb-steps-over var(--t-slide) var(--ease-move); }
 .limb-steps[data-over] > * { min-height: 0; overflow: hidden; }
 @keyframes limb-steps-over { from { grid-template-rows: 1fr; opacity: 1; } }
 

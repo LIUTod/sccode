@@ -41,6 +41,9 @@ export interface Shape {
   /** In from the left where the cards stand under each other, and how round the bend is. */
   readonly inset: number;
   readonly bend: number;
+  /** Where the lines begin, under the foot of what they come from, and how far into what they go to. */
+  readonly out?: number;
+  readonly into?: number;
   /** How the cards stand, where the page does not say. */
   readonly way?: Way;
   /** The page draws the lines itself: only the light is drawn here. */
@@ -50,7 +53,7 @@ export interface Shape {
 const STAGE: Shape = { lead: '.st-lead', node: 'node', row: '.st-row', ink: 'canvas', glow: '.st-glow', inset: 26, bend: 10 };
 
 /** The points of the line from the agent to a card. */
-export function lineTo(way: Way, lead: Box, card: Box, { inset: INSET, bend: BEND }: Pick<Shape, 'inset' | 'bend'> = STAGE): Point[] {
+export function lineTo(way: Way, lead: Box, card: Box, { inset: INSET, bend: BEND, out: OUT = 0, into: INTO = 0 }: Pick<Shape, 'inset' | 'bend' | 'out' | 'into'> = STAGE): Point[] {
   const out: Point[] = [];
   const straight = (x1: number, y1: number, x2: number, y2: number): void => {
     const n = Math.max(1, Math.round(Math.hypot(x2 - x1, y2 - y1) / APART));
@@ -62,8 +65,8 @@ export function lineTo(way: Way, lead: Box, card: Box, { inset: INSET, bend: BEN
   };
   const quarter = Math.PI / 2;
   if (way === 'down') {
-    const from = { x: lead.x + INSET, y: lead.y + lead.h };
-    const to = { x: card.x, y: card.y + card.h / 2 };
+    const from = { x: lead.x + INSET, y: lead.y + lead.h + OUT };
+    const to = { x: card.x + INTO, y: card.y + card.h / 2 };
     straight(from.x, from.y, from.x, to.y - BEND);
     bend(from.x + BEND, to.y - BEND, BEND, 2 * quarter, quarter);
     straight(from.x + BEND, to.y, to.x, to.y);

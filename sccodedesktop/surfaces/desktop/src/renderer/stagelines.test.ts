@@ -22,6 +22,11 @@ describe('a line from the agent to a card', () => {
     expect([points[0], points.at(-1)]).toEqual([[42, 52], [68, 252]]);
     expect(gaps(points)).toBeLessThan(3);
   });
+  it('on lines that begin over the foot of what they come from and end in what they go to, the light does too', () => {
+    const line = lineTo('down', { x: 0, y: 0, w: 100, h: 28 }, { x: 24, y: 40, w: 100, h: 28 }, { inset: 15, bend: 8, out: -8, into: 6 });
+    expect([line[0], line.at(-1)]).toEqual([[15, 20], [30, 54]]);
+  });
+
   it('closer together where the rows are lower: from where they say, with a smaller bend', () => {
     const points = lineTo('down', { x: 0, y: 0, w: 600, h: 36 }, { x: 24, y: 36, w: 570, h: 28 }, TREE);
     expect([points[0], points.at(-1)]).toEqual([[15, 36], [24, 50]]);

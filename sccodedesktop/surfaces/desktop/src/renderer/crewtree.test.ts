@@ -49,9 +49,9 @@ const states = (): readonly string[] => all('.limb').map(({ dataset }) => `${dat
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'], now: Date.UTC(2026, 0, 2) });
   page = openPage();
-  PageElement.prototype.animate = function (_, { delay = 0, pseudoElement }) {
+  PageElement.prototype.animate = function (_, { delay = 0 }) {
     const limb = this.closest('.limb');
-    if (limb !== null) moves.push(`${limb.dataset['member']!} ${pseudoElement ?? (this.getAttribute('class') ?? this.tagName).split(' ')[0]!} ${String(Math.round(delay))}`);
+    if (limb !== null) moves.push(`${limb.dataset['member']!} ${(this.getAttribute('class') ?? this.tagName).split(' ')[0]!} ${String(Math.round(delay))}`);
   };
   heard.clear();
   Object.assign(window, { addEventListener: (type: string, listener: (event: unknown) => void) => heard.set(type, (heard.get(type) ?? new Set()).add(listener)) });
@@ -86,8 +86,8 @@ afterAll(() => {
 describe('members given their tasks while the conversation is looked at', () => {
   it('a line grows to each, one after another, its row comes with it, and a light goes to it', async () => {
     await draw([call('Ada'), call('Bo'), call('Cy')]);
-    // What comes down to the next (`::after`) is all but there as its corner (`::before`) begins: one line, not two pieces of it.
-    expect(moved().filter((one) => one.includes('::'))).toEqual(['Ada ::before 0', 'Ada ::after 30', 'Bo ::before 110', 'Bo ::after 140', 'Cy ::before 220']);
+    // What comes down to the next (`limb-down`) is all but there as its corner (`limb-own`) begins: one line, not two pieces of it.
+    expect(moved().filter((one) => / limb-(own|down) /.test(one))).toEqual(['Ada limb-own 0', 'Ada limb-down 30', 'Bo limb-own 110', 'Bo limb-down 140', 'Cy limb-own 220']);
     expect(lights()).toEqual(['Ada 0', 'Bo 140', 'Cy 280']);
     await told([member('Ada'), member('Bo'), member('Cy')]);
     await later(3000);
@@ -98,7 +98,7 @@ describe('members given their tasks while the conversation is looked at', () => 
     await draw([call('Ada')]);
     await later(10);
     await draw([call('Ada'), call('Bo')]);
-    expect(moved()).toEqual(['Ada ::before 0', 'Ada branch-row 140', 'Ada branch-line 140', 'Ada limb-steps 140', 'Ada ::after 20', 'Bo ::before 100', 'Bo branch-row 240', 'Bo branch-line 240', 'Bo limb-steps 240']);
+    expect(moved()).toEqual(['Ada limb-own 0', 'Ada branch-row 140', 'Ada branch-line 140', 'Ada limb-steps 140', 'Ada limb-down 20', 'Bo limb-own 100', 'Bo branch-row 240', 'Bo branch-line 240', 'Bo limb-steps 240']);
     expect(lights()).toEqual(['Ada 0', 'Bo 130']);
   });
 
@@ -109,7 +109,7 @@ describe('members given their tasks while the conversation is looked at', () => 
     [moved(), lights()];
     await draw([call('Ada'), call('Bo')]);
     expect(all('.limb')[0]).toBe(ada);
-    expect(moved()).toEqual(['Ada ::after 0', 'Bo ::before 80', 'Bo branch-row 220', 'Bo branch-line 220', 'Bo limb-steps 220']);
+    expect(moved()).toEqual(['Ada limb-down 0', 'Bo limb-own 80', 'Bo branch-row 220', 'Bo branch-line 220', 'Bo limb-steps 220']);
     await told([over(member('Ada')), over(member('Bo'))]);
     expect([all('.limb')[0], states()]).toEqual([ada, ['Ada done', 'Bo done']]);
   });
@@ -117,7 +117,7 @@ describe('members given their tasks while the conversation is looked at', () => 
   it('the more there are, the closer they follow: of very many none waits longer than a moment', async () => {
     await draw(Array.from({ length: 15 }, (_, n) => call(`m${String(n)}`)));
     const inMs = (told: readonly string[]): readonly number[] => told.map((one) => Number(one.split(' ').at(-1)));
-    const [grew, went] = [inMs(moved().filter((one) => one.includes('::before'))), inMs(lights())];
+    const [grew, went] = [inMs(moved().filter((one) => one.includes('limb-own'))), inMs(lights())];
     expect([grew.length, grew.slice(0, 5), grew.at(-1)]).toEqual([15, [0, 110, 220, 275, 303], 330]);
     expect([went.length, went.slice(0, 5), went.at(-1)]).toEqual([15, [0, 140, 280, 350, 385], 420]);
   });
@@ -131,7 +131,7 @@ describe('members given their tasks while the conversation is looked at', () => 
     page.root.setAttribute('class', 'chat');
     page.root['clientHeight'] = 240;
     await draw(Array.from({ length: 15 }, (_, n) => call(`m${String(n)}`)));
-    expect(moved().filter((one) => one.includes('::before'))).toEqual(['m9 ::before 80', 'm10 ::before 110', 'm11 ::before 220', 'm12 ::before 275', 'm13 ::before 303', 'm14 ::before 316']);
+    expect(moved().filter((one) => one.includes('limb-own'))).toEqual(['m9 limb-own 80', 'm10 limb-own 110', 'm11 limb-own 220', 'm12 limb-own 275', 'm13 limb-own 303', 'm14 limb-own 316']);
     for (const name of ['offsetHeight', 'offsetTop']) delete PageElement.prototype[name];
     page.root.removeAttribute('class');
   });
@@ -156,7 +156,7 @@ describe('members given their tasks while the conversation is looked at', () => 
     [moved(), lights()];
     await told([member('Ada', { call: 'Ada', task: 'Look again.', latest: { who: 'lead', text: 'Look again.', joins: false } })]);
     await draw([first, then]);
-    expect([moved().filter((one) => one.includes('::')), states()]).toEqual([['Ada ::after 0', 'Ada ::before 80'], ['Ada done', 'Ada running']]);
+    expect([moved().filter((one) => / limb-(own|down) /.test(one)), states()]).toEqual([['Ada limb-down 0', 'Ada limb-own 80'], ['Ada done', 'Ada running']]);
     expect(lights()).toEqual(['again 0']);
   });
 
@@ -227,7 +227,7 @@ describe('members at work', () => {
     await told([{ ...ada, lately: [step('1'), step('2')] }, bo]);
     expect(lights()).toEqual(['Ada 0']);
     await draw([call('Ada'), call('Bo'), call('Cy')], { came: false });
-    expect([moved().filter((one) => one.startsWith('Cy ::')), lights()]).toEqual([['Cy ::before 80'], ['Cy 0']]);
+    expect([moved().filter((one) => /^Cy limb-(own|down) /.test(one)), lights()]).toEqual([['Cy limb-own 80'], ['Cy 0']]);
   });
 
   it('a step comes in under those before it; the first takes the place of the words over it, and none does again as they are opened', async () => {
