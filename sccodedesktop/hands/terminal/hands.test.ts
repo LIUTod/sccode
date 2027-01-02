@@ -6,7 +6,7 @@ import type { HandResult } from '@sccode/kernel';
 import type { Rule } from '@sccode/home/store';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-import { atLeast, patience } from '../../limits.ts';
+import { atLeast, patience, until } from '../../limits.ts';
 import { findConfinement, type Confinement } from '../lock/confine.ts';
 import { lockOf, type Mode } from '../lock/lock.ts';
 import { placesFor, real, writeVerdict, type Places } from '../lock/places.ts';
@@ -354,6 +354,10 @@ describe('the agent’s terminals', () => {
     // An everyday one is theirs to run without a question.
     expect((await call('type', { terminal: 1, text: 'rm plain.txt', enter: true })).ok).toBe(true);
     expect(asked).toHaveLength(3);
+    // Typed is not done yet: the shell takes its time over it.
+    await until(() => !existsSync(join(project, 'plain.txt')), patience(25_000, 5000)).catch(async (never: unknown) => {
+      throw new Error(`${String(never)}\n${(await call('read', { terminal: 1 })).text}`);
+    });
     expect([existsSync(join(project, 'a.key')), existsSync(join(project, 'sub', 'b.key')), existsSync(join(project, 'plain.txt'))]).toEqual([true, true, false]);
   });
 

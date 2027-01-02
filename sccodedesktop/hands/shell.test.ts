@@ -513,7 +513,7 @@ describe('how long a turn waits for a command, by a clock of the test\'s own', (
     await seen(() => its.hand.letGo('c1.1') !== undefined);
     const over = (): boolean => its.hand.jobs.list()[0]?.ended !== undefined;
     // What was ended may take a moment of this clock to be gone.
-    return { ...its, told, result, from, came: () => came, job: () => its.hand.jobs.list()[0], letGo: () => its.hand.letGo('c1.1'), over, ends: () => seen(() => (vi.advanceTimersByTime(20), over())) };
+    return { ...its, told, result, from, came: () => came, job: () => its.hand.jobs.list()[0], letGo: () => its.hand.letGo('c1.1'), over, ends: () => seen(() => (vi.advanceTimersByTime(20), over())), back: () => seen(() => (vi.advanceTimersByTime(20), came !== undefined)) };
   };
 
   it('two minutes, where it has a longer time of its own; in the background it is stopped at that time all the same', async () => {
@@ -581,17 +581,23 @@ describe('how long a turn waits for a command, by a clock of the test\'s own', (
     expect(await other.result).toMatch(/still running after 120 s: it goes on in the background as job c1\.1; its whole output is in \S+, and you are told/);
   });
 
-  it('its own time as long as that, or shorter: it is stopped then, asked something meanwhile or not', async () => {
-    const { told, result, job } = await begin({ timeout: 120 });
+  // One that will not end when asked to takes longer over it than one that does.
+  it.each([HOLDS, ...(process.platform === 'win32' ? [] : [`trap '' TERM; ${HOLDS}`])])('its own time as long as that, or shorter: it is stopped then, asked something meanwhile or not (%s)', async (command) => {
+    const { told, result, job, letGo, back } = await begin({ timeout: 120 }, command);
     vi.advanceTimersByTime(2 * MINUTE);
-    expect([await result, told, job()]).toEqual(['(stopped after 120 s: it ran past its time)', [], undefined]);
-    const asks = await begin({ timeout: 120 });
+    // Stopped, and not let go of, however long it takes to be gone.
+    expect([told, letGo()]).toEqual([[], undefined]);
+    await back();
+    expect([await result, job()]).toEqual(['(stopped after 120 s: it ran past its time)', undefined]);
+    const asks = await begin({ timeout: 120 }, command);
     vi.advanceTimersByTime(MINUTE / 3);
     const goOn = asks.hand.hold('c1.1');
     vi.advanceTimersByTime(MINUTE);
     goOn();
     vi.advanceTimersByTime(MINUTE * (5 / 3));
-    expect([await asks.result, asks.told, asks.job()]).toEqual(['(stopped after 120 s: it ran past its time)', [], undefined]);
+    expect([asks.told, asks.letGo()]).toEqual([[], undefined]);
+    await asks.back();
+    expect([await asks.result, asks.job()]).toEqual(['(stopped after 120 s: it ran past its time)', undefined]);
   });
 
   it('without a time of its own it goes there by itself then, and may never end: it is not waited for', async () => {
