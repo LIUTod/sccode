@@ -323,11 +323,11 @@ async function everyday({ step }: Walk): Promise<void> {
   await ended();
   await until(() => present('.failure'), 3000);
   await step('failed-overloaded', [
-    ['failure-card', () => present('.failure [data-act="retry-turn"]')],
+    ['failure-card', () => present('.failure [data-act="continue-turn"]') && !present('.failure [data-act="retry-turn"]')],
     ['failure-raw', () => words('.failure .failure-raw').includes('Overloaded')],
     ['failure-other-model', () => present('.failure [data-act="model"]')],
   ]);
-  click('.failure [data-act="retry-turn"]');
+  click('.failure [data-act="continue-turn"]');
   await until(running, 5000);
   await ended();
   await step('failed-again', [
@@ -341,7 +341,7 @@ async function everyday({ step }: Walk): Promise<void> {
   await until(() => present('.failure'), 3000);
   await step('failed-rate', [
     ['rate-when', () => /模型服务给出的恢复时间：\d\d:\d\d/.test($('.failure p')?.textContent ?? '')],
-    ['rate-choices', () => ['continue-turn', 'continue-later', 'retry-turn'].every((act) => present(`.failure [data-act="${act}"]`))],
+    ['rate-choices', () => ['continue-turn', 'continue-later'].every((act) => present(`.failure [data-act="${act}"]`)) && !present('.failure [data-act="retry-turn"]')],
     ['rate-nothing-yet', () => !running()],
   ]);
   click('.failure [data-act="continue-later"]');
@@ -387,14 +387,14 @@ async function cutShort({ step }: Walk): Promise<void> {
   await step('cut-off', [
     ['cut-said', () => words('.foot').includes('已中断')],
     ['cut-took', () => !words('.foot').includes('小时')],
-    ['cut-choices', () => present('.foot [data-act="continue-turn"]') && present('.foot [data-act="retry-turn"]')],
+    ['cut-choices', () => present('.foot [data-act="continue-turn"]') && !present('.foot [data-act="retry-turn"]')],
   ]);
   click('.foot [data-act="continue-turn"]');
   await until(running, 5000);
   await ended();
   await step('cut-continued', [
     ['cut-line', () => noted().includes('继续第 1 轮')],
-    ['cut-job', () => noted().includes('pnpm db:serve')],
+    ['cut-job', () => /后台命令已中断\s*pnpm db:serve/.test(words('.chat'))],
     ['cut-answer', () => words('.msg.agent .md').includes('已核对')],
     ['cut-gone', () => !present('.foot [data-act="continue-turn"]')],
   ]);
@@ -547,7 +547,7 @@ async function searched({ step }: Walk): Promise<void> {
   await until(() => present('.stretch.open .hits'), 3000);
   await pause(300);
   await step('steps-web', [
-    ['web-counted', () => /搜索 2 次网页/.test(words('.stretch-did'))],
+    ['web-counted', () => /搜索网页 2 次/.test(words('.stretch-did'))],
     ['web-words', () => [...document.querySelectorAll('.stretch.open .step-line')].map((one) => one.textContent ?? '').join('|').includes('3 条结果') && words('.stretch.open .step-line').includes('没有结果')],
     ['web-listed', () => [...document.querySelectorAll('.stretch.open .hits small')].map((one) => one.textContent).join() === 'docs.example,blog.example,spec.example'],
   ]);
@@ -575,11 +575,11 @@ export const walk: AreaWalk = {
     'waiting-slow': '模型服務慢：同一行說明', 'waiting-said': '寫著響應較慢',
     retrying: '重試：第幾次、幾秒後、立即重試、停止', 'retry-counts': '有次數和秒數', 'retry-buttons': '兩個按鈕',
     'retry-broken': '回答中途斷開：已出來的字先留著', 'retry-now': '立即重試有效', 'retry-again': '重新開始的回答', 'retry-not-doubled': '斷開前的字不重複',
-    'failed-overloaded': '失敗：服務繁忙', 'failure-card': '主按鈕在', 'failure-other-model': '「更换模型」在旁邊', 'failure-names-model': '寫著模型的名字', 'failed-again': '重試本輪：從中斷處繼續', 'failure-gone': '失敗卡沒了', 'failure-goes-on': '接著做', 'failure-words-once': '人的話沒有重複',
-    'failed-rate': '失敗：頻率上限，服務給出了結束時間', 'rate-when': '寫著可用時間', 'rate-choices': '繼續、到時自動繼續、重試都在', 'rate-nothing-yet': '沒有自己開始',
+    'failed-overloaded': '失敗：服務繁忙', 'failure-card': '主按鈕在', 'failure-other-model': '「更换模型」在旁邊', 'failure-names-model': '寫著模型的名字', 'failed-again': '點「继续」：從中斷處接著做', 'failure-gone': '失敗卡沒了', 'failure-goes-on': '接著做', 'failure-words-once': '人的話沒有重複',
+    'failed-rate': '失敗：頻率上限，服務給出了結束時間', 'rate-when': '寫著可用時間', 'rate-choices': '「继续」和到時自動繼續，沒有重試', 'rate-nothing-yet': '沒有自己開始',
     'rate-set': '選了到時自動繼續', 'rate-said': '寫著幾點自動繼續', 'rate-back': '可以取消', 'rate-went-on': '到了時間自己繼續', 'rate-by-itself': '對話裡一行：按設定時間繼續',
     'failed-continued': '失敗後點「继续」', 'continued-line': '對話裡一行：繼續第幾輪',
-    'cut-off': '程序中斷的一輪：末尾有「继续」和「重试本轮」', 'cut-said': '寫著已中斷', 'cut-took': '用時算到最後在做事的時候，不算到重新打開', 'cut-choices': '兩個按鈕都在', 'cut-continued': '點「继续」後：新的一輪', 'cut-line': '一行：繼續第 1 輪', 'cut-job': '寫明後台命令已停止', 'cut-answer': '接著回答', 'cut-gone': '按鈕沒了',
+    'cut-off': '程序中斷的一輪：末尾有「继续」，沒有「重试本轮」', 'cut-said': '寫著已中斷', 'cut-took': '用時算到最後在做事的時候，不算到重新打開', 'cut-choices': '只有「继续」一個按鈕', 'cut-continued': '點「继续」後：新的一輪', 'cut-line': '一行：繼續第 1 輪', 'cut-job': '寫明後台命令已停止', 'cut-answer': '接著回答', 'cut-gone': '按鈕沒了',
     'failed-key': '失敗：密鑰無效', 'failed-too-large': '失敗：請求過大', 'failed-certificate': '失敗：證書不受信任', 'failed-unreachable': '失敗：等了很久仍連不上', 'failure-since': '寫著從幾點起', 'failure-raw': '服務的原話點開看得見',
     'message-long': '長消息摺起來', 'message-folded': '摺著', 'message-unfold': '有展開',
     narrow: '480 寬', 'narrow-end': '480 寬：末尾', light: '淺色', 'light-end': '淺色：末尾',

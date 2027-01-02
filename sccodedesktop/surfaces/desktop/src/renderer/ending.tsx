@@ -128,7 +128,7 @@ export const Foot = memo(function Foot({ turn, last, said: told = false, answer,
         {turn.error === undefined ? null : <span className="ell">{turn.error}</span>}
         {goes ? <GoOnButton look="link" /> : null}
         {says ? <SayOnButton /> : null}
-        {last && turn.state === 'lost' ? <RetryButton look="link" /> : null}
+        {last && turn.state === 'lost' && !goes ? <RetryButton look="link" /> : null}
         {turn.state === 'budget' && last ? (
           <button type="button" className="link" data-act="budget" onClick={() => (limited ? openTasks({ page: 'all' }) : toggleSmallWindow('budget'))}>
             {limited ? t('调整每日上限') : t('调整上限')}
@@ -250,7 +250,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
             {t('{time} 自动继续', { time: clock(canWait) })}
           </button>
         ) : null}
-        <RetryButton look="button" />
+        {goes ? null : <RetryButton look="button" />}
         {planned !== undefined && turn.failure === 'quota' ? <Manage /> : null}
         {go === undefined ? null : (
           <button type="button" className="btn quiet small" data-act={remedy} onClick={go.run}>
