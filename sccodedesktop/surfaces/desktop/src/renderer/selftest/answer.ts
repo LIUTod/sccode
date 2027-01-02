@@ -4,7 +4,7 @@ import { bridge } from '../bridge.ts';
 import { getPrefs, setPrefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { hang, painted } from './hang.ts';
-import { atEnd, box, chat, clearOfSystem, keyIn, ownClipboard, pause, present, press, readThrough, running, show, sizeTo, typeIn, until, whole, type AreaWalk, type Walk } from './kit.ts';
+import { atEnd, box, chat, clearOfSystem, keyIn, leftBehind, ownClipboard, pause, present, press, readThrough, running, show, sizeTo, typeIn, until, whole, type AreaWalk, type Walk } from './kit.ts';
 import { hides } from './wall.ts';
 
 const all = <E extends HTMLElement>(selector: string): readonly E[] => [...document.querySelectorAll<E>(selector)];
@@ -76,7 +76,7 @@ async function documents({ step }: Walk): Promise<void> {
   await step('answer-code', [
     ['answer-menu-closed', () => closed],
     ['answer-fade-gone', () => wide?.classList.contains('more') === false],
-    ['answer-diff-named', () => /diff/.test(one('.codeblock:has(.of-diff) .lang')?.textContent ?? '') && (one('.codeblock:has(.of-diff) .lang')?.textContent ?? '').includes('src/timeout.ts') && all('.codeblock:has(.of-diff) .code-head .icon').length === 1],
+    ['answer-diff-named', () => /diff/i.test(one('.codeblock:has(.of-diff) .lang')?.textContent ?? '') && (one('.codeblock:has(.of-diff) .lang')?.textContent ?? '').includes('src/timeout.ts') && all('.codeblock:has(.of-diff) .code-head .icon').length === 1],
     ['answer-details-open', () => (one('.details .inner')?.textContent ?? '').includes('两次请求来自同一客户端')],
   ]);
 
@@ -262,7 +262,7 @@ async function fileMenu({ step }: Walk): Promise<void> {
   const apart = (): number => (menu()?.offsetTop ?? Number.NaN) - (link()?.getBoundingClientRect().top ?? Number.NaN);
   const linkTop = (): number => link()?.getBoundingClientRect().top ?? Number.NaN;
   // While the answer grows, the view at its end: opened with room under the name, and looked at as each frame is made.
-  await until(() => atEnd() && linkTop() < 480, 10_000);
+  await until(() => !present('.to-latest') && linkTop() < 480, 10_000);
   const first = await open();
   const from = linkTop();
   const frames: number[] = [];
@@ -434,7 +434,7 @@ async function picturesShown({ step }: Walk): Promise<void> {
 }
 
 /**
- * Watches the view while `during` holds: how often it grew, how often it was then painted away from the end, and
+ * Watches the view while `during` holds: how often it grew, how often it was then left behind, and
  * whether it ever moved back up. Looked at as the frame is laid out, after the conversation's own observer: a task run
  * later sees words that no frame has shown yet.
  */
@@ -446,7 +446,7 @@ async function watch(during: () => boolean): Promise<{ readonly grew: number; re
     const view = chat();
     if (view === null) return;
     grew += 1;
-    if (!atEnd()) lost += 1;
+    if (leftBehind()) lost += 1;
     if (view.scrollTop < before - 1 && view.scrollHeight >= tall) back += 1;
     before = view.scrollTop;
     tall = view.scrollHeight;
@@ -469,7 +469,7 @@ async function following({ step }: Walk): Promise<void> {
   const until10 = performance.now() + 2500;
   const followed = await watch(() => running() && performance.now() < until10);
   // Not enough growth is a walk that looked too late; any lost is the view left behind.
-  console.warn(`answer: followed ${String(followed.grew)} growths, ${String(followed.lost)} away from the end, ${String(followed.back)} back`);
+  console.warn(`answer: followed ${String(followed.grew)} growths, ${String(followed.lost)} left behind, ${String(followed.back)} back`);
   await step('answer-follows', [['answer-sent-end', () => went], ['answer-kept-end', () => followed.grew > 20 && followed.lost === 0], ['answer-never-back', () => followed.back === 0]]);
   // Read further up, slowly: a few pixels at a time, the words still coming. The view stays with the reader.
   for (let n = 0; n < 40; n += 1) {
@@ -535,7 +535,7 @@ async function awayFrom({ step }: Walk): Promise<void> {
   await sizeTo(480);
   setPrefs({ theme: 'light', language: 'en' });
   await pause(700);
-  await step('answer-away-narrow', [['answer-away-english', () => said().length > 0 && said().every((words) => /^(No one available to answer|Asked while unattended)/.test(words))], ['answer-acts-line', () => all('.msg.person .acts').every((one) => one.clientHeight < 30 && one.getBoundingClientRect().left >= 0)], ['answer-fits', () => document.documentElement.scrollWidth <= innerWidth]]);
+  await step('answer-away-narrow', [['answer-away-english', () => said().length > 0 && said().every((words) => /^(No one available to answer|No one was there to answer)/.test(words))], ['answer-acts-line', () => all('.msg.person .acts').every((one) => one.clientHeight < 30 && one.getBoundingClientRect().left >= 0)], ['answer-fits', () => document.documentElement.scrollWidth <= innerWidth]]);
   setPrefs({ theme: 'dark', language: 'zh' });
   await sizeTo();
 }

@@ -8,6 +8,7 @@
 import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 import { moved, placed, type Room } from './floatplace.ts';
+import { GLIDED } from './gliding.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 
@@ -88,11 +89,11 @@ export function Floating({ at, onClose, className, role, label, first, onKeyDown
       if (now.bottom <= view.top || now.top >= view.bottom || now.right <= view.left || now.left >= view.right) onClose();
       else move(moved({ x: left, y: top, by: { x: now.left - begun.left, y: now.top - begun.top }, size: { width: element.offsetWidth, height: element.offsetHeight }, room: PAGE() }));
     };
-    window.addEventListener('scroll', along, { capture: true, passive: true });
+    for (const one of ['scroll', GLIDED]) window.addEventListener(one, along, { capture: true, passive: true });
     return () => {
       grows?.disconnect();
       window.removeEventListener('resize', away);
-      window.removeEventListener('scroll', along, { capture: true });
+      for (const one of ['scroll', GLIDED]) window.removeEventListener(one, along, { capture: true });
       // Gone while the focus was in it: it goes back to the row, unless something else has taken it.
       const now = document.activeElement;
       if (back.current instanceof HTMLElement && back.current.isConnected && (now === document.body || now === null || element.contains(now))) back.current.focus({ preventScroll: true });

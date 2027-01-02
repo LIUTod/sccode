@@ -30,7 +30,7 @@ import { sizeOf } from './filechange.tsx';
 import { crowdedWords } from './failures.ts';
 import { FindBar } from './findbar.tsx';
 import { setByModel } from './goaldraft.ts';
-import { Gliding } from './gliding.ts';
+import { GLIDED, Gliding } from './gliding.ts';
 import { follows, PRESSED_MS, stillFollowing, turnsUp } from './follow.ts';
 import { nothingSaid } from './fresh.ts';
 import { thoughtSeconds } from './thought.ts';
@@ -1206,7 +1206,7 @@ function Whole({ id }: { readonly id: string }) {
     if (box === null || content === null) return;
     let tall = content.offsetHeight;
     wide.current = content.offsetWidth;
-    const glides = new Gliding({ box, content, rows: rowsDrawn, follows: () => following.current, seen: () => seenAt(box) });
+    const glides = new Gliding({ box, content, rows: rowsDrawn, follows: () => following.current, seen: () => (seenAt(box), box.dispatchEvent(new Event(GLIDED))) });
     gliding.current = glides;
     const keep = (): void => {
       view.current = box.clientHeight;

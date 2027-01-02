@@ -3,7 +3,7 @@ import { actions, getState, modelIn } from '../store.ts';
 import { modelName } from '../switches.ts';
 import { toggleSmallWindow } from '../panels.tsx';
 import { setPrefs } from '../prefs.ts';
-import { approveAll, atEnd, chat, keyIn, pause, present, press, running, setField, show, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
+import { approveAll, atEnd, chat, keyIn, leftBehind, pause, present, press, running, setField, show, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
 import { counters, drawn, keepNumbers, slowed, spentBetween, watchFrames } from './smooth.ts';
 
 /** The session of 400 turns the seed put there (`selftest-seed/work.mjs`). */
@@ -442,7 +442,7 @@ async function smooth({ step }: Walk): Promise<void> {
   if (modelIn(getState(), LONG).gone) await actions.choose('model', getState().settings?.default ?? '');
 
   /**
-   * How often the view was not at its end when it had to be: asked at the next frame and each time the words grow, once
+   * How often the view was left behind when it had to be at its end: asked at the next frame and each time the words grow, once
    * the view has had its chance to follow, since this observer comes after the view's. A timer may look in between.
    */
   const watchEnd = (): (() => { readonly looks: number; readonly lost: number }) => {
@@ -450,7 +450,7 @@ async function smooth({ step }: Walk): Promise<void> {
     let looks = 0;
     const looking = new ResizeObserver(() => {
       looks += 1;
-      if (!atEnd()) lost += 1;
+      if (leftBehind()) lost += 1;
     });
     looking.observe(chat()!.firstElementChild!);
     return () => (looking.disconnect(), { looks, lost });

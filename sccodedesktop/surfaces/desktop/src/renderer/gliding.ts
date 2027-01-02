@@ -16,6 +16,9 @@ const LONGEST_FRAME_MS = 34;
 /** A row goes down no further than this under its place: what is under the end of the view would have it scrolled. */
 const UNDER = 80;
 
+/** Told by a view each time it was put somewhere on its way: what floats over it goes along in the same frame, where the scroll itself is told in the next. */
+export const GLIDED = 'glided';
+
 /** Something on its way: how far it still is from its place, and how fast that changes. */
 export interface Way {
   readonly far: number;
