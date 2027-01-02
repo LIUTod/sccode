@@ -247,6 +247,9 @@
 :root[data-wall] .alongside:active { transform: none; }
 /* 「回到最新」在同一條的右端：讓出它的寬 */
 .page-main:has(.to-latest) .alongside { max-width: calc(100% - 180px); }
+/* 有待辦時和它同一行（`.over-row`）：輸入框上面只有這一行，排隊長在輸入框上 */
+.over-row:has(> .todo) > .alongside.alongside { position: static; max-width: 42cqi; height: var(--h-m); line-height: var(--h-m); border-radius: var(--r-float); background: var(--mat-input); box-shadow: var(--ring), var(--float-shadow); animation-name: var(--in-place, beside-in); }
+@keyframes beside-in { from { max-width: 0; opacity: 0; } }
 .alongside > svg { flex: none; width: 12px; height: 12px; color: var(--fg-3); }
 .alongside .dot.running { width: 9px; height: 9px; border-width: 1.5px; }
 @media (prefers-reduced-motion: reduce) { .alongside { animation: none; } }

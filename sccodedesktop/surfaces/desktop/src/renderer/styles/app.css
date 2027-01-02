@@ -801,6 +801,9 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .dock { container: dock / inline-size; width: 100%; max-width: var(--wide); position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 /* 待辦：輸入框上面一條，平時一行，點開是整張單子 */
 .todo { pointer-events: auto; justify-self: center; width: calc(100% - 32px); border-radius: var(--r-float); background: var(--mat-input); box-shadow: var(--ring), var(--float-shadow); animation: var(--in-place, pop-in) var(--t-slide) var(--ease-out); user-select: none; }
+.over-row { display: contents; }
+.over-row:has(> .todo) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 0 16px; }
+.over-row > .todo { justify-self: stretch; width: auto; }
 .todo-head { width: 100%; height: var(--h-m); line-height: var(--h-m); display: flex; gap: 8px; padding: 0 12px; border: 0; border-radius: var(--r-float); background: transparent; color: var(--fg-2); font-size: 13px; text-align: left; }
 .todo-head:active { background: var(--hover); }
 .todo-head:focus-visible { outline-offset: -2px; }

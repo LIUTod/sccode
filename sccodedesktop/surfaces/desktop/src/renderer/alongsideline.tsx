@@ -1,6 +1,7 @@
 /**
  * Over the input, one line of fact: another session is at work in this project, and which file both have changed. Pressed,
- * it opens that session. It stands in room that is always there, so nothing moves when it comes or goes.
+ * it opens that session. It stands in room that is always there, so nothing moves when it comes or goes; with a todo
+ * over the input, in one row with it.
  */
 
 import { useMemo } from 'react';

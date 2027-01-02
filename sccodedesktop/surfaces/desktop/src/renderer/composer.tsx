@@ -268,9 +268,13 @@ export function Composer() {
     <footer className={middle ? 'composer unsaid' : 'composer'}>
       <div className={goesFrom === undefined ? 'dock' : 'dock begun'} ref={dock}>
       {middle || goesFrom !== undefined ? <NewHead key={`head-${active}`} id={active} /> : null}
-      {active === BENCH ? null : <AlongsideLine session={active} />}
       {active === BENCH ? null : <CopyLine key={`copy-${active}`} session={active} />}
-      {active === BENCH ? null : <TodoStrip key={active} id={active} />}
+      {active === BENCH ? null : (
+        <div className="over-row">
+          <TodoStrip key={active} id={active} />
+          <AlongsideLine session={active} />
+        </div>
+      )}
       {active === BENCH ? null : <AsideCard key={`aside-${active}`} session={active} />}
       {active === BENCH ? null : <Queue key={`queue-${active}`} session={active} />}
       <div

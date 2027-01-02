@@ -57,6 +57,7 @@ export const walk: AreaWalk = {
     'looks-runs': '定時任務的會話：每個任務一行，寫著最近的結果和次數', 'looks-runs-one': '每個任務只有一行', 'looks-runs-open': '點開：各次運行', 'looks-runs-all': '每次運行都在',
     'looks-memory': '記憶：筆記頁', 'looks-memory-first': '第一條離窗口內容的頂部不到 220', 'looks-memory-english': '英文，寬 640', 'looks-memory-add': '添加筆記', 'looks-memory-line': '輸入框打開，有焦點',
     'looks-bench': '工作台：沒有空的分組，兩欄一樣輕重', 'looks-bench-none': '沒有「暂无…」', 'looks-bench-cards': '建議沒有底色', 'looks-bench-light': '淺色', 'looks-bench-narrow': '寬 640', 'looks-bench-least': '寬 400', 'looks-bench-fits': '沒有東西被切掉', 'looks-bench-wall': '壁紙「黃昏」上', 'looks-bench-wall-light': '壁紙「黃昏」上，淺色', 'looks-bench-english': '英文',
+    'looks-row': '自己有待辦，同一項目裡另一個也在運行', 'looks-one-row': '兩樣在輸入框上同一行，一樣高，不出輸入框的邊',
     'looks-light': '淺色：頁面、標籤行、小窗分得出來', 'looks-settings-english': '英文設置：分區的名字之間有空', 'looks-settings-room': '名字之間至少 12', 'looks-settings-whole': '每個名字都完整', 'looks-rail-names': '左欄每個名字都完整', 'looks-rail-line': '左欄的圖標在一條直線上',
   },
   async run({ step }) {
@@ -79,9 +80,11 @@ export const walk: AreaWalk = {
     await actions.open(reading);
     await pause(400);
     await step('looks-held', [['looks-held-quiet', () => !present('.alongside')]]);
+    let slowly = reading;
     const slow = async (): Promise<void> => {
       await actions.newSession(bridge.selftestProject);
       await until(() => getState().active !== reading);
+      slowly = getState().active;
       await actions.choose('mode', 'trust');
       await actions.send('build it slowly: 把构建改为增量');
       await until(running, 5000);
@@ -101,6 +104,18 @@ export const walk: AreaWalk = {
     const over = [['looks-latest-clear', () => overNoWords('.to-latest')], ['looks-line-clear', () => overNoWords('.alongside')], ['looks-apart', () => apart(rect('.to-latest'), rect('.alongside'))]] as const;
     await up();
     await step('looks-away', over);
+    // In one with steps of its own, another at work: one row over the input, level, and within its edges.
+    const its = slowly;
+    await slow();
+    await actions.open(its);
+    await until(() => present('.todo') && present('.alongside'), 8000);
+    await pause(400);
+    const row = (): boolean => {
+      const [todo, other, input] = [rect('.todo-head'), rect('.alongside'), rect('.capsule')];
+      return Math.abs(todo.top - other.top) <= 1 && Math.abs(todo.bottom - other.bottom) <= 1 && todo.right < other.left && todo.left >= input.left && other.right <= input.right && todo.width > other.width && input.top - todo.bottom <= 16;
+    };
+    await step('looks-row', [['looks-one-row', row]]);
+    await actions.open(reading);
     await theme('light');
     setPrefs({ language: 'en' });
     await sizeTo(640);
