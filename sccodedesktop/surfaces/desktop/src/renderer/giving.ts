@@ -48,7 +48,9 @@ export function useGivesWay(box: RefObject<HTMLElement | null>, which: string, o
     const row = box.current;
     const was = stood.current;
     if (row === null) return void (stood.current = undefined);
-    const places = new Map([...row.querySelectorAll<HTMLElement>(which)].filter((one) => one.offsetWidth > 0 && !one.hasAttribute(GOING)).map((one): [HTMLElement, Place] => [one, [one.offsetLeft - (atEnd !== undefined && one.matches(atEnd) ? row.offsetWidth : 0), one.offsetTop]]));
+    // What stands at its right end keeps its right edge there, however wide it gets.
+    const along = (one: HTMLElement): number => (atEnd !== undefined && one.matches(atEnd) ? one.offsetLeft + one.offsetWidth - row.offsetWidth : one.offsetLeft);
+    const places = new Map([...row.querySelectorAll<HTMLElement>(which)].filter((one) => one.offsetWidth > 0 && !one.hasAttribute(GOING)).map((one): [HTMLElement, Place] => [one, [along(one), one.offsetTop]]));
     stood.current = { of, wide: row.offsetWidth, places };
     if (was === undefined || was.of !== of || (atEnd === undefined && was.wide !== row.offsetWidth) || reducedMotion()) return;
     for (const [one, [x, y]] of places) {
@@ -67,17 +69,23 @@ const middles = (): ReadonlyMap<HTMLElement, number> =>
     return width === 0 ? [] : [[one, left + width / 2 - (moving.has(one) ? onItsWay(one)[0] : 0)]];
   }));
 
-/** A column at the page's right edge came, or went: the page goes to its new middle, and the column comes in from the edge. */
-export function pageGives(column: HTMLElement | null, wide: number): void {
+/**
+ * A column at the page's right edge came, or went: the page goes to its new middle, and the column comes in from the edge.
+ * `named`: its class, by which the style sheets say what else makes room for it. `alone`: no window opened or
+ * closed with it, else the page stands anew by that (`motion.ts`).
+ */
+export function pageGives(column: HTMLElement | null, named: string, alone = true): void {
   const page = document.querySelector<HTMLElement>('.page');
   if (page === null || reducedMotion() || document.visibilityState !== 'visible') return;
   const now = middles();
-  // How it stood before: laid out once more, as it was.
-  if (column === null) page.style.paddingRight = `${String(wide)}px`;
-  else column.style.display = 'none';
+  // How it stood before: laid out once more, as it was, with another in its place or without it.
+  const other = column === null ? page.appendChild(Object.assign(document.createElement('div'), { className: named })) : undefined;
+  column?.classList.remove(named);
+  if (column !== null) column.style.display = 'none';
   const before = middles();
-  if (column === null) page.style.paddingRight = '';
-  else column.style.display = '';
-  for (const [one, middle] of now) goes(one, [(before.get(one) ?? middle) - middle, 0]);
-  column?.animate([{ transform: `translateX(${String(wide)}px)` }, { transform: 'none' }], { duration: GIVES_MS, easing: OUT });
+  other?.remove();
+  column?.classList.add(named);
+  if (column !== null) column.style.display = '';
+  if (alone) for (const [one, middle] of now) goes(one, [(before.get(one) ?? middle) - middle, 0]);
+  column?.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: GIVES_MS, easing: OUT });
 }

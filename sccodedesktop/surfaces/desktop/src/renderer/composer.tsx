@@ -247,7 +247,7 @@ export function Composer() {
   // Opened, the control in it has the keys; closed, the words have them again.
   const wasOpen = useRef(false);
   useEffect(() => {
-    if (pop !== undefined) capsule.current?.querySelector<HTMLElement>(pop === 'model' && gone ? '.pop .menu-row' : '.pop [aria-checked="true"], .pop [role="slider"]')?.focus();
+    if (pop !== undefined) capsule.current?.querySelector<HTMLElement>(`.pop:not([data-parting]) ${pop === 'model' && gone ? '.menu-row' : ':is([aria-checked="true"], [role="slider"])'}`)?.focus();
     else if (wasOpen.current) input.current?.focus();
     wasOpen.current = pop !== undefined;
   }, [pop]);

@@ -107,7 +107,7 @@ function SessionTab({ id, project, on, stop }: { readonly id: string; readonly p
   const tab = useRef<HTMLDivElement>(null);
   const dot = stands !== undefined && (unread || !['bad', 'hold'].includes(stands.dot)) ? stands.dot : undefined;
   const closes = middleCloses(() => actions.close(id));
-  useGivesWay(tab, '.dot, .name, .twin-words', id);
+  useGivesWay(tab, ':scope > :is(.dot, .name, .twin-words)', id);
   useLeaving(tab);
   useSettles(tab, dot, id);
   const named = useRef<HTMLSpanElement>(null);
@@ -186,6 +186,8 @@ const FRONT_TAB = `${TABS}.on`;
 const SLIDES = 400;
 /** What fades at an end of the row, in pixels: a dot in there is out of sight. */
 const FADES = 24;
+/** What is left free beside the tab in front, in pixels: clear of what fades (`scroll-padding-inline` of the row). */
+const AROUND = 28;
 
 /**
  * The sessions' row, and nothing else in it: those of one project stand together (`tabgroups.ts`); which project that
@@ -241,8 +243,9 @@ function Tabs() {
   const show = (slide: boolean): void => {
     const box = list.current;
     const from = box?.scrollLeft ?? 0;
-    const on = box?.querySelector(FRONT_TAB);
-    on?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    const on = box?.querySelector<HTMLElement>(FRONT_TAB) ?? null;
+    // By where it is laid out: on its way there (`useGivesWay`) it is seen elsewhere.
+    if (box !== null && on !== null) box.scrollLeft = Math.min(on.offsetLeft - AROUND, Math.max(from, on.offsetLeft + on.offsetWidth + AROUND - box.clientWidth));
     slides.current = false;
     if (box === null || !slide || reducedMotion() || box.scrollLeft === from) return;
     // The farther it slides the longer it takes, the tab in front out of sight meanwhile: a far one is gone to at once, but for the last stretch.
@@ -296,7 +299,12 @@ function Tabs() {
     });
     each.current = sizes;
     box.addEventListener('scroll', ends, { passive: true });
-    const arrives = (): void => void (slides.current = false);
+    // What got wider on the way there is seen to now.
+    const arrives = (): void => {
+      if (!slides.current) return;
+      slides.current = false;
+      if (!turned.current) show(false);
+    };
     box.addEventListener('scrollend', arrives);
     const byHand = (): void => void (turned.current = true);
     box.addEventListener('touchmove', byHand, { passive: true });

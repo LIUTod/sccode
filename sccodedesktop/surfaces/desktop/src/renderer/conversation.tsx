@@ -361,7 +361,7 @@ const ENDED_FIRST = 'work ended-first';
 
 /** What was made of a turn, kept while neither it nor what it depends on changed. `given`: `around` as one string, made once for all the turns it is around. */
 const made = new WeakMap<TurnView, { readonly of: string; readonly entries: readonly Entry[] }>();
-const givenBy = (around: Around): string => [getPrefs().language, ...Object.values(around)].join('\n');
+const givenBy = ({ before, ...around }: Around): string => [getPrefs().language, ...Object.values(around), ...Object.values(before)].join('\n');
 function rowsOfTurn(turn: TurnView, around: Around, given: string, changed?: TurnThatChanged, asides: readonly Aside[] = []): readonly Entry[] {
   const of = changed === undefined && asides.length === 0 ? given : [given, ...(changed === undefined ? [] : [changed.over, ...changed.recorded]), ...asides.map((one) => one.of)].join('\n');
   const had = made.get(turn);
@@ -514,7 +514,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
   const brief = ({ calls, thoughts }: Work): Entry => (calls.length === 0 ? thoughtRow(thoughts.get('')!) : steps(calls[0]!.id, { calls, thoughts }));
   /** What ended in the background and was told at one place is one row: over the turn's line where it came first, else of it. */
   const told = (news: readonly EndedNews[], first: boolean): void => {
-    const [key, body] = [news[0]!.key, <EndedRows session={session} news={news} standing />];
+    const [key, body] = [`${prefix}${news[0]!.key}`, <EndedRows session={session} news={news} standing />];
     const find = (): string => wordsOfEnded(news);
     if (first) entries.push({ key, kind: ENDED_FIRST, said: false, guess: LINE_HEIGHT, find, body });
     else entries.push({ key, kind: lined ? PASSED : 'work', said: false, guess: lined ? 0 : LINE_HEIGHT, find, body: lined ? null : body, part: { kind: 'news', key, news } });
@@ -588,7 +588,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
   if (stands === 'stays') {
     const [key, first] = [lineName(turn.n), work.calls[0]];
     const ms = turn.ended === undefined ? undefined : Date.parse(turn.ended) - Date.parse(turn.started);
-    if (alone || (first === undefined && work.thoughts.has(''))) entries.splice(underWords(entries), 0, { ...brief(work), key });
+    if (alone || (first === undefined && work.news.size === 0 && work.thoughts.has(''))) entries.splice(underWords(entries), 0, { ...brief(work), key });
     else if (first !== undefined || work.news.size > 0) entries.splice(underWords(entries), 0, { key, kind: 'work course-row', said: false, guess: LINE_HEIGHT, find: () => workWords(work.calls, project), body: <Course session={session} project={project} name={key} chapters={chaptersOf([{ kind: 'steps', key, ...work }])} ms={ms} /> });
   }
   const shown = pagesShown(turn.items);
@@ -1184,6 +1184,8 @@ function Whole({ id }: { readonly id: string }) {
     following.current = true;
     setAway(false);
     setUnseen(false);
+    // The rows drawn there are measured on the way: they belong to it.
+    if (smooth) folded.current = performance.now();
     if (smooth) gliding.current?.fromHere();
     else gliding.current?.toEnd(false);
   };
@@ -1371,7 +1373,7 @@ function Whole({ id }: { readonly id: string }) {
     leaveEnd();
     draw(at);
   };
-  usePlace({ place, chat, entries, drawn: drawn.current, draw, arrived: (atEnd) => ((following.current = atEnd), chat.current !== null && seenAt(chat.current), setAway(!atEnd), atEnd && setUnseen(false)) });
+  usePlace({ place, chat, entries, drawn: drawn.current, draw, arrived: (atEnd) => (atEnd && gliding.current?.stay(), (following.current = atEnd), chat.current !== null && seenAt(chat.current), setAway(!atEnd), atEnd && setUnseen(false)) });
 
   return (
     <WordsOf.Provider value={its}>
@@ -1399,6 +1401,8 @@ function Whole({ id }: { readonly id: string }) {
         // no one went there. What is read is put back in this same frame (`keep`).
         if (!following.current && column.current?.offsetWidth !== wide.current) return;
         const now = performance.now() - lifted.current >= LIFTS_MS && stillFollowing(following.current, { before: lastTop.current, top: box.scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight, tall: lastTall.current }, shrunk);
+        // What came while it was away is where it belongs, and does not come up now.
+        if (now && !following.current) gliding.current?.stay();
         following.current = now;
         if (!now && Math.abs(box.scrollTop - lastTop.current) > box.clientHeight) {
           window.clearTimeout(passes.current);

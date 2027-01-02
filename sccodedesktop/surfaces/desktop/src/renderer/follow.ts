@@ -92,7 +92,10 @@ export function keepAtEnd(box: HTMLElement, rows?: Rows): () => void {
   toEnd();
   // A move is told a frame after it was made: what came since may be longer than what counts as near the end.
   const scrolled = (): void => {
-    following = stillFollowing(following, { before, top: box.scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight, tall });
+    const now = stillFollowing(following, { before, top: box.scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight, tall });
+    // What came while the person was away is where it belongs, and does not come up now.
+    if (now && !following) glides.stay();
+    following = now;
     before = box.scrollTop;
     tall = box.scrollHeight;
   };

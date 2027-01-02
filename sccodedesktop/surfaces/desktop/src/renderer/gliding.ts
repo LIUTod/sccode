@@ -91,6 +91,9 @@ export class Gliding {
    */
   toEnd(glides: boolean): void {
     const { box } = this.#view;
+    // One that is further from it on its way there (`fromHere`) goes on from where it is.
+    const half = box.clientHeight / 2;
+    const most = this.#late.far > half ? this.#late.far + half : half;
     const was = this.#stood;
     const now = this.#look();
     if (!glides || was === undefined || was.wide !== now.wide || document.hidden || reducedMotion()) {
@@ -101,7 +104,7 @@ export class Gliding {
     }
     if (this.#view.rows === undefined) this.#late = further(this.#late, now.end - was.end);
     else this.#moved(was, now);
-    this.#late = { far: Math.min(Math.max(0, this.#late.far), now.end, box.clientHeight / 2), speed: this.#late.speed };
+    this.#late = { far: Math.min(Math.max(0, this.#late.far), now.end, most), speed: this.#late.speed };
     this.#put();
     this.#go();
   }

@@ -5,10 +5,11 @@
  */
 
 import { bridge } from '../bridge.ts';
+import { goes } from '../giving.ts';
 import { setPrefs, type Prefs } from '../prefs.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { daylight, painted, hang } from './hang.ts';
-import { chat, pause, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
+import { chat, pause, running, sizeTo, until, type AreaWalk, type Walk, middleOf, stands } from './kit.ts';
 
 const line = (): HTMLElement | null => document.querySelector<HTMLElement>('.chat .turn-line');
 const says = (): string => line()?.querySelector('.turn-words .step-verb')?.textContent ?? '';
@@ -248,6 +249,25 @@ async function wheel(walk: Walk): Promise<void> {
     ['pin-place', () => pin !== undefined && Math.abs(pin.left + 8 - col.left) < 1 && Math.abs(pin.right - 8 - col.right) < 1 && pin.top >= document.querySelector('.tools')!.getBoundingClientRect().bottom],
   ]);
   const free = (): boolean => document.querySelector('.to-latest') !== null;
+  // The page gives way to a column at its edge: the line goes along from where it stood, no further.
+  const level = middleOf('.line-pin');
+  const along = await stands(() => middleOf('.line-pin') - level, () => goes(document.querySelector<HTMLElement>('.line-pin')!, [20, 0]), 300);
+  // Gone up, and back at the end by hand while the answer goes on: what came meanwhile does not come up once more.
+  await bridge.call('browser.selftest-mouse', 'wheel', col.left + col.width / 2, chat()!.getBoundingClientRect().top + 160, 400);
+  await until(free, 1000);
+  await more(1200);
+  // By how much more the end is away than has come since.
+  let long = 0;
+  const thrown = await stands(() => long - chat()!.clientHeight - chat()!.scrollTop, () => {
+    chat()!.scrollTop = chat()!.scrollHeight;
+    long = chat()!.scrollHeight;
+  }, 900);
+  const returned = !free();
+  await walk.step('line-back', [
+    ['line-pin-along', () => Math.max(...along.map(Math.abs)) <= 21 || (console.warn(`line: the pinned line went ${Math.max(...along.map(Math.abs)).toFixed(0)} px aside`), false)],
+    ['line-back-there', () => returned],
+    ['line-back-still', () => Math.max(...thrown) < LINE || (console.warn(`line: thrown up by ${Math.max(...thrown).toFixed(0)} px once back at the end`), false)],
+  ]);
   let [followed, letGo, up, stayed, grew] = [0, 0, 0, 0, 0];
   /** By how much what is read was moved up again, each time it was. */
   const down: number[] = [];
@@ -414,7 +434,7 @@ export const walk: AreaWalk = {
     'line-dark': '工作的那一行：一輪走完', 'line-light-en': '淺色、英文、寬 480', 'line-light': '淺色', 'line-wall': '壁紙上', 'line-wall-light': '壁紙上，淺色', 'line-narrow': '寬 400',
     'line-every-state': '等待、思考、編寫、並行、交回結果、運行、重試、連不上、回答都出現過', 'line-one': '從頭到尾是同一個元素，只有一行', 'line-one-place': '一直緊挨在你的話下面，沒有挪過', 'line-over': '從頭到尾在回答上面', 'line-input': '輸入框空著時只有一行高，不隨占位的字變', 'line-gone': '這一輪結束後它不在了，對話裡沒有動的東西',
     'line-steady': '幾個命令、一步失敗、中間說兩次話的一輪，每一幀都看', 'line-no-jump': '沒有多出話來時，對話的高度一次也沒變', 'line-put-once': '結束後中間說的話收進那一行、改了的文件出現，是同一次', 'line-one-bar': '講步驟的行同時只有一條', 'line-newest': '說過的話裡只有最新一句是正文的深淺，前面的是灰的；從它的第一個字起就這樣', 'line-on-page': '沒有底色，圖標和字的左邊對齊',
-    'line-pinned': '回答長過一屏，那一行留在頁頂', 'pin-there': '在，寫着正在回答', 'pin-place': '和字一樣寬，在工具行下面', 'line-pin-gone': '停下以後', 'line-pin-open': '有步驟的一輪，按頂上那一條', 'pin-goes': '按它：回到它站的地方，打開', 'pin-gone': '頁頂的那一條沒有了',
+    'line-pinned': '回答長過一屏，那一行留在頁頂', 'pin-there': '在，寫着正在回答', 'pin-place': '和字一樣寬，在工具行下面', 'line-pin-gone': '停下以後', 'line-back': '往上看一會兒，自己滾回底部', 'line-pin-along': '旁邊的細欄來去時，頁頂那一條只跟著挪，不跳開', 'line-back-there': '接著跟著往下走', 'line-back-still': '回到底部後接著往下寫，畫面不會彈上去', 'line-pin-open': '有步驟的一輪，按頂上那一條', 'pin-goes': '按它：回到它站的地方，打開', 'pin-gone': '頁頂的那一條沒有了',
     'line-steps-newest': '跑了很多步時打開那一行', 'steps-at-newest': '停在最新一步，看得到它，看不到第一步', 'steps-keep-newest': '新的步驟來了跟著走', 'steps-as-tall': '高度不變',
     'line-steps-back': '點開一步、往上回看', 'steps-opened-in-place': '按下的那一行不動，這塊加高的正是展開的那段；新步驟來了也不動，合上也不動', 'steps-followed-again': '回到底部後又跟著走', 'steps-gone-back': '往上滾以後，新步驟來了也停在看的地方',
     'line-steps-left': '一輪停下以後', 'steps-left-there': '正在看的那一步還在原處',

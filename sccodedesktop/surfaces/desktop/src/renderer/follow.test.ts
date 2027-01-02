@@ -148,6 +148,24 @@ describe('a small view keeps to its end (the side question)', () => {
     expect(box.atEnd).toBe(true);
   });
 
+  it('back at the end by hand, what came meanwhile is where it belongs: the next line alone comes up', () => {
+    const frames: ((now: number) => void)[] = [];
+    const box = kept();
+    vi.stubGlobal('document', { hidden: false, documentElement: { hasAttribute: () => false } });
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.stubGlobal('requestAnimationFrame', (one: (now: number) => void) => frames.push(one));
+    vi.stubGlobal('cancelAnimationFrame', () => void (frames.length = 0));
+    box.grows(300);
+    box.scrollTop -= 200;
+    box.grows(0);
+    box.grows(600);
+    box.scrollTop = box.scrollHeight;
+    box.grows(0);
+    expect(box.atEnd).toBe(true);
+    box.grows(20);
+    expect(box.scrollHeight - box.clientHeight - box.scrollTop).toBeLessThanOrEqual(20);
+  });
+
   describe('with rows in it that are opened by hand', () => {
     let open = 0;
     let left: number | undefined;

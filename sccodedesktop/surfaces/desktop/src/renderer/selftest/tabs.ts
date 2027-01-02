@@ -9,7 +9,7 @@ import { openSessions } from '../sessionsview.ts';
 import { openSettings } from '../settings/nav.ts';
 import { actions, BENCH, getState } from '../store.ts';
 import { aligned, inOtherFonts } from './aligned.ts';
-import { approveAll, box, pause, present, running, setField, sizeTo, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
+import { approveAll, box, pause, present, running, setField, sizeTo, stands, typeIn, until, type AreaWalk, type Walk } from './kit.ts';
 
 const mac = bridge.platform === 'darwin';
 const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
@@ -353,6 +353,8 @@ export const walk: AreaWalk = {
     'tabs-rows': '會話窗口：從一行的菜單直接點另一行的', 'tabs-rows-once': '點「更多」和右鍵都一樣，每次一下就換過去',
     'tabs-top': '標題欄和標籤行的每個按鈕：用鼠標按一下打開，再按一下收起，按旁邊也收起', 'tabs-top-once': '沒有哪一個要按兩下', 'tabs-top-moves': '都收起後，標題欄照樣拖動窗口',
     'tabs-folder': '文件夾在標題欄，跟著前面的會話換；它的菜單', 'tabs-folder-follows': '換到哪個會話，就寫哪個項目', 'tabs-folder-opens': '新建、查看它的會話、打開文件夾都在', 'tabs-reached': '這一行沒有哪一塊是拖動窗口的', 'tabs-folder-closes': '標籤的菜單', 'tabs-folder-its': '「關閉此項目的標籤」寫著個數，按了只關它的',
+    'tabs-twin-moves': '同名的標籤開始運行，前面多出一個點', 'tabs-twin-one': '名字和旁邊的小字一起挪', 'tabs-twin-mark': '那個點確實是這時候來的',
+    'tabs-alike-slides': '還在滑過去的時候改了名', 'tabs-wider-seen': '標籤變寬了，還是整個看得見',
     'tabs-fonts': '兩個同名的標籤；再換成別的系統的字體高度量一遍', 'tabs-twins': '名字旁邊寫著時間，標題欄寫著沒提交的改動', 'tabs-beside-whole': '時間沒有被切掉，名字也看得見', 'tabs-together-keys': '⌘1–9 和左右鍵照看得見的順序；新的一個到自己那一組的末尾', 'tabs-keys-seen': '⌘4 是第三個標籤，左鍵到它左邊那個', 'tabs-joins': '新會話在自己項目那一組的末尾，別的不動', 'tabs-same-place': '關掉再打開，還在原來的位置', 'tabs-together-en': '淺色、英文，1000 寬',
     'tabs-waits-left': '等我處理的標籤翻到看不見的地方：行末出現它的點和箭頭', 'tabs-waits-there': '是那個會話，箭頭朝著它在的一邊，讀屏有它的名字', 'tabs-waits-right': '在另一頭看不見時，箭頭朝另一邊', 'tabs-waits-went': '按一下就到了那個標籤，「+」沒有挪位置', 'tabs-waits-after': '是同一個會話，箭頭朝右', 'tabs-front-whole': '行末有記號，窗口再變窄：在前面的標籤還是完整的', 'tabs-front-in-sight': '一個接一個很快地換過去，最後一個整個看得見', 'tabs-row-closed': '在工作台上，右邊的標籤都關掉了', 'tabs-row-there': '剩下的兩個整個看得見，行末的記號收起', 'tabs-waits-seen': '翻到它看得見的地方', 'tabs-waits-in-sight': '行末的收起，在前面的標籤沒有換',
     'tabs-closed': '關掉三個標籤：命令鍵、中鍵、標籤的叉',
@@ -521,6 +523,26 @@ export const walk: AreaWalk = {
     for (const one of alike) await keep(one.id, { title: '接口限流' });
     await until(() => all('.tab .name').filter((one) => one.textContent === '接口限流').length === 3, 5000);
     await step('tabs-alike', [['tabs-alike-words', () => alike.length === 3 && alike.every((one) => { const beside = tabOf(one.id)?.querySelector('.beside')?.textContent ?? ''; return beside !== '' && one.title.startsWith(beside.replace(/…$/, '')); })], ['tabs-alike-whole', () => alike.every((one) => besideWhole(tabOf(one.id))) && wholly(getState().active)]]);
+    // Called so while the row still slides to it: it gets wider on the way, and is in sight all the same.
+    for (const { id } of [alike[2]!, alike[1]!]) await keep(id, { title: '' });
+    actions.activate(alike[0]!.id);
+    await pause(900);
+    actions.activate(alike[2]!.id);
+    for (const { id } of [alike[2]!, alike[1]!]) await keep(id, { title: '接口限流' });
+    await until(() => tabOf(alike[2]!.id)?.querySelector('.beside') != null, 3000);
+    await pause(900);
+    const sighted = wholly(alike[2]!.id);
+    await step('tabs-alike-slides', [['tabs-wider-seen', () => sighted]]);
+    // A mark before the name comes: the name goes along with the words beside it, as one.
+    const inTwin = (what: string): number => tabOf(alike[2]!.id)?.querySelector(what)?.getBoundingClientRect().left ?? NaN;
+    const marked = (): boolean => tabOf(alike[2]!.id)?.querySelector(':scope > .dot') != null;
+    const plain = !marked();
+    const apart = await stands(() => inTwin('.twin-words > .name') - inTwin('.twin-words'), () => void actions.send('load: answer 2 600'), 1200);
+    const spread = Math.max(...apart.map(Math.abs));
+    const came = plain && marked();
+    await actions.stop();
+    await until(() => !running(), 5000);
+    await step('tabs-twin-moves', [['tabs-twin-mark', () => came], ['tabs-twin-one', () => spread < 1 || (console.warn(`tabs: the name went ${spread.toFixed(1)} px from its words`), false)]]);
     for (const one of alike) await keep(one.id, { title: '' });
 
     // To its session, from its tab: named anew in its place; put away, the tab goes with it, and both come back.

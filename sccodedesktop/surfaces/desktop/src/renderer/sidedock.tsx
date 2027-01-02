@@ -22,8 +22,6 @@ import { leadOf } from './work.ts';
 
 const ICONS: Partial<Record<Tool, IconName>> = { changes: 'diff', members: 'members', jobs: 'background', browser: 'browser', terminal: 'terminal', files: 'files', aside: 'aside' };
 
-/** As wide as it is (`.side-strip`). */
-const STRIP_WIDE = 40;
 const page = (): number => document.querySelector<HTMLElement>('.page')?.offsetWidth ?? 0;
 
 /**
@@ -37,13 +35,13 @@ function Strip({ side }: { readonly side: Side }) {
   const marks = useMarks(side.tools, active, small);
   // Beside the one open only when there is another to go to.
   const shows = marks.some((mark) => mark.tool !== side.open);
-  const stood = useRef({ active, shows, open: side.open });
+  const stood = useRef({ active, shows, open: side.open, small });
   useLayoutEffect(() => {
     const was = stood.current;
-    stood.current = { active, shows, open: side.open };
+    stood.current = { active, shows, open: side.open, small };
     // With a window that opens or closes beside the page, that is what moves (`motion.ts`).
-    if (was.active === active && was.shows !== shows && was.open === side.open) pageGives(document.querySelector<HTMLElement>('.side-strip'), STRIP_WIDE);
-  }, [active, shows, side.open]);
+    if (was.active === active && was.shows !== shows && was.open === side.open) pageGives(document.querySelector<HTMLElement>('.side-strip'), 'side-strip', was.small === small);
+  }, [active, shows, side.open, small]);
   return shows ? <Marks open={side.open} active={active} marks={marks} /> : null;
 }
 

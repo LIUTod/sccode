@@ -18,7 +18,7 @@ import { withCard } from './card.ts';
 import { counters, keepNumbers } from './smooth.ts';
 import { noPatch } from './wall.ts';
 import { daylight, painted, hang } from './hang.ts';
-import { approveAll, pause, present, press, running, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
+import { approveAll, pause, present, press, running, sizeTo, until, type AreaWalk, type Walk, stands, middleOf } from './kit.ts';
 
 const click = (selector: string): void => {
   const element = document.querySelector<HTMLElement>(selector);
@@ -195,6 +195,8 @@ export const walk: AreaWalk = {
     'pan-beside-small': '終端在側邊開著，瀏覽器照樣能打開',
     'pan-two-open': '側邊和小窗同時在',
     'pan-closed': '關閉：瀏覽器不留在最右側',
+    'pan-nothing-moves': '最右側的細欄出來又收走、讀數變寬又變窄', 'pan-strip-came': '細欄出來過，又收走了', 'pan-middle-stays': '輸入框直接到它該在的地方，不多挪一個像素', 'pan-end-stays': '工具行右端一直貼著右邊',
+    'pan-menus-keys': '開著一個菜單，直接按另一個', 'pan-menu-has-keys': '鍵盤跟到新打開的那個菜單',
     'pan-closed-gone': '沒有瀏覽器那一格',
     'pan-aim': '拖到窗口右邊：亮出要停靠的位置',
     'pan-not-yet': '還沒到右邊時不亮',
@@ -368,6 +370,40 @@ export const walk: AreaWalk = {
     await step('pan-closed', [['pan-closed-gone', () => !marks().includes('browser') && present('.side-dock .terminal')]]);
     click('.side-dock [data-act="undock"]');
     await until(() => present('.panel .terminal') && !present('.side-dock'), 3000);
+
+    // The strip comes with the one thing that waits in it, and goes with it. There is room for it on both sides: what is in the middle goes to where it will stand without the window, and back, and never past either.
+    await pause(400);
+    const centre = middleOf('.capsule');
+    const strips = [present('.side-strip')];
+    const comes = await stands(() => middleOf('.capsule'), () => click('.panel [data-act="suspend"]'), 700);
+    strips.push(present('.side-strip'));
+    const leaves = await stands(() => middleOf('.capsule'), () => click('.side-strip button'), 700);
+    strips.push(present('.side-strip'));
+    await until(() => present('.panel .terminal'), 3000);
+    const other = comes.at(-1)!;
+    const aside = Math.max(...[...comes, ...leaves].map((at) => Math.max(Math.min(centre, other) - at, at - Math.max(centre, other))), Math.abs(leaves.at(-1)! - centre));
+    // What stands at the end of the tools keeps its right edge there as the readings get wider.
+    const ends = (): number => [...document.querySelectorAll('.tools > .gap ~ .tool')].at(-1)?.getBoundingClientRect().right ?? NaN;
+    const edge = ends();
+    const grown = await stands(ends, () => setPrefs({ readings: 'all' }));
+    const shrunk = await stands(ends, () => setPrefs({ readings: 'few' }));
+    const thrown = Math.max(...[...grown, ...shrunk].map((at) => Math.abs(at - edge)));
+    await step('pan-nothing-moves', [
+      ['pan-strip-came', () => strips.join() === 'false,true,false'],
+      ['pan-middle-stays', () => aside < 1 || (console.warn(`panels: the middle went ${aside.toFixed(1)} px too far as the strip came or went`), false)],
+      ['pan-end-stays', () => thrown < 1 || (console.warn(`panels: the end of the tools went ${thrown.toFixed(1)} px aside`), false)],
+    ]);
+    // From one menu of the input straight to the other: that one has the keys.
+    const kept: boolean[] = [];
+    for (const [pick, pop] of [['.pick.mode', '.pop.mode'], ['.pick.model', '.pop.model'], ['.pick.mode', '.pop.mode']] as const) {
+      click(`.capsule ${pick}`);
+      await until(() => present(`.capsule ${pop}`), 3000);
+      await pause(30);
+      kept.push(document.activeElement?.closest('.pop:not([data-parting])')?.matches(pop) === true);
+    }
+    press('Escape');
+    await until(() => !present('.capsule .pop'), 3000);
+    await step('pan-menus-keys', [['pan-menu-has-keys', () => kept.every(Boolean) || (console.warn(`panels: the keys went along: ${kept.join()}`), false)]]);
 
     // Docked, folded, and others beside it.
     await show('terminal');

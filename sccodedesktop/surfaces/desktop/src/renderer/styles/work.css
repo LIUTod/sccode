@@ -60,7 +60,7 @@
 .turn-line { min-width: 0; display: flex; flex-direction: column; }
 /* Gone over the top of the view with a long answer under it, the line is kept there, as wide as the words, which fade out
    before they reach it: it needs no ground of its own, over a wallpaper neither. */
-.line-pin { position: absolute; z-index: 3; top: calc(var(--tools-h) + 8px); left: calc(50% + var(--strip, 0px) / 2); width: min(var(--line), calc(100cqi - var(--strip, 0px) - 2 * var(--beside) - 32px)); transform: translateX(-50%); }
+.line-pin { position: absolute; z-index: 3; top: calc(var(--tools-h) + 8px); left: calc(50% + var(--strip, 0px) / 2); width: min(var(--line), calc(100cqi - var(--strip, 0px) - 2 * var(--beside) - 32px)); translate: -50% 0; }
 .stage:has(> .line-pin > .turn-line) .chat { --pin-h: 40px; }
 .stage.full .line-pin { display: none; }
 .turn-line > .step-row { flex: none; container-type: inline-size; overflow: clip; border-radius: var(--r-well); }

@@ -175,6 +175,19 @@ export async function slashPick(word: string): Promise<boolean> {
   keyIn('Enter');
   return shown;
 }
+/** Where something stands in each frame from the one that first has what `does` does, for `ms`: seen, with what moves it. */
+export async function stands(of: () => number, does: () => void, ms = 400): Promise<readonly number[]> {
+  const all: number[] = [];
+  does();
+  const until = performance.now() + ms;
+  while (performance.now() < until) {
+    await new Promise((next) => requestAnimationFrame(next));
+    all.push(of());
+  }
+  return all;
+}
+/** The middle of an element, across. */
+export const middleOf = (selector: string): number => ((at) => (at === undefined ? NaN : at.left + at.width / 2))(document.querySelector(selector)?.getBoundingClientRect());
 export const chat = (): HTMLElement | null => document.querySelector('.chat');
 export const atEnd = (): boolean => {
   const box = chat();

@@ -660,6 +660,13 @@ async function pointer({ step }: Walk): Promise<void> {
     ['brow-glance-fits', fits],
     ['brow-glance-quiet', () => document.activeElement === caret],
   ]);
+  typeIn('one\ntwo\nthree\nfour\nfive\nsix');
+  await pause(400);
+  const tall = room();
+  const over = fits() && tall !== undefined && tall.input.height > 150;
+  typeIn('');
+  await pause(300);
+  await step('brow-glance-tall', [['brow-glance-over', () => over || (console.warn(`browser: the small picture ends at ${String(tall?.box.bottom)}, the input begins at ${String(tall?.input.top)}`), false)]]);
   const grip = glance()?.querySelector('header .said')?.getBoundingClientRect();
   if (grip !== undefined) {
     const [x, y] = [grip.left + 20, grip.top + 8];
@@ -909,7 +916,7 @@ export const walk: AreaWalk = {
     'brow-human': '網頁要求人工驗證，Agent 停下等待',
     'brow-human-said': '輸入框裡寫明是哪個網頁，可接手',
     'brow-human-waits': '這一輪還在進行，窗口沒有自己打開',
-    'brow-glance-came': '沒開瀏覽器窗口時，Agent 一打開網頁，懸浮小窗就出現', 'brow-glance-fits': '小窗完整在頁面裡，不壓住輸入框', 'brow-glance-quiet': '光標沒有被搶走',
+    'brow-glance-came': '沒開瀏覽器窗口時，Agent 一打開網頁，懸浮小窗就出現', 'brow-glance-fits': '小窗完整在頁面裡，不壓住輸入框', 'brow-glance-tall': '輸入框裡寫了好幾行', 'brow-glance-over': '小窗跟著讓到輸入框上面', 'brow-glance-quiet': '光標沒有被搶走',
     'brow-glance-there': '拖到哪裡就停在哪裡', 'brow-glance-opens': '按畫面打開瀏覽器窗口，懸浮小窗同時收走',
     'brow-human-mark': '右側那一格亮起等待的點', 'brow-human-tab': '標籤頁上也有等待的點',
     'brow-human-taken': '按回車接手', 'brow-human-window': '瀏覽器打開在那一頁，寫明完成後交還', 'brow-human-card-held': '輸入框裡也能交還',

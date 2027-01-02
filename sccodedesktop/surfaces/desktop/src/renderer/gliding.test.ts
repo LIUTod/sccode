@@ -159,6 +159,18 @@ describe('a view kept at its end', () => {
     expect(its.seenAt('asked')).toBe(asked + 100);
   });
 
+  it('on its way there from a screen away, a row that is measured meanwhile does not make it jump', () => {
+    const its = page({ asked: 2000, words: 300 });
+    its.gliding.toEnd(false);
+    its.box.scrollTop -= 400;
+    its.gliding.fromHere();
+    frame();
+    const at = its.box.scrollTop;
+    its.becomes({ asked: 2000, words: 310 });
+    its.gliding.toEnd(true);
+    expect(Math.abs(its.box.scrollTop - at)).toBeLessThan(1);
+  });
+
   it('seen for the first time it is at its end at once; someone who goes up has it let go of in the next frame', () => {
     const its = page({ asked: 300, words: 400 });
     its.gliding.toEnd(true);

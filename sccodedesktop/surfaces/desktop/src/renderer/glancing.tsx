@@ -72,6 +72,10 @@ function Held({ session }: { readonly session: string }) {
   }, [running]);
   /** The pointer is on it: it does not go from under it. */
   const [over, setOver] = useState(false);
+  // Opened as a window it is gone from under the pointer without a word of it.
+  useEffect(() => {
+    if (covered) setOver(false);
+  }, [covered]);
   // It stays for the moment it takes to go; opened as a window, it is that window at once.
   const last = useRef<Glance | undefined>(undefined);
   const shown = covered || closed ? undefined : (now ?? (over ? last.current : undefined));
