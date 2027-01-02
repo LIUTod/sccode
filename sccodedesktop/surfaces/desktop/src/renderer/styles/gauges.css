@@ -22,6 +22,8 @@
 .gg-box .gg-one { align-self: start; align-items: baseline; gap: 6px; line-height: 17px; }
 .gg-one > b { font-size: 17px; font-weight: 600; }
 .gg-one > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* How fast, and of how many sessions: in English wider than the dots under it, and there is room before the next. */
+.gg-many > .gg-part:nth-child(2) > .gg-cell:first-child > .gg-one { margin-right: -16px; }
 
 .gg-cell > :is(.gg-level, .gg-dots, .gg-bars) { grid-row: 3 / 5; align-self: end; margin-bottom: 6px; }
 .gg-level { position: relative; min-width: 24px; height: 8px; border-radius: var(--r-pill); background: var(--hover-strong); overflow: hidden; }

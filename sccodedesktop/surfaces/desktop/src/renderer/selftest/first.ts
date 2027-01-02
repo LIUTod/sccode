@@ -5,7 +5,7 @@ import { bridge } from '../bridge.ts';
 import { reducedMotion } from '../motion.ts';
 import { MIDDLE } from '../openingfilm.ts';
 import { getPrefs, setPrefs } from '../prefs.ts';
-import { actions, BENCH, getState } from '../store.ts';
+import { actions, BENCH, getState, questionsIn } from '../store.ts';
 import { aligned } from './aligned.ts';
 import { approveAll, box, pause, present, press, running, setField, sizeTo, until, type AreaWalk, type Walk } from './kit.ts';
 
@@ -417,7 +417,8 @@ export const walk: AreaWalk = {
     const way: number[] = [];
     let looking = true;
     const look = (): void => {
-      if (!looking) return;
+      // A card that waits for the person comes up out of the foot, with the input under it: that is another way.
+      if (!looking || questionsIn(getState(), filled).length > 0) return;
       way.push(Math.round($('.composer .capsule')!.getBoundingClientRect().bottom * 10) / 10);
       requestAnimationFrame(look);
     };
@@ -426,10 +427,12 @@ export const walk: AreaWalk = {
     await until(() => !present('.n-head') && !goes(), 3000);
     await pause(100);
     looking = false;
+    const atFoot = (): boolean => Math.abs(window.innerHeight - 12 - ($('.composer .capsule')?.getBoundingClientRect().bottom ?? 0)) < 1;
+    await until(() => atFoot() && !goes(), 3000);
     await step('first-goes', [
       ['goes-middle', () => quiet && middle > 0.25 && middle < 0.6],
       ['goes-down', () => (way.every((one, at) => at === 0 || one >= way[at - 1]! - 0.6) && (reducedMotion() || new Set(way).size > 8)) || (console.warn(`the input went back at ${way.flatMap((one, at) => (at > 0 && one < way[at - 1]! - 0.6 ? [`${String(at)}: ${String(way[at - 1])} to ${String(one)}`] : [])).join(', ')}; ${String(new Set(way).size)} places in ${String(way.length)} frames`), false)],
-      ['goes-foot', () => Math.abs(window.innerHeight - 12 - (way.at(-1) ?? 0)) < 1 && !present('.n-part')],
+      ['goes-foot', () => atFoot() && !present('.n-part')],
       ['goes-typing', () => document.activeElement === box()],
     ]);
     await until(running, 8000);

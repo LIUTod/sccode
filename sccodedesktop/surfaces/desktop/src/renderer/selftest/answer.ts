@@ -338,7 +338,8 @@ async function links({ step }: Walk): Promise<void> {
   const inLine = (): boolean => {
     const foot = all('.foot').at(-1);
     const [said, more] = [foot?.querySelector('.foot-line')?.lastElementChild?.getBoundingClientRect(), foot?.querySelector('.more')?.getBoundingClientRect()];
-    const parts = [...(foot?.querySelectorAll('.line-acts button, .more > time, .more > span:not(.line-acts)') ?? [])].map((one) => one.getBoundingClientRect());
+    // Where it is narrow the time of day is left out: only what is drawn counts.
+    const parts = [...(foot?.querySelectorAll('.line-acts button, .more > time, .more > span:not(.line-acts)') ?? [])].filter((one) => one.getClientRects().length > 0).map((one) => one.getBoundingClientRect());
     const middles = parts.map((one) => Math.round(one.top + one.height / 2));
     return more !== undefined && parts.length >= 4 && (said === undefined || said.right <= more.left) && more.right <= innerWidth && Math.max(...middles) - Math.min(...middles) <= 1 && !present('.msg.agent:last-of-type .answer-acts');
   };

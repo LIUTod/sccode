@@ -173,6 +173,7 @@ export const walk: AreaWalk = {
     'pan-one-at-a-time': '十四個小窗輪著開三遍，再開輸入框的菜單',
     'pan-one-window': '任何時候只有一個窗口',
     'pan-one-menu': '任何時候只有一個菜單',
+    'pan-none-parting': '都關上以後，沒有離場的圖留在頁面上',
     'pan-nothing-left': '關掉以後，頁面元素、監聽和內存都沒有漲',
     'pan-members': '成員小窗：兩個在做的各一行，下面一行是共用的權限和預算',
     'pan-counts': '兩行都在',
@@ -491,7 +492,8 @@ export const walk: AreaWalk = {
         pick.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
         pick.click();
         await pause(120);
-        menus = Math.max(menus, document.querySelectorAll('.dock .pop').length);
+        // The last one's picture may still be going (`leaving.ts`): it is no menu.
+        menus = Math.max(menus, document.querySelectorAll('.dock .pop:not([data-parting])').length);
       }
       document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
       // The last of them is about the whole app: under it is the session's own.
@@ -511,6 +513,7 @@ export const walk: AreaWalk = {
     await step('pan-one-at-a-time', [
       ['pan-one-window', () => windows === 1],
       ['pan-one-menu', () => menus === 1],
+      ['pan-none-parting', () => document.querySelector('[data-parting]') === null],
       ['pan-nothing-left', () => (after.Nodes ?? 1e9) <= (begun.Nodes ?? 0) * 1.05 + 50 && (after.JSEventListeners ?? 1e9) <= (begun.JSEventListeners ?? 0) * 1.05 + 20 && (after.JSHeapUsedSize ?? 1e12) <= (begun.JSHeapUsedSize ?? 0) + 4e6],
     ]);
 
