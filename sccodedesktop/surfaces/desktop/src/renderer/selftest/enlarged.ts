@@ -259,6 +259,8 @@ async function browser({ step }: Walk): Promise<void> {
       ['en-nearly-whole', () => share() >= 0.9],
       ['en-middle', middle],
       ['en-said', () => words('.line-foot').includes('点击画面或「接手」后转为手动操作，Agent 暂停')],
+      // Its tabs are in the window's head then, out of the browser: their icons keep the size they have there.
+      ['en-tab-icon', () => { const icons = [...document.querySelectorAll('.ttab img')].map((one) => one.getBoundingClientRect()); return icons.length > 0 && icons.every(({ width, height }) => width === 14 && height === 14); }],
     ]);
 
     // At work: the line of its turn is the foot's, and the picture stays where it is, in every frame.

@@ -5,7 +5,8 @@
 .panel-body:has(> .browser) { display: flex; padding: 0; overflow: hidden; -webkit-mask-image: none; mask-image: none; animation: none; }
 .browser { --term-background: var(--mat-sheet); position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: browser / size; outline: none; }
 
-.browser .ttab img { width: 14px; height: 14px; border-radius: var(--r-hair); flex: none; }
+/* Wherever its tabs stand: enlarged, they are in the window's head and not in `.browser`. */
+.ttab img { width: 14px; height: 14px; border-radius: var(--r-hair); flex: none; }
 
 /* The address: its host in full, the rest quieter; all of it once the cursor is in. */
 .bbar { display: flex; align-items: center; gap: 2px; flex: none; padding: 8px 6px; }
