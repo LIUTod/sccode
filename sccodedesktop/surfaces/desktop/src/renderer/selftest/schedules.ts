@@ -323,7 +323,7 @@ function listen(): { readonly sent: string[]; readonly end: () => void } {
 }
 /** How late a missed run is still made, chosen in the open word. */
 async function late(id: string, hours: number): Promise<void> {
-  click('.task-when .choose[aria-label^="错过后的补做时限"]');
+  click('.task-when .choose[aria-label^="错过后多久内补做"]');
   await until(() => all('[role="option"]').length > 0, 2000);
   all('[role="option"]').find((one) => one.textContent === `${String(hours)} 小时`)?.click();
   await until(() => stood(id)?.lateHours === hours, 3000);
@@ -638,7 +638,7 @@ async function written(step: Walk['step']): Promise<void> {
 
   await take('mode', '只读');
   await open('when');
-  click('.task-when .choose[aria-label^="错过后的补做时限"]');
+  click('.task-when .choose[aria-label^="错过后多久内补做"]');
   await until(() => all('[role="option"]').length > 0, 2000);
   all('[role="option"]').find((one) => one.textContent === '3 小时')?.click();
   await until(() => drafts.get().of['']?.lateHours === '3', 2000);

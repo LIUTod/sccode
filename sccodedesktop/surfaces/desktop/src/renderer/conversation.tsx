@@ -188,11 +188,11 @@ function PersonWords({ text, turn, tag, at, parts, session, project, still }: { 
         {tag === undefined && still !== true && !passing ? (
           <>
             <Rewrite session={{ id: session, project }} after={turn.after} text={text} pasted={pasted} sent={sent} mentions={mentions} />
-            <button type="button" className="least" data-act="fork" title={t('在新会话中继续：带上此前的对话，这条消息放入输入框，可修改后发送；本会话和文件不变')} onClick={() => void actions.forkBefore(session, turn.after, () => backToInput(getState().active, text, pasted, mentions, turn.after, session, sent))}>
+            <button type="button" className="least" data-act="fork" title={t('带上此前的对话开始新会话；本会话和文件不变')} onClick={() => void actions.forkBefore(session, turn.after, () => backToInput(getState().active, text, pasted, mentions, turn.after, session, sent))}>
               <Icon name="branch" />
               <span>{t('新会话继续|acts')}</span>
             </button>
-            <button type="button" className="least" title={t('还原本轮及之后修改的文件；先列出将还原的文件')} onClick={() => lookAtUndo(session, turn.after)}>
+            <button type="button" className="least" title={t('撤销本轮及之后的对话和文件修改；先列出清单')} onClick={() => lookAtUndo(session, turn.after)}>
               <Icon name="undo" />
               <span>{t('回到这一轮之前')}</span>
             </button>
@@ -304,7 +304,7 @@ function Handoff({ item, name }: { readonly item: Extract<Item, { kind: 'handoff
   if (item.by === 'app') return <>{t('上下文已满，已省略较早内容（完整记录保留）')}</>;
   return (
     <>
-      <span data-told="">{item.why === 'asked' ? t('已压缩上下文') : item.why === 'full' ? t('上下文接近上限，已压缩，继续执行') : t('已压缩上下文，继续执行')}</span>
+      <span data-told="">{t('已压缩上下文')}</span>
       <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? t('收起摘要') : t('查看摘要')}
       </button>
@@ -394,7 +394,7 @@ function Switched({ from, to }: Switch): ReactNode {
   const titled = useModelTitle();
   return (
     <span>
-      {t('已切换模型：{from} → {to}，下一步起生效')
+      {t('已切换模型：{from} → {to}')
         .split(/\{(from|to)\}/)
         .map((part, at) => (at % 2 === 0 ? part : <code key={at}>{titled(part === 'from' ? from : to)}</code>))}
     </span>
@@ -714,7 +714,7 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
     const { lead } = session.member;
     note('member', (
       <>
-        {t('成员 {name} 的执行过程。任务来自主会话，结果交回主会话。', { name: session.member.name })}
+        {t('成员 {name} 的执行过程', { name: session.member.name })}
         <button type="button" className="link" onClick={() => void actions.open(lead)}>
           {t('回到主会话')}
         </button>

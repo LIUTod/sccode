@@ -212,7 +212,7 @@ function Details({ name, connection, uses, said, onKey, only }: { readonly name:
           <input value={address} spellCheck={false} placeholder={t('接口的官方地址')} onChange={(event) => (setAddress(event.target.value), setWrong(undefined))} onBlur={() => void saveAddress()} onKeyDown={onEnter(() => void saveAddress())} />
         </Field>}
         <Field label={t('上下文大小')} wrong={wrong?.field === 'window' ? wrong.why : undefined}>
-          <input inputMode="numeric" value={size} placeholder={t('未知，按 128000 计')} onChange={(event) => (setSize(event.target.value), setWrong(undefined))} onBlur={saveSize} onKeyDown={onEnter(saveSize)} />
+          <input inputMode="numeric" value={size} placeholder={t('默认 128K token')} onChange={(event) => (setSize(event.target.value), setWrong(undefined))} onBlur={saveSize} onKeyDown={onEnter(saveSize)} />
         </Field>
       </div>
       <div className="set-field">

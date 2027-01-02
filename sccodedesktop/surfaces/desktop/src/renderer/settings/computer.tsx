@@ -37,7 +37,7 @@ function factsOf(computer: ComputerView): Fact[] {
           name: t('沙箱'),
           state: 'wait',
           value: t('未开启：命令可写入项目以外的位置'),
-          more: { means: t('命令及其启动的程序（包括 Python）不受系统限制：可写入项目以外的位置和 sccode 的数据目录，可读取已保存的密钥。权限规则和批准仍然生效。'), ...howSandbox(bridge.platform, sandbox.needs), raw: [['kind', sandbox.kind], ...(sandbox.why === undefined ? [] : [['why', sandbox.why] as const])] },
+          more: { means: t('命令可写入项目以外的位置，也可读取已保存的密钥。权限规则和批准仍然生效。'), ...howSandbox(bridge.platform, sandbox.needs), raw: [['kind', sandbox.kind], ...(sandbox.why === undefined ? [] : [['why', sandbox.why] as const])] },
         },
     git
       ? { id: 'git', name: 'git', state: 'ok', value: t('已安装：撤销可还原命令修改的文件') }
@@ -84,7 +84,7 @@ export function Computer() {
   const box = usePointed<HTMLUListElement>('computer');
   if (computer === undefined) return <p className="set-hint">{t('无法读取。')}</p>;
   return (
-    <Part name={t('组件')} foot={t('沙箱在 sccode 启动时检测，其他项目在打开此页时检测。')}>
+    <Part name={t('组件')}>
       <ul className="set-facts" ref={box} data-row="computer" aria-busy={computer === null}>
         {(computer === null ? [] : factsOf(computer)).map((fact) => (
           <li key={fact.id} data-fact={fact.id}>

@@ -106,7 +106,7 @@ export function whyWords(why: DialWhy | undefined, address: string, said = ''): 
 export const triesAgain = (why: DialWhy | undefined): boolean => !['ssh', 'key', 'changed', 'declined', 'denied'].includes(why ?? '');
 /** One that is there, and whose state cannot be read. */
 export const unreadWords = ({ unread, system }: Pick<ServerView, 'unread' | 'system'>): string =>
-  unread === 'rights' ? t('登录的账号没有读取系统状态的权限，因此没有读数、阈值和巡检。会话和终端可正常使用。') : t('{system} 的状态无法读取，因此没有阈值和巡检。会话和终端可正常使用。', { system: system ?? '' });
+  unread === 'rights' ? t('无权读取系统状态，无法监测。会话和终端可正常使用。') : t('无法读取 {system} 的状态，不能监测。会话和终端可正常使用。', { system: system ?? '' });
 export const notAddedWords = (why: NotTaken): string =>
   why === 'there' ? t('此服务器已添加') : why === 'key' ? t('未找到密钥文件。选择该文件，或输入完整路径。') : t('地址无法识别，格式为 用户@地址，可加 -p 端口、-i 密钥文件、-J 跳板机');
 

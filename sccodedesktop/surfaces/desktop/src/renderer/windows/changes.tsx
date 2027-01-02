@@ -166,7 +166,7 @@ export function Changes({ session }: { readonly session: SessionState }) {
   const arrange = files.length < 2 ? null : <Tool icon={looks.tree ? 'list' : 'tree'} label={looks.tree ? t('按列表排列') : t('按文件夹排列')} onClick={() => setLooks({ tree: !looks.tree })} />;
   const notes = (
     <>
-      {changed?.why === undefined ? null : <p className="undo-note">{t('没有项目备份：命令修改的文件未列出。')}</p>}
+      {changed?.why === undefined ? null : <p className="undo-note">{t('命令修改的文件未能列出。')}</p>}
       {view.scope === 'head' && head.value?.unlisted === true ? <p className="undo-note">{t('文件过多：未跟踪的文件未列出。')}</p> : null}
       {changed === undefined || changed === null || changed.count <= changed.files.length ? null : <p className="muted small">{t('仅列出前 {n} 个文件。', { n: changed.files.length })}</p>}
     </>

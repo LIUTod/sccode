@@ -73,7 +73,7 @@ const KNOWN: readonly Known[] = [
   [/^the tokens a day are a whole number of at least ([\d,]+)/, (found) => t('每日上限至少为 {n} token，即一次学习所需的用量', { n: amountIn(Number(found[1]!.replaceAll(',', ''))) }), 'whole'],
   [/^sccode is closing$/, () => t('sccode 正在退出'), 'whole'],
   // The service still at work is of a version before this window's.
-  [/^there is no request \S+$/, () => t('sccode 后台更新后可用'), 'whole'],
+  [/^there is no request \S+$/, () => t('sccode 更新后可用'), 'whole'],
   // Of a conversation in another app.
   [/^this conversation is no longer there$/, () => t('原会话已不存在'), 'whole'],
   [/^nothing can be read in this conversation$/, () => t('会话中没有可读取的内容'), 'whole'],

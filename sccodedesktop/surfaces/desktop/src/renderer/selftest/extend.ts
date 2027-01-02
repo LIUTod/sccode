@@ -118,7 +118,7 @@ export const walk: AreaWalk = {
     'extend-stopped': '停止安裝', 'stopped-shown': '回到未启动，沒有輸出',
     'extend-install-failed': '安裝失敗：斷在 MCP 服務，原始輸出', 'install-failed': '寫著打印的錯誤',
     'extend-mute': '服務起來了，程序沒有應答', 'mute-shown': '斷在插件前，有原始輸出',
-    'extend-mending': '由 sccode 处理：就在這一頁', 'mending-shown': '前面的會話沒換，鏈路寫「处理中」',
+    'extend-mending': '让 sccode 处理：就在這一頁', 'mending-shown': '前面的會話沒換，鏈路寫「处理中」',
     'extend-preset-ready': '處理好了：四環都通', 'preset-ready': '每一環都應答，紅塊不在了，寫著已處理', 'preset-own': '資料寫的是這個服務自己的設定，路徑是這台電腦上的', 'put-away': '看過之後按叉收起',
     'extend-wide': '放大：示例和信息並排', 'wide-beside': '兩樣在同一行', 'extend-wide-preset': '放大：預設的頁',
     'extend-allowed': '允許此服務的全部工具', 'allowed-shown': '標題是「已允许」，規則裡有它', 'allowed-back': '收回後又是「需要批准」',

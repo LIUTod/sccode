@@ -324,7 +324,7 @@ function Ended({ session, project, onAgain }: { readonly session: string; readon
   return (
     <section className="tended" aria-label={t('已结束的终端')}>
       <header>
-        <span className="grow">{t('sccode 后台停止，{n} 个终端已结束', { n: all.length })}</span>
+        <span className="grow">{t('sccode 已停止，{n} 个终端已结束', { n: all.length })}</span>
         <button type="button" className="icon" aria-label={t('关闭')} title={t('关闭')} onClick={() => forget(all)}>
           <Icon name="x" />
         </button>

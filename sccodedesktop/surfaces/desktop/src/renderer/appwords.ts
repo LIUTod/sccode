@@ -34,12 +34,12 @@ export function appWords(text: string): string | undefined {
   }
   const scheduled = /^A scheduled task \([^)]*\)\. No one is watching this run\. ([\s\S]*)$/.exec(text);
   if (scheduled !== null) return t('定时任务：{task}', { task: scheduled[1]!.trim() });
-  if (/^The model service cut that answer off/.test(text)) return t('回复达到模型的输出上限，已自动继续');
+  if (/^The model service cut that answer off/.test(text)) return t('回复过长，已自动继续');
   if (/^That answer (?:held a tool call written as words|came back empty|ended by naming a next step|was words on the way)/.test(text)) return t('回复未完成，已自动继续');
   const limit = dayLimitIn(text);
   if (limit !== undefined) return t('已达到定时任务的每日上限（{n} token），本次运行到此结束', { n: tokens(limit) });
   const restarted = /^sccode stopped at \S+ and started again at \S+; turn (\d+) did not finish\./.exec(text);
-  if (restarted !== null) return t('程序重启后继续第 {n} 轮', { n: restarted[1]! });
+  if (restarted !== null) return t('重启后继续第 {n} 轮', { n: restarted[1]! });
   const gone = goneOnWith(text);
   if (gone !== undefined) return gone.set ? t('按设定时间继续第 {n} 轮', { n: gone.turn }) : t('继续第 {n} 轮', { n: gone.turn });
   return undefined;

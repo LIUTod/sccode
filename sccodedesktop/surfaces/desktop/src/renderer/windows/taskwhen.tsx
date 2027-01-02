@@ -163,8 +163,8 @@ export function When({ draft, next, put, done, drop, close }: { readonly draft: 
       <div className="task-seldom">
         <span>{t('时区')}</span>
         <Choose label={t('时区')} value={draft.timeZone} shown={zoneName(draft.timeZone)} options={zones} onChange={(timeZone) => put({ timeZone })} />
-        <span>{t('错过后的补做时限')}</span>
-        <Choose label={t('错过后的补做时限')} value={draft.lateHours} options={inHours([...LATE, Number(draft.lateHours)])} onChange={(lateHours) => put({ lateHours })} />
+        <span>{t('错过后多久内补做')}</span>
+        <Choose label={t('错过后多久内补做')} value={draft.lateHours} options={inHours([...LATE, Number(draft.lateHours)])} onChange={(lateHours) => put({ lateHours })} />
         <small>{t('电脑休眠或 sccode 未运行时会错过，只补做最近一次。')}</small>
       </div>
     </div>

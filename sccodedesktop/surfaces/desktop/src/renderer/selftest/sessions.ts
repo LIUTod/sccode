@@ -1256,7 +1256,7 @@ async function usage(step: Parameters<AreaWalk['run']>[0]['step']): Promise<void
   click('.is-usage .part-more > button');
   await until(() => present('.use-made'), 2000);
   document.querySelector('.use-made')?.scrollIntoView({ block: 'end' });
-  await step('sessions-usage-made', [['usage-sessions', () => sessions && all('.is-usage [data-by="session"] button.split').length >= 3], ['usage-made', () => all('.use-made li').length >= 3 && /缓存占读取量的 \d+%/.test(words('.is-usage .part-more > button'))]]);
+  await step('sessions-usage-made', [['usage-sessions', () => sessions && all('.is-usage [data-by="session"] button.split').length >= 3], ['usage-made', () => all('.use-made li').length >= 3 && /\d+%/.test(words('.is-usage .part-more > button'))]]);
   click('.split.rest');
   await until(() => all('[data-by="session"] li').length > 7, 2000);
   await step('sessions-usage-rest', [['usage-rest', () => all('[data-by="session"] button.split:not(.rest)').length > 5 && !present('.split.rest') && words('[data-by="session"] li:last-child').startsWith('后台工作')]]);

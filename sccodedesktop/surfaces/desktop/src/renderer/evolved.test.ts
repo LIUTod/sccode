@@ -212,7 +212,7 @@ describe('the tree', () => {
   it('a service of an earlier version, which knows no tree: when it can be had, and the record of changes stands open', async () => {
     grown = undefined;
     await open();
-    expect([place.querySelector('.ev-tree'), place.querySelector('.ev-unread')!.textContent, place.querySelector('.g-line') !== null]).toEqual([null, '无法读取：sccode 后台更新后可用', true]);
+    expect([place.querySelector('.ev-tree'), place.querySelector('.ev-unread')!.textContent, place.querySelector('.g-line') !== null]).toEqual([null, '无法读取：sccode 更新后可用', true]);
   });
 
   it('one that could not be read: why, and it can be tried again', async () => {
@@ -279,13 +279,12 @@ describe('the page of learning', () => {
     expect(all('.part-foot').map((one) => one.textContent)).toEqual(['自行学习已关闭：在用的条目继续使用；空闲时不再回看会话、编写技能。']);
   });
 
-  it('of the web: what is held to, apart from what the model is only asked for', async () => {
+  it('of the web: what is held to', async () => {
     await open('keep');
     const said = place.querySelector('[data-act="web"] small')!.textContent;
     expect(said.split('。')).toEqual([
-      '使用没有登录信息的浏览器；搜索词或网址中有项目或用户文件夹的路径、邮箱地址、可识别的密钥或登录链接时，不会发出',
-      '已要求模型优先查阅官方文档、GitHub、开发者社区、博客和论文，搜索时不带项目名和代码',
-      '找到的列在工作台的「建议」，采用后才使用',
+      '不使用登录信息；含路径、邮箱或可识别密钥的搜索不会发出',
+      '找到的内容列在工作台的「建议」，采用后才使用',
     ]);
   });
 
@@ -370,7 +369,7 @@ describe('the page of learning', () => {
   it('a service of an earlier version, which does not learn: when it can be had; the notes are looked after as before', async () => {
     learning = undefined;
     await open('keep');
-    expect([switches(), place.querySelector('[data-act="tidy"]') !== null, place.querySelector('.ev-now')!.textContent, place.querySelector('.day-cap')]).toEqual([['自动记录 Agent 笔记 true'], true, '自行学习无法读取：sccode 后台更新后可用', null]);
+    expect([switches(), place.querySelector('[data-act="tidy"]') !== null, place.querySelector('.ev-now')!.textContent, place.querySelector('.day-cap')]).toEqual([['自动记录 Agent 笔记 true'], true, '自行学习无法读取：sccode 更新后可用', null]);
   });
 
   it('what could not be read: why, and it can be tried again', async () => {

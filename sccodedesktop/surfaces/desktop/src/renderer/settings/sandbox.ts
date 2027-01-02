@@ -19,7 +19,7 @@ export function howSandbox(platform: string, needs: ComputerView['sandbox']['nee
   if (needs === 'bwrap') return { how: t('本机缺少沙箱组件：用系统的软件包管理器安装 bubblewrap，然后重新启动 sccode。') };
   if (needs === undefined) return { how: t('bubblewrap 已安装，但沙箱未能启动，原因见详情。') };
   return {
-    how: t('沙箱组件 bubblewrap 已安装，但受系统限制，未能启用。以下命令（Ubuntu 24.04）只为该组件解除限制，其他程序不变；完成后重新启动 sccode。启用后，部分 Flatpak 应用可能无法保存文件。'),
+    how: t('bubblewrap 已安装，但被系统限制。运行以下命令（Ubuntu 24.04）后重新启动 sccode。部分 Flatpak 应用可能因此无法保存文件。'),
     run: LET_BWRAP,
   };
 }

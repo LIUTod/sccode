@@ -55,7 +55,7 @@ export const words: Readonly<Record<string, string>> = {
   查看网页: 'View page',
   待人工验证: 'Verification needed',
   '网页要求人工验证：{text}': 'A page asks for human verification: {text}',
-  '{site} 要求确认由真人操作': '{site} requires confirmation that a person is present',
+  '{site} 要求人工验证': '{site} requires human verification',
   'Agent 不处理此类验证，正在等待。接手网页，完成验证后交还。': 'The agent does not handle such checks and is waiting. Take over the page, complete the verification, then hand it back.',
   '网页已转为手动操作。完成验证后交还，Agent 从该网页继续。': 'The page is under manual control. Hand it back after the verification; the agent continues from there.',
   接手网页: 'Take over page',

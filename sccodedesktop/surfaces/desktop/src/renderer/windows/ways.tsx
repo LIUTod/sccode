@@ -68,8 +68,7 @@ function Trial({ trial }: { readonly trial: TrialView }) {
         {trial.before === undefined || trial.after === undefined ? null : <Numbers before={trial.before} after={trial.after} names={[t('验证前'), t('验证中')]} />}
         <Against against={trial.against} />
         <p className="muted small">
-          {t('验证满 {of} 轮后，与验证前的 {of} 轮比较：撤销、停止和纠正平均每 10 轮多出 1 次以上则改回，否则保留。连续发生的计为 1 次。', { of: trial.of })}
-          {t('较小的变化无法识别；少数没有影响的修改也可能被改回。')}
+          {t('与验证前的 {of} 轮比较：撤销、停止和纠正平均每 10 轮多出 1 次以上则改回，否则保留。', { of: trial.of })}
           {trial.tokens === undefined ? '' : costWords(trial.tokens)}
         </p>
       </details>
@@ -353,7 +352,7 @@ function Coming({ view }: { readonly view: GrowthView }) {
             ))}
           </span>
           <div className="g-coming">
-            <span>{t('新的纠正和决定 {n} / {of} 条，满后更新', { n: Math.min(drafting.notes, drafting.of), of: drafting.of })}</span>
+            <span>{t('纠正和决定满 {of} 条后更新，现有 {n} 条', { n: Math.min(drafting.notes, drafting.of), of: drafting.of })}</span>
             {drafting.said.length === 0 && waits === undefined ? null : (
               <div className="way-from">
                 {drafting.said.map((words, at) => (words.text === '' ? <span key={at}>{words.note}</span> : <Said key={at} words={words} />))}

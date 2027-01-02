@@ -58,15 +58,13 @@ export interface Known {
   readonly slow: boolean;
   /** Nothing has come for `SLOW_MS`. */
   readonly silent: boolean;
-  /** So many steps' results went out with the question. */
-  readonly handed: number;
   readonly project: string;
 }
 
 /** `was`: what was said last. Undefined until it was waited for long enough. */
 export function meanwhileOf(known: Known, was: Meanwhile | undefined): Meanwhile | undefined {
-  const { worded, answering, answered, writing, written, thinking, thought, went, waited, slow, silent, handed, project } = known;
-  const quiet = silent ? { more: t('模型服务暂无输出') } : {};
+  const { worded, answering, answered, writing, written, thinking, thought, went, waited, slow, silent, project } = known;
+  const quiet = silent ? { more: t('响应较慢') } : {};
   // A step just begun to be written, or about to be in the record, changes nothing yet: the step before it is not gone back to.
   if (answered || (writing !== undefined && !written)) return was;
   if (writing !== undefined) {
@@ -76,7 +74,7 @@ export function meanwhileOf(known: Known, was: Meanwhile | undefined): Meanwhile
   if (thinking !== undefined) return { as: 'thinking', verb: t('思考中'), object: thought, ...quiet, since: thinking, timed: 1000 };
   if (worded) return { as: 'answering', verb: t('正在回答'), ...quiet, ...(answering === undefined ? {} : { since: answering, timed: 1000 }) };
   if (!waited || went === undefined) return undefined;
-  return { as: 'waiting', verb: t('正在等待模型'), ...(slow ? { more: t('模型服务响应较慢') } : handed > 0 ? { more: t('已把 {n} 步的结果发给模型', { n: handed }) } : {}), since: went, timed: TIMED_MS };
+  return { as: 'waiting', verb: t('正在等待模型'), ...(slow ? { more: t('响应较慢') } : {}), since: went, timed: TIMED_MS };
 }
 
 /** The calls the model made in its last answer, by id, the to-do list left out: no step of the conversation is made of it. */

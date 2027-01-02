@@ -50,7 +50,7 @@ export const sinceWords = (kind: FailureKind | undefined, time: string): string 
 export const crowdedWords = ({ failure, asked }: { readonly failure?: FailureKind; readonly asked?: true }): string =>
   asked === true
     ? failure === undefined ? t('未能压缩上下文：模型没有写出摘要') : t('未能压缩上下文：{why}', { why: t(FAILURES[failure].title) })
-    : failure === undefined ? t('上下文接近上限，模型没有写出摘要，稍后自动重试') : t('上下文接近上限，未能压缩（{why}），稍后自动重试', { why: t(FAILURES[failure].title) });
+    : failure === undefined ? t('未能压缩上下文，稍后自动重试') : t('未能压缩上下文，稍后自动重试', { why: t(FAILURES[failure].title) });
 
 /**
  * A service's own words in one line: its status and its message, without the JSON they came in. Whole where it is not

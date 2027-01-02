@@ -57,7 +57,7 @@ export const words: Readonly<Record<string, string>> = {
   该条目不能在此处裁剪: 'the entry cannot be pruned here',
   该条目已不在使用: 'the entry is no longer in use',
   'sccode 正在退出': 'sccode is closing',
-  'sccode 后台更新后可用': 'available once sccode’s background process is updated',
+  'sccode 更新后可用': 'available once sccode is updated',
   未能清除缓存: 'Could not clear the caches',
   设置未保存: 'The settings were not saved',
   '重新打开 sccode 后恢复为之前的设置。': 'The earlier settings are back when sccode is opened again.',

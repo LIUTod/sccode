@@ -120,7 +120,7 @@ function Allowed({ rule, project, file = false }: { readonly rule: string; reado
   ) : words.kind === 'pages' ? (
     t('操作网页')
   ) : words.kind === 'unattended' ? (
-    t('设置无人值守的任务')
+    t('设置自动运行的任务')
   ) : (
     subject
   );
@@ -340,7 +340,7 @@ function Waiting({ card, project, mixed, askers, together }: { readonly card: Ca
   const question = card.questions[0];
   const { change, dangers: [danger] = [] } = question;
   const key = card.kind === 'key' ? wanted(question, project) : undefined;
-  const said = key !== undefined ? key.subject : card.kind === 'page' ? t('{site} 要求确认由真人操作', { site: question.text }) : askedWords(card);
+  const said = key !== undefined ? key.subject : card.kind === 'page' ? t('{site} 要求人工验证', { site: question.text }) : askedWords(card);
   const whole = [said, key?.page?.address, key?.page?.shown, danger === undefined ? undefined : consequence(danger).said].filter((one) => one !== undefined).join('\n');
   return (
     <li className="wait-one" data-with={together ? '' : undefined}>
@@ -483,8 +483,8 @@ export function KeyCard({ card, cards, waiting, row, ...presses }: Keys & { read
             <li key={one.id} className="wait-one on" aria-current={cards.length > 1 ? true : undefined}>
               <KeySaid question={question} project={project} rules={danger ? undefined : question.rule} />
               {there === undefined || (far === undefined && question.change !== undefined) || READS.has(what) ? null : <p className="rule">{thereWords(there.joins)}</p>}
-              {what === 'server-adds' ? <p className="rule">{t('添加后持续监测，本项目会保存与它的关联。登录所需的密码在此窗口中填写，不发送给模型。')}</p> : what === 'server-joins' ? <p className="rule">{thereWords(true)}</p> : null}
-              {danger ? <p className="rule">{t('无法撤销的命令每次单独批准，不保存规则。')}</p> : null}
+              {what === 'server-adds' ? <p className="rule">{t('添加后持续监测状态。密码在此窗口填写，不发送给模型。')}</p> : what === 'server-joins' ? <p className="rule">{thereWords(true)}</p> : null}
+              {danger ? <p className="rule">{t('无法撤销的命令每次都需批准。')}</p> : null}
               <Answers question={question} project={project} danger={danger} {...presses} />
             </li>
           ),

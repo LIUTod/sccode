@@ -100,7 +100,7 @@ export function Say({ session, asks, leave, back }: { readonly session: string; 
           className="round go"
           disabled={!ready || !something || noGoalYet}
           aria-label={commanding ? t('运行') : goal !== undefined ? t('开始') : t('发送')}
-          title={commanding ? t('运行（{keys}）', { keys: sendKeys.enter }) : goal !== undefined ? t('开始（{keys}）', { keys: sendKeys.enter }) : running && now.chip === undefined ? t('补充说明，下一步前发出（{keys}）', { keys: sendKeys.enter }) : t('发送（{keys}）', { keys: sendKeys.enter })}
+          title={commanding ? t('运行（{keys}）', { keys: sendKeys.enter }) : goal !== undefined ? t('开始（{keys}）', { keys: sendKeys.enter }) : running && now.chip === undefined ? t('补充说明，下一步前发送（{keys}）', { keys: sendKeys.enter }) : t('发送（{keys}）', { keys: sendKeys.enter })}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => now.send()}
         >

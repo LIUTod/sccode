@@ -74,20 +74,20 @@ const VERBS: Readonly<Record<Language, Readonly<Record<Verb, { readonly doing: s
     python: { doing: '运行 Python', did: '运行', unit: '段 Python' },
     ask: { doing: '提问', did: '提出', unit: '个问题' },
     remember: { doing: '新增 Agent 笔记', did: '新增', unit: '条 Agent 笔记' },
-    recall: { doing: '查找记录', did: '查找', unit: '次记录' },
-    seed: { doing: '更新行为准则', did: '更新', unit: '次行为准则' },
+    recall: { doing: '查找历史', did: '查找历史', unit: '次' },
+    seed: { doing: '更新行为准则', did: '更新行为准则', unit: '次' },
     fetch: { doing: '打开网页', did: '打开', unit: '个网页' },
-    search: { doing: '搜索网页', did: '搜索', unit: '次网页' },
+    search: { doing: '搜索网页', did: '搜索网页', unit: '次' },
     member: { doing: '派给成员', did: '派出', unit: '个成员' },
-    compact: { doing: '压缩上下文', did: '压缩', unit: '次上下文' },
-    browse: { doing: '操作网页', did: '操作', unit: '次网页' },
+    compact: { doing: '压缩上下文', did: '压缩上下文', unit: '次' },
+    browse: { doing: '操作网页', did: '操作网页', unit: '次' },
     schedule: { doing: '设置定时任务', did: '设置', unit: '个定时任务' },
-    service: { doing: '调用 MCP 服务', did: '调用', unit: '次 MCP 服务' },
-    todo: { doing: '更新待办', did: '更新', unit: '次待办' },
+    service: { doing: '调用 MCP 服务', did: '调用 MCP 服务', unit: '次' },
+    todo: { doing: '更新待办', did: '更新待办', unit: '次' },
     terminal: { doing: '打开终端', did: '打开', unit: '个终端' },
     type: { doing: '在终端输入', did: '在终端输入', unit: '次' },
-    watch: { doing: '读取终端', did: '读取', unit: '次终端' },
-    other: { doing: '调用', did: '调用', unit: '次工具' },
+    watch: { doing: '读取终端', did: '读取终端', unit: '次' },
+    other: { doing: '调用', did: '调用工具', unit: '次' },
   },
   en: {
     read: { doing: 'Reading', did: 'read', unit: 'file' },
@@ -211,6 +211,8 @@ const ON_PAGE: Readonly<Record<string, Readonly<Record<Language | 'past', (page:
 
 /** Library entries said whole: their name tells what was done. */
 const WHOLE: Readonly<Record<string, Readonly<Record<Language, string>> & { readonly past: string }>> = {
+  'growth.account': { zh: '查看反复出错的步骤', en: 'Reading what keeps failing', past: 'Read what kept failing' },
+  'growth.redo': { zh: '重做以前的任务', en: 'Redoing an earlier task', past: 'Redid an earlier task' },
   about: { zh: '查阅 sccode 的功能说明', en: 'Reading about sccode', past: 'Read about sccode' },
   'picture.make': { zh: '生成图片', en: 'Making a picture', past: 'Made a picture' },
   'project.get': { zh: '从服务器复制文件', en: 'Copying a file from the server', past: 'Copied a file from the server' },
@@ -394,13 +396,13 @@ export function stretch(made: readonly CallView[], project: string, language: La
 }
 
 const STATES: Readonly<Record<Language, Readonly<Record<TurnView['state'], string>>>> = {
-  zh: { running: '运行中', done: '已完成', cut: '未完成（回复达到输出上限）', stopped: '已停止', failed: '失败', budget: '已达到上限', lost: '已中断' },
-  en: { running: 'Running', done: 'Done', cut: 'Not finished (the reply reached the output limit)', stopped: 'Stopped', failed: 'Failed', budget: 'Limit reached', lost: 'Interrupted' },
+  zh: { running: '运行中', done: '已完成', cut: '回复过长，未写完', stopped: '已停止', failed: '失败', budget: '已达到上限', lost: '已中断' },
+  en: { running: 'Running', done: 'Done', cut: 'Reply too long, not finished', stopped: 'Stopped', failed: 'Failed', budget: 'Limit reached', lost: 'Interrupted' },
 };
 
 /** In place of the state of a turn that is done: what its last answer left undone. */
 const LEFT: Readonly<Record<Language, Readonly<Record<NonNullable<TurnView['left']>, string>>>> = {
-  zh: { named: '只说了下一步，没有执行', written: '工具调用写成了文字，没有执行', empty: '没有最终回复', commentary: '只有中途说明，没有最终回复' },
+  zh: { named: '最后一步没有执行', written: '最后一步没有执行', empty: '没有最终回复', commentary: '没有最终回复' },
   en: { named: 'Next step named, not carried out', written: 'Tool call written as text, not run', empty: 'No final reply', commentary: 'Only a note on the way, no final reply' },
 };
 export const leftLine = (left: NonNullable<TurnView['left']>, language: Language): string => LEFT[language][left];

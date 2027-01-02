@@ -141,7 +141,7 @@ function lacking(copy: { readonly left?: readonly string[] | undefined; readonly
 /** What stayed in the copy as the rest was brought over. */
 const notBrought = ({ paths, more = 0, unsure }: OnlyHere): string[] => [
   ...(paths.length === 0 ? [] : [more === 0 ? t('未带回 git 忽略的内容：{names}', { names: paths.join(t('、')) }) : t('未带回 git 忽略的内容：{names} 等 {n} 项', { names: paths.join(t('、')), n: paths.length + more })]),
-  ...(unsure === true ? [t('git 忽略的内容未能完整核对。')] : []),
+  ...(unsure === true ? [t('git 忽略的文件没有查全。')] : []),
 ];
 
 /** On a new session's page: where it writes, the project's folder or a copy of its own, which only a repository has. */
@@ -353,7 +353,7 @@ function CopyBox({ project, at, sessions = [], onClose }: { readonly project: st
                 </ul>
               </>
             )}
-            {page.only.unsure === true ? <p className="copy-note">{t('git 忽略的内容未能完整核对。')}</p> : null}
+            {page.only.unsure === true ? <p className="copy-note">{t('git 忽略的文件没有查全。')}</p> : null}
           </>
         )}
         {!page.work || view.commits === 0 ? null : <p>{t('已有的 {n} 个提交保留在分支 {branch} 上。', { n: view.commits, branch: view.branch })}</p>}

@@ -94,7 +94,7 @@ export const walk: AreaWalk = {
     await actions.choose('mode', 'trust');
     await ask('未完：看一下登录接口的日志');
     await step('ends-named', [
-      ['ends-said', () => words('.foot').includes('只说了下一步，没有执行')],
+      ['ends-said', () => words('.foot').includes('最后一步没有执行')],
       ['ends-key', () => present(GOES) && !present('.foot [data-act="retry-turn"]')],
       ['ends-aligned', () => aligned('.foot')],
     ]);
@@ -116,14 +116,14 @@ export const walk: AreaWalk = {
     await until(() => present('.crew-one .branch-whole'), 3000);
     await pause(300);
     await step('ends-member', [
-      ['ends-member-row', () => (given()?.textContent ?? '').includes('只说了下一步，没有执行')],
+      ['ends-member-row', () => (given()?.textContent ?? '').includes('最后一步没有执行')],
       ['ends-member-card', () => words('.crew-one .branch-whole').includes('我来看一下登录接口的日志') && !present('.crew-one .dot.ok')],
     ]);
     await ask('成员未完，两个');
     await until(() => present('.crew:not(.crew-one) .limb'), 5000);
     await openCrew('.crew:not(.crew-one)');
     const branches = (): string[] => all('.crew:not(.crew-one) .branch-meta').map((one) => one.textContent ?? '');
-    await step('ends-branch', [['ends-branch-only', () => branches().length === 2 && branches()[0]!.includes('只说了下一步，没有执行') && !branches()[1]!.includes('没有执行') && all('.crew:not(.crew-one) .branch-line > .slot .dot.ok').length <= 1]]);
+    await step('ends-branch', [['ends-branch-only', () => branches().length === 2 && branches()[0]!.includes('最后一步没有执行') && !branches()[1]!.includes('没有执行') && all('.crew:not(.crew-one) .branch-line > .slot .dot.ok').length <= 1]]);
 
     // Left as it ended, for the lists.
     await actions.newSession(bridge.selftestProject);
@@ -132,13 +132,13 @@ export const walk: AreaWalk = {
     openSessions();
     await until(() => present(`.panel [data-session="${session}"], .panel .session-row`), 5000);
     await pause(400);
-    await step('ends-list', [['ends-row', () => all('.panel').some((one) => /只说了下一步，没有执行 · 我来看一下登录接口的日志/.test(one.textContent ?? ''))]]);
+    await step('ends-list', [['ends-row', () => all('.panel').some((one) => /最后一步没有执行 · 我来看一下登录接口的日志/.test(one.textContent ?? ''))]]);
     closeSmallWindow();
     actions.activate(BENCH);
     const ended = (): HTMLElement | undefined => all(`[data-sec="ended"] li[data-of="${session}"]`)[0];
     await until(() => ended() !== undefined, 5000);
     await pause(600);
-    await step('ends-bench', [['ends-bench-row', () => (ended()?.textContent ?? '').includes('只说了下一步，没有执行') && ended()!.querySelector('.dot.ok') === null]]);
+    await step('ends-bench', [['ends-bench-row', () => (ended()?.textContent ?? '').includes('最后一步没有执行') && ended()!.querySelector('.dot.ok') === null]]);
 
     const saved = await actions.ask({ kind: 'save-schedule', set: { name: TASK, task: '未完：核对登录日志', project: bridge.selftestProject, every: { kind: 'day', at: '03:00' }, budget: 200_000 } });
     if (!('schedule' in saved)) throw new Error(`the task was not saved: ${JSON.stringify(saved)}`);
@@ -146,9 +146,9 @@ export const walk: AreaWalk = {
     await pause(4000);
     openTasks({ page: 'list' });
     const row = (): HTMLElement | undefined => all('[data-schedule]').find((one) => (one.textContent ?? '').includes(TASK));
-    await until(() => (row()?.textContent ?? '').includes('只说了下一步，没有执行'), 10_000);
+    await until(() => (row()?.textContent ?? '').includes('最后一步没有执行'), 10_000);
     await step('ends-task', [
-      ['ends-task-row', () => (row()?.textContent ?? '').includes('只说了下一步，没有执行') && row()?.dataset['stand'] === 'needs'],
+      ['ends-task-row', () => (row()?.textContent ?? '').includes('最后一步没有执行') && row()?.dataset['stand'] === 'needs'],
       ['ends-task-day', () => /：1 次未完成$/.test(document.querySelector(`[data-past="${row()?.dataset['schedule'] ?? ''}"] .days`)?.getAttribute('aria-label') ?? '')],
     ]);
     closeSmallWindow();

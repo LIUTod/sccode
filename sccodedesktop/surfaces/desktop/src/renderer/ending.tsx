@@ -165,7 +165,7 @@ function TurnButton({ look, act, title, name, run }: { readonly look: 'link' | '
   );
 }
 const RetryButton = ({ look }: { readonly look: 'link' | 'button' }) => <TurnButton look={look} act="retry-turn" title={t('从中断处重试')} name={look === 'link' ? t('重试本轮') : t('重试')} run={retryTurn} />;
-const GoOnButton = ({ look }: { readonly look: 'link' | 'button' }) => <TurnButton look={look} act="continue-turn" title={t('接着执行；中断的时间和原因、没有结果的步骤会告知 Agent')} name={t('继续|turn')} run={continueTurn} />;
+const GoOnButton = ({ look }: { readonly look: 'link' | 'button' }) => <TurnButton look={look} act="continue-turn" title={t('从中断处继续，已完成的步骤保留')} name={t('继续|turn')} run={continueTurn} />;
 const SayOnButton = () => <TurnButton look="link" act="say-on" title={t('发送「继续」')} name={t('继续|turn')} run={(session) => goOn(session, false)} />;
 
 /** The service's own words: a line or two, all of them on a click. */
@@ -234,7 +234,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
         {why === undefined ? null : t('原因：{why}。', { why })}
         {(planned ?? t(what)).split('{model}').flatMap((part, at) => (at === 0 ? [part] : [model === '' ? t('当前模型') : <code key="model">{titled(model)}</code>, part]))}
         {goesAt !== undefined ? t('将于 {time} 自动继续。', { time: clock(goesAt) }) : turn.until !== undefined ? t('模型服务给出的恢复时间：{time}。', { time: clock(turn.until) }) : turn.since !== undefined ? sinceWords(turn.failure, clock(turn.since)) : null}
-        {steps > 0 ? t('已完成的 {n} 步保留，将从中断处继续。', { n: steps }) : null}
+        {steps > 0 ? t('已完成的 {n} 步保留，可从中断处继续。', { n: steps }) : null}
         {turn.changed.length === 0 && !record ? t('本轮未修改文件。') : null}
         {goal === undefined ? null : goal.resumeAt === undefined ? t('{said}。', { said: goalEndWords(goal).said }) : t('目标等待模型服务，{time} 重试。', { time: clock(goal.resumeAt) })}
       </p>
@@ -246,7 +246,7 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
             {t('取消自动继续')}
           </button>
         ) : canWait !== undefined ? (
-          <button type="button" className="btn quiet small" data-act="continue-later" title={t('模型服务恢复后，由 sccode 自动开始新一轮；期间 sccode 需保持运行')} onClick={() => void continueTurn(session, true)}>
+          <button type="button" className="btn quiet small" data-act="continue-later" title={t('到时自动继续，sccode 需保持运行')} onClick={() => void continueTurn(session, true)}>
             {t('{time} 自动继续', { time: clock(canWait) })}
           </button>
         ) : null}

@@ -37,7 +37,7 @@ const zh = {
   turn: (n: number) => `第 ${String(n)} 轮`, at: (n: number, k: number) => `第 ${String(n)} 轮第 ${String(k)} 步`, whole: '整轮',
 
   begins: {
-    again: (n: number) => `重试第 ${String(n)} 轮`, goesOn: (n: number) => `继续第 ${String(n)} 轮`, atTime: (n: number) => `按设定时间继续第 ${String(n)} 轮`, restarted: (n: number) => `程序重启后继续第 ${String(n)} 轮`,
+    again: (n: number) => `重试第 ${String(n)} 轮`, goesOn: (n: number) => `继续第 ${String(n)} 轮`, atTime: (n: number) => `按设定时间继续第 ${String(n)} 轮`, restarted: (n: number) => `重启后继续第 ${String(n)} 轮`,
     goal: (n: number) => `目标的第 ${String(n)} 轮`, schedule: '定时任务', job: '后台命令结束后自动开始', member: (name: string) => `成员 ${name} 结束后自动开始`, itself: '自动开始',
   },
   person: '用户', agent: 'Agent', lead: '主会话', ran: '用户运行的命令', handoff: '较早内容的摘要', goal: '目标', task: '任务',
@@ -48,7 +48,7 @@ const zh = {
   switched: (from: string, to: string) => `模型由 ${spaced(from)}改为 ${to}`,
   stoodIn: (of: string, why: string, by: string) => `${spaced(of)}无法使用（${why}），本轮由备用模型 ${spaced(by)}继续`,
   neither: (of: string, why: string, by: string) => `${spaced(of)}无法使用（${why}），备用模型 ${spaced(by)}也未能回复`,
-  tools: { shell: '运行命令', python: '运行 Python', read: '读取', write: '写入', edit: '修改', ask: '向用户提问', todo: '更新待办', remember: '新增 Agent 笔记', recall: '查找以前的会话', seed: '更新行为准则', member: '派给成员' } as Readonly<Record<string, string>>,
+  tools: { shell: '运行命令', python: '运行 Python', read: '读取', write: '写入', edit: '修改', ask: '向用户提问', todo: '更新待办', remember: '新增 Agent 笔记', recall: '查找历史', seed: '更新行为准则', member: '派给成员' } as Readonly<Record<string, string>>,
   cleared: '已清空', skipped: '已跳过', noOne: '无人回答',
 
   done: '已完成', going: '进行中', failed: '失败', refused: '未批准', stopped: '已停止', cut: '中断', short: '未完成', nothing: '没有结果',
@@ -57,8 +57,8 @@ const zh = {
   behind: '在后台运行', movedBehind: (s: string, person: boolean) => (person ? `用户在 ${s} 秒后转到后台` : `${s} 秒后转到后台`), memberBehind: (name: string) => `成员 ${name} 在后台运行`, memberTold: (name: string) => `已补充给成员 ${name}`,
   held: '未运行', heldAfter: '前面的步骤已转到后台', heldPython: 'Python 正在后台运行另一段代码',
   no: { person: '用户拒绝', noOne: '需要批准，当时无人处理', rule: '已保存的规则禁止此操作', readOnly: '当前为只读权限', keys: '不允许读取密钥和浏览器数据', home: '不允许写入 sccode 的数据目录', address: '不支持这种地址', spent: '已达到用量上限' },
-  ends: { cut: '回复达到模型的输出上限', person: '用户停止', agent: 'Agent 停止', readOnly: '权限改为只读', app: 'sccode 关闭', budget: '已达到用量上限', lost: '运行时程序停止' },
-  lefts: { named: '只说了下一步，没有执行', written: '工具调用写成了文字，没有执行', empty: '没有最终回复', commentary: '只有中途说明，没有最终回复' } as Readonly<Record<TurnLeft, string>>,
+  ends: { cut: '回复过长，未写完', person: '用户停止', agent: 'Agent 停止', readOnly: '权限改为只读', app: 'sccode 关闭', budget: '已达到用量上限', lost: '运行时程序停止' },
+  lefts: { named: '最后一步没有执行', written: '最后一步没有执行', empty: '没有最终回复', commentary: '没有最终回复' } as Readonly<Record<TurnLeft, string>>,
   asked: (n: number) => `${String(n)} 次请求`, came: (n: string, near: boolean, share: string | undefined) => `读取${near ? '约' : ''} ${n} token${share === undefined ? '' : `（${share} 来自缓存）`}`, wrote: (n: string, near: boolean) => `写出${near ? '约' : ''} ${n}`,
   failures: { key: '密钥无效', forbidden: '没有权限', quota: '额度已用完', model: '模型不存在', address: '接口地址有误', 'too-large': '发送的内容过大', blocked: '内容被模型服务拦截', rate: '请求过于频繁', overloaded: '模型服务繁忙', service: '模型服务出错', unreachable: '无法连接模型服务', certificate: '证书不受信任', proxy: '代理不可用', request: '请求被拒绝' } as Readonly<Record<Exclude<FailureKind, 'other'>, string>>,
   record: '会话记录无法写入',

@@ -109,7 +109,7 @@ function Quit({ stays, onClose }: { readonly stays: boolean; readonly onClose: (
     { dot: 'running', n: running, what: t('运行中 {n} 个会话', { n: running }), then: stays ? t('在后台继续运行') : t('在后台完成当前一轮后退出') },
     { dot: 'running', n: jobs, what: t('后台命令：{n} 个会话', { n: jobs }), then: stays ? t('在后台继续运行') : t('在后台运行到命令结束后退出') },
     { dot: 'running', n: typed.length, what: t('终端中运行的程序 {n} 个', { n: typed.length }), then: stays ? t('在后台继续运行') : t('退出后结束：{names}', { names: namesOf(typed) }) },
-    { dot: 'waiting', n: waiting, what: t('待处理 {n} 项', { n: waiting }), then: t('退出 10 秒后仍未处理：需要批准的操作不执行，问题记为无人回答') },
+    { dot: 'waiting', n: waiting, what: t('待处理 {n} 项', { n: waiting }), then: t('退出后不再执行，提问按无人回答处理') },
     { dot: 'missed', n: stays ? 0 : goals, what: t('目标 {n} 个', { n: goals }), then: t('退出后不开始新的一轮，下次打开 sccode 时继续') },
     { dot: 'missed', n: stays ? 0 : later, what: t('等待自动继续 {n} 个', { n: later }), then: t('下次打开 sccode 时继续') },
     { dot: 'missed', n: schedules, what: t('定时任务 {n} 个', { n: schedules }), then: stays ? t('在后台按时执行') : t('下次打开 sccode 前不执行；错过超过 12 小时的不再补做') },

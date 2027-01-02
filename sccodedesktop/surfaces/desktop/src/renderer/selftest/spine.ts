@@ -155,8 +155,8 @@ export const walk: AreaWalk = {
     row(360)?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
     await pause(700);
     await step('spine-program', [
-      ['spine-program-words', () => row(360)?.textContent === '程序重启后继续第 359 轮'],
-      ['spine-tip-said', () => document.querySelector('.spine-tip')?.textContent?.includes('程序重启后继续第 359 轮') === true],
+      ['spine-program-words', () => row(360)?.textContent === '重启后继续第 359 轮'],
+      ['spine-tip-said', () => document.querySelector('.spine-tip')?.textContent?.includes('重启后继续第 359 轮') === true],
     ]);
     row(361)?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: row(360) }));
     await pause(700);

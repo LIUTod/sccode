@@ -136,7 +136,7 @@ export const Sample = () => (
     <div className="msg agent">
       <div className="md">
         <p>
-          {t('原因已找到：')} <code>session.ts</code> {t('刷新令牌时没有设置超时，上游变慢时请求会一直等待。')}
+          {t('原因已找到：')} <code>session.ts</code> {t('这段示例文字用来查看字号和间距。')}
         </p>
         <pre>
           <code>

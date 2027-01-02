@@ -30,7 +30,7 @@ import { actions, getState } from './store.ts';
 import { Tick } from './tick.tsx';
 import { whatHappens } from './undoplan.ts';
 
-const KEPT_WHY = { changed: phrase('之后又被修改'), gone: phrase('文件已不存在'), others: phrase('写入时本会话没有命令在运行'), unclear: phrase('无法确认是否由本会话新建'), asked: phrase('已选择保留'), refused: phrase('系统拒绝写入') } as const;
+const KEPT_WHY = { changed: phrase('之后又被修改'), gone: phrase('文件已不存在'), others: phrase('不是本会话写的'), unclear: phrase('无法确认是否由本会话新建'), asked: phrase('已选择保留'), refused: phrase('系统拒绝写入') } as const;
 
 export const turnsSaid = (turns: readonly number[]): string => t('第 {turns} 轮', { turns: ofTurns(turns, t('、')) });
 
@@ -54,7 +54,7 @@ function leftFor(file: PlannedFile): string {
     case 'gone':
       return t('{turns}之后被删除，不作更改', { turns });
     case 'others':
-      return t('{turns}期间写入，当时本会话没有命令在运行，保留当前内容', { turns });
+      return t('{turns}期间写入，不是本会话写的，保留当前内容', { turns });
     case 'unclear':
       return t('{turns}期间新建，无法确认是否由本会话的命令新建，保留文件', { turns });
     default:
@@ -213,7 +213,7 @@ export function UndoPreview({ session, plan, waiting, onCancel }: { readonly ses
             />
           </div>
         )}
-        {plan.partial === undefined ? null : <p className="undo-note">{plan.partial.folders === undefined ? t('{turns}没有项目备份：命令修改的文件不会还原。', { turns: turnsSaid(plan.partial.turns) }) : t('{turns}没有 {names} 的备份：其中命令修改的文件不会还原。', { turns: turnsSaid(plan.partial.turns), names: [...folderNames(plan.partial.folders).values()].join(t('、')) })}</p>}
+        {plan.partial === undefined ? null : <p className="undo-note">{plan.partial.folders === undefined ? t('{turns}中命令修改的文件不会还原。', { turns: turnsSaid(plan.partial.turns) }) : t('{turns}没有 {names} 的备份：其中命令修改的文件不会还原。', { turns: turnsSaid(plan.partial.turns), names: [...folderNames(plan.partial.folders).values()].join(t('、')) })}</p>}
         {typeof state === 'object' ? (
           <p className="undo-note" role="alert">
             {t('未能撤销：{error}', { error: causeOf(state.problem) })}
@@ -345,7 +345,7 @@ function RewriteSheet({ session, after, text, pasted, sent, mentions, onClose }:
       {left > 0 ? <p className="muted">{t('{n} 个文件保留当前内容，不还原。', { n: left })}</p> : null}
       {known === undefined ? null : <StopsFirst plan={known} />}
       {known?.jobs === undefined ? null : <StillOn jobs={known.jobs} stopping={stopping} disabled={doing} onChange={setStopping} />}
-      {known?.partial === undefined ? null : <p className="undo-note">{t('{turns}没有项目备份：命令修改的文件不会还原。', { turns: turnsSaid(known.partial.turns) })}</p>}
+      {known?.partial === undefined ? null : <p className="undo-note">{t('{turns}中命令修改的文件不会还原。', { turns: turnsSaid(known.partial.turns) })}</p>}
       {problem === undefined ? null : (
         <p className="undo-note" role="alert">
           {t('未能撤销：{error}', { error: causeOf(problem) })}

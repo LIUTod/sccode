@@ -725,7 +725,7 @@ function heard(notice: Notice): void {
       // by itself is on the workbench when they are back.
       if (!notice.running && notice.learns !== true && notice.end !== undefined && notice.end.reason !== 'stopped' && !(goesOn && notice.end.reason === 'done') && state.sessions[notice.session]?.member === undefined) {
         const end = notice.end;
-        tell('tellDone', notice.session, end.reason === 'done' ? (end.left === undefined ? t('已完成') : leftLine(end.left, getPrefs().language)) : end.reason === 'budget' ? t('已达到上限，已停止') : end.reason === 'cut' ? t('回复被截断，已停止') : t('未完成：{error}', { error: notWritten(end.error) ? t(failureWords(end.failure, end.error).title) : (end.error === undefined ? t('发生错误') : causeOf(end.error)) }));
+        tell('tellDone', notice.session, end.reason === 'done' ? (end.left === undefined ? t('已完成') : leftLine(end.left, getPrefs().language)) : end.reason === 'budget' ? t('已达到上限，已停止') : end.reason === 'cut' ? t('回复过长，未写完') : t('未完成：{error}', { error: notWritten(end.error) ? t(failureWords(end.failure, end.error).title) : (end.error === undefined ? t('发生错误') : causeOf(end.error)) }));
       }
       return;
     }

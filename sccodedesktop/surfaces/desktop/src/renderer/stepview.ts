@@ -48,13 +48,13 @@ export function writingWords({ tool, path }: { readonly tool: string; readonly p
     case 'write':
       return file === '' ? { verb: t('正在编写文件'), object: '' } : { verb: t('正在编写'), object: file };
     case 'edit':
-      return { verb: t('正在编写修改'), object: file };
+      return { verb: t('正在修改'), object: file };
     case 'shell':
       return { verb: t('正在编写命令'), object: '' };
     case 'python':
       return { verb: t('正在编写 Python 代码'), object: '' };
     case 'member':
-      return { verb: t('正在编写成员任务'), object: '' };
+      return { verb: t('正在派给成员'), object: '' };
     default:
       return { verb: t('正在准备下一步'), object: file };
   }

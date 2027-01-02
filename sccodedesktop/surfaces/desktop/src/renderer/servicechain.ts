@@ -52,7 +52,7 @@ export const shortWhy = ({ kind, detail = '' }: ServiceWhy): string => t(SHORT[k
 /** One in a line: of the list, and under its name. */
 export function shortLine(service: ServiceView, program?: string, calls?: string): string {
   const { state, why, tools } = service;
-  if (service.covered === true) return t('未使用：同名的个人服务优先');
+  if (service.covered === true) return t('未使用：已添加同名的服务');
   if (calls !== undefined) return t('正在调用 {tool}', { tool: calls });
   if (isMute(service)) return t('{program} 没有响应', { program: program ?? service.name });
   if (state === 'failed' && why !== undefined) return shortWhy(why);

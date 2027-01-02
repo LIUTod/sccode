@@ -299,7 +299,7 @@ async function everyday({ step }: Walk): Promise<void> {
 
   // The model service is slow; is asked again, now; begins again without its first words.
   await ask('等待：很慢');
-  const slow = (): boolean => words('.turn-line[data-as="waiting"] .turn-words').includes('模型服务响应较慢');
+  const slow = (): boolean => words('.turn-line[data-as="waiting"] .turn-words').includes('响应较慢');
   await until(slow, 12_000);
   await step('waiting-slow', [['waiting-said', slow]]);
   await ended();

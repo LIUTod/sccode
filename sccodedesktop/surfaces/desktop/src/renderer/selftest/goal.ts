@@ -175,7 +175,7 @@ export const walk: AreaWalk = {
     await given('整理超时的说明');
     await over();
     await openGoal();
-    await step('goal-word', [['goal-end-word', () => words('.foot .foot-goal') === '目标已完成（Agent 的判断，未设检查）' && words('.pop.goal .goal-checked').includes('由 Agent 判断为完成')], ['goal-in', fits('.pop.goal')]]);
+    await step('goal-word', [['goal-end-word', () => words('.foot .foot-goal') === '目标已完成（由 Agent 判断）' && words('.pop.goal .goal-checked').includes('由 Agent 判断为完成')], ['goal-in', fits('.pop.goal')]]);
     await closeGoal();
 
     await given('发布预览版', { turns: 10 });

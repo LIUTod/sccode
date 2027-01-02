@@ -80,7 +80,7 @@ export const walk: AreaWalk = {
     await pause(50);
     const joining = watched('先看登录的重试', () => bubblesOf('先看登录的重试').length > 0);
     // On a slow computer it may have joined by the time this looks: what every frame had counts as well.
-    const waiting = (): boolean => all('.queue-row').length === 1 && /结束后发出$/.test(document.querySelector('.queue-state')?.textContent ?? '');
+    const waiting = (): boolean => all('.queue-row').length === 1 && /结束后发送$/.test(document.querySelector('.queue-state')?.textContent ?? '');
     const frames = everyFrame(waiting);
     const said = (await Promise.race([until(waiting, 2000), joining.then(() => false)])) || frames().includes(true);
     await step('heard-joins', [['heard-says-when', () => said]]);

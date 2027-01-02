@@ -153,7 +153,7 @@ describe('a session, whole', () => {
         '| 第 3 轮第 2 步 | @323 | 运行命令 `curl -sS -H "Authorization: Bearer •••" http://192.168.1.20:8080/deploy` | 失败 | 退出码 22：{"error":"login required","open":"https://login.shop.test/authorize?•••"} |',
         '| 第 3 轮第 3 步 | @332 | 运行命令 `cp -R ~/Projects/shop/dist /Volumes/release` | 未批准 | 用户拒绝（先不要动发布盘） |',
         '| 第 3 轮 | @640 | 整轮 | 失败 | 无法连接模型服务（connect ETIMEDOUT •••:443） |',
-        '| 第 4 轮 | @706 | 整轮 | 未完成 | 只说了下一步，没有执行 |',
+        '| 第 4 轮 | @706 | 整轮 | 未完成 | 最后一步没有执行 |',
         '',
         '## 第 1 轮 · @2 · 1 分 10 秒',
         '',
@@ -224,7 +224,7 @@ describe('a session, whole', () => {
         '',
         '**Agent：** 先确认测试环境的登录状态，再重新部署。',
         '',
-        '*未完成：只说了下一步，没有执行。1 次请求，读取 2.3 万 token（93% 来自缓存），写出 70*',
+        '*未完成：最后一步没有执行。1 次请求，读取 2.3 万 token（93% 来自缓存），写出 70*',
         '',
       ),
     );
@@ -476,17 +476,17 @@ describe('how each turn ended', () => {
   });
 
   const OTHERWISE: Readonly<Record<Exclude<TurnReason, 'done' | 'failed'> | 'app', readonly [how: Partial<TurnEndFact>, zh: string, en: string]>> = {
-    cut: [{ reason: 'cut' }, '未完成：回复达到模型的输出上限', 'Not finished: The reply reached the model’s output limit'],
+    cut: [{ reason: 'cut' }, '未完成：回复过长，未写完', 'Not finished: The reply reached the model’s output limit'],
     stopped: [{ reason: 'stopped', by: 'person' }, '已停止：用户停止', 'Stopped: The user stopped it'],
     app: [{ reason: 'stopped', by: 'app' }, '中断：sccode 关闭', 'Interrupted: sccode was closed'],
     budget: [{ reason: 'budget' }, '已停止：已达到用量上限', 'Stopped: The usage limit is reached'],
     lost: [{ reason: 'lost' }, '中断：运行时程序停止', 'Interrupted: sccode stopped while it ran'],
   };
   const LEFT: Readonly<Record<TurnLeft, readonly [zh: string, en: string]>> = {
-    named: ['未完成：只说了下一步，没有执行', 'Not finished: Next step named, not carried out'],
-    written: ['未完成：工具调用写成了文字，没有执行', 'Not finished: Tool call written as text, not run'],
+    named: ['未完成：最后一步没有执行', 'Not finished: Next step named, not carried out'],
+    written: ['未完成：最后一步没有执行', 'Not finished: Tool call written as text, not run'],
     empty: ['未完成：没有最终回复', 'Not finished: No final reply'],
-    commentary: ['未完成：只有中途说明，没有最终回复', 'Not finished: Only a note on the way, no final reply'],
+    commentary: ['未完成：没有最终回复', 'Not finished: Only a note on the way, no final reply'],
   };
   it.each([
     ...Object.entries(OTHERWISE).map(([name, [how, zh, en]]) => [name, how, zh, en] as const),
@@ -1152,7 +1152,7 @@ describe('a turn that no words of a person began says in its head how it did', (
     const now = new Date(at(3));
     expect(heads({ ...app, continues: 1 }, says(3, 'app', goOnNews(cut, now)))).toEqual(['继续第 1 轮', 'continues turn 1']);
     expect(heads({ ...app, continues: 1 }, says(3, 'app', goOnNews(cut, now, at(3))))).toEqual(['按设定时间继续第 1 轮', 'continues turn 1 at the time set']);
-    expect(heads({ ...app, continues: 1 }, says(3, 'app', `sccode stopped at ${at(2)} and started again at ${at(3)}; turn 1 did not finish. No one is watching this run.`))).toEqual(['程序重启后继续第 1 轮', 'continues turn 1 after a restart']);
+    expect(heads({ ...app, continues: 1 }, says(3, 'app', `sccode stopped at ${at(2)} and started again at ${at(3)}; turn 1 did not finish. No one is watching this run.`))).toEqual(['重启后继续第 1 轮', 'continues turn 1 after a restart']);
     // Told by the program in words not known here.
     expect(heads({ ...app, continues: 1 }, says(3, 'app', 'It goes on.'))).toEqual(['继续第 1 轮', 'continues turn 1']);
   });

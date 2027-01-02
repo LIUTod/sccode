@@ -18,9 +18,9 @@ export type Danger = NonNullable<Question['dangers']>[number];
 
 /** What is asked for, in the window's words (`keyed.ts` tells which). */
 export const KEY_WHAT: Readonly<Record<KeyWhat, string>> = {
-  join: phrase('接入服务器并运行命令'),
-  'server-adds': phrase('添加服务器并接入本会话'),
-  'server-joins': phrase('接入服务器到本会话'),
+  join: phrase('使用服务器并运行命令'),
+  'server-adds': phrase('添加并使用服务器'),
+  'server-joins': phrase('在本会话使用服务器'),
   run: phrase('运行命令'),
   unread: phrase('运行终端中未完整显示的命令'),
   read: phrase('读取文件'),
@@ -30,14 +30,14 @@ export const KEY_WHAT: Readonly<Record<KeyWhat, string>> = {
   seed: phrase('修改行为准则中手动编写的内容'),
   note: phrase('裁剪手动添加的笔记或纠正'),
   type: phrase('在终端的程序中输入'),
-  outward: phrase('更改本机以外的内容'),
+  outward: phrase('推送或更改远程内容'),
   'outward-there': phrase('更改服务器以外的内容'),
   server: phrase('更改服务器上项目以外的内容'),
   unconfined: phrase('在沙箱外运行'),
   'unconfined-terminal': phrase('打开沙箱外的终端，其中的命令都在沙箱外运行'),
   page: phrase('操作网页'),
   network: phrase('访问网络'),
-  unattended: phrase('设置无人值守的任务'),
+  unattended: phrase('设置自动运行的任务'),
   'service-adds': phrase('接入 MCP 服务，在所有项目中可用'),
   'service-changes': phrase('更改 MCP 服务'),
   'service-removes': phrase('移除 MCP 服务及其密钥'),
@@ -47,7 +47,7 @@ export const KEY_WHAT: Readonly<Record<KeyWhat, string>> = {
   'read-keys': phrase('读取密钥文件'),
   'write-keys': phrase('修改密钥文件'),
   'print-keys': phrase('运行会读取密钥文件的命令'),
-  home: phrase('运行涉及 sccode 数据目录的命令'),
+  home: phrase('运行会访问 sccode 数据的命令'),
   other: phrase('需要批准'),
 };
 

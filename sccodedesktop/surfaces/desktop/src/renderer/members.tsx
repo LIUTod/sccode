@@ -164,8 +164,8 @@ export function Tell({ lead, member, always = false }: { readonly lead: string; 
         value={written}
         onInput={(event) => setTelling(event.currentTarget.value)}
         aria-label={t('向 {name} 补充说明', { name: member.name })}
-        placeholder={always ? t('向 {name} 补充说明', { name: member.name }) : member.working ? t('下一步前发出') : t('成员据此继续，此前的过程保留')}
-        title={member.working ? t('下一步前发出') : t('成员据此继续，此前的过程保留')}
+        placeholder={always ? t('向 {name} 补充说明', { name: member.name }) : member.working ? t('下一步前发送') : t('发送后成员继续工作')}
+        title={member.working ? t('下一步前发送') : t('发送后成员继续工作')}
         onKeyDown={(event) => {
           if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
             event.stopPropagation();
@@ -261,7 +261,7 @@ function Shared({ session }: { readonly session: SessionState }) {
   const share = limit === undefined ? 0 : Math.min(1, spent / limit);
   return (
     <p className="mbs-shared">
-      <span title={t('{mode} · 与本会话相同，本会话已批准的规则同样适用', { mode: t(MODES[session.mode].name) })}>
+      <span title={t('{mode} · 权限和已批准的规则与本会话相同', { mode: t(MODES[session.mode].name) })}>
         {t('权限')} <b>{t(MODES[session.mode].name)}</b>
       </span>
       <button type="button" className="link" data-act="budget" title={t('与本会话共用。停止本会话时，成员一并停止。')} onClick={() => toggleSmallWindow('budget')}>

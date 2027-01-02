@@ -242,7 +242,7 @@ function Learnt({ view, steps, more }: { readonly view: GrowthView; readonly ste
   ];
   return (
     <section className="l-sum" aria-label={t('自进化')}>
-      <p>{t('sccode 从对话中的要求、决定和纠正中学习，用于以后的会话。来自对话的条目注明原话；验证得出结果后，注明撤销、停止、纠正的次数变化。')}</p>
+      <p>{t('从对话中学到的内容，用于以后的会话。')}</p>
       <dl>
         {figures.map(([name, count, beside]) => (
           <div key={name}>

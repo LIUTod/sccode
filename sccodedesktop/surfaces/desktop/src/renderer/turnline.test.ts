@@ -147,7 +147,7 @@ describe('a turn that was under way as the window opened', () => {
 
     await opens('d', [...runs('d1', 'pnpm dev'), { kind: 'result', call: 'd1', ok: true, text: 'Running in the background as job c1.1. What it prints goes to files/c1.1.txt; you are told when it ends. So far it printed:\nLocal: http://localhost:5173/', ms: 5 }]);
     await press($('.stretch-line')!);
-    expect($('.tail-box')!.textContent).toBe('在后台运行，结束时告知模型。');
+    expect($('.tail-box')!.textContent).toBe('结束时告知 Agent。');
   });
 
   it('a member that waits for a yes is said to wait in its own session, and not in its lead\u2019s', async () => {

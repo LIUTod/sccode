@@ -511,7 +511,7 @@ describe('a goal for a session no tab has read', () => {
     await all.draw(card);
     expect(line(all)).toContain('需要批准时暂停');
     await all.press('.goal-alone [role="switch"]');
-    expect(line(all)).toContain('目标停止后恢复「默认」');
+    expect(line(all)).toContain('停止后恢复「默认」权限');
     await all.press('.round.go');
     expect(all.told('goal')).toMatchObject([{ session: 'a', set: { text: 'no warnings', auto: true } }]);
   }, LONG);

@@ -40,7 +40,7 @@ describe('why something could not be done', () => {
     ['it is not in use already', '该条目已不在使用', 'the entry is no longer in use'],
     ['sccode is closing', 'sccode 正在退出', 'sccode is closing'],
     ['the tokens a day are a whole number of at least 60,000: with fewer left none is begun', '每日上限至少为 6 万 token，即一次学习所需的用量', 'The daily limit is at least 60K tokens, which is what one run needs'],
-    ['there is no request learn-now', 'sccode 后台更新后可用', 'available once sccode’s background process is updated'],
+    ['there is no request learn-now', 'sccode 更新后可用', 'available once sccode is updated'],
   ])('of learning, in both languages: %s', (raw, chinese, english) => {
     expect(whyOf(raw)).toEqual({ why: chinese });
     setPrefs({ language: 'en' });

@@ -93,7 +93,7 @@ describe('how a goal ended, with the turn it ended with', () => {
   };
   it('reached, by its check or by the Agent\'s word; it needs the person; at a limit; stopped: each its own words, with why where that is said nowhere else', () => {
     expect(said({ state: 'done', why: 'Green.', check: 'npm test', checked: { how: 'passed', times: 2, at } })).toBe('目标已完成，检查已通过');
-    expect(said({ state: 'done', why: 'Green.' })).toBe('目标已完成（Agent 的判断，未设检查）');
+    expect(said({ state: 'done', why: 'Green.' })).toBe('目标已完成（由 Agent 判断）');
     expect(said({ state: 'blocked', why: 'Which branch?' })).toBe('目标需要处理');
     expect(said({ state: 'out', why: 'its 10 turns are used' })).toBe('目标已达到上限，尚未完成 · 10 轮已用完');
     expect(said({ state: 'paused' })).toBe('目标已暂停，尚未完成');
@@ -107,7 +107,7 @@ describe('how a goal ended, with the turn it ended with', () => {
     expect(said(done, turn('person'))).toBeUndefined();
     expect(said(done, { kind: 'undo', line: ++n, at, to: 0, by: 'person' } as unknown as Line)).toBeUndefined();
     // A turn of the program's, as when a command ended, says no less of it.
-    expect(said(done, turn('app'))).toBe('目标已完成（Agent 的判断，未设检查）');
+    expect(said(done, turn('app'))).toBe('目标已完成（由 Agent 判断）');
     // Said again of it after that: it is as it is now.
     expect(said(done, turn('person'), set(goal({ state: 'paused' })))).toBe('目标已暂停，尚未完成');
   });

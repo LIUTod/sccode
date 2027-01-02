@@ -531,7 +531,7 @@ async function awayFrom({ step }: Walk): Promise<void> {
   await ended();
   await actions.ask({ kind: 'presence', away: false });
   const said = (): readonly string[] => all('.asked-card .asked-a').map((one) => one.textContent ?? '');
-  await step('answer-away', [['answer-away-all', () => said().map((words) => words === '无人值守期间的问题没有等待回答，Agent 已继续' ? 'why' : words).join() === 'why,why,无人回答,无人回答,why'], ['answer-away-goes-on', () => !present('.capsule .ask') && (all('.msg.agent .md').at(-1)?.textContent ?? '') !== '']]);
+  await step('answer-away', [['answer-away-all', () => said().map((words) => words === '当时无人回答，Agent 已继续' ? 'why' : words).join() === 'why,why,无人回答,无人回答,why'], ['answer-away-goes-on', () => !present('.capsule .ask') && (all('.msg.agent .md').at(-1)?.textContent ?? '') !== '']]);
   await sizeTo(480);
   setPrefs({ theme: 'light', language: 'en' });
   await pause(700);

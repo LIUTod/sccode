@@ -376,7 +376,7 @@ function Service({ provider, query, first, onKept }: { readonly provider: Provid
         </div>
       )}
       {blanks.map((name, index) => (
-        <Field key={name} label={wordsOf(name)} hint={t('服务地址的一部分，在服务商的控制台中查看')}>
+        <Field key={name} label={wordsOf(name)} hint={t('在服务商的控制台中查看')}>
           <input value={values[name] ?? ''} spellCheck={false} autoFocus={index === 0} onChange={(event) => setValues({ ...values, [name]: event.target.value })} />
         </Field>
       ))}

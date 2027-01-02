@@ -154,7 +154,7 @@ function One({ one, done }: { readonly one: ServerView; readonly done: DoneThere
         )}
         {reached || state === 'off' ? null : <Chain name={name} links={linksOf(one)} calls={false} />}
         {asks === undefined ? <Trouble one={one} project={project} /> : <Asked name={name} address={address} asks={asks} known />}
-        {one.apart === true ? <p className="quiet whole">{t('以密码登录时，Windows 的 SSH 不能共享连接：可监测状态和打开终端，会话无法运行命令。改用密钥登录后可用。')}</p> : null}
+        {one.apart === true ? <p className="quiet whole">{t('以密码登录时，Windows 上的会话无法在此服务器运行命令。改用密钥登录后可用。')}</p> : null}
         {one.unread === undefined || !reached ? null : (
           <div className="ext-why calm whole" data-is="unread">
             <div>
@@ -554,7 +554,7 @@ function Asked({ name, address, asks, known = false }: { readonly name: string; 
         <>
           <Ask name="secret" label={t(label)} value={typed} go={t('继续')} primary secret onChange={type} onGo={() => (serverActions.answer(server, typed), type(''))} />
           <div className="ext-btns">{no}</div>
-          <p className="quiet">{kind === 'code' ? t('仅用于这次登录。') : t('只保存在内存中，不写入磁盘；sccode 后台停止后需重新输入。')}</p>
+          <p className="quiet">{kind === 'code' ? t('仅用于这次登录。') : t('只保存在内存中，sccode 停止后需重新输入。')}</p>
         </>
       )}
     </div>
@@ -644,7 +644,7 @@ function Add() {
                 </li>
               ))}
             </ul>
-            <p className="quiet">{t('来自 ~/.ssh/config，仅读取名称和地址，不读取私钥。移除不更改该文件，之后仍可输入名称连接。')}</p>
+            <p className="quiet">{t('来自 ~/.ssh/config，只读取名称和地址。移除不影响该文件。')}</p>
           </section>
         )}
       </div>

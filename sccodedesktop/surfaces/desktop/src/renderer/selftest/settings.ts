@@ -900,7 +900,7 @@ export const walk: AreaWalk = {
     }
     const off = await stands();
     $(row('grow'))?.scrollIntoView({ block: 'end' });
-    await step('set-growing', [['set-growing-both', () => upkeep().length === 3], ['set-growing-off', () => wasOn === 'true true going' && off === 'false false paused'], ['set-growing-sent', () => ['keep', 'lookBack', 'grow'].every((id) => /^开启后发送给 .+（.+）：/.test(text(`${row(id)} .sent`)))]]);
+    await step('set-growing', [['set-growing-both', () => upkeep().length === 3], ['set-growing-off', () => wasOn === 'true true going' && off === 'false false paused'], ['set-growing-sent', () => ['keep', 'lookBack', 'grow'].every((id) => /^开启后 .+（.+）：/.test(text(`${row(id)} .sent`)))]]);
     for (const at of [0, 1, 2]) {
       upkeep()[at]?.click();
       await until(() => upkeep()[at]?.getAttribute('aria-checked') === 'true', 3000);

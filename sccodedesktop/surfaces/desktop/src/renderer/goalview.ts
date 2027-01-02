@@ -105,7 +105,7 @@ export function goalEnded(session: Pick<SessionState, 'lines' | 'goalNext'> | un
 }
 /** How it did, for the line that turn ends with; and why, where the program stopped it. What the model needs, or did, it has said there itself. */
 export function goalEndWords(goal: Goal): { readonly said: string; readonly why?: string } {
-  if (goal.state === 'done') return { said: goal.check === undefined ? t('目标已完成（Agent 的判断，未设检查）') : t('目标已完成，检查已通过') };
+  if (goal.state === 'done') return { said: goal.check === undefined ? t('目标已完成（由 Agent 判断）') : t('目标已完成，检查已通过') };
   if (goal.state === 'blocked') return { said: t('目标需要处理') };
   const why = goalWhy(goal);
   return { said: goal.state === 'out' ? t('目标已达到上限，尚未完成') : t('目标已暂停，尚未完成'), ...(why === undefined ? {} : { why }) };

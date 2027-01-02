@@ -22,5 +22,5 @@ export function sentBy(what: Sends, settings: SettingsView | undefined, on: bool
   const connection = settings.models[name];
   if (connection === undefined) return undefined;
   const words = { to: t('{name}（{service}）', { name, service: whereOf(connection) }), what: t(WHAT[what]) };
-  return on ? t('发送给 {to}：{what}', words) : t('开启后发送给 {to}：{what}', words);
+  return on ? t('{to}会收到：{what}', words) : t('开启后 {to}收到：{what}', words);
 }

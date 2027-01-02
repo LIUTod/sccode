@@ -5,7 +5,7 @@ export const words: Readonly<Record<string, string>> = {
   后台工作: 'Background work',
   未归入项目: 'No project',
   '定时|usage': 'scheduled',
-  查找相关会话: 'Finding related sessions',
+  '查找历史': 'Searching history',
   起草提交说明: 'Drafting commit messages',
   '更新行为准则': 'Updating the standing instructions',
   '记录 Agent 笔记': 'Adding Agent notes',

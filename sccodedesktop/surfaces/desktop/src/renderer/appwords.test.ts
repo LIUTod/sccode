@@ -15,10 +15,10 @@ describe('the program’s words to the model, in the conversation', () => {
     expect(appWords('The goal the person set: Ship it.\nTurn 2 of it. Left: 90,000 tokens.')).toBe('目标继续 · 第 2 轮');
     expect(appWords('A scheduled task (every day at 09:00, set up 2026-12-20). No one is watching this run. Check the dependencies.')).toBe('定时任务：Check the dependencies.');
     expect(appWords('The daily limit for scheduled tasks (300000 tokens, set by the person) is spent; this run ends here.')).toBe('已达到定时任务的每日上限（30 万 token），本次运行到此结束');
-    expect(appWords('sccode stopped at 2026-12-23T01:00:00Z and started again at 2026-12-23T01:05:00Z; turn 4 did not finish. No one is watching this run.')).toBe('程序重启后继续第 4 轮');
+    expect(appWords('sccode stopped at 2026-12-23T01:00:00Z and started again at 2026-12-23T01:05:00Z; turn 4 did not finish. No one is watching this run.')).toBe('重启后继续第 4 轮');
     expect(appWords('Turn 4 was cut off at 2026-12-23T01:00:00.000Z: sccode stopped.\nThe person chose to go on with it; it is now 2026-12-23T01:05:00.000Z.\nThese calls had begun and no result was recorded; they may have run, in part or whole:\n- c4.2 shell: npm run migrate')).toBe('继续第 4 轮');
     expect(appWords('Turn 4 was cut off at 2026-12-23T01:00:00.000Z: the model service gave no answer (a limit on how often it is asked): 429.\nThe person had set it to go on at 2026-12-23T04:00:00.000Z, when the service said it could be asked again; it is now 2026-12-23T04:00:00.000Z.')).toBe('按设定时间继续第 4 轮');
-    expect(appWords('The model service cut that answer off at 16,384 tokens, while you were thinking: nothing was said or done. The turn goes on.')).toBe('回复达到模型的输出上限，已自动继续');
+    expect(appWords('The model service cut that answer off at 16,384 tokens, while you were thinking: nothing was said or done. The turn goes on.')).toBe('回复过长，已自动继续');
     expect(appWords('That answer held a tool call written as words: it reached no tool, and nothing of it was run. The turn goes on.')).toBe('回复未完成，已自动继续');
     expect(appWords('That answer came back empty: no words and no tool call. The turn goes on.')).toBe('回复未完成，已自动继续');
     expect(appWords('That answer was words on the way, as the model service marks them (commentary), with no tool call in it: nothing was done after them. The turn goes on.')).toBe('回复未完成，已自动继续');

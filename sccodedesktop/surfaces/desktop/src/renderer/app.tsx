@@ -608,8 +608,8 @@ function Meters({ id, open, tools }: { readonly id: string; readonly open: boole
   const said = [
     context,
     meters.firstMs === undefined ? undefined : t('开始回复用时：{seconds}（最近一次）', { seconds: seconds(meters.firstMs) }),
-    meters.speed === undefined ? undefined : t('输出速度：{n} token/s（最近几次，从开始回复算起）', { n: Math.round(meters.speed) }),
-    meters.hit === undefined ? undefined : t('缓存命中：本会话读取内容的 {percent}%', { percent: percent(meters.hit) }),
+    meters.speed === undefined ? undefined : t('输出速度：{n} token/s（最近几次）', { n: Math.round(meters.speed) }),
+    meters.hit === undefined ? undefined : t('缓存命中：{percent}%', { percent: percent(meters.hit) }),
     balance === '' ? undefined : t('余额：{value}（{model}）', { value: balance, model: titled(model) }),
     t('用量上限：{value}', { value: purse.limit === undefined ? t('不限') : t('已用 {percent}%', { percent: percent(purse.spent / purse.limit) }) }),
   ].filter((line) => line !== undefined);
@@ -626,7 +626,7 @@ function Meters({ id, open, tools }: { readonly id: string; readonly open: boole
       {!all || meters.speed === undefined ? null : (
         <span className="m" data-m="speed">
           <b>{Math.round(meters.speed)}</b>
-          <small className="unit">tok/s</small>
+          <small className="unit">token/s</small>
         </span>
       )}
       {!all || meters.hit === undefined ? null : (

@@ -33,7 +33,7 @@ function endOf(turn: TurnView): string | undefined {
   if (turn.state === 'failed' && notWritten(turn.error)) return missing(turn.error!);
   if (turn.state === 'failed') return turn.failure === undefined ? t('未完成：{error}', { error: turn.error === undefined ? t('发生错误') : causeOf(turn.error) }) : t(failureWords(turn.failure, turn.error).title);
   if (turn.left !== undefined) return leftLine(turn.left, getPrefs().language);
-  return turn.state === 'stopped' ? t('已停止') : turn.state === 'budget' ? t('已达到上限，已停止') : turn.state === 'cut' ? t('回复被截断，已停止') : turn.state === 'lost' ? t('已中断') : undefined;
+  return turn.state === 'stopped' ? t('已停止') : turn.state === 'budget' ? t('已达到上限，已停止') : turn.state === 'cut' ? t('回复过长，未写完') : turn.state === 'lost' ? t('已中断') : undefined;
 }
 
 const made = new WeakMap<TurnView, readonly Told[]>();
@@ -62,7 +62,7 @@ function rowsIn(turn: TurnView): readonly Told[] {
   let answers = 0;
   for (const item of turn.items) {
     if (item.kind === 'work') for (const call of item.calls) rows.push(stepOf(call, turn.state === 'running'));
-    else if (item.kind === 'handoff') rows.push({ key: `handoff:${String(item.line)}`, kind: 'note', text: t('已压缩上下文，继续执行'), bad: false });
+    else if (item.kind === 'handoff') rows.push({ key: `handoff:${String(item.line)}`, kind: 'note', text: t('已压缩上下文'), bad: false });
     else if (item.kind === 'crowded') rows.push({ key: `crowded:${String(item.line)}`, kind: 'note', text: crowdedWords(item), bad: false });
     else if (item.who !== 'app' && item.handoff !== true) {
       const text = wordsIn(item);

@@ -84,7 +84,7 @@ export const TOPICS: readonly Topic[] = [
     name: 'conversation',
     says: 'sessions: words sent meanwhile, side questions, a full context, names, history, forks',
     lines: () => [
-      'What the person sends while you work joins the turn before its next step (what only waits by then, for commands and members, is let go of and goes on in the background), or waits until it ends, as they choose; one that waits has 「立即插入 / Insert now」 and 「撤回 / Take back」. Files and pictures can go with it, and @ names a file, a folder, a session or a note.',
+      'What the person sends while you work joins the turn before its next step (what only waits by then, for commands and members, is let go of and goes on in the background), or waits until it ends, as they choose; one that waits has 「立即发送 / Send now」 and 「撤回 / Take back」. Files and pictures can go with it, and @ names a file, a folder, a session or a note.',
       '/stop, or Esc twice, stops the turn. /find looks for words in the conversation, /copy copies your last answer; from the fourth turn on the turns are listed at its left, to go to one. While the network is away a turn waits, about ten minutes, and goes on by itself.',
       '/btw, 「单独问 / Ask separately」: answered beside the conversation, also while you work, by reading only; it does not enter the conversation.',
       'When the context is nearly full you write a handoff that takes the place of what was before; /compact does it at once, and what is typed after it is kept in mind. The record stays whole, and recall finds what was in it.',
@@ -104,7 +104,7 @@ export const TOPICS: readonly Topic[] = [
         `By itself, once a session has been quiet for ${String(QUIET_MS / 60_000)} minutes, sccode has a model look back over it and keeps up to ${String(MOST_DRAFTS)} notes (「自动记录 Agent 笔记 / Keep Agent notes automatically」 in 「设置 / Settings」). ${keeps}.`,
         'By itself, once a night after 3:00 when the notes changed, sccode has them tidied: a note is moved to the file it belongs in, those that say the same are merged, one that no longer holds is pruned. No word is changed; what the person wrote is never merged away or pruned, a correction only pruned when a later note in their own words takes its place. It can also be begun by hand.',
         `The notes about the person, the two of you and this project are told as a session begins, up to ${count(NOTES_CHARACTERS)} characters, the person's own first. recall finds all the others, those of other projects and the pruned, and what was said in earlier sessions.`,
-        `As a session begins, sccode looks for earlier ones it is about and tells you of them (「自动查找以前的会话 / Look for earlier sessions automatically」). ${looks}; without it they are found by their words alone.`,
+        `As a session begins, sccode looks for earlier ones it is about and tells you of them (「自动查找历史会话 / Search past sessions automatically」). ${looks}; without it they are found by their words alone.`,
         '「记忆 / Memory」 (/memory), 「Agent 笔记 / Agent notes」: the person reads, changes, adds and deletes notes there. 「进化清单 / Evolution list」 beside it has what grew here as a tree: notes, standing instructions, skills and schedules, each with where it came from, how it did and how often it was used; the person takes one out of use there, and puts it back. 「变化记录 / Change history」 in it has every change, who made it, and takes one back.',
       ];
     },
@@ -218,7 +218,7 @@ export const TOPICS: readonly Topic[] = [
       'skill.list has every skill, those turned off or set aside too, with why; with a name, each version of one in sccode\'s home. skill.restore puts a version back, or one that was removed.',
       'Outside services (/mcp) are the person\'s, in every project, and those the project\'s .mcp.json names, once they said yes to them. Their tools are mcp.<service>.<tool> in the library, and one starts when it is first called.',
       'service.list, service.add, service.change, service.test and service.remove do what the person can do in that window: how each service stands and why, what its program printed last, connecting, changing, testing and removing one. What is changed is in force at once, in open sessions too. The person signs in to one, and puts in keys, in the window; you see the names of keys, not the keys.',
-      `What does not work has 「由 sccode 处理 / Let sccode fix it」 on its page there, a service as well as a skill: you look into it in a session of its own, in 「${MODE_NAMES.ask}」, and the steps and your last words are shown on that page.`,
+      `What does not work has 「让 sccode 处理 / Let sccode fix it」 on its page there, a service as well as a skill: you look into it in a session of its own, in 「${MODE_NAMES.ask}」, and the steps and your last words are shown on that page.`,
       `Presets, connected with one press or by service.add: ${PRESETS.map((one) => `${one.title} (${one.part.name} by ${one.by})`).join(', ')}. service.list with a preset's name says what it needs and what is on this computer.`,
     ],
   },

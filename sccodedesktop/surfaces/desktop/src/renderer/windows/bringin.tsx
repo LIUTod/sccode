@@ -49,7 +49,6 @@ const ABOUT: Readonly<Partial<Record<Kind, string>>> = {
   services: phrase('密钥直接保存到本机的服务配置，不会显示'),
   skills: phrase('仅复制文件，不运行其中的脚本'),
   schedules: phrase('导入后为停用状态，需手动启用'),
-  grown: phrase('格式相同，按原样导入'),
 };
 /** Where to look at it after. */
 const GO: Readonly<Record<Kind, { readonly name: string; readonly run: () => void }>> = {

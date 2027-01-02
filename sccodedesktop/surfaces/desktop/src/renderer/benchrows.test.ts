@@ -145,9 +145,9 @@ describe('a turn that ended with something left undone', () => {
   const last = { n: 1, by: 'person', state: 'done', left: 'named', started: 'x', ended: '2026-12-22T19:04:00.000Z', at: '2026-12-22T19:04:00.000Z', changed: 0 } as const;
   it('is not told as done, while the person was away or after; a goal is told by how it stands', () => {
     const told = (turn: object): unknown => awayRows([away('a', { turns: [{ ...last, ...turn } as never] })], []).map((row) => [row.dot, row.why]);
-    expect([told({}), told({ left: undefined, state: 'cut' })]).toEqual([[['unread', '只说了下一步，没有执行']], [['unread', '回复达到输出上限']]]);
+    expect([told({}), told({ left: undefined, state: 'cut' })]).toEqual([[['unread', '最后一步没有执行']], [['unread', '回复过长，未写完']]]);
     expect(awayRows([away('a', { goal: { text: 'g', state: 'done' }, turns: [{ ...last, by: 'app' }] })], []).map((row) => [row.dot, row.why])).toEqual([['ok', '目标 · 已完成']]);
-    expect(endedRows([], [{ id: 'a', project: '/p', title: 'a', updated: last.at, running: false, turn: 1, last }], new Set(['a']), {}).map((row) => [row.dot, row.why])).toEqual([['unread', '只说了下一步，没有执行']]);
+    expect(endedRows([], [{ id: 'a', project: '/p', title: 'a', updated: last.at, running: false, turn: 1, last }], new Set(['a']), {}).map((row) => [row.dot, row.why])).toEqual([['unread', '最后一步没有执行']]);
   });
 });
 

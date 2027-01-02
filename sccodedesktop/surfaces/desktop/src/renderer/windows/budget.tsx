@@ -36,7 +36,7 @@ function Speed({ session }: { readonly session: SessionState }) {
         {t('开始回复用时')} <b>{none(firstMs === undefined ? undefined : seconds(firstMs))}</b>
       </span>
       <span title={t('输出速度：最近 5 次，从开始回复算起')}>
-        <b>{none(speed === undefined ? undefined : String(Math.round(speed)))}</b> tok/s
+        <b>{none(speed === undefined ? undefined : String(Math.round(speed)))}</b> token/s
       </span>
       <span title={t('占本会话读取量的比例')}>
         {t('缓存命中')} <b>{none(hit === undefined ? undefined : `${String(percent(hit))}%`)}</b>
@@ -46,14 +46,13 @@ function Speed({ session }: { readonly session: SessionState }) {
 }
 
 /** What came between, in the order it is told: the reasons there are, and what each comes to. */
-const WHYS: readonly (readonly [Exclude<Why, 'new'>, string, string])[] = [
-  ['step', phrase('不足一段'), phrase('服务按固定大小的段读取缓存，不足一段的部分重新读取')],
-  ['pause', phrase('间隔较长'), phrase('距上一步超过 5 分钟，服务可能已清除缓存')],
-  ['model', phrase('换过模型'), phrase('每个模型的缓存是分开的，换模型后之前的内容重新读取')],
-  ['level', phrase('改过思考强度'), phrase('思考强度改变后，服务重新读取之前的内容')],
-  ['begun', phrase('请求开头有变化'), phrase('工具、项目文件夹或 sccode 的版本变化后，请求的开头不同，之前的内容重新读取')],
-  ['packed', phrase('压缩过'), phrase('压缩后，请求开头换成摘要，重新读取')],
-  ['other', phrase('服务未命中'), phrase('内容没有变化，服务没有从缓存中读取')],
+const WHYS: readonly (readonly [readonly Exclude<Why, 'new'>[], string, string])[] = [
+  [['pause'], phrase('间隔较长'), phrase('距上一步超过 5 分钟，服务可能已清除缓存')],
+  [['model'], phrase('换过模型'), phrase('每个模型的缓存是分开的，换模型后之前的内容重新读取')],
+  [['level'], phrase('改过思考强度'), phrase('思考强度改变后，服务重新读取之前的内容')],
+  [['packed'], phrase('压缩过'), phrase('压缩后重新读取')],
+  // What is read in pieces of a size of the service's own, a request that begins otherwise, and what it gives no reason for.
+  [['other', 'begun', 'step'], phrase('其他'), phrase('服务没有从缓存中读取')],
 ];
 
 /** Where the rest went of what this session read, that did not come from the cache. */
@@ -68,13 +67,14 @@ function Rest({ session }: { readonly session: SessionState }) {
           {t('新内容')} <b>{tokens(parts.new.tokens)}</b>
         </span>
       )}
-      {WHYS.map(([why, name, title]) =>
-        parts[why].times === 0 ? null : (
-          <span key={why} data-why={why} title={t(title)}>
-            {t(name)} {t('{n} 次|missed', { n: parts[why].times })} <b>{tokens(parts[why].tokens)}</b>
+      {WHYS.map(([whys, name, title]) => {
+        const times = whys.reduce((sum, why) => sum + parts[why].times, 0);
+        return times === 0 ? null : (
+          <span key={name} data-why={whys[0]} title={t(title)}>
+            {t(name)} {t('{n} 次|missed', { n: times })} <b>{tokens(whys.reduce((sum, why) => sum + parts[why].tokens, 0))}</b>
           </span>
-        ),
-      )}
+        );
+      })}
     </Line>
   );
 }
@@ -98,7 +98,7 @@ function Purse({ session }: { readonly session: SessionState }) {
     if (problem === undefined) (setTyped(undefined), setClosed(false));
   };
   return (
-    <Line of="purse" name={t('用量上限')} title={t('达到上限后，当前步骤完成即停止。包含成员的用量。')}>
+    <Line of="purse" name={t('用量上限')} title={t('达到上限后停止，含成员的用量。')}>
       {limit === undefined ? (
         <>
           <span>{t('已用 {used} token', { used: tokens(spent) })}</span>

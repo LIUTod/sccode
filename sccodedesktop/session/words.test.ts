@@ -21,7 +21,7 @@ describe('a step', () => {
     expect(step(call('shell', { command: 'pnpm test\n--watch=false' }), project, 'zh')).toEqual({ verb: '运行', object: 'pnpm test' });
     expect(step(call('web.fetch', { url: 'https://docs.example/api' }), project, 'en')).toEqual({ verb: 'Opening', object: 'docs.example/api' });
     expect(step(call('web.search', { query: 'tray icon' }), project, 'en', true)).toEqual({ verb: 'Searched the web for', object: 'tray icon' });
-    expect(stretch([call('web.search', { query: 'a' }), call('web.search', { query: 'b' })], project, 'zh', false)).toBe('已搜索 2 次网页');
+    expect(stretch([call('web.search', { query: 'a' }), call('web.search', { query: 'b' })], project, 'zh', false)).toBe('已搜索网页 2 次');
     expect(step(call('python', { code: 'x = 1' }), project, 'zh')).toEqual({ verb: '运行 Python', object: '' });
     expect(step(call('read', { path: 'C:\\shop\\src\\a.ts' }), 'C:\\shop', 'zh')).toEqual({ verb: '读取', object: 'src\\a.ts' });
   });
@@ -154,7 +154,7 @@ describe('a step through the library', () => {
     expect(said('list', {})).toBe('查看终端');
     expect(said('read', {}, 'en')).toBe('Reading a terminal');
     const done = [call('terminal.open', {}), call('terminal.type', { terminal: 1 }), call('terminal.press', { terminal: 1 }), call('terminal.read', { terminal: 1 }), call('terminal.wait', { terminal: 1 }), call('terminal.list', {})];
-    expect(stretch(done, project, 'zh', false)).toBe('已打开 1 个终端、在终端输入 2 次并读取 3 次终端');
+    expect(stretch(done, project, 'zh', false)).toBe('已打开 1 个终端、在终端输入 2 次并读取终端 3 次');
     expect(stretch(done, project, 'en', false)).toBe('Opened 1 terminal, typed in terminals 2 times and read terminals 3 times');
   });
 
@@ -225,7 +225,7 @@ describe('the line a turn ends with', () => {
     // Stopped by the person, or cut off as sccode closed.
     expect(turnLine({ ...turn('stopped', 0, '2026-12-17T09:00:02.000Z'), endedBy: 'person' }, 'zh')).toBe('已停止 · 用时 2 秒');
     expect(turnLine({ ...turn('stopped', 0, '2026-12-17T09:00:02.000Z'), endedBy: 'app' }, 'zh')).toBe('已中断 · 用时 2 秒');
-    expect(turnLine({ ...turn('done', 2, '2026-12-17T09:00:02.000Z'), left: 'named' }, 'zh')).toBe('只说了下一步，没有执行 · 用时 2 秒 · 2 步');
+    expect(turnLine({ ...turn('done', 2, '2026-12-17T09:00:02.000Z'), left: 'named' }, 'zh')).toBe('最后一步没有执行 · 用时 2 秒 · 2 步');
     expect(turnLine(turn('running', 2), 'zh', new Date('2026-12-17T10:00:03.000Z'))).toBe('运行中 · 用时 1 小时 · 2 步');
     expect([200, 59_600, 192_000, 3_600_000 + 25 * 60_000 + 9000].map((ms) => tookWords(ms, 'zh'))).toEqual(['用时 1 秒', '用时 1 分', '用时 3 分 12 秒', '用时 1 小时 25 分']);
     expect(tookWords(192_000, 'en')).toBe('Took 3m 12s');

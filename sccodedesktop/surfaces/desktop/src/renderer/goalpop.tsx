@@ -186,7 +186,7 @@ export function GoalPop({ id, onEdit }: { readonly id: string; readonly onEdit: 
           {t('编辑')}
         </button>
         {goal.state === 'active' ? (
-          <button type="button" className="btn quiet small" title={t('自动逐轮执行，完成、需要处理或达到上限时停止。按停止键暂停目标。')} onClick={() => void actions.goalState('paused')}>
+          <button type="button" className="btn quiet small" title={t('暂停目标，之后可继续')} onClick={() => void actions.goalState('paused')}>
             {t('暂停')}
           </button>
         ) : goal.state === 'paused' || goal.state === 'blocked' ? (

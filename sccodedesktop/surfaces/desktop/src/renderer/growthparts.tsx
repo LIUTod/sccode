@@ -66,7 +66,7 @@ export function Against({ against, folds }: { readonly against: readonly Against
             </button>
             <span className="muted">
               {one.why.map((why) => t(WHY[why])).join(t('、'))}
-              {one.with ? t('（与上一轮合计 1 次）') : ''}
+              {one.with ? t('（与上一轮算同一次）') : ''}
             </span>
             {one.said === undefined ? null : <code>{one.said}</code>}
           </li>
@@ -96,7 +96,7 @@ function Side({ name, turns, bad, of = turns.length }: { readonly name: string; 
       <span className="g-turns">
         {turns.map((one) => {
           if (one.why === undefined) return <i key={`${one.session} ${String(one.turn)}`} className="ok" />;
-          const why = `${one.why.map((why) => t(WHY[why])).join(t('、'))}${one.same === undefined ? '' : t('（与上一轮合计 1 次）')}${t('：')}${plain(one.words ?? t('第 {n} 轮', { n: one.turn }))}`;
+          const why = `${one.why.map((why) => t(WHY[why])).join(t('、'))}${one.same === undefined ? '' : t('（与上一轮算同一次）')}${t('：')}${plain(one.words ?? t('第 {n} 轮', { n: one.turn }))}`;
           return <button key={`${one.session} ${String(one.turn)}`} type="button" aria-label={why} title={why} onClick={() => openWords(one.session, one.turn)} />;
         })}
         {Array.from({ length: Math.max(0, of - turns.length) }, (_, at) => (

@@ -29,7 +29,7 @@ export const words: Readonly<Record<string, string>> = {
   '另有 {n} 个文件': '{n} more {n|file|files}',
   '另有 {n} 项': '{n} more {n|item|items}',
   '以下内容被 git 忽略，仅存在于副本中，移除后无法恢复：': 'Ignored by git and only in this copy. They cannot be recovered after removal:',
-  'git 忽略的内容未能完整核对。': 'The files ignored by git could not be fully checked.',
+  'git 忽略的文件没有查全。': 'Not all files ignored by git were checked.',
   '未带回 git 忽略的内容：{names}': 'Files ignored by git, not applied: {names}',
   '未带回 git 忽略的内容：{names} 等 {n} 项': 'Files ignored by git, not applied: {names}; {n} items in total',
   打开会话: 'Open session',

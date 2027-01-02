@@ -127,9 +127,9 @@ describe('the sessions, as rows', () => {
     expect(outcomeOf(night('x', 23, bad), none)).toBe('失败');
     expect(outcomeOf(night('x', 23, { last: { n: 1, by: 'schedule', state: 'stopped', at: at(12, 23) } }), none)).toBe('已停止');
     const ended = (last: object): SessionSummary => night('x', 23, { last: { n: 1, by: 'schedule', state: 'done', at: at(12, 23), ...last } });
-    expect([{ left: 'named' }, { left: 'written' }, { left: 'empty' }, { state: 'cut' }, { state: 'budget' }].map((last) => outcomeOf(ended(last), none))).toEqual(['只说了下一步，没有执行', '工具调用写成了文字，没有执行', '没有最终回复', '回复达到输出上限', '已达到上限']);
-    expect(stateOf(ended({ left: 'named' }), none, new Set(['x']))).toEqual({ dot: 'unread', label: '只说了下一步，没有执行，未读', word: '未读' });
-    expect(lineOf({ ...ended({ left: 'named' }), said: '我来看一下日志。' }, undefined, undefined)).toBe('只说了下一步，没有执行 · 我来看一下日志。');
+    expect([{ left: 'named' }, { left: 'written' }, { left: 'empty' }, { state: 'cut' }, { state: 'budget' }].map((last) => outcomeOf(ended(last), none))).toEqual(['最后一步没有执行', '最后一步没有执行', '没有最终回复', '回复过长，未写完', '已达到上限']);
+    expect(stateOf(ended({ left: 'named' }), none, new Set(['x']))).toEqual({ dot: 'unread', label: '最后一步没有执行，未读', word: '未读' });
+    expect(lineOf({ ...ended({ left: 'named' }), said: '我来看一下日志。' }, undefined, undefined)).toBe('最后一步没有执行 · 我来看一下日志。');
     expect(outcomeOf(night('x', 23), new Map([['x', 'key']]))).toBe('待批准');
     expect(outcomeOf(night('x', 23), new Map([['x', 'page']]))).toBe('待人工验证');
     expect(runsStand([night('x', 23), night('y', 22, bad)], none, new Set())).toBeUndefined();

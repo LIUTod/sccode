@@ -95,7 +95,7 @@ export async function serversMended({ step }: Walk): Promise<void> {
   const here = getState().active;
   const board = { command: 'board-mcp', args: ['--stdio'], env: {} };
   await broken('board', board);
-  await step('hand-missing', [['missing-said', () => text(`${SHOWN} .ext-why p.quiet`) === '在本页处理，权限为「自动」；修改服务设置前请求批准']]);
+  await step('hand-missing', [['missing-said', () => text(`${SHOWN} .ext-why p.quiet`) === '修改服务设置前请求批准']]);
 
   // Every word its head says on the way, as it comes.
   const said: string[] = [];

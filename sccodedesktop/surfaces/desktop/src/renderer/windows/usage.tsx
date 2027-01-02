@@ -40,7 +40,7 @@ const KINDS: Readonly<Record<Kind, string>> = { cached: phrase('缓存读取'), 
 const SPANS: readonly { readonly value: Span; readonly name: () => string }[] = [{ value: '1', name: () => t('今天') }, ...(['7', '30', '90'] as const).map((value) => ({ value, name: () => t('{n} 天', { n: Number(value) }) }))];
 const BY: readonly { readonly value: By; readonly name: () => string }[] = [{ value: 'session', name: () => t('会话') }, { value: 'project', name: () => t('项目|usage') }, { value: 'model', name: () => t('模型') }];
 /** What sccode asks a model on its own (`session/usage.ts`), by the name the host has for it. */
-const OWN: Readonly<Record<string, string>> = { look: phrase('查找相关会话'), message: phrase('起草提交说明'), growth: phrase('更新行为准则'), review: phrase('记录 Agent 笔记'), tidy: phrase('整理 Agent 笔记'), title: phrase('会话命名') };
+const OWN: Readonly<Record<string, string>> = { look: phrase('查找历史'), message: phrase('起草提交说明'), growth: phrase('更新行为准则'), review: phrase('记录 Agent 笔记'), tidy: phrase('整理 Agent 笔记'), title: phrase('会话命名') };
 const ROWS = 5;
 /** The service names no more sessions than this (`session/usage.ts`). */
 const MOST_SESSIONS = 20;
@@ -382,7 +382,7 @@ function Went({ all, day, name }: { readonly all: UsageView; readonly day: Usage
       ) : (
         <div className={stale ? 'use-went stale' : 'use-went'} aria-busy={stale}>
           <Shares key={`${by} ${usage.days[0]!.day} ${String(usage.days.length)}`} by={by} rows={rows[by]()} last={last[by]} total={total.tokens} />
-          <More name={t('构成')} {...(hit === undefined ? {} : { now: t('缓存占读取量的 {n}%', { n: percent(hit) }) })}>
+          <More name={t('构成')} {...(hit === undefined ? {} : { now: t('{n}% 来自缓存', { n: percent(hit) }) })}>
             <Made total={total} />
           </More>
         </div>

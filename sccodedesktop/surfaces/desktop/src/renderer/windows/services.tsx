@@ -127,8 +127,8 @@ export function ServiceList() {
       {problem === undefined ? null : <p className="ext-note bad">{problem}</p>}
       {list.problem === undefined ? null : <Row on={!adding && shown === undefined} name={FILE} words={file?.words ?? t('无法读取')} look={file?.look ?? 'bad'} tile={<Tile icon="plug" />} data={{ 'data-pick': 'file' }} onPick={() => extending.set({ server: FILE, adding: false })} />}
       {free.length === 0 ? null : (
-        <div role="group" aria-label={t('预设')} data-group="presets">
-          <Cap name={t('预设')} />
+        <div role="group" aria-label={t('应用')} data-group="presets">
+          <Cap name={t('应用')} />
           {free.map((preset) => (
             <Row key={preset.id} on={on({ preset })} name={preset.title} words={whatOf(preset)} tile={<Tile icon={glyphOf(preset.id)} />} data={{ 'data-preset': preset.id }} onPick={() => extending.set({ server: presetKey(preset), adding: false })} />
           ))}

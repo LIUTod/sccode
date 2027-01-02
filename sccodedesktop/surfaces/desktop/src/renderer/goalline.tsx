@@ -91,7 +91,7 @@ export function GoalLine({ session, draft, onChange, onEnter, onLeave }: { reado
   const careful = useKnown(session, asksEachTime);
   const [line, setLine] = useState<HTMLElement | null>(null);
   const { budget, why, unread = [] } = budgetOf(draft);
-  const state = why === 'number' ? t('上限为整数，0 为不限') : !careful ? undefined : draft.auto ? t('目标停止后恢复「默认」') : t('需要批准时暂停');
+  const state = why === 'number' ? t('上限为整数，0 为不限') : !careful ? undefined : draft.auto ? t('停止后恢复「默认」权限') : t('需要批准时暂停');
   useInputRoom(line, [draft.turns, draft.tokens, draft.minutes, state, careful].join('\n'), STEPS);
   const enter = (event: KeyboardEvent): void => {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
@@ -105,12 +105,12 @@ export function GoalLine({ session, draft, onChange, onEnter, onLeave }: { reado
     onLeave();
   };
   const auto = draft.auto
-    ? sentences(shutIn ? t('项目内的修改和命令直接执行；写入项目外、推送或发布等、无法撤销的操作仍请求批准。') : t('项目内的修改和命令直接执行；推送或发布等、无法撤销的操作仍请求批准。本机没有沙箱：命令可写入项目外。'), t('目标停止后恢复为「默认」。'))
+    ? sentences(shutIn ? t('项目内直接执行；写入项目外、推送、发布或无法撤销时仍请求批准。') : t('项目内直接执行；推送、发布或无法撤销时仍请求批准。命令可写入项目外。'), t('目标停止后恢复为「默认」。'))
     : t('当前权限为「默认」：修改文件、运行命令前需要批准，未批准时目标暂停在该处。');
   return (
     <>
       <div className="goal-line" ref={setLine} onKeyDown={leave}>
-        <div className="goal-limits" role="group" aria-label={t('上限')} title={t('0 为不限。达到任意一项上限时停止；当前一轮结束后开始。token 含从缓存读取的部分。')}>
+        <div className="goal-limits" role="group" aria-label={t('上限')} title={t('0 为不限，达到任一上限即停止。')}>
           <span className="goal-most">{t('最多')}</span>
           <Squares count={budget.turns ?? 0} onChange={(turns) => onChange({ turns: String(turns) })} />
           <Limit part="turns" name={t('轮数')} bare unit={t('轮|unit', { n: budget.turns ?? 0 })} value={draft.turns} wrong={unread.includes('turns')} onChange={(turns) => onChange({ turns })} onKeyDown={enter} />
@@ -132,7 +132,7 @@ export function GoalLine({ session, draft, onChange, onEnter, onLeave }: { reado
       {/* Beside the line, not in it: what that has room for is seen by where its last part stands. */}
       <label className="goal-check" onKeyDown={leave}>
         <span>{t('完成检查')}</span>
-        <input type="text" autoComplete="off" spellCheck={false} title={t('Agent 报告完成后，由 sccode 运行此命令；通过后目标才结束')} placeholder={t('可选：一条命令，运行通过才算完成')} value={draft.check ?? ''} onChange={(event) => onChange({ check: event.target.value })} onKeyDown={enter} />
+        <input type="text" autoComplete="off" spellCheck={false} placeholder={t('可选：一条命令，运行通过才算完成')} value={draft.check ?? ''} onChange={(event) => onChange({ check: event.target.value })} onKeyDown={enter} />
       </label>
     </>
   );

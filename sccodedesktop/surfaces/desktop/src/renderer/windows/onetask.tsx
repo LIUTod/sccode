@@ -284,7 +284,7 @@ export function OneTask({ schedule, day, last }: { readonly schedule: Schedule; 
     if (stands === undefined) return false;
     const was = draftOf(stands);
     const its = { ...was, ...mine };
-    if (its.lateHours !== was.lateHours) await change({ word: 'late', label: t('错过后的补做时限'), was: hoursOf(Number(was.lateHours)), now: hoursOf(Number(its.lateHours)), to: { lateHours: Number(its.lateHours) }, from: { lateHours: stands.lateHours ?? null } });
+    if (its.lateHours !== was.lateHours) await change({ word: 'late', label: t('错过后多久内补做'), was: hoursOf(Number(was.lateHours)), now: hoursOf(Number(its.lateHours)), to: { lateHours: Number(its.lateHours) }, from: { lateHours: stands.lateHours ?? null } });
     const set = changesIn(stands, its);
     if (set === undefined) return false;
     const { every, timeZone } = set;

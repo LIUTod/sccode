@@ -376,7 +376,7 @@ export const walk: AreaWalk = {
     actions.activate(BENCH);
     await until(() => machines().some((its) => its.includes('bsd')), 10_000);
     await pause(600);
-    await step('servers-bench-unread', [['bench-unread', () => machines().some((its) => its.includes('bsd') && its.includes('无读数'))], ['bench-in-line', () => aligned('.gg-box')]]);
+    await step('servers-bench-unread', [['bench-unread', () => machines().some((its) => its.includes('bsd') && its.includes('无数据'))], ['bench-in-line', () => aligned('.gg-box')]]);
     for (const name of ['win', 'bsd']) serverActions.act(name, 'remove');
     await until(() => one('win') === undefined && one('bsd') === undefined, 8000);
 

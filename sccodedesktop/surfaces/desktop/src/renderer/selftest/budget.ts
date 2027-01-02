@@ -202,7 +202,7 @@ export const walk: AreaWalk = {
     await turn('压缩：没有写出摘要');
     await pause(900);
     await step('budget-missed', [
-      ['missed-line', () => all('.msg, .note, .row').some((one) => (one.textContent ?? '').includes('上下文接近上限，模型没有写出摘要，稍后自动重试'))],
+      ['missed-line', () => all('.msg, .note, .row').some((one) => (one.textContent ?? '').includes('未能压缩上下文，稍后自动重试'))],
       ['missed-said', () => words('.level-said').includes('上次未能压缩') && wholeMark()],
       ['missed-goes-on', () => (document.querySelector('main')?.textContent ?? '').includes('接口的超时设置已核对')],
     ]);

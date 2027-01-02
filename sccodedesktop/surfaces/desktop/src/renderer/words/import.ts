@@ -10,7 +10,6 @@ export const words: Readonly<Record<string, string>> = {
   '{n} 个技能': '{n} {n|skill|skills}',
   '{n} 个定时任务': '{n} {n|schedule|schedules}',
   '{n} 份 Agent 笔记和技能': '{n} Agent {n|note or skill|notes and skills}',
-  '格式相同，按原样导入': 'Same format; imported as they are',
   查看技能: 'View skills',
   '本机未找到可导入的应用。': 'No apps to import from were found on this computer.',
   '本机的 {n} 个应用': '{n} {n|app|apps} on this computer',

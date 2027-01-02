@@ -88,10 +88,10 @@ const open = ({ without, with: its }: RedoneTask): boolean => its.length < 2 || 
 /** How it was proved and what came of it; for one that cannot be done again, how the work with it went. */
 export function proofWords(proof: LimbProof | undefined, state: LimbState): string | undefined {
   if (proof === undefined) return state === 'trying' ? t('尚无验证结果。') : undefined;
-  if (proof.how === 'work') return proof.turns === 0 ? t('无法重做，按实际使用的情况判断；尚未使用。') : t('无法重做，按实际使用的情况判断：{n} 轮中，撤销、停止或纠正 {bad} 次。', { n: proof.turns, bad: proof.bad });
+  if (proof.how === 'work') return proof.turns === 0 ? t('尚未使用，没有验证结果。') : t('使用的 {n} 轮中，撤销、停止或纠正 {bad} 次。', { n: proof.turns, bad: proof.bad });
   const n = proof.tasks.length;
-  if (proof.came === 'same' && n > 0 && proof.tasks.every(open)) return t('在项目副本中重做了 {n} 个以前的任务，次数不足，尚无结论。', { n });
-  const came = proof.came === 'better' ? t('在项目副本中重做了 {n} 个以前的任务，有改善。', { n }) : proof.came === 'same' ? t('在项目副本中重做了 {n} 个以前的任务，没有明显差别。', { n }) : t('在项目副本中重做了 {n} 个以前的任务，结果变差。', { n });
+  if (proof.came === 'same' && n > 0 && proof.tasks.every(open)) return t('尚无结论：重做了 {n} 个以前的任务，次数不足。', { n });
+  const came = proof.came === 'better' ? t('有改善：重做了 {n} 个以前的任务。', { n }) : proof.came === 'same' ? t('没有明显差别：重做了 {n} 个以前的任务。', { n }) : t('结果变差：重做了 {n} 个以前的任务。', { n });
   const runs = proof.tasks.flatMap((one) => one.with);
   return runs.some((one) => one.tests === 'passed') && failedIn(runs) === 0 ? sentences(came, t('测试全部通过。')) : came;
 }

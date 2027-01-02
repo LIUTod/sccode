@@ -159,9 +159,9 @@ describe('the members under the line of their session', () => {
   });
   it.each([
     ['done', {}, 'ok', undefined],
-    ['done, its last answer naming a step', { left: 'named' }, 'unread', '只说了下一步，没有执行'],
+    ['done, its last answer naming a step', { left: 'named' }, 'unread', '最后一步没有执行'],
     ['done without an answer', { left: 'empty' }, 'unread', '没有最终回复'],
-    ['cut off at the output limit', { ended: 'cut' }, 'unread', '回复达到输出上限'],
+    ['cut off at the output limit', { ended: 'cut' }, 'unread', '回复过长，未写完'],
     ['stopped', { ended: 'stopped' }, 'unread', '已停止'],
     ['at the end of its budget', { ended: 'budget' }, 'unread', '已达到上限'],
     ['failed', { ended: 'failed' }, 'bad', '未完成'],

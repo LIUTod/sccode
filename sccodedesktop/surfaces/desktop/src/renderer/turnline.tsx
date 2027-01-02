@@ -104,8 +104,8 @@ function useSilent(session: string, on: boolean): boolean {
   return silent;
 }
 
-/** What the model of a session is at, while `on`; undefined until it was waited for `after` ms. `handed`: so many results went to it. */
-function useMeanwhile(session: string, project: string, on: boolean, after: number, handed: number): Meanwhile | undefined {
+/** What the model of a session is at, while `on`; undefined until it was waited for `after` ms. */
+function useMeanwhile(session: string, project: string, on: boolean, after: number): Meanwhile | undefined {
   const worded = useStore((state) => on && (state.sessions[session]?.live ?? '') !== '');
   const answering = work.use((now) => (on ? now.answering[session] : undefined));
   const writing = work.use((now) => (on ? now.writing[session] : undefined));
@@ -123,7 +123,7 @@ function useMeanwhile(session: string, project: string, on: boolean, after: numb
   const silent = useSilent(session, writing !== undefined || thinking !== undefined || worded);
   /** What it said last. */
   const before = useRef<Meanwhile | undefined>(undefined);
-  before.current = !on ? undefined : meanwhileOf({ worded, ...(answering === undefined ? {} : { answering }), answered, ...(writing === undefined ? {} : { writing }), written, ...(thinking === undefined ? {} : { thinking }), thought, went, waited, slow, silent, handed, project }, before.current);
+  before.current = !on ? undefined : meanwhileOf({ worded, ...(answering === undefined ? {} : { answering }), answered, ...(writing === undefined ? {} : { writing }), written, ...(thinking === undefined ? {} : { thinking }), thought, went, waited, slow, silent, project }, before.current);
   return before.current;
 }
 
@@ -267,7 +267,7 @@ function TurnHead({ session, project, handoff, readying, over, latest, running, 
   const asked = useStore((state) => (handoff ? askedAt(state.sessions[session]?.lines) : undefined));
   const went = asked === undefined ? undefined : Date.parse(asked);
   const slow = usePast(went, SLOW_MS);
-  const now = useMeanwhile(session, project, !handoff && over === undefined && retrying === undefined && running.length === 0, steps > 0 && latest.length < 2 ? BETWEEN_MS : 0, latest.length);
+  const now = useMeanwhile(session, project, !handoff && over === undefined && retrying === undefined && running.length === 0, steps > 0 && latest.length < 2 ? BETWEEN_MS : 0);
   /** Only the person can go on with it: nothing moves. */
   const still = running.length > 0 && waits.size === running.length;
   const yes = waits.size - asks.length;
@@ -276,8 +276,8 @@ function TurnHead({ session, project, handoff, readying, over, latest, running, 
   const members = latest.every((call) => call.tool === 'member');
   const telling = (): Told => {
     if (retrying?.since !== undefined) return { as: 'retrying', verb: t(FAILURES[retrying.why ?? 'unreachable'].title), more: t('自 {time} 起，恢复后自动继续', { time: clock(retrying.since) }) };
-    if (retrying !== undefined) return { as: 'retrying', verb: retrying.of === undefined ? t('正在重试模型请求（第 {n} 次）', { n: retrying.attempt }) : t('正在重试模型请求（{n}/{of}）', { n: retrying.attempt, of: retrying.of }), object: shortReason(retrying.reason) };
-    if (handoff) return { as: 'waiting', verb: t('正在编写摘要'), ...(slow ? { more: t('模型服务响应较慢') } : {}), ...(went === undefined ? {} : { since: went, timed: TIMED_MS }) };
+    if (retrying !== undefined) return { as: 'retrying', verb: retrying.of === undefined ? t('正在重试（第 {n} 次）', { n: retrying.attempt }) : t('正在重试（{n}/{of}）', { n: retrying.attempt, of: retrying.of }), object: shortReason(retrying.reason) };
+    if (handoff) return { as: 'waiting', verb: t('压缩上下文'), ...(slow ? { more: t('响应较慢') } : {}), ...(went === undefined ? {} : { since: went, timed: TIMED_MS }) };
     if (still && yes > 1) return { as: 'running', verb: t('{n} 步', { n: yes }) };
     if (still) return { as: 'running', ...step(running.find((call) => yes === 0 || call.tool !== 'ask')!, project, getPrefs().language) };
     if (running.length > 0 && members && running.every((call) => !joined(call))) return { as: 'running', verb: t('正在等待 {n} 个成员', { n: running.length }), ...since(latest[0]) };

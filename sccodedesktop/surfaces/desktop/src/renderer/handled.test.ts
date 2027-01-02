@@ -154,8 +154,8 @@ describe('the file the servers are written in, which no tool of the agent’s re
   it('the agent is given why it cannot be read, and to say what in it is to be changed, not to change it', async () => {
     [servers, skills, unread] = [[], [], '/h/mcp.json is not valid JSON: Unexpected token } in JSON at position 214'];
     await open('services');
-    expect(text('.ext-why p.quiet')).toBe('在本页查明原因，权限为「自动」；Agent 不能修改此文件');
-    await press('由 sccode 处理');
+    expect(text('.ext-why p.quiet')).toBe('只查明原因，不修改此文件');
+    await press('让 sccode 处理');
     await settle();
     const given = 'sccode 的 mcp.json 无法读取：mcp.json 不是有效的 JSON。此文件只能由用户修改。查明原因，说明需要修改的位置和内容。';
     expect(asked.flatMap((one) => (one['kind'] === 'send' ? [one['text']] : []))).toEqual([given]);
@@ -169,12 +169,12 @@ describe('a server the agent looks into, on its page', () => {
   });
 
   it('is there with its trouble, and with what is asked about before it is done', () => {
-    expect(buttons('.ext-why')).toEqual(['由 sccode 处理', '重试']);
-    expect(text('.ext-why p.quiet')).toBe('在本页处理，权限为「自动」；修改服务设置前请求批准');
+    expect(buttons('.ext-why')).toEqual(['让 sccode 处理', '重试']);
+    expect(text('.ext-why p.quiet')).toBe('修改服务设置前请求批准');
   });
 
   it('shows what is done there, what is asked with its answers, and that it is tested before it is done', async () => {
-    await press('由 sccode 处理');
+    await press('让 sccode 处理');
     await settle();
     expect([status(), buttons('.ext-why')]).toEqual(['sccode 正在处理', ['打开会话']]);
     expect(text('.ext-list .ext-row')).toContain('sccode 正在处理');
@@ -202,7 +202,7 @@ describe('a server the agent looks into, on its page', () => {
   });
 
   it('a question in words has its own way to the session, and no other beside it', async () => {
-    await press('由 sccode 处理');
+    await press('让 sccode 处理');
     await settle();
     const question = { question: '使用哪个版本？', options: ['1.0', '2.0'] };
     await act(async () => told({ kind: 'call', id: 'c1', tool: 'ask', args: question }));
@@ -214,7 +214,7 @@ describe('a server the agent looks into, on its page', () => {
   });
 
   it('what was done before a question stays above it', async () => {
-    await press('由 sccode 处理');
+    await press('让 sccode 处理');
     await settle();
     await act(async () => told({ kind: 'call', id: 'c1', tool: 'shell', args: { command: 'which tracker-server' } }, { kind: 'gate', call: 'c1', allow: true, by: 'rule' }, { kind: 'result', call: 'c1', ok: true, text: '' }, { kind: 'call', id: 'c2', tool: 'ask', args: { question: '使用哪个版本？' } }));
     await asks({ question: 9, kind: 'answer', text: '使用哪个版本？', options: ['1.0', '2.0'] });
@@ -222,19 +222,19 @@ describe('a server the agent looks into, on its page', () => {
   });
 
   it('is broken as before where it still is, with what the agent said, and can be given to it again', async () => {
-    await press('由 sccode 处理');
+    await press('让 sccode 处理');
     await settle();
     await ends('没有找到安装来源。');
     await settle();
     expect(place.querySelector('.ext-hand')).toBeNull();
     expect(text('.ext-why .ext-said')).toBe('sccode 处理后仍不可用：没有找到安装来源。');
-    expect(buttons('.ext-why')).toEqual(['由 sccode 处理', '重试', '打开会话']);
+    expect(buttons('.ext-why')).toEqual(['让 sccode 处理', '重试', '打开会话']);
   });
 
   // One that went there by its time may be a server, which never ends: the turn's end does not say that it goes on.
   it('left a command in the background whose end begins its next turn: that is said, not that it was in vain, and it is not given again meanwhile', async () => {
     const [behind, one] = ['后台还有 1 条命令，结束后自动继续', { jobs: 1, awaits: { members: 0, jobs: 1 } }];
-    await press('由 sccode 处理');
+    await press('让 sccode 处理');
     await settle();
     left = one;
     await ends('正在安装。');
@@ -255,22 +255,22 @@ describe('a server the agent looks into, on its page', () => {
   it('is as it stands once that command was stopped by the person; and put away, it can be given again', async () => {
     const one = { jobs: 1, awaits: { members: 0, jobs: 1 } };
     for (const over of [() => leaves(undefined), () => press('关闭', '.ext-hand')]) {
-      await press('由 sccode 处理');
+      await press('让 sccode 处理');
       await settle();
       left = one;
       await ends('正在安装。');
       await settle();
-      expect(buttons('.ext-why')).not.toContain('由 sccode 处理');
+      expect(buttons('.ext-why')).not.toContain('让 sccode 处理');
       await over();
       expect(place.querySelector('.ext-hand')).toBeNull();
-      expect(buttons('.ext-why')).toContain('由 sccode 处理');
+      expect(buttons('.ext-why')).toContain('让 sccode 处理');
       expect(text('.ext-head p')).not.toContain('后台');
       [left, running] = [undefined, false];
     }
   });
 
   it('done, with a server of its own left running, it is said to be done', async () => {
-    await press('由 sccode 处理');
+    await press('让 sccode 处理');
     await settle();
     [tested, left] = [[good], { jobs: 1, awaits: { members: 0, jobs: 1 } }];
     await ends('命令已安装。');
@@ -279,7 +279,7 @@ describe('a server the agent looks into, on its page', () => {
   });
 
   it('waits for a member it left at work, and says so; stopped by the person, nothing goes on, and the server is tested', async () => {
-    await press('由 sccode 处理');
+    await press('让 sccode 处理');
     await settle();
     left = { members: { working: 1, all: 1 }, jobs: 1, awaits: { members: 1, jobs: 1 } };
     await ends('成员在查。', { reason: 'done' }, { goesOn: true });
@@ -294,7 +294,7 @@ describe('a server the agent looks into, on its page', () => {
   });
 
   it('is as it stands when the window is shut meanwhile, and opened again', async () => {
-    await press('由 sccode 处理');
+    await press('让 sccode 处理');
     await settle();
     await act(async () => root.render(null));
     tested = [good];
@@ -311,7 +311,7 @@ describe('a skill the agent looks into, on its page', () => {
   it('shows it there; mended, it says so, though nothing is wrong any more', async () => {
     [servers, skills] = [[], [useless]];
     await open('skills');
-    expect(text('.ext-why p.quiet')).toBe('在本页处理，权限为「自动」；对此技能的修改直接保存');
+    expect(text('.ext-why p.quiet')).toBe('对此技能的修改直接保存');
     await press('由 sccode 修复');
     await settle();
     expect([status(), buttons('.ext-why')]).toEqual(['sccode 正在处理', ['打开会话']]);
@@ -326,7 +326,7 @@ describe('what is asked for in an input, under it', () => {
   it('a skill: in the person’s words, and once it is there the way to it', async () => {
     [servers, skills] = [[], []];
     await open('skills', { want: { skills: '整理会议纪要', services: '' } });
-    expect(place.textContent).toContain('在本页编写，权限为「自动」；新技能直接保存');
+    expect(place.textContent).toContain('新技能直接保存');
     const { beginWant } = await import('./mending.ts');
     await act(async () => void beginWant('skills'));
     await settle();

@@ -142,7 +142,7 @@ export function says(ids: readonly string[], asking: Asking): string {
   const [id] = ids;
   if (id === undefined) return t('输入指令');
   if (ids.length > 1) return t('同时发送给 {n} 个会话', { n: ids.length });
-  return asking.get(id) === 'key' ? t('补充说明，批准后发出') : runs(id) ? t('补充说明，下一步前发出') : t('输入任务，会话继续运行');
+  return asking.get(id) === 'key' ? t('补充说明，批准后发送') : runs(id) ? t('补充说明，下一步前发送') : t('输入任务，会话继续运行');
 }
 
 /** So many of the sessions that are over are offered, and so many when some are looked for by name. */

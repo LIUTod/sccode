@@ -57,8 +57,8 @@ export function Programs() {
   return createPortal(
     <Confirm
       at={{ x: (window.innerWidth - Math.min(WIDTH, window.innerWidth - 16)) / 2, y: Math.round(window.innerHeight * 0.2) }}
-      title={t('仓库的钩子或设置有变化')}
-      text={t('此操作会用到以下内容。这些内容在 Agent 开始处理「{name}」后新增或改动，可能由 Agent 写入。允许后，内容不变则不再询问。', { name: nameOf(unknown.project) })}
+      title={t('将运行的脚本有变化')}
+      text={t('此操作会运行以下脚本。它们在处理「{name}」期间有变化，可能是 Agent 改的。允许后，不再变化就不再询问。', { name: nameOf(unknown.project) })}
       yes={t('允许并继续')}
       harmless
       className="programs"

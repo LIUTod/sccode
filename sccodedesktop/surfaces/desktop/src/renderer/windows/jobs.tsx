@@ -32,7 +32,7 @@ export function endingOf(job: Job): { readonly word: string; readonly bad: boole
   const { ended } = job;
   if (ended === undefined) return { word: t('运行中'), bad: false };
   if (ended.lost === 'unknown') return { word: t('状态不明'), bad: true };
-  if (ended.lost === 'ended') return { word: t('随 sccode 后台停止'), bad: false };
+  if (ended.lost === 'ended') return { word: t('随 sccode 停止'), bad: false };
   if (ended.broke !== undefined) return { word: t('连接中断'), bad: true };
   if (ended.error !== undefined) return { word: t('无法运行'), bad: true };
   if (ended.stopped !== undefined) return { word: ended.stopped === 'the session ended' ? t('随会话停止') : t('已停止'), bad: false };

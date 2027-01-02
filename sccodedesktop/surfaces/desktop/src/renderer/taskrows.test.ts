@@ -18,7 +18,7 @@ describe('a run, in words', () => {
     expect(runWords({ ...run, session: 'a', state: 'running' })).toEqual({ dot: 'running', label: '运行中' });
     // Its session is gone: when it ran is known, and no more.
     expect(runWords({ ...run, session: 'a' })).toEqual({ dot: 'unread', label: '已运行' });
-    expect(runWords({ ...run, session: 'a', state: 'done', left: 'named' })).toEqual({ dot: 'unread', label: '只说了下一步，没有执行' });
+    expect(runWords({ ...run, session: 'a', state: 'done', left: 'named' })).toEqual({ dot: 'unread', label: '最后一步没有执行' });
     expect(runWords({ ...run, why: 'sccode was not running then' })).toEqual({ dot: 'missed', label: '错过', why: 'sccode 未运行' });
     // As late as it was when it was noted, whatever the task allows by now.
     expect(runWords({ ...run, due: '2026-12-22T00:00:00.000Z', at: '2026-12-22T14:40:00.000Z', why: 'sccode was not running then' })).toEqual({ dot: 'missed', label: '错过', why: 'sccode 未运行，已超过 14 小时' });

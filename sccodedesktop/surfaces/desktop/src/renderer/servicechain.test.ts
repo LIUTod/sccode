@@ -38,7 +38,7 @@ describe('how a server stands, at a glance', () => {
     expect(shortLine(blender({ state: 'ready', tried: { tool: 'x', ok: false, text: 'no' } }), 'Blender')).toBe('Blender 没有响应');
     expect(shortLine(service({}))).toBe('未启动');
     expect(headLine(service({}))).toBe('未启动 · 使用时自动启动');
-    expect(headLine(service({ covered: true }))).toBe('未使用：同名的个人服务优先');
+    expect(headLine(service({ covered: true }))).toBe('未使用：已添加同名的服务');
   });
 });
 

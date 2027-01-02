@@ -108,7 +108,7 @@ export const walk: AreaWalk = {
     await step('foot-chosen', [
       ['chosen-one', () => chosen().join() === steps && field()?.value === ''],
       ['chosen-card', () => present(`${card(steps)}[data-to]`) && !present(`${card(more)}[data-to]`)],
-      ['chosen-says', () => /下一步前发出/.test(field()?.placeholder ?? '')],
+      ['chosen-says', () => /补充说明/.test(field()?.placeholder ?? '')],
       ['foot-inside', inside],
     ]);
     write('stage: steps 说明里补上端口');

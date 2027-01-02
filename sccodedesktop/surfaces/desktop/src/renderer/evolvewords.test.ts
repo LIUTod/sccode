@@ -46,14 +46,14 @@ describe('what stands behind it', () => {
   });
 
   it('how it was proved: what came of it, and the tests where there were any', () => {
-    expect(proofWords(redone('better'), 'on')).toBe('在项目副本中重做了 2 个以前的任务，有改善。测试全部通过。');
-    expect(proofWords(redone('worse', [run(4, 'failed')]), 'cut')).toBe('在项目副本中重做了 2 个以前的任务，结果变差。');
+    expect(proofWords(redone('better'), 'on')).toBe('有改善：重做了 2 个以前的任务。测试全部通过。');
+    expect(proofWords(redone('worse', [run(4, 'failed')]), 'cut')).toBe('结果变差：重做了 2 个以前的任务。');
     // Too few runs a side to say anything of it: the ruler leaves it open, and no comparison is claimed.
     const once = (without: number, its: number): LimbProof => ({ how: 'redone', came: 'same', at: '2020-12-24T04:00:00Z', tasks: [{ session: 's', turn: 1, words: 'a', came: 'same', without: Array.from({ length: without }, () => run(8)), with: Array.from({ length: its }, () => run(5)) }] });
-    expect([proofWords(once(1, 1), 'trying'), proofWords(once(2, 1), 'trying')]).toEqual(Array(2).fill('在项目副本中重做了 1 个以前的任务，次数不足，尚无结论。'));
-    expect(proofWords(once(2, 2), 'trying')).toBe('在项目副本中重做了 1 个以前的任务，没有明显差别。测试全部通过。');
-    expect(proofWords({ how: 'work', turns: 12, bad: 1 }, 'on')).toBe('无法重做，按实际使用的情况判断：12 轮中，撤销、停止或纠正 1 次。');
-    expect(proofWords({ how: 'work', turns: 0, bad: 0 }, 'trying')).toBe('无法重做，按实际使用的情况判断；尚未使用。');
+    expect([proofWords(once(1, 1), 'trying'), proofWords(once(2, 1), 'trying')]).toEqual(Array(2).fill('尚无结论：重做了 1 个以前的任务，次数不足。'));
+    expect(proofWords(once(2, 2), 'trying')).toBe('没有明显差别：重做了 1 个以前的任务。测试全部通过。');
+    expect(proofWords({ how: 'work', turns: 12, bad: 1 }, 'on')).toBe('使用的 12 轮中，撤销、停止或纠正 1 次。');
+    expect(proofWords({ how: 'work', turns: 0, bad: 0 }, 'trying')).toBe('尚未使用，没有验证结果。');
     expect([proofWords(undefined, 'trying'), proofWords(undefined, 'on')]).toEqual(['尚无验证结果。', undefined]);
   });
 
@@ -142,5 +142,5 @@ describe('under an answer', () => {
 
 it('one is one in English', () => {
   setPrefs({ language: 'en' });
-  expect([lowOf(limb({ uses: { count: 1 } })), lowOf(limb({ state: 'trying', kind: 'schedule', uses: { count: 2 } })), usesWords(limb({ uses: { count: 0 } })), lineWords([limb()], [])[0]!.words, proofWords({ how: 'work', turns: 1, bad: 1 }, 'on')]).toEqual(['Skill · used 1 time', 'Task · on trial · run 2 times', 'Not used yet', 'Used the skill “运行测试”', 'Cannot be done again, so it is judged by actual use: undone, stopped or corrected 1 time in 1 turn.']);
+  expect([lowOf(limb({ uses: { count: 1 } })), lowOf(limb({ state: 'trying', kind: 'schedule', uses: { count: 2 } })), usesWords(limb({ uses: { count: 0 } })), lineWords([limb()], [])[0]!.words, proofWords({ how: 'work', turns: 1, bad: 1 }, 'on')]).toEqual(['Skill · used 1 time', 'Task · on trial · run 2 times', 'Not used yet', 'Used the skill “运行测试”', 'In 1 turn with it: undone, stopped or corrected 1 time.']);
 });

@@ -891,7 +891,7 @@ describe('a turn that ended while something at work in it is to begin the next',
   it('one whose last answer named a step that was not done is told as that, not as done', async () => {
     const { said, over } = await away();
     over({ end: { reason: 'done', left: 'named' } });
-    expect(said).toEqual(['只说了下一步，没有执行']);
+    expect(said).toEqual(['最后一步没有执行']);
   });
 
   it('a turn that failed is told of all the same', async () => {

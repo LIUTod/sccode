@@ -121,7 +121,7 @@ export const TurnCard = memo(function TurnCard({ id, project, turn, after, chang
           </button>
         )}
         {still || inChanges === 0 ? null : (
-          <button type="button" className="link quiet" title={t('还原本轮及之后修改的文件；先列出将还原的文件')} onClick={() => lookAtUndo(id, after)}>
+          <button type="button" className="link quiet" title={t('撤销本轮及之后的对话和文件修改；先列出清单')} onClick={() => lookAtUndo(id, after)}>
             {t('回到这一轮之前')}
           </button>
         )}
@@ -170,7 +170,7 @@ export const TurnCard = memo(function TurnCard({ id, project, turn, after, chang
           ) : null}
         </ul>
       ) : null}
-      {found?.why === undefined || !open ? null : <p className="cc-why">{t('本轮没有项目备份：命令修改的文件未列出。')}</p>}
+      {found?.why === undefined || !open ? null : <p className="cc-why">{t('命令修改的文件未能列出。')}</p>}
       {ways.menu}
       {peek === undefined ? null : <Peek key={peek.file.path} session={session} {...peek} name={name(peek.file.path)} onEnter={() => window.clearTimeout(timer.current)} onLeave={away} onClose={() => setPeek(undefined)} />}
     </div>
@@ -218,7 +218,7 @@ function Peek({ session, file, row, name, onEnter, onLeave, onClose }: { readonl
         <Lines file={file} />
       </div>
       {problem !== undefined ? <p className="muted small">{t('无法读取该文件的历史版本：{error}', { error: causeOf(problem) })}</p> : sides === undefined ? <p className="muted small late">{t('加载中…')}</p> : <FileSides sides={sides} file={file} compact style={{ maxHeight: 190 }} />}
-      <p className="peek-foot">{t('点击后在「改动」中查看完整差异')}</p>
+      <p className="peek-foot">{t('点击查看完整差异')}</p>
     </div>,
     document.body,
   );

@@ -81,10 +81,10 @@ function Again({ id, model }: { readonly id: string; readonly model: SettingsVie
   return (
     <p className="pop-note" data-note="again">
       {levelsFor(model, undefined).fixed !== undefined
-        ? t('每个模型的缓存是分开的：换模型后，已有的 {n} token 重新读取一次。', { n })
+        ? t('换模型会重新读取已有的 {n} token。', { n })
         : model?.keeps === true
-          ? t('每个模型的缓存是分开的：换模型后，已有的 {n} token 重新读取一次；改思考强度不影响缓存。', { n })
-          : t('每个模型的缓存是分开的：换模型后，已有的 {n} token 重新读取一次；改思考强度后也可能重新读取。', { n })}
+          ? t('换模型会重新读取已有的 {n} token；改思考强度不会。', { n })
+          : t('换模型会重新读取已有的 {n} token；改思考强度也可能会。', { n })}
     </p>
   );
 }
@@ -212,7 +212,7 @@ export function Composer() {
           disabled={!ready || (!running && !something) || now.noGoalYet}
 
           aria-label={commanding ? t('运行') : goal !== undefined ? (goal.stood === undefined ? t('开始') : t('保存')) : !running ? t('发送') : !something ? t('停止') : chip?.kind === 'aside' ? t('单独问') : t('补充')}
-          title={commanding ? t('运行（{keys}）', { keys: sendKeys.enter }) : goal !== undefined ? t(goal.stood === undefined ? phrase('开始（{keys}）') : phrase('保存（{keys}）'), { keys: sendKeys.enter }) : !running ? t('发送（{keys}）', { keys: sendKeys.enter }) : !something ? t('停止当前一轮（连按两次 Esc）') : chip?.kind === 'aside' ? t('单独问（{keys}）', { keys: sendKeys.enter }) : t('补充说明：下一步前发出（{enter}），或本轮结束后发出（{keys}）', sendKeys)}
+          title={commanding ? t('运行（{keys}）', { keys: sendKeys.enter }) : goal !== undefined ? t(goal.stood === undefined ? phrase('开始（{keys}）') : phrase('保存（{keys}）'), { keys: sendKeys.enter }) : !running ? t('发送（{keys}）', { keys: sendKeys.enter }) : !something ? t('停止当前一轮（连按两次 Esc）') : chip?.kind === 'aside' ? t('单独问（{keys}）', { keys: sendKeys.enter }) : t('补充说明（{enter}），本轮结束后发送（{keys}）', sendKeys)}
           onClick={() => (running && !something ? actions.stop() : send())}
         >
           <Icon name={running && !something ? 'stop' : 'send'} />
@@ -222,7 +222,7 @@ export function Composer() {
   );
 
   /** What the empty input says when words to the agent are all it takes. */
-  const says = key !== undefined ? t('补充说明 · [{enter}] 发送 · 拒绝时作为理由附上', sendKeys) : running ? t('补充说明 · [{enter}] 下一步前发出 · [{keys}] 本轮结束后发出 · 连按两次 [Esc] 停止', sendKeys) : t('输入任务，[/] 功能，[@] 文件');
+  const says = key !== undefined ? t('补充说明 · [{enter}] 发送 · 拒绝时作为理由附上', sendKeys) : running ? t('[{enter}] 补充说明 · [{keys}] 本轮结束后发送 · 两次 [Esc] 停止', sendKeys) : t('输入任务，[/] 功能，[@] 文件');
 
   // A menu grows out of its pill: the permission's stands at the input's left edge, the model's at its right,
   // the goal's over the pill.
@@ -438,7 +438,7 @@ export function Composer() {
                 {session === undefined ? null : <SessionRules key={active} session={active} />}
                 <div className="pop-sep" />
                 <p className="pop-note">
-                  {sentences(!shutIn && t('本机没有沙箱，命令的写入范围不受限制。'), t('已保存的规则在[设置 › 权限]中管理。'))
+                  {sentences(!shutIn && t('命令可写入本机任何位置。'), t('已保存的规则在[设置 › 权限]中管理。'))
                     .split(/\[(.+?)\]/)
                     .map((part, at) =>
                       at % 2 === 0 ? (

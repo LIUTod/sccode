@@ -237,7 +237,7 @@ function Meter({ stage, session, at, point }: { readonly stage: Standing; readon
           aria-valuemax={Math.round(max - total)}
           aria-valuenow={rest}
           aria-valuetext={t('{n} token', { n: tokens(rest) })}
-          title={t('拖动设置剩余用量（token）')}
+          title={t('拖动调整用量上限')}
           data-held={held === undefined ? undefined : ''}
           style={{ '--at': Math.min(1, (total + rest) / max) } as CSSProperties}
           onPointerDown={(event) => {

@@ -78,7 +78,7 @@ export function Broken({ of, trouble, words, may, onRetry }: { readonly of: Abou
       )}
       <div className="ext-btns">
         <button type="button" className="btn primary small" data-act="hand-over" onClick={() => void handOverTo(of, words, project)}>
-          {t('由 sccode 处理')}
+          {t('让 sccode 处理')}
         </button>
         {onRetry === undefined ? null : (
           <button type="button" className="btn quiet small" data-act="retry" onClick={onRetry}>

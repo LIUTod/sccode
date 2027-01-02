@@ -413,7 +413,7 @@ export const walk: AreaWalk = {
     await until(() => getState().hostDown, 10_000);
     const told = (): string => document.querySelector('.notices .banner.card')?.textContent ?? '';
     await until(() => told().includes('终端已结束'), 15_000);
-    await step('term-fell', [['term-fell-said', () => told().includes('sccode 后台意外停止，已重新启动；2 个终端已结束')]]);
+    await step('term-fell', [['term-fell-said', () => told().includes('sccode 意外停止，已重新启动；2 个终端已结束')]]);
     click('.notices .banner.card .link');
     await until(() => document.querySelectorAll('.tended li').length === 2, 5000);
     await step('term-ended', [['term-ended-two', () => !present('.notices .banner.card') && [...document.querySelectorAll('.tended li')].every((one) => one.querySelector('button')?.textContent === '重新打开')]]);

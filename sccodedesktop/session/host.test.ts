@@ -1089,7 +1089,7 @@ describe('carrying on after the program stopped', () => {
     expect(lines.find((line) => line.kind === 'turn-end' && line.n === 2)).toMatchObject({ reason: 'done' });
     // An export says of each how it began.
     const { markdown } = await ask<Extract<Response, { markdown: string }>>({ kind: 'export', session: '20261222T000001Z-aaaa', language: 'zh' });
-    expect(markdown.split('\n').filter((line) => line.startsWith('## 第')).map((line) => line.split(' · ').at(-1))).toEqual(['定时任务', '程序重启后继续第 1 轮']);
+    expect(markdown.split('\n').filter((line) => line.startsWith('## 第')).map((line) => line.split(' · ').at(-1))).toEqual(['定时任务', '重启后继续第 1 轮']);
     // The person's turn is theirs to pick up; one that was itself carried on is not carried on again; nor this one twice.
     expect(readRecord(sessionFolder(host.home, '20261222T000002Z-bbbb')).lines.some((line) => line.kind === 'turn-end')).toBe(false);
     expect(host.carryOn()).toEqual([]);

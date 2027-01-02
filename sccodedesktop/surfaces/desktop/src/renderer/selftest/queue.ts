@@ -71,7 +71,7 @@ export const walk: AreaWalk = {
     'queue-at-once': '要求減少動態效果時：直接在它的位置上，不移動',
     'queue-not-said': '對話裡還沒有這句話',
     'queue-step': '寫明當前步驟結束後加入',
-    'queue-keys': '每一行都有「立即插入」和「撤回」，在同一列',
+    'queue-keys': '每一行都有「立即发送」和「撤回」，在同一列',
     'queue-on-input': '和輸入框接在一起，左右一樣寬窄',
     'queue-aligned': '輸入框和這一條裡的字、鍵都對齊',
     'queue-several': '再加兩句給本輪之後：帶圖和文件',
@@ -95,7 +95,7 @@ export const walk: AreaWalk = {
     'queue-back-files': '圖和文件都在',
     'queue-back-gone': '那一行沒有了，別的還在',
     'queue-dropped': '刪除：輸入框裡的字沒有變',
-    'queue-now': '立即插入：馬上變成等待的樣子',
+    'queue-now': '立即发送：馬上變成等待的樣子',
     'queue-now-once': '不能按第二次',
     'queue-now-stays': '回答因此斷開以後也不能再撤回或刪除',
     'queue-read': '模型讀到之後',
@@ -140,7 +140,7 @@ export const walk: AreaWalk = {
       reducedMotion() ? ['queue-at-once', () => tops.length > 2 && tops.every((top) => Math.abs(top - tops[0]!) < 0.5)] : ['queue-rises', () => tops.length > 2 && tops.every((top, at) => at === 0 || top <= tops[at - 1]! + 0.5) && (far > 8 || slow)],
       ['queue-one-row', () => rows().length === 1 && !present('.queue-head')],
       ['queue-not-said', () => said(JOINS) === 0],
-      ['queue-step', () => stateOf(row(JOINS)) === '当前步骤结束后发出' && stateSeen(row(JOINS))],
+      ['queue-step', () => stateOf(row(JOINS)) === '当前步骤结束后发送' && stateSeen(row(JOINS))],
       ['queue-keys', keysThere],
       ['queue-on-input', onInput],
       ['queue-aligned', () => aligned('.dock')],
@@ -155,7 +155,7 @@ export const walk: AreaWalk = {
     typeIn(ANSWERS);
     keyIn('Enter');
     await until(() => row(ANSWERS) !== undefined, 3000);
-    await step('queue-answer', [['queue-waits-answer', () => stateOf(row(ANSWERS)) === '当前回答结束后发出'], ['queue-not-said', () => said(ANSWERS) === 0]]);
+    await step('queue-answer', [['queue-waits-answer', () => stateOf(row(ANSWERS)) === '当前回答结束后发送'], ['queue-not-said', () => said(ANSWERS) === 0]]);
 
     drag('drop', [await drawnFile('报错.png', 900, 600, '#3d6fd6', '#101a30'), new File(['x'.repeat(2048)], '超时统计.csv', { type: 'text/csv' })]);
     await until(() => all('.with-rail [role="listitem"]').length === 2, 5000);
@@ -238,7 +238,7 @@ export const walk: AreaWalk = {
     const pressed = act(row(ANSWERS), 'now')?.disabled === true && present('.queue-row .spin');
     await step('queue-now', [
       ['queue-now-once', () => pressed],
-      ['queue-now-stays', () => stateOf(row(ANSWERS)) === '正在加入' && ['now', 'back', 'drop'].every((what) => act(row(ANSWERS), what)?.disabled === true)],
+      ['queue-now-stays', () => stateOf(row(ANSWERS)) === '正在发送' && ['now', 'back', 'drop'].every((what) => act(row(ANSWERS), what)?.disabled === true)],
       ['queue-aligned', () => aligned('.dock')],
     ]);
     await until(() => said(ANSWERS) === 1, 25_000);
@@ -255,7 +255,7 @@ export const walk: AreaWalk = {
     await until(() => stateOf(rows()[0]) === '本轮结束后发送', 3000);
     actions.stop();
     await until(() => !running(), 10_000);
-    await until(() => stateOf(rows()[0]) === '未自动发送', 3000);
+    await until(() => stateOf(rows()[0]) === '未发送', 3000);
     await step('queue-unsent', [['queue-keys', () => act(rows()[0], 'now')?.textContent === '发送'], ['queue-aligned', () => aligned('.dock')]]);
     act(rows()[0], 'now')?.click();
     await until(() => said(LATER) === 1 && !present('.queue'), 8000);

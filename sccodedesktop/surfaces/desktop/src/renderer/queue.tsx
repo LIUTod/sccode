@@ -35,7 +35,7 @@ async function takeOut(session: string, row: WaitRow): Promise<boolean> {
   if (row.at === undefined) return row.n !== undefined && (await ask(session, { drop: row.n })) !== undefined;
   const answer = await actions.ask({ kind: 'unsay', session, at: row.at });
   if (!('back' in answer)) actions.fail(t('未能撤回消息'), failure(answer));
-  else if (!answer.back) actions.say(t('这条消息已加入本轮'));
+  else if (!answer.back) actions.say(t('这条消息已发送'));
   else return true;
   return false;
 }
@@ -58,17 +58,17 @@ async function hearNow(session: string, row: WaitRow, joining: readonly WaitRow[
   press(session, (asked) => [...asked.filter((had) => !had.over || all.every((its) => its.key !== had.key)), ...all]);
   const done = row.n === undefined ? await actions.ask({ kind: 'hear-now', session }) : await ask(session, { say: row.n, ...(row.state === 'unsent' ? {} : { now: true }) });
   if (done === undefined || failure(done) !== undefined) {
-    if (done !== undefined) actions.fail(t('未能立即插入消息'), failure(done));
+    if (done !== undefined) actions.fail(t('未能立即发送'), failure(done));
     press(session, (asked) => asked.filter((its) => !all.includes(its)));
   } else press(session, (asked) => asked.map((its) => (all.includes(its) ? { ...its, over: true } : its)));
 }
 
 const STATES: Readonly<Record<Waits, () => string>> = {
-  step: () => t('当前步骤结束后发出'),
-  answer: () => t('当前回答结束后发出'),
-  joining: () => t('正在加入'),
+  step: () => t('当前步骤结束后发送'),
+  answer: () => t('当前回答结束后发送'),
+  joining: () => t('正在发送'),
   after: () => t('本轮结束后发送'),
-  unsent: () => t('未自动发送'),
+  unsent: () => t('未发送'),
 };
 
 /** One of its pictures, small; undefined while it is fetched. */
@@ -122,8 +122,8 @@ function Row({ session, row, onNow }: { readonly session: string; readonly row: 
       </span>
       {row.lead ? null : (
         <>
-          <button type="button" className="btn quiet small" data-act="now" disabled={!row.now || busy} title={row.state === 'unsent' ? undefined : t('立即发出：停止正在写的回答，运行中的命令和成员转到后台')} onMouseDown={(event) => event.preventDefault()} onClick={() => (focusInput(), onNow())}>
-            {row.state === 'unsent' ? t('发送') : t('立即插入')}
+          <button type="button" className="btn quiet small" data-act="now" disabled={!row.now || busy} title={row.state === 'unsent' ? undefined : t('停止正在写的回答，命令和成员转到后台')} onMouseDown={(event) => event.preventDefault()} onClick={() => (focusInput(), onNow())}>
+            {row.state === 'unsent' ? t('发送') : t('立即发送')}
           </button>
           <button type="button" className="btn plain small" data-act="back" disabled={!row.back || busy} title={t('移回输入框')} onMouseDown={(event) => event.preventDefault()} onClick={take(takeBack)}>
             {t('撤回')}
@@ -206,7 +206,7 @@ export function Queue({ session }: { readonly session: string }) {
         <header className="queue-head" data-rises="head">
           <button type="button" className="queue-fold" aria-expanded={shown} onMouseDown={(event) => event.preventDefault()} onClick={() => setChosen(!shown)}>
             <Icon name="right" />
-            <span>{!shown && rows.every((one) => one.state === 'unsent') ? t('{n} 条排队消息 · 未自动发送', { n: rows.length }) : t('{n} 条排队消息', { n: rows.length })}</span>
+            <span>{!shown && rows.every((one) => one.state === 'unsent') ? t('{n} 条排队消息 · 未发送', { n: rows.length }) : t('{n} 条排队消息', { n: rows.length })}</span>
           </button>
           {shown && mine.length > 1 ? (
             <button type="button" className="link" data-act="clear" onMouseDown={(event) => event.preventDefault()} onClick={() => void mine.reduce((done, one) => done.then(() => takeOut(session, one)), Promise.resolve(true))}>

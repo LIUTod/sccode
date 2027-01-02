@@ -104,8 +104,8 @@ export const titles: AreaWalk['titles'] = {
   'say-slash-en': '英文', 'hints-line': '底下的提示各在一行，沒有斷開',
   'say-draft': '收起：字留着', 'draft-key': '那個鍵標出有草稿，焦點在它上面', 'draft-there': '會話的輸入框裡是同一份',
   'say-both': '底部的輸入也開着', 'both-own': '各寫各的，焦點在剛打開的那個',
-  'say-sent': '連按兩次回車', 'sent-once': '只發出一次', 'sent-note': '卡片上寫着這句話，還沒讀到時寫「下一步前发出」', 'sent-here': '還在工作台，沒有多出標籤，輸入收起',
-  'say-waits': '等批准的也能寫', 'waits-hint': '寫着批准後加入', 'waits-keys': '批准的鍵還在', 'waits-heard': '發出去以後寫着「批准后发出」，批准後讀到',
+  'say-sent': '連按兩次回車', 'sent-once': '只發出一次', 'sent-note': '卡片上寫着這句話，還沒讀到時寫「下一步前发送」', 'sent-here': '還在工作台，沒有多出標籤，輸入收起',
+  'say-waits': '等批准的也能寫', 'waits-hint': '寫着批准後加入', 'waits-keys': '批准的鍵還在', 'waits-heard': '發出去以後寫着「批准后发送」，批准後讀到',
   'say-over': '給已結束的會話', 'over-goes': '它又開始運行',
   'say-row': '帶圖和文件', 'row-with': '圖和文件都在輸入裡', 'say-light': '淺色、英文', 'say-1000': '1000 寬', 'say-520': '520 寬', 'stage-wall': '有壁紙',
   'dense-low': '收着的每行 40 高', 'dense-all': '十六行自己一屏放得下（開着的那一行，多出的不算）', 'say-dense': '在密的一行裡寫', 'stage-16-light': '淺色、英文', 'stage-16-1000': '1000 寬', 'stage-16-520': '520 寬', 'say-dense-520': '在密的一行裡寫着，窗口變到 520 寬',
@@ -173,7 +173,7 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   click(key(alone));
   await until(() => field() !== null, 2000);
   await pause(400);
-  await step('one-say', [['say-focus', () => document.activeElement === field()], ['say-high', () => boxOf('.b-below').top === under], ['one-inside', inStage], ['say-hint', () => field()?.placeholder === '补充说明，下一步前发出'], ['all-in-line', () => aligned('.b-above')]]);
+  await step('one-say', [['say-focus', () => document.activeElement === field()], ['say-high', () => boxOf('.b-below').top === under], ['one-inside', inStage], ['say-hint', () => field()?.placeholder === '补充说明，下一步前发送'], ['all-in-line', () => aligned('.b-above')]]);
   write('/');
   await until(() => rows().length > 3, 3000);
   await pause(250);
@@ -310,7 +310,7 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await step('say-card', [
     ['say-focus', () => document.activeElement === field()],
     ['say-high', () => boxOf(card(one)).height === high && boxOf('.b-below').top === below],
-    ['say-hint', () => field()?.placeholder === '补充说明，下一步前发出'],
+    ['say-hint', () => field()?.placeholder === '补充说明，下一步前发送'],
     ['say-inside', sayInside],
     ['all-in-line', () => aligned('.b-above')],
   ]);
@@ -366,7 +366,7 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   press('Enter');
   if (field() !== null) press('Enter');
   // They may be read before the card says them.
-  const noted = await until(() => times(one, '先核对 README') === before + 1 || (words(`${card(one)} .st-told q`) === '先核对 README' && words(`${card(one)} .st-told small`) === '下一步前发出'), 5000);
+  const noted = await until(() => times(one, '先核对 README') === before + 1 || (words(`${card(one)} .st-told q`) === '先核对 README' && words(`${card(one)} .st-told small`) === '下一步前发送'), 5000);
   await step('say-sent', [['sent-note', () => noted], ['sent-here', () => field() === null && getState().active === BENCH && tabs() === had && draftOf(one).text === '']]);
   const heard = await until(() => times(one, '先核对 README') === before + 1 && !present(`${card(one)} .st-told small`), 12_000);
   await pause(400);
@@ -377,10 +377,10 @@ export const walk: AreaWalk['run'] = async ({ step }) => {
   await until(() => field() !== null, 2000);
   await pause(500);
   const hint = field()?.placeholder;
-  await step('say-waits', [['sent-once', () => heard && times(one, '先核对 README') === before + 1], ['waits-hint', () => hint === '补充说明，批准后发出'], ['waits-keys', () => all(`${card(asks)} .b-acts .btn`).length >= 2], ['say-high', () => boxOf('.b-below').top === waiting], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
+  await step('say-waits', [['sent-once', () => heard && times(one, '先核对 README') === before + 1], ['waits-hint', () => hint === '补充说明，批准后发送'], ['waits-keys', () => all(`${card(asks)} .b-acts .btn`).length >= 2], ['say-high', () => boxOf('.b-below').top === waiting], ['say-inside', sayInside], ['all-in-line', () => aligned('.b-above')]]);
   write('发布后把版本号记下来');
   press('Enter');
-  const after = await until(() => words(`${card(asks)} .st-told small`) === '批准后发出', 3000);
+  const after = await until(() => words(`${card(asks)} .st-told small`) === '批准后发送', 3000);
   const short = await begin('stage: short 核对说明');
   await until(() => present(`${card(short)}[data-slim]`), 12_000);
   await pause(900);

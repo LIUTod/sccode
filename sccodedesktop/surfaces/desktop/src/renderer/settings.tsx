@@ -55,7 +55,7 @@ function Found({ query }: { readonly query: string }) {
   const hidden: EntryId[] = [...(personal ? [] : (['personal'] as const)), ...(growing ? [] : (['keep', 'lookBack', 'grow'] as const)), ...(updates === undefined ? (['update', 'autoUpdate', 'remindUpdate'] as const) : []), ...(updates?.previews === true ? [] : (['channel'] as const))];
   const words = wordsIn(query);
   const hits = found(query, hidden);
-  if (words.length === 0) return <p className="set-hint">{t('按名称和说明搜索全部分区。')}</p>;
+  if (words.length === 0) return null;
   if (hits.length === 0) return <p className="set-none">{t('没有与「{query}」相关的设置', { query: query.trim() })}</p>;
   const controls = hits.filter((id) => isNamed(id, words) && (CONTROLS[id] ?? EMPTY_CONTROL) !== EMPTY_CONTROL);
   const leads = hits.filter((id) => !controls.includes(id));
@@ -77,7 +77,6 @@ function Found({ query }: { readonly query: string }) {
       {leads.map((id) => (
         <Lead key={id} id={id} query={query} />
       ))}
-      <p className="set-hint">{t('按名称和说明搜索全部分区。更改立即生效。')}</p>
     </>
   );
 }

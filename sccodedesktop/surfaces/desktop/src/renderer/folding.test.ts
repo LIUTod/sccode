@@ -252,7 +252,7 @@ describe('a goal that ended with the last turn', () => {
     expect(failed.querySelector('.failure')?.textContent).toContain('目标已暂停，尚未完成。');
     // Said to be done, and then the turn failed: it is done all the same.
     const done = await beside('goal-done-failed', {}, goal({}), { kind: 'turn-start', n: 1, after: 0, by: 'app' }, ...does('a'), { ...ends(1, 'failed'), error: 'overloaded' }, goal({ state: 'done' }));
-    expect(done.querySelector('.failure')?.textContent).toContain('目标已完成（Agent 的判断，未设检查）。');
+    expect(done.querySelector('.failure')?.textContent).toContain('目标已完成（由 Agent 判断）。');
     for (const place of [idle, stopped, failed, done]) page.root.removeChild(place);
   });
 });

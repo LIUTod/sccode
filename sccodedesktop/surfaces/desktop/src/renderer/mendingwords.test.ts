@@ -17,8 +17,8 @@ const CUT: readonly (readonly [Partial<TurnView>, string])[] = [
   [{ state: 'stopped', endedBy: 'app' }, '已中断'],
   [{ state: 'lost' }, '已中断'],
   [{ state: 'budget' }, '已达到上限'],
-  [{ state: 'cut' }, '回复达到输出上限'],
-  [{ left: 'named' }, '只说了下一步，没有执行'],
+  [{ state: 'cut' }, '回复过长，未写完'],
+  [{ left: 'named' }, '最后一步没有执行'],
 ];
 
 describe('what came of something given to the agent', () => {
@@ -49,8 +49,8 @@ describe('what came of something given to the agent', () => {
   it('says beside what is wrong that it still is, with what the agent said', () => {
     expect(inVain(over(turn(), 'bad'))).toBe('sccode 处理后仍不可用：uvx is installed.');
     expect(inVain(over(turn(), 'bad', ''))).toBe('sccode 处理后仍不可用');
-    expect(inVain(over(turn(), 'wait'))).toBe('sccode 处理后状态未变：uvx is installed.');
-    expect(inVain(over(turn(), 'wait', ''))).toBe('sccode 处理后状态未变');
+    expect(inVain(over(turn(), 'wait'))).toBe('sccode 未能解决：uvx is installed.');
+    expect(inVain(over(turn(), 'wait', ''))).toBe('sccode 未能解决');
   });
 });
 
@@ -78,5 +78,5 @@ it('what is asked about before a skill is changed is by where it lies, and by wh
   expect(mayMend({ place: 'project' }, false)).toContain('直接保存');
   expect(mayMend({ place: 'shared' }, true)).toContain('修改此技能前请求批准');
   // A command could write there unasked: nothing is promised.
-  expect(mayMend({ place: 'shared' }, false)).toBe('在本页处理，权限为「自动」');
+  expect(mayMend({ place: 'shared' }, false)).toBe('直接修改此技能');
 });

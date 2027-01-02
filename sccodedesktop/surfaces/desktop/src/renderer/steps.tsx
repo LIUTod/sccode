@@ -296,7 +296,7 @@ function Detail({ session, call, state }: { readonly session: string; readonly c
   const paths = picturesOf(call);
   const pictures = <KeptPictures session={session} paths={paths} />;
   const own = kind === 'run' || kind === 'python' ? printedOf(call) : undefined;
-  const refused = state === 'refused' ? <p className="step-note">{call.gate?.note === undefined ? t('该操作未获批准，没有执行。') : refusalWords(call.gate.note)}</p> : null;
+  const refused = state === 'refused' ? <p className="step-note">{call.gate?.note === undefined ? t('未获批准，没有执行。') : refusalWords(call.gate.note)}</p> : null;
   let body: ReactNode;
   if (own !== undefined) {
     const code = typeof args['command'] === 'string' ? args['command'] : typeof args['code'] === 'string' ? args['code'] : (call.argsText ?? '');
@@ -313,7 +313,7 @@ function Detail({ session, call, state }: { readonly session: string; readonly c
         </div>
         {own.job === undefined ? null : (
           <p className="step-note">
-            {t('在后台运行，结束时告知模型。')}
+            {t('结束时告知 Agent。')}
             <button type="button" className="link" onClick={() => actions.togglePanel('jobs')}>
               {t('查看后台命令')}
             </button>
@@ -632,7 +632,7 @@ function Printing({ session, call }: { readonly session: string; readonly call: 
   useEffect(() => (box.current === null ? undefined : keepAtEnd(box.current)), []);
   return (
     <pre className="tail-box whole" ref={box} tabIndex={0} aria-label={t('输出')}>
-      <span>{text !== '' ? <Inked text={text} /> : over === undefined ? null : over.job === undefined ? t('没有输出') : t('在后台运行，结束时告知模型。')}</span>
+      <span>{text !== '' ? <Inked text={text} /> : over === undefined ? null : over.job === undefined ? t('没有输出') : t('结束时告知 Agent。')}</span>
     </pre>
   );
 }

@@ -159,8 +159,8 @@ export function Gauges() {
             <One value={said(full)} unit={its === undefined ? undefined : full.share === undefined ? t('已压缩，下一步后更新') : `${nearly(its.context.used, its.context.estimated)} / ${tokens(its.context.window)}`} />
             <Level of={full.share ?? 0} line={full.line} over={full.over} />
           </Cell>
-          <Cell name={t('速度')} title={t('最近几次的输出速度，从开始回复算起')}>
-            <One value={its?.speed === undefined ? NONE : String(Math.round(its.speed))} unit="tok/s" />
+          <Cell name={t('速度')} title={t('最近几次的输出速度')}>
+            <One value={its?.speed === undefined ? NONE : String(Math.round(its.speed))} unit="token/s" />
             <Dots of={its?.speeds ?? []} />
           </Cell>
         </Part>
@@ -192,8 +192,8 @@ export function Gauges() {
         </Cell>
       </Part>
       <Part>
-        <Cell name={t('速度')} title={t('各会话最近几次的输出速度相加，从开始回复算起')}>
-          <One value={speed === 0 ? NONE : String(Math.round(speed))} unit={`tok/s · ${t('{n} 个会话', { n: count })}`} />
+        <Cell name={t('速度')} title={t('各会话最近的输出速度相加')}>
+          <One value={speed === 0 ? NONE : String(Math.round(speed))} unit={`token/s · ${t('{n} 个会话', { n: count })}`} />
           <Dots of={speeds} />
         </Cell>
         <Cell name={t('各模型开始回复用时')} rows title={t('最近一次；柱形为该模型最近几次')}>

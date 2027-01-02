@@ -316,7 +316,7 @@ export function StageAll({ sessions, waiting, held: inside, look, saying }: AllP
             <span className="st-tile">
               <BrandMark className="st-brand" />
             </span>
-            <button type="button" className="st-name" data-act="go-to" title={head?.whole} aria-disabled={head?.session === undefined} aria-description={head?.session === undefined ? undefined : t('转到该会话所在的行')} onClick={goTo}>
+            <button type="button" className="st-name" data-act="go-to" title={head?.whole} aria-disabled={head?.session === undefined} aria-description={head?.session === undefined ? undefined : t('查看该会话')} onClick={goTo}>
               <b>sccode</b>
               <small className="st-now">{head === undefined ? null : <Rolled text={head.words} />}</small>
             </button>

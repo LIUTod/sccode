@@ -228,7 +228,7 @@ export const walk: AreaWalk = {
     body?.scrollTo({ top: body.scrollHeight });
     await step('growth-ways-whole', [
       ['growth-ways-text', () => text('.way-list').includes('修改 3 个以上文件前') && !text('.way-list').includes('<!--') && /起保留\s*撤销、停止、纠正：每 30 轮 3 次 → 1 次/.test(text('.way-list'))],
-      ['growth-ways-coming', () => /新的纠正和决定 \d \/ \d 条/.test(text('.g-next')) && document.querySelector('.g-next .switch')?.getAttribute('aria-checked') === 'true'],
+      ['growth-ways-coming', () => /纠正和决定满 \d+ 条后更新，现有 \d+ 条/.test(text('.g-next')) && document.querySelector('.g-next .switch')?.getAttribute('aria-checked') === 'true'],
       ['ways-aligned', () => aligned('.panel')],
     ]);
     await sizeTo(1440, 860);
@@ -357,7 +357,7 @@ export const walk: AreaWalk = {
     await open(stepOf('seed', '验证后未保留，已改回'));
     await step('growth-step', [
       ['growth-step-open', () => present('.g-detail .g-numbers') && document.querySelectorAll('.g-detail .g-against li').length === 6],
-      ['growth-step-same', () => text('.g-detail .g-against').includes('写出改动的文件撤销再检查一遍撤销、停止（与上一轮合计 1 次）')],
+      ['growth-step-same', () => text('.g-detail .g-against').includes('写出改动的文件撤销再检查一遍撤销、停止（与上一轮算同一次）')],
       ['growth-step-why', () => /验证到第 10 轮，撤销、停止或纠正已达 5 次.*提前改回/.test(text('.g-detail'))],
     ]);
     await open(stepOf('skill', 'release-notes'));

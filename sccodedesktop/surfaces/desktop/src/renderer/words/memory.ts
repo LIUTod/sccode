@@ -71,14 +71,14 @@ export const words: Readonly<Record<string, string>> = {
   '笔记文件无法写入：{why}': 'the note files cannot be written: {why}',
   '近 7 天记录 {kept} 条，用量 {n} token': '{kept} added in the last 7 days, {n} tokens',
   上次整理: 'Last cleanup',
-  '同一件事被再次纠正的比例，越低越好': 'How many corrections were made again; lower is better',
+  '越低越好': 'Lower is better',
   '{share}%（{n} / {total}）': '{share}% ({n} / {total})',
   笔记文件: 'Note files',
   可直接编辑: 'Can be edited directly',
   '裁剪 {n} 条': '{n} pruned',
   '裁剪|tidy': 'Pruned',
   '由「{note}」取代': 'replaced by “{note}”',
-  '整理只合并、移动或裁剪笔记，不改写内容。手动添加的笔记不合并、不裁剪；纠正不合并，有更新的说法时才裁剪。': 'Cleanup only merges, moves or prunes notes; it does not rewrite them. Notes added manually are neither merged nor pruned. Corrections are not merged, and are pruned only when a later note replaces them.',
+  '整理只合并、移动或裁剪自动记录的笔记，不改写内容；手动添加的不变。': 'Cleanup only merges, moves or prunes notes recorded automatically and does not rewrite them; notes added manually stay as they are.',
 
   // What the last tidying did.
   '整理结果': 'Cleanup result',

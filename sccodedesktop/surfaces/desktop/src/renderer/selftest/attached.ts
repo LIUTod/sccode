@@ -54,7 +54,7 @@ export const walk: AreaWalk = {
     await until(() => present('.capsule .ask'), 12_000);
     await armed();
     await step('attach-asks', [
-      ['asks-what', () => text('.ask .q-head').includes('添加服务器并接入本会话') && text('.ask').includes(`root@${NEW}`)],
+      ['asks-what', () => text('.ask .q-head').includes('添加并使用服务器') && text('.ask').includes(`root@${NEW}`)],
       ['asks-rule', () => text('.ask .rule').includes('在此窗口中填写')],
       ['attach-fits', fits],
     ]);

@@ -101,7 +101,7 @@ function Tidied({ view }: { readonly view: NotesView }) {
           ))}
         </Part>
       )}
-      <p className="part-foot">{t('整理只合并、移动或裁剪笔记，不改写内容。手动添加的笔记不合并、不裁剪；纠正不合并，有更新的说法时才裁剪。')}</p>
+      <p className="part-foot">{t('整理只合并、移动或裁剪自动记录的笔记，不改写内容；手动添加的不变。')}</p>
     </div>
   );
 }
@@ -161,7 +161,7 @@ function Upkeep({ view }: { readonly view: NotesView }) {
           <div className="mem-rate">
             <span className="set-name">
               <span>{t('重复纠正的比例')}</span>
-              <small>{t('同一件事被再次纠正的比例，越低越好')}</small>
+              <small>{t('越低越好')}</small>
             </span>
             <span className="st">{t('{share}%（{n} / {total}）', { share, n: corrections.repeated, total: corrections.total })}</span>
           </div>
