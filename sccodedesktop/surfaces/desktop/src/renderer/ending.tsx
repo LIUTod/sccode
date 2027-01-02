@@ -223,6 +223,8 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
   const go = REMEDIES[remedy];
   const until = goes ? canWaitUntil(turn) : undefined;
   const canWait = until !== undefined && Date.parse(until) > Date.now() ? until : undefined;
+  // One sentence after another: in English with a space between.
+  const gap = getPrefs().language === 'en' ? ' ' : '';
   return (
     <section className="failure" role="alert" aria-label={t(title)}>
       <header data-told="">
@@ -232,10 +234,15 @@ export const FailureCard = memo(function FailureCard({ turn, last }: { readonly 
       </header>
       <p data-told="">
         {why === undefined ? null : t('原因：{why}。', { why })}
+        {gap}
         {(planned ?? t(what)).split('{model}').flatMap((part, at) => (at === 0 ? [part] : [model === '' ? t('当前模型') : <code key="model">{titled(model)}</code>, part]))}
+        {gap}
         {goesAt !== undefined ? t('将于 {time} 自动继续。', { time: clock(goesAt) }) : turn.until !== undefined ? t('模型服务给出的恢复时间：{time}。', { time: clock(turn.until) }) : turn.since !== undefined ? sinceWords(turn.failure, clock(turn.since)) : null}
+        {gap}
         {steps > 0 ? t('已完成的 {n} 步保留，可从中断处继续。', { n: steps }) : null}
+        {gap}
         {turn.changed.length === 0 && !record ? t('本轮未修改文件。') : null}
+        {gap}
         {goal === undefined ? null : goal.resumeAt === undefined ? t('{said}。', { said: goalEndWords(goal).said }) : t('目标等待模型服务，{time} 重试。', { time: clock(goal.resumeAt) })}
       </p>
       {turn.error === undefined ? null : <Raw text={turn.error} name={`${session}:${turn.started}`} />}

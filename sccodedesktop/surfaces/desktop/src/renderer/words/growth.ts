@@ -65,7 +65,7 @@ export const words: Readonly<Record<string, string>> = {
   '纠正|count': 'Corrected',
   '合计|count': 'Total',
   '比例': 'Share',
-  '（与上一轮算同一次）': '(counted with the turn above)',
+  '（与上一轮算同一次）': ' (counted with the turn above)',
   '参与比较的轮': 'Turns compared',
   '参与比较的 {n} 轮': '{n} {n|turn|turns} compared',
   '新增': 'Added',

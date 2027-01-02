@@ -86,7 +86,7 @@ export const standsOf = (member: MemberView, asking: boolean): Stands =>
     ? { state: asking ? 'waiting' : member.inLine === true ? 'line' : 'running' }
     : { state: ENDED[member.ended ?? ''] ?? 'failed', ...(member.ended === 'cut' ? { left: 'limit' as const } : member.left === undefined ? {} : { left: member.left }) };
 /** The first line of a member's report, as `session/crew.ts` words it for the lead. */
-const REPORT = /^Member .+?: (\w+)(?: \((.*)\))?, (\d+) steps?\./;
+const REPORT = /^Member .+?: (\w+)(?: \((.*)\))?, ([\d,]+) steps?\./;
 
 /** What a member that was not waited for reported; `since`: it was given something else after that. */
 export interface Report {
@@ -124,7 +124,7 @@ export function branchOf(call: CallView, member: MemberView | undefined, asking:
   if (told !== null) {
     const said = text.slice(text.indexOf('\n\n') + 2).trim().split('\n')[0] ?? '';
     const words = text.includes('\n\n') ? said : (told[2] ?? '');
-    return { ...base, ...took, state: ENDED[told[1]!] ?? 'failed', ...leftIn(text, told[1]!), steps: Number(told[3]), ...(words === '' ? {} : { said: words }) };
+    return { ...base, ...took, state: ENDED[told[1]!] ?? 'failed', ...leftIn(text, told[1]!), steps: Number(told[3]!.replaceAll(',', '')), ...(words === '' ? {} : { said: words }) };
   }
   // Not waited for: it was given, and what came of it is told apart.
   if (result.ok) return { ...base, state: 'given' };

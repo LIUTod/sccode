@@ -13,7 +13,7 @@ import { Confirm } from '../floating.tsx';
 import { changeLine, endTrial, growth, setGoing, useGrowth } from '../growth.ts';
 import { Against, Numbers, Said, SeedChanges, Sides } from '../growthparts.tsx';
 import { beganWords, costWords, depthOf, endedWords, isHeading, linesOf, lineWords, marked, percentOf, plain, refusedWords } from '../growthwords.ts';
-import { t } from '../i18n.ts';
+import { sentences, t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { tokens } from '../meters.ts';
 import { showPlace, showWords } from '../saved.ts';
@@ -68,8 +68,7 @@ function Trial({ trial }: { readonly trial: TrialView }) {
         {trial.before === undefined || trial.after === undefined ? null : <Numbers before={trial.before} after={trial.after} names={[t('验证前'), t('验证中')]} />}
         <Against against={trial.against} />
         <p className="muted small">
-          {t('与验证前的 {of} 轮比较：返工平均每 10 轮多出 1 次以上则改回，否则保留。', { of: trial.of })}
-          {trial.tokens === undefined ? '' : costWords(trial.tokens)}
+          {sentences(t('与验证前的 {of} 轮比较：返工平均每 10 轮多出 1 次以上则改回，否则保留。', { of: trial.of }), trial.tokens !== undefined && costWords(trial.tokens))}
         </p>
       </details>
     </section>

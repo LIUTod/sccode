@@ -10,7 +10,7 @@ import { taskName } from '@sccode/session/titles';
 
 import { bench, type Schedules } from '../bench.ts';
 import { Waiting } from '../controls.tsx';
-import { t } from '../i18n.ts';
+import { sentences, t } from '../i18n.ts';
 import { Icon } from '../icons.tsx';
 import { FindField } from '../sections.tsx';
 import { useMinute } from '../still.ts';
@@ -141,7 +141,7 @@ export function TaskList({ on, parts, goals, lasts }: { readonly on: string; rea
           {word !== '' && needs.length + rest.length + others.length === 0 ? <p className="ext-none">{t('没有匹配的任务。')}</p> : null}
           {group('needs', t('需要处理'), needs)}
           {group('tasks', t('定时任务'), rest, parts.needs.length > 0 || problem !== undefined ? undefined : t('暂无定时任务。'))}
-          {group('goals', t('目标|tasks'), others, goals.length > 0 ? undefined : `${t('暂无未完成的目标。')}${t('在会话的输入框中输入 /goal 设定。')}`)}
+          {group('goals', t('目标|tasks'), others, goals.length > 0 ? undefined : sentences(t('暂无未完成的目标。'), t('在会话的输入框中输入 /goal 设定。')))}
         </div>
       )}
       {on === 'form' ? null : <Unsaved />}

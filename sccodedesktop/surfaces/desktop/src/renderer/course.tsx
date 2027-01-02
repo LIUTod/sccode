@@ -13,7 +13,7 @@ import { longWords, membersOf, step, stretch } from '@sccode/session/words';
 import { failedIn, failuresOf, SQUARES, squaresOf, stretchesOf, type Chapter, type Square, type Tone } from './course.ts';
 import { branchName, CrewTree, crewName, wordsOfCrew } from './crewtree.tsx';
 import { useReports } from './crewreports.ts';
-import { wordsOfEnded } from './endedrows.tsx';
+import { lineOfEnded, wordsOfEnded } from './endedrows.tsx';
 import { endedFrom, endedSince, notWaitedFor, type Ended } from './crewview.ts';
 import { drawnWords } from './drawnwords.ts';
 import { failedOf } from './endednews.ts';
@@ -267,7 +267,8 @@ export const Course = memo(function Course({ session, project, name, chapters, m
   const calls = useMemo(() => chapters.flatMap((one) => one.calls), [chapters]);
   const ended = useEnded(session, calls);
   const squares = useMemo(() => squaresOf(chapters, SQUARES, ended), [chapters, ended]);
-  const failures = failuresOf(chapters, ended) + chapters.reduce((sum, { news }) => sum + failedOf([...news.values()].flat()), 0);
+  const news = chapters.flatMap((one) => [...one.news.values()].flat());
+  const failures = failuresOf(chapters, ended) + failedOf(news);
   const members = membersOf(chapters.flatMap(({ crews }) => crews.flat()));
   const go = ({ chapter, call, tone }: Square): void => {
     const { key, crews } = chapters[chapter]!;
@@ -287,10 +288,16 @@ export const Course = memo(function Course({ session, project, name, chapters, m
         <div className={calls.length > TOLD ? 'course-over' : 'course-over few'}>
           <Squares project={project} squares={squares} go={go} />
           <span className="course-facts" id={facts}>
-            {calls.length <= TOLD ? <span className="stretch-did course-did">{did(calls, project)}</span> : members === 0 ? null : <span className="step-time">{t('{n} 个成员', { n: members })}</span>}
-            {failures === 0 ? null : <span className="step-word bad">{t('{n} 步失败', { n: failures })}</span>}
-            <Refused calls={calls} project={project} />
-            <span className="step-time">{t('{n} 步', { n: calls.length })}</span>
+            {calls.length === 0 ? (
+              <span className="stretch-did course-did only">{lineOfEnded(news)}</span>
+            ) : (
+              <>
+                {calls.length <= TOLD ? <span className="stretch-did course-did">{did(calls, project)}</span> : members === 0 ? null : <span className="step-time">{t('{n} 个成员', { n: members })}</span>}
+                {failures === 0 ? null : <span className="step-word bad">{t('{n} 步失败', { n: failures })}</span>}
+                <Refused calls={calls} project={project} />
+                <span className="step-time">{t('{n} 步', { n: calls.length })}</span>
+              </>
+            )}
             {ms === undefined || ms < TIMED_MS ? null : <span className="step-time">{time(ms)}</span>}
           </span>
         </div>

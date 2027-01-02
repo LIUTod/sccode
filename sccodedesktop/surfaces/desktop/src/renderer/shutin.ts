@@ -29,7 +29,7 @@ export function useShutIn(): boolean {
 
 /** What a tier does, as it is on this computer. */
 export function modeNote(mode: Mode, shutIn: boolean): string {
-  if (!shutIn && mode === 'ask') return t('项目内直接执行。以下操作前请求批准：推送或发布、更改远程内容、无法撤销、读写密钥文件、设置定时任务、访问 sccode 数据。本机的命令可写入项目外');
+  if (!shutIn && mode === 'ask') return t('项目内直接执行。以下操作前请求批准：推送或发布、更改远程内容、无法撤销、读写密钥文件、设置定时任务、运行写明 sccode 数据目录的命令。本机的命令可写入项目外');
   if (!shutIn && mode === 'careful') return t('读取直接执行；修改文件、运行命令、操作网页、读取密钥文件前请求批准。本机没有沙箱：只读命令也需批准');
   if (!shutIn && mode === 'read-only') return t('只读取文件，不做修改。本机没有沙箱：运行命令需要批准');
   return t(MODES[mode].note);

@@ -49,6 +49,12 @@ describe('a branch', () => {
     expect(branchOf(given, { ...ended, ended: 'failed', last: '401 Unauthorized', failure: 'key' }, false, false)).toMatchObject({ state: 'failed', said: '401 Unauthorized', failure: 'key' });
   });
 
+  it('of a thousand steps and more: read as any other', () => {
+    const text = 'Member api: done, 1,204 steps.\n\nAll of it is moved.';
+    expect(branchOf({ ...given, result: { ok: true, ms: 1, text } }, undefined, false, false)).toMatchObject({ state: 'done', steps: 1204 });
+    expect(answerIn(text)).toBe('All of it is moved.');
+  });
+
   it('ended with something left undone: as the member says it, and afterwards from the report', () => {
     const ended: MemberView = { ...api, working: false, ended: 'done', over: '2026-12-23T08:01:30Z' };
     expect(branchOf(given, { ...ended, left: 'named' }, false, false)).toMatchObject({ state: 'done', left: 'named' });

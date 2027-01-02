@@ -821,3 +821,60 @@ describe('a turn that gave members their tasks', () => {
     });
   });
 });
+
+describe('a turn that is over', () => {
+  const built = (id: string): object => ({ kind: 'said', who: 'app', text: `Background job ${id} ended with exit code 0 after 12 s: pnpm build\nIts output (9 bytes) is in /home/ann/${id}.txt.\nIt ended with:\nall done` });
+  const names = (of: PageElement): readonly (string | null)[] => of.querySelectorAll('[data-entry]').map((row) => row.getAttribute('data-entry'));
+
+  it('with what ended in the background meanwhile: that is told once it is over too, whatever else was done', async () => {
+    const thought = { kind: 'said', who: 'agent', parts: [{ type: 'think', text: 'Which of them?', opaque: 'o' }, { type: 'text', text: '' }] };
+    const place = await beside('meanwhile', {});
+    const give = (running: boolean | undefined, ...some: readonly object[]): Promise<void> =>
+      act(async () => {
+        if (running === true) port.give({ session: 'meanwhile', notice: 'turn', running });
+        facts(...some).forEach((one) => void port.give({ session: 'meanwhile', notice: 'fact', line: one }));
+        if (running === false) port.give({ session: 'meanwhile', notice: 'turn', running });
+      });
+    await give(true, ...begins(1), { kind: 'model', in: 1, out: 1, finish: 'calls' }, thought, built('c0.1'));
+    await settled();
+    await give(false, ...says('answer 1'), ends(1));
+    await settled();
+    expect(place.textContent).toContain('answer 1');
+    expect(place.textContent).toContain('后台命令已结束 pnpm build');
+    expect(place.textContent).not.toContain('0 步');
+    page.root.removeChild(place);
+  });
+
+  it('has names of its own for its rows, also for what ended at the same line of the record it was forked from', async () => {
+    const record = (): object[] => [...begins(1), built('c0.1'), ...does('a', 'b'), ...says('answer 1'), ends(1)];
+    line = -1;
+    const before = facts({ kind: 'session', project: '/work' }, ...record());
+    const place = await beside('forked', { carried: [{ session: 'z', title: 'Before', turn: 1, lines: before }] }, ...record(), ...begins(2), ...says('answer 2'), ends(2));
+    const its = names(place);
+    page.root.removeChild(place);
+    expect(its.filter((name, at) => its.indexOf(name) !== at)).toEqual([]);
+  });
+
+  it('that went on with what it had begun in the background counts both together, however its record came', async () => {
+    const used = { kind: 'model', in: 4000, out: 500, finish: 'end' };
+    const record = [...begins(1), used, ...does('a', 'b'), ...says('It builds.'), ends(1), { kind: 'turn-start', n: 2, after: 1, by: 'app' }, built('c0.1'), used, ...does('c', 'd'), ...says('answer 2'), ends(2), ...begins(3), ...says('answer 3'), ends(3)];
+    const first = await beside('built-whole', {}, ...record);
+    const whole = first.textContent;
+    page.root.removeChild(first);
+    const { openInParts } = await import('./opening.ts');
+    // What `beside` makes of them: the same facts, read before it opens them.
+    const [{ createRoot }, { actions }, { Conversation }] = [await import('react-dom/client'), await import('./store.ts'), await import('./conversation.tsx')];
+    line = -1;
+    const lines = facts({ kind: 'session', project: '/work' }, ...record);
+    await openInParts('built-parts', async (request) => ({ id: 1, ok: true, ...('part' in request ? { part: lines, more: false } : 'inParts' in request ? { glance: { project: '/work', lines: [] } } : { session: 'built-parts', lines: [], had: lines.length }) }) as never, () => true, async () => undefined);
+    const opened = actions.open('built-parts');
+    await answers(port, { said: { open: { session: 'built-parts', lines, running: false, mode: 'careful', model: 'main (m)', window: 1000 } } });
+    await opened;
+    const place = document.createElement('div') as unknown as PageElement;
+    page.root.appendChild(place);
+    await act(async () => createRoot(place as never).render(createElement(Conversation, { id: 'built-parts' })));
+    await settled();
+    page.root.removeChild(place);
+    expect(place.textContent).toBe(whole);
+  });
+});

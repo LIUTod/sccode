@@ -101,7 +101,7 @@ function Tidied({ view }: { readonly view: NotesView }) {
           ))}
         </Part>
       )}
-      <p className="part-foot">{t('整理只合并、移动或裁剪自动记录的笔记，不改写内容；手动添加的不变。')}</p>
+      <p className="part-foot">{t('整理只合并、移动或裁剪笔记，不改写内容；手动添加的不合并、不裁剪。')}</p>
     </div>
   );
 }

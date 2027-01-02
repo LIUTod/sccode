@@ -28,20 +28,13 @@ export function grownLine(message: string): string {
   if ((found = match(/^changes made in turn (\d+) of session \S+$/)) !== null) return t('第 {n} 轮中 Agent 修改了技能', { n: found[1]! });
   if ((found = match(/^changes found during turn (\d+) of session \S+$/)) !== null) return t('第 {n} 轮期间技能或笔记有修改', { n: found[1]! });
   if ((found = match(/^changes found before turn (\d+) of session \S+$/)) !== null) return t('第 {n} 轮前的手动修改', { n: found[1]! });
-  if (first === 'changes found before installing a skill') return t('手动修改');
-  if (first === 'changes found before the person changed a skill') return t('手动修改');
-  if (first === 'changes found before a skill was put back') return t('手动修改');
+  // Of whatever sccode was about to do.
+  if (first.startsWith('changes found before ')) return t('手动修改');
   if ((found = match(/^the person put back the skill (.*)$/)) !== null) return t('恢复技能 {name}', { name: found[1]! });
   if ((found = match(/^the skill (.+?) is back as it was before: /)) !== null) return t('技能 {name} 已恢复到之前的版本', { name: found[1]! });
   if ((found = match(/^the person installed the skill (.*?) \(from (.*)\)$/)) !== null) return t('安装技能 {name}（来自 {where}）', { name: found[1]!, where: found[2]! });
   if ((found = match(/^the person removed the skill (.*)$/)) !== null) return t('移除技能 {name}', { name: found[1]! });
   if ((found = match(/^the person turned (on|off) the skill (.*)$/)) !== null) return found[1] === 'on' ? t('恢复技能 {name}', { name: found[2]! }) : t('裁剪技能 {name}', { name: found[2]! });
-  if (first === 'changes found before taking one back') return t('手动修改');
-  if (first === 'changes found before a seed trial') return t('手动修改');
-  if (first === 'changes found before a seed trial ended') return t('手动修改');
-  if (first === 'changes found before the notes were tidied') return t('手动修改');
-  if (first === 'changes found before the person changed a note' || first === 'changes found before a note was taken out' || first === 'changes found before a note was let go') return t('手动修改');
-  if (first === 'changes found before notes and skills were brought in') return t('手动修改');
   if (first === 'changes found at the first look') return t('sccode 启动前已有的修改');
   if ((found = match(/^notes went along with their project: (.*) to (.*)$/)) !== null) return found[1] === found[2] ? t('项目 {name} 的文件夹已移动，笔记随之移动', { name: found[2]! }) : t('项目 {from} 重命名为 {to}，笔记随之移动', { from: found[1]!, to: found[2]! });
   if (first === 'the seed explains itself in the words of this version') return t('行为准则开头的说明文字已更新');

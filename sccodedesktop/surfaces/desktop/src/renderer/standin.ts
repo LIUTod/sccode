@@ -5,7 +5,6 @@
 
 import { FAILURES } from './failures.ts';
 import { t } from './i18n.ts';
-import { tokens } from './meters.ts';
 import { scanned } from './scanned.ts';
 import type { Line } from './store.ts';
 import { modelName } from './switches.ts';
@@ -30,7 +29,7 @@ const FAILED: ReadonlySet<string | undefined> = new Set(['other', 'unavailable',
 
 export function standInWords({ standIn, noStandIn, finish }: ModelLine, titled: (name: string) => string = (name) => name): string {
   // Not asked, or taken back again: that is all there is to say.
-  if (noStandIn !== undefined) return t('对话过长，备用模型 {by} 无法使用', { by: titled(modelName(noStandIn.by)), window: tokens(noStandIn.window), used: tokens(noStandIn.used) });
+  if (noStandIn !== undefined) return t('对话过长，备用模型 {by} 无法使用', { by: titled(modelName(noStandIn.by)) });
   if (standIn === undefined) return '';
   const said = { of: titled(modelName(standIn.of)), by: titled(modelName(standIn.by)), why: t(FAILURES[standIn.why ?? 'other'].title) };
   return FAILED.has(finish) ? t('{of} 无法使用（{why}），备用模型 {by} 也未能回复', said) : t('{of} 无法使用（{why}），本轮由备用模型 {by} 继续', said);

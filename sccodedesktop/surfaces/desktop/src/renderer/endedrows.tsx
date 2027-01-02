@@ -23,6 +23,12 @@ import { getState } from './store.ts';
 const wordOf = ({ how, code, late, ms, steps }: EndedNews): string | undefined =>
   late === true && ms !== undefined ? t('超时（{n} 秒）', { n: Math.round(ms / 1000) }) : code !== undefined ? t('退出码 {code}', { code }) : how === 'unknown' ? t('结果不明') : steps !== undefined && steps > 0 ? t('{n} 步', { n: steps }) : undefined;
 
+/** What several of a kind are told as together. */
+const severalOf = (news: readonly EndedNews[]): string =>
+  news[0]!.kind === 'member' ? t('{n} 个成员已结束', { n: news.length }) : news.every(({ how }) => how === 'stopped') ? t('{n} 个后台命令已停止', { n: news.length }) : t('{n} 个后台命令已结束', { n: news.length });
+/** All of them in one line, for that of a turn with no step of its own. */
+export const lineOfEnded = (news: readonly EndedNews[]): string =>
+  togetherIn(news).map((some) => (some.length === 1 ? `${sayingOf(some[0]!)} ${some[0]!.name}` : [severalOf(some), ...(failedOf(some) === 0 ? [] : [t('{n} 个失败', { n: failedOf(some) })])].join(' · '))).join(' · ');
 /** What a row of them reads like, for finding. */
 export const wordsOfEnded = (news: readonly EndedNews[]): string => news.map((one) => [sayingOf(one), one.name].join('\n')).join('\n');
 
@@ -95,7 +101,7 @@ function Several({ session, news, standing }: { readonly session: string; readon
   const line = (
     <>
       <span className="step-what">
-        <span className="step-verb">{member ? t('{n} 个成员已结束', { n: news.length }) : news.every(({ how }) => how === 'stopped') ? t('{n} 个后台命令已停止', { n: news.length }) : t('{n} 个后台命令已结束', { n: news.length })}</span>
+        <span className="step-verb">{severalOf(news)}</span>
       </span>
       {failures === 0 ? null : <span className="step-word bad">{t('{n} 个失败', { n: failures })}</span>}
     </>

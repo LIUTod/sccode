@@ -78,7 +78,7 @@ export const words: Readonly<Record<string, string>> = {
   '裁剪 {n} 条': '{n} pruned',
   '裁剪|tidy': 'Pruned',
   '由「{note}」取代': 'replaced by “{note}”',
-  '整理只合并、移动或裁剪自动记录的笔记，不改写内容；手动添加的不变。': 'Cleanup only merges, moves or prunes notes recorded automatically and does not rewrite them; notes added manually stay as they are.',
+  '整理只合并、移动或裁剪笔记，不改写内容；手动添加的不合并、不裁剪。': 'Cleanup only merges, moves or prunes notes and does not rewrite them; notes added manually are neither merged nor pruned.',
 
   // What the last tidying did.
   '整理结果': 'Cleanup result',

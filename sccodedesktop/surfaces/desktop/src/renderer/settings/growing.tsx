@@ -134,7 +134,7 @@ export function Growing() {
       )}
       {there ? (
         <>
-          <Part name={t('Agent 笔记')} foot={t('使用本机或局域网的模型时，笔记不会发送到其他服务。')}>
+          <Part name={t('Agent 笔记')} foot={t('使用本机或局域网模型的会话，笔记由该模型记录；之后整理笔记，或其他会话用到笔记时，会发送到当时使用的模型。')}>
             <Keep />
             <LookBack />
           </Part>

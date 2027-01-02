@@ -50,7 +50,7 @@
 .course [data-step].arrived::before { content: ""; position: absolute; inset: 0 0 auto; height: var(--h-s); border-radius: var(--r-row); background: color-mix(in srgb, var(--accent-wash) calc(14% * var(--wash)), transparent); pointer-events: none; opacity: 0; animation: arrived 1400ms var(--ease-out); }
 @container app (max-width: 619px) {
   .course-over { flex-wrap: wrap; }
-  .course-facts > .course-did { display: none; }
+  .course-facts > .course-did:not(.only) { display: none; }
 }
 @media (forced-colors: active) {
   .course-cell::after { forced-color-adjust: none; }
