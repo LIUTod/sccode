@@ -2,6 +2,7 @@
 
 import type { Response, ScheduleView, SessionSummary } from '@sccode/session/protocol';
 import type { Goal } from '@sccode/session/goal';
+import { taskName } from '@sccode/session/titles';
 
 import { goalWaits, hoursLate, missedWhy, type Doings } from './benchrows.ts';
 import { endedWell, endWord } from './endwords.ts';
@@ -67,7 +68,7 @@ export interface GoalRow {
   readonly session: string;
   readonly dot: string;
   readonly text: string;
-  /** Its first line, cut short. */
+  /** What a task is called that was given no name (`session/titles.ts`). */
   readonly name: string;
   /** How it stands, in a word. */
   readonly state: string;
@@ -81,7 +82,6 @@ export interface GoalRow {
   readonly needs?: true;
   readonly act: 'pause' | 'resume';
 }
-const GOAL_NAME = 60;
 /** Goals not yet done, of sessions not put away: those at work first, each then by when it last moved. */
 export function goalRows(summaries: readonly SessionSummary[], doing: Doings): GoalRow[] {
   return summaries
@@ -92,14 +92,13 @@ export function goalRows(summaries: readonly SessionSummary[], doing: Doings): G
       const state = goal.state as Goal['state'];
       const why = goalWhy({ ...goal, state, budget: its?.budget ?? {}, from: 0 });
       const waits = state === 'paused' && goal.resumeAt !== undefined;
-      const [first = ''] = goal.text.trim().split('\n');
       const needs = !waits && goalWaits(goal);
       return [
         {
           session: summary.id,
           dot: state === 'active' ? 'running' : waits || needs ? 'hold' : 'unread',
           text: goal.text,
-          name: first.length > GOAL_NAME ? `${first.slice(0, GOAL_NAME - 1)}…` : first,
+          name: taskName({ task: goal.text }),
           state: t(GOAL_STATES[state] ?? ''),
           project: projectName(summary.project),
           ...(state === 'active' || why === undefined ? {} : { why }),

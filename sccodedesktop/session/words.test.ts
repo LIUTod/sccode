@@ -128,7 +128,9 @@ describe('a step through the library', () => {
     expect(step(call('browser.reload', { page: 1 }), project, 'en', true)).toEqual({ verb: 'Reloaded page 1', object: '' });
     expect(step(call('browser.eval', { js: '1', page: 1 }), project, 'en')).toEqual({ verb: 'Running a script on page 1', object: '' });
     expect(step(call('browser.pages', {}), project, 'en')).toEqual({ verb: 'Listing pages', object: '' });
-    expect(zh('schedule.add', { task: 'Check the dependencies.' })).toBe('设置定时任务 Check the dependencies.');
+    // By the name it has wherever it is listed.
+    expect(zh('schedule.add', { task: 'Check the dependencies. Then write down what changed since the last time.' })).toBe('设置定时任务 Check the dependencies');
+    expect(zh('schedule.add', { name: '依赖检查', task: '检查依赖，有新版本就列出来。' })).toBe('设置定时任务 依赖检查');
     expect(zh('todo', { items: [{ text: 'a', state: 'completed' }, { text: 'b', state: 'doing' }] })).toContain('1/2');
     expect(zh('jobs.stop', { id: 'j1' })).toBe('停止后台命令');
     expect(zh('mcp.files.read_file', {})).toBe('调用 MCP 服务 files · read_file');

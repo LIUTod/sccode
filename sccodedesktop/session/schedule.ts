@@ -231,7 +231,7 @@ export function scheduleHands(setup: ScheduleSetup): Hand[] {
             const run = runs.get(entry.id);
             const ran = run !== undefined ? ` · ${lastRan(run)}` : entry.last === undefined || entry.missed?.at === entry.last ? '' : ` · last ran ${localMinute(new Date(entry.last))}`;
             const missed = entry.missed === undefined ? '' : ` · did not run at ${localMinute(new Date(entry.missed.at))}: ${entry.missed.why}`;
-            return `${entry.id} · ${describeEvery(entry.every)} · ${entry.project} · ${entry.name === undefined ? '' : `${JSON.stringify(entry.name)}: `}${entry.task}${entry.paused === undefined ? '' : ' · paused'}${ran}${missed}`;
+            return `${entry.id} · ${describeEvery(entry.every)} · ${entry.project} · ${entry.name === undefined ? '' : `${JSON.stringify(entry.name)}: `}${entry.task}${entry.mode === undefined ? '' : ` · ${entry.mode}`}${entry.paused === undefined ? '' : ' · paused'}${ran}${missed}`;
           }),
         ].join('\n'),
       };

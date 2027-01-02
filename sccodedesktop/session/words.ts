@@ -8,6 +8,7 @@
 import { tellingLine } from '@sccode/hands/telling';
 
 import { plainly } from './plainly.ts';
+import { taskName } from './titles.ts';
 import { itemsOf } from './todo.ts';
 import type { CallView, TurnView } from './transcript.ts';
 
@@ -308,7 +309,7 @@ function objectOf(call: CallView, project: string): string {
       if (Array.isArray(args['files'])) return args['files'].map((file) => text(file).split(/[\\/]/).at(-1)).join(', ');
       return firstLine(text(args['text']) || text(args['key']) || (call.gate?.about ?? '') || text(args['selector']) || addressIn(text(args['url']), project));
     case 'schedule':
-      return firstLine(text(args['task']));
+      return taskName({ name: text(args['name']).trim() || undefined, task: text(args['task']) });
     case 'todo': {
       const items = itemsOf(args) ?? [];
       return items.length === 0 ? '' : `${String(items.filter((item) => item.state === 'done').length)}/${String(items.length)}`;

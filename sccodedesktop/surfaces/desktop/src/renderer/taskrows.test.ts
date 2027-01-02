@@ -86,4 +86,9 @@ describe('the goals, as tasks', () => {
       { session: 'e', dot: 'hold', text: '迁移', name: '迁移', state: '需要处理', project: 'shop', why: '旧版还要支持吗？', needs: true, act: 'resume' },
     ]);
   });
+
+  it('one that says much is called as a task is that was given no name', () => {
+    const text = '把结算页换成新的接口。旧接口留到月底，两边的金额要一致，改完跑一遍全部测试。';
+    expect(goalRows([one('a', { text, state: 'active' })], {})[0]).toMatchObject({ name: '把结算页换成新的接口', text });
+  });
 });

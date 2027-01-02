@@ -112,6 +112,25 @@ describe('a project’s folder', () => {
     }
   });
 
+  it('opened by a link to it: along when the folder is renamed, and when the link is', () => {
+    const { root, home, folder, note, notes } = world();
+    const [real, later, link, other] = [folder('real'), join(root, 'later'), join(root, 'link'), join(root, 'other')];
+    symlinkSync(real, link, 'junction');
+    knowFolder(home, link);
+    note(link, 'One.');
+    renameSync(real, later);
+    knowFolder(home, later);
+    expect(notes(later)).toContain('One.');
+    // By a link again, and that one renamed.
+    symlinkSync(later, other, 'junction');
+    knowFolder(home, other);
+    note(other, 'Two.');
+    renameSync(other, join(root, 'named'));
+    knowFolder(home, join(root, 'named'));
+    expect(notes(join(root, 'named'))).toContain('Two.');
+    expect(notes(later)).toContain('One.');
+  });
+
   it('another one: a new folder by the old name, a copy, a link to it, take nothing', () => {
     const { root, home, folder, note, notes } = world();
     const shop = folder('shop');

@@ -209,6 +209,12 @@ describe('changing one', () => {
     changeSchedule(home, id, { paused: true }, new Date());
     expect(await line()).toMatch(/ · paused · last ran 2026-12-17 09:00: failed: The repository refused\. \(session b\)$/);
   });
+
+  it('listed with whether its runs only read', async () => {
+    const { home, list, project } = hands('ask', true);
+    const { id } = nightly(home, project, { mode: 'read-only' });
+    expect((await list.run({}, context().ctx)).text).toBe(`${id} · every day at 03:00 · ${project} · Run the tests. · read-only`);
+  });
 });
 
 describe('the host runs them', () => {

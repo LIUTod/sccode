@@ -111,7 +111,13 @@ if (results.ended !== true) console.log(`  the window ended before the walk did,
 // The service starts once, and once more after the step that makes it fail: any other end is a fault of its own.
 const starts = log.match(/ started \(process \d+\)$/gm)?.length ?? 0;
 const meant = 1 + (results.steps.some((step) => step.name === 'term-fell') ? 1 : 0);
-if (starts !== meant) console.log(`  the service was started ${starts} times, not ${meant}: see ${join(home, 'derived')}`);
+if (starts !== meant) {
+  console.log(`  the service was started ${starts} times, not ${meant}: see ${join(home, 'derived')}`);
+  // How each of them ended, with what it said last: on another computer this is all there is to read.
+  const lines = log.trimEnd().split('\n');
+  const told = new Set(lines.flatMap((line, at) => (/ the service \(process \d+\) ended |could not be started/.test(line) ? Array.from({ length: 12 }, (_, back) => at - back) : [])));
+  for (const at of [...told].filter((one) => one >= 0).sort((a, b) => a - b)) console.log(`    ${lines[at].slice(0, 300)}`);
+}
 const good = bad.length === 0 && results.ended === true && starts === meant;
 /** One area in a start of its own; says whether it was well. */
 const alone = (area) => {

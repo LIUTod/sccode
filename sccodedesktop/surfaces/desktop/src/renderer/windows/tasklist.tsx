@@ -44,7 +44,7 @@ function offSince(paused: string, now: Date): string {
 function Unsaved() {
   const draft = drafts.use((now) => now.of['']);
   if (draft === undefined) return null;
-  const about = draft.task.trim().split('\n')[0]!;
+  const about = draft.name.trim() || taskName({ task: draft.task });
   return (
     <div className="ext-foot">
       <div className="task-draft at-foot" data-draft="">
