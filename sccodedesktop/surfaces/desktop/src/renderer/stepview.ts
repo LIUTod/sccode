@@ -201,7 +201,7 @@ export function wordOf(call: CallView, state: StepState): Word | undefined {
   const text = textOfResult(call.result);
   if (kind === 'run' || kind === 'python') {
     const { code, signal, timedOut, job, notRun } = printedOf(call);
-    if (job !== undefined) return { text: t('在后台运行') };
+    if (job !== undefined) return { text: t('已转入后台') };
     if (state === 'stopped') return { text: t('已停止') };
     if (notRun !== undefined) return { text: t('无法运行'), tone: 'bad' };
     if (timedOut !== undefined) return { text: t('超时（{n} 秒）', { n: timedOut }), tone: 'bad' };
@@ -250,7 +250,7 @@ export function endOf(call: BriefStep, state: StepState): string | undefined {
   if (state === 'refused') return t('未获批准');
   const kind = kindOfStep(call);
   const program = kind === 'run' || kind === 'python';
-  if (call.job === true) return t('在后台运行');
+  if (call.job === true) return t('已转入后台');
   if (state !== 'done' && !(state === 'failed' && program)) return wordOf(call, state)?.text;
   const { added = 0, removed = 0, lines, entries, found } = call.came ?? {};
   const changed = [...(added > 0 ? [`+${String(added)}`] : []), ...(removed > 0 ? [`−${String(removed)}`] : [])];

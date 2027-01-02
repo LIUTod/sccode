@@ -94,7 +94,7 @@ describe('steps as the hands leave them', () => {
     expect(printedOf(all[1]!)).toEqual({ output: '1 failed', code: 3 });
     expect(printedOf(all[2]!)).toEqual({ output: '', code: 1 });
     expect(printedOf(all[3]!)).toEqual({ output: 'started', timedOut: 1 });
-    expect([0, 1, 2, 3, 5].map(word)).toEqual([undefined, '退出码 3', '退出码 1', '超时（1 秒）', '在后台运行']);
+    expect([0, 1, 2, 3, 5].map(word)).toEqual([undefined, '退出码 3', '退出码 1', '超时（1 秒）', '已转入后台']);
     // Windows has no signals: Git's bash puts the number of the one it ended by (15) into its exit code.
     const windows = process.platform === 'win32';
     expect(printedOf(all[13]!)).toEqual({ output: '', ...(windows ? { code: 15 * 256 } : { signal: 'SIGTERM' }) });
@@ -141,7 +141,7 @@ describe('steps by their words', () => {
     };
     expect([end('edit', { came: { added: 27, removed: 11 } }, true, 4000), end('write', { came: { added: 8 } }), end('edit', {}, true, 4000)]).toEqual(['+27 −11', '+8', undefined]);
     expect([end('read', { came: { lines: 248 } }), end('read', { came: { entries: 12 } }), end('web.search', { came: { found: 0 } }), end('web.search', { came: { found: 7 } })]).toEqual(['248 行', '12 项', '没有结果', '7 条结果']);
-    expect([end('shell', {}, true, 39_200), end('shell', {}, true, 400), end('shell', {}), end('shell', { job: true }, true, 1500), end('mcp.docs.find', {}, true, 2100)]).toEqual(['39 秒', undefined, undefined, '在后台运行', '2.1 秒']);
+    expect([end('shell', {}, true, 39_200), end('shell', {}, true, 400), end('shell', {}), end('shell', { job: true }, true, 1500), end('mcp.docs.find', {}, true, 2100)]).toEqual(['39 秒', undefined, undefined, '已转入后台', '2.1 秒']);
     // One that failed: a command by its time, which says no more here; the others in the words their rows have.
     expect([end('shell', {}, false, 5000), end('edit', {}, false), end('mcp.docs.find', {}, false, 5000)]).toEqual(['5.0 秒', '未修改', '未完成']);
     expect([end('shell', { gate: { allow: false, by: 'person' } }, false), end('shell', { result: { ok: false, stopped: true } })]).toEqual(['未获批准', '已停止']);

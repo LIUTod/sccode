@@ -42,6 +42,7 @@ export const words: Readonly<Record<string, string>> = {
   未获批准: 'Not approved',
   已中断: 'Interrupted',
   在后台运行: 'Running in background',
+  已转入后台: 'Sent to background',
   '后台还有 {n} 个成员，结束后自动继续': '{n} {n|member|members} in the background; continues automatically when {n|it ends|they end}',
   '后台还有 {n} 条命令，结束后自动继续': '{n} {n|command|commands} in the background; continues automatically when {n|it ends|they end}',
   '后台还有 {n} 个成员、{m} 条命令，结束后自动继续': '{n} {n|member|members} and {m} {m|command|commands} in the background; continues automatically when they end',

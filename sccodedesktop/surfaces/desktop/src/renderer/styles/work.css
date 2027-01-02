@@ -277,7 +277,7 @@
 /* How a turn ended */
 /* 離它說的那個回答近，離下一句話遠 */
 .msg.ended { padding-bottom: 8px; font-size: 12px; color: var(--fg-3); user-select: none; }
-.foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; min-height: 20px; font-variant-numeric: tabular-nums; }
+.foot { container: foot / inline-size; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; min-height: 20px; font-variant-numeric: tabular-nums; }
 .foot-line { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .msg.note code { padding: 1px 4px; border-radius: var(--r-chip); background: var(--sunk); font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
 .foot-line > .ell { min-width: 0; max-width: 100%; }
@@ -290,6 +290,9 @@
 .line-acts button { display: inline-flex; align-items: center; gap: 4px; }
 .line-acts svg { width: 14px; height: 14px; flex: none; }
 @container app (max-width: 619px) { .line-acts span { display: none; } }
+/* 一行要放下「用时、几步」：地方窄了（旁邊開著小窗口），按鈕只留圖標 */
+@container foot (max-width: 559px) { .line-acts span { display: none; } }
+@container foot (max-width: 479px) { .foot .more > time { display: none; } }
 /* 本輪之後還在後台做的事：窄了就換行，圓點留在第一行 */
 .foot-behind { display: inline-flex; align-items: start; gap: 8px; }
 .foot-behind > .dot { flex: none; margin-top: 6px; width: 9px; height: 9px; border-width: 1.5px; }
