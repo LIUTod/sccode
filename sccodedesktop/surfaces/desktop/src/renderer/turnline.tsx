@@ -24,6 +24,7 @@ import { FAILURES, shortReason } from './failures.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { keep, useKept } from './kept.ts';
+import { Lit } from './lit.tsx';
 import { answeredIn, askedAt, lastCallsIn, meanwhileOf, SLOW_MS, TIMED_MS, type Meanwhile } from './meanwhile.ts';
 import { getPrefs } from './prefs.ts';
 import { Rolled, Rolls, shapeOf, useTurned } from './rolled.tsx';
@@ -313,12 +314,7 @@ function TurnHead({ session, project, handoff, readying, over, latest, running, 
             {press === undefined ? null : <Icon name="right" className="chev" />}
           </span>
           <span className={prints === undefined ? 'turn-words' : 'turn-words printing'} role={again === undefined ? undefined : 'status'}>
-            {words(false)}
-            {still ? null : (
-              <span className="turn-light" aria-hidden="true">
-                <span className="turn-lit">{words(true)}</span>
-              </span>
-            )}
+            <Lit still={still}>{words}</Lit>
           </span>
           {failures === 0 ? null : <span className="step-word bad">{t('{n} 步失败', { n: failures })}</span>}
           <Refused calls={calls} project={project} />
@@ -403,20 +399,20 @@ interface TurnLineProps extends LineProps {
   readonly onPress?: (() => void) | undefined;
 }
 
-export const TurnLine = memo(function TurnLine({ session, project, name, going, over, handoff, asking, work: { calls: all, thoughts }, speaks, latest: made, onPress }: TurnLineProps) {
+export const TurnLine = memo(function TurnLine({ session, project, name, going, over, handoff, asking, work: { calls: all, thoughts, news }, speaks, latest: made, onPress }: TurnLineProps) {
   const shared = useShared({ session, project, asking });
   const [kept, setOpen] = useKept(courseName(session, name), false);
   const thinks = useStore((state) => (state.sessions[session]?.liveThought ?? '') !== '');
   const calls = useMemo(() => all.map(seenAs), [all]);
   const latest = useMemo(() => made.map(seenAs), [made]);
-  const holds = calls.length > 0 || (!handoff && (thinks || thoughts.size > 0));
+  const holds = calls.length + news.size > 0 || (!handoff && (thinks || thoughts.size > 0));
   const open = onPress === undefined && holds && kept;
   const running = over !== undefined ? NO_CALLS : latest.filter((call) => call.result === undefined);
   const asks = running.filter((call) => call.tool === 'ask');
   const waits = new Set(running.filter((call) => call.tool === 'ask' || standsAt(call, shared) === 'waiting').map((call) => call.id));
   return (
     <TurnHead {...{ session, project, handoff, over, latest, running, calls, waits, asks, open }} readying={going} answers={shared.answers} press={onPress ?? (holds ? () => setOpen(!open) : undefined)}>
-      <Fold open={open}>{() => (calls.length === 0 ? <ThinkingBody session={session} before={thoughts.get('')?.text ?? ''} /> : <StepsNow name={courseName(session, name)} shared={shared} calls={calls} thoughts={thoughts} thinks={speaks} />)}</Fold>
+      <Fold open={open}>{() => (calls.length + news.size === 0 ? <ThinkingBody session={session} before={thoughts.get('')?.text ?? ''} /> : <StepsNow name={courseName(session, name)} shared={shared} calls={calls} thoughts={thoughts} news={news} thinks={speaks} />)}</Fold>
     </TurnHead>
   );
 });

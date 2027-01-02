@@ -8,6 +8,7 @@ import type { CallView } from '@sccode/session/transcript';
 import { kindOfStep } from '@sccode/session/words';
 
 import { branchOf, type Ended } from './crewview.ts';
+import type { EndedNews } from './endednews.ts';
 import { stateOf, type StepState } from './stepview.ts';
 import { joined, type Thinking } from './stretches.ts';
 
@@ -16,8 +17,10 @@ export type Part<B> =
   /** `on`: it goes on with the words before it (`pieces.ts`). */
   | { readonly kind: 'words'; readonly key: string; readonly text: string; readonly body: B; readonly on?: boolean; readonly at?: string | undefined }
   | { readonly kind: 'thought'; readonly key: string; readonly body: B; readonly thinking: Thinking }
-  | { readonly kind: 'steps'; readonly key: string; readonly calls: readonly CallView[]; readonly thoughts: ReadonlyMap<string, Thinking> }
-  | { readonly kind: 'crew'; readonly key: string; readonly calls: readonly CallView[] };
+  | { readonly kind: 'steps'; readonly key: string; readonly calls: readonly CallView[]; readonly thoughts: ReadonlyMap<string, Thinking>; readonly news?: ReadonlyMap<string, readonly EndedNews[]> }
+  | { readonly kind: 'crew'; readonly key: string; readonly calls: readonly CallView[] }
+  /** What ended in the background meanwhile. */
+  | { readonly kind: 'news'; readonly key: string; readonly news: readonly EndedNews[] };
 
 export interface Chapter<B> {
   readonly key: string;
@@ -30,6 +33,8 @@ export interface Chapter<B> {
   readonly crews: readonly (readonly CallView[])[];
   /** What was thought before each step (`stretches.ts`). */
   readonly thoughts: ReadonlyMap<string, Thinking>;
+  /** What ended in the background before each step; under `''`, after the last. */
+  readonly news: ReadonlyMap<string, readonly EndedNews[]>;
   /** How long its steps took, from its words to the end of the last; undefined where the record does not say. */
   readonly ms?: number;
 }
@@ -55,13 +60,14 @@ export function chaptersOf<B>(parts: readonly Part<B>[], until?: string): Chapte
     readonly calls: CallView[];
     readonly crews: (readonly CallView[])[];
     readonly thoughts: Map<string, Thinking>;
+    readonly news: Map<string, readonly EndedNews[]>;
     readonly at?: string | undefined;
   }
   const open: Open[] = [];
   /** Thought with nothing after it yet: it is of what comes next, a row before words, or of the step it led to. */
   let ahead: { readonly key: string; readonly rows: B[]; thinking: Thinking } | undefined;
   const begin = (key: string, at?: string): Open => {
-    const next: Open = { key: ahead?.key ?? key, text: '', rows: ahead?.rows ?? [], calls: [], crews: [], thoughts: new Map(), at };
+    const next: Open = { key: ahead?.key ?? key, text: '', rows: ahead?.rows ?? [], calls: [], crews: [], thoughts: new Map(), news: new Map(), at };
     ahead = undefined;
     open.push(next);
     return next;
@@ -72,6 +78,11 @@ export function chaptersOf<B>(parts: readonly Part<B>[], until?: string): Chapte
       continue;
     }
     const last = open.at(-1);
+    if (part.kind === 'news') {
+      const its = last ?? begin(part.key);
+      its.news.set('', [...(its.news.get('') ?? []), ...part.news]);
+      continue;
+    }
     if (part.kind === 'words') {
       const its = part.on === true && last !== undefined ? last : begin(part.key, part.at);
       its.text += part.text;
@@ -86,9 +97,15 @@ export function chaptersOf<B>(parts: readonly Part<B>[], until?: string): Chapte
     its.thoughts.delete('');
     its.calls.push(...part.calls);
     if (part.kind === 'crew') its.crews.push(part.calls);
-    else for (const [before, one] of part.thoughts) its.thoughts.set(before, one);
+    else {
+      for (const [before, one] of part.thoughts) its.thoughts.set(before, one);
+      for (const [before, some] of part.news ?? []) its.news.set(before, some);
+    }
     const [first] = part.calls;
     if (first === undefined) continue;
+    const told = its.news.get('');
+    its.news.delete('');
+    if (told !== undefined) its.news.set(first.id, told);
     const own = its.thoughts.get(first.id);
     const all = [...led, ...(own === undefined ? [] : [own])];
     if (all.length > 0) its.thoughts.set(first.id, all.reduce((before, one) => joined(before, one)));
@@ -104,35 +121,41 @@ export function chaptersOf<B>(parts: readonly Part<B>[], until?: string): Chapte
 }
 
 /** Steps of a chapter as they are drawn when it is open: members given tasks together are one tree (`crewtree.tsx`), the steps between them a row each. */
-export interface Stretch extends Pick<Chapter<unknown>, 'calls' | 'thoughts'> {
+export interface Stretch extends Pick<Chapter<unknown>, 'calls' | 'thoughts' | 'news'> {
   readonly crew: boolean;
 }
-const NOTHING: ReadonlyMap<string, Thinking> = new Map();
-export function stretchesOf({ calls, crews, thoughts }: Pick<Chapter<unknown>, 'calls' | 'crews' | 'thoughts'>): readonly Stretch[] {
-  if (crews.length === 0) return calls.length === 0 ? [] : [{ calls, thoughts, crew: false }];
+const NOTHING: ReadonlyMap<string, never> = new Map<string, never>();
+export function stretchesOf({ calls, crews, thoughts, news = NOTHING }: Pick<Chapter<unknown>, 'calls' | 'crews' | 'thoughts'> & Partial<Pick<Chapter<unknown>, 'news'>>): readonly Stretch[] {
+  if (crews.length === 0) return calls.length + news.size === 0 ? [] : [{ calls, thoughts, news, crew: false }];
   const found: Stretch[] = [];
   let run: CallView[] = [];
   let its = new Map<string, Thinking>();
+  let told = new Map<string, readonly EndedNews[]>();
   const end = (): void => {
-    if (run.length + its.size > 0) found.push({ calls: run, thoughts: its, crew: false });
+    if (run.length + its.size + told.size > 0) found.push({ calls: run, thoughts: its, news: told, crew: false });
     run = [];
     its = new Map();
+    told = new Map();
   };
   for (let at = 0; at < calls.length; at += 1) {
     const call = calls[at]!;
     const crew = crews.find(([first]) => first === call);
     const thinking = thoughts.get(call.id);
     if (thinking !== undefined) its.set(crew === undefined ? call.id : '', thinking);
+    const before = news.get(call.id);
+    if (before !== undefined) told.set(crew === undefined ? call.id : '', before);
     if (crew === undefined) {
       run.push(call);
       continue;
     }
     end();
-    found.push({ calls: crew, thoughts: NOTHING, crew: true });
+    found.push({ calls: crew, thoughts: NOTHING, news: NOTHING, crew: true });
     at += crew.length - 1;
   }
   const last = thoughts.get('');
   if (last !== undefined) its.set('', last);
+  const after = news.get('');
+  if (after !== undefined) told.set('', after);
   end();
   return found;
 }
@@ -203,7 +226,7 @@ export function lastWords(rows: readonly { readonly part?: Part<unknown> | undef
   let last = more ? rows.length : rows.findLastIndex((row) => row.part?.kind === 'words');
   for (let at = last - 1; at >= 0; at -= 1) {
     const part = rows[at]!.part;
-    if (part === undefined || ('calls' in part && !part.calls.every(({ tool }) => tool === 'remember'))) break;
+    if (part === undefined || part.kind === 'news' || ('calls' in part && !part.calls.every(({ tool }) => tool === 'remember'))) break;
     if (part.kind === 'words') last = at;
   }
   return last;

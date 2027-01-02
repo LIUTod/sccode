@@ -215,7 +215,7 @@ describe('the head of all of them', () => {
   const edited = card('b', doing([{ ...step('1', 'edit', { path: '/work/app/src/export/json.ts' }, true), began: at(9), ms: 1200 }]));
 
   it('the step that began last, wherever that was: a file by its name, with its folder where all of it is said', () => {
-    expect(headOf([reading], [])).toEqual({ kind: 'busy', id: 'a 2', session: 'a', words: 'A · 运行 npm test', whole: 'A · 运行 npm test', lasted: { since: at(3) } });
+    expect(headOf([reading], [])).toEqual({ kind: 'busy', id: 'a 2', session: 'a', words: 'A · 运行测试 npm test', whole: 'A · 运行测试 npm test', lasted: { since: at(3) } });
     expect(headOf([reading, edited], [])).toEqual({ kind: 'busy', id: 'b 1', session: 'b', words: 'B · 修改 json.ts', whole: 'B · 修改 src/export/json.ts', lasted: { took: '1.2 秒' } });
     expect(headOf([edited, reading], [])?.session).toBe('b');
   });
@@ -225,7 +225,7 @@ describe('the head of all of them', () => {
     const behind = card('d', { jobs: 1, behind: { command: 'node sync.mjs --watch', began: at(60) } });
     const later = card('e', { resumeAt: at(90) });
     expect(headOf([behind, reading], [])?.session).toBe('a');
-    expect(headOf([later, behind], [])).toMatchObject({ session: 'd', words: 'D · 运行 node sync.mjs --watch', lasted: { since: at(60) } });
+    expect(headOf([later, behind], [])).toMatchObject({ session: 'd', words: 'D · 运行脚本 node sync.mjs --watch', lasted: { since: at(60) } });
     expect(headOf([later], [])).toMatchObject({ session: 'e', words: 'E · 等待中' });
     expect(headOf([behind, card('f', doing([]))], [])).toMatchObject({ session: 'f', words: 'F · 正在生成回复' });
   });

@@ -8,6 +8,7 @@ import type { Item, TurnView } from '@sccode/session/transcript';
 
 import { appWords } from './appwords.ts';
 import { readComments } from './comments.ts';
+import { endedIn, sayingOf } from './endednews.ts';
 import { t } from './i18n.ts';
 import { splitQuotes } from './inputs.ts';
 import { elementSaid, sentWith } from './pointing.ts';
@@ -41,7 +42,8 @@ export function askedOf(turn: Pick<TurnView, 'items' | 'again'>): string {
   const words = began.find((item) => item.who === 'person' || item.who === 'lead');
   if (words !== undefined) return saidIn(words).slice(0, MOST);
   for (const item of began) {
-    const line = appWords(textOf(item));
+    const ended = endedIn(textOf(item), item.line);
+    const line = typeof ended === 'object' ? `${sayingOf(ended)} · ${ended.name}` : appWords(textOf(item));
     if (line !== undefined) return inLine(line).slice(0, MOST);
   }
   return turn.again === undefined ? '' : t('重试第 {n} 轮', { n: turn.again });

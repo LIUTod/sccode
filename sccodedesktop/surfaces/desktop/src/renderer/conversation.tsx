@@ -11,6 +11,8 @@ import { handoffFrom, transcript, type CallView, type Item, type TurnView } from
 import { step } from '@sccode/session/words';
 
 import { appWords, goalBegun } from './appwords.ts';
+import { EndedRows, wordsOfEnded } from './endedrows.tsx';
+import type { EndedNews } from './endednews.ts';
 import { Asked, askedText } from './asked.tsx';
 import { Came } from './came.ts';
 import { turnsThatChanged, type TurnThatChanged } from './changed.ts';
@@ -21,7 +23,7 @@ import { readComments } from './comments.ts';
 import { chaptersOf, folded, lastWords, tookIn, type Part as CoursePart } from './course.ts';
 import { Course, courseName, openCourse, wordsOfCourse } from './course.tsx';
 import { Found } from './earlier.tsx';
-import { CopyWords, FailureCard, Foot } from './ending.tsx';
+import { CopyWords, FailureCard, Foot, NOTHING_YET, tookWith, type Took } from './ending.tsx';
 import { endedWell } from './endwords.ts';
 import { UsedLimbs } from './evolving.tsx';
 import { sizeOf } from './filechange.tsx';
@@ -64,9 +66,11 @@ import { MEASURED, Spine } from './spine.tsx';
 import { ofTurn, transcriptOf, turnsNow } from './steady.ts';
 import { Steps, workWords } from './steps.tsx';
 import { useModelTitle } from './modeltitle.ts';
+import { Wave } from './controls.tsx';
+import { useSeconds } from './still.ts';
 import { actions, getState, modelIn, onEnd, subscribe, useStore, waitsForYes, type Line, type SessionState } from './store.ts';
-import { seenAs } from './stepview.ts';
-import { joined, runAt, stepsTold, workOf, type Piece, type Thinking, type Work } from './stretches.ts';
+import { goneOn as goneOnFor, seenAs } from './stepview.ts';
+import { joined, newsAt, runAt, stepsTold, wokenBy, workOf, type Piece, type Thinking, type Work } from './stretches.ts';
 import { firstShown, keysOf, nextShown, visibleText } from './stream.ts';
 import { standInsIn, standInWords, type StandInLine } from './standin.ts';
 import { switchAhead, switchesIn, type Switch } from './switches.ts';
@@ -332,11 +336,17 @@ interface Around {
   readonly speaks: boolean;
   /** Of its members given tasks together, those that keep their place, by the first call of each: they were not waited for, and work, or did until a moment ago, or nothing came after yet. */
   readonly on: string;
+  /** What ended in the background began the next turn, which goes on with this one: how it ended is said under that. */
+  readonly goneOn: boolean;
+  /** What the turns took that it goes on with so. */
+  readonly before: Took;
 }
 /** The line of a turn that is over: `ends`, as it was for as long as the last words come out; `stays`, with what was done, until the next begins. */
 type Stands = 'ends' | 'stays';
 /** Where the line of a turn stands among its rows, from the one it begins with on: right under the person's words, the last of them, and over all the agent says to them, from the moment they are sent and once it is over. */
-const underWords = (rows: readonly Entry[], from = 0): number => Math.max(from, rows.findLastIndex((row) => row.kind === 'person') + 1);
+const underWords = (rows: readonly Entry[], from = 0): number => Math.max(from, rows.findLastIndex((row) => row.kind === 'person' || row.kind === ENDED_FIRST) + 1);
+/** Of the row of what ended in the background and so began the turn, or came with the words that did. */
+const ENDED_FIRST = 'work ended-first';
 
 /** What was made of a turn, kept while neither it nor what it depends on changed. `given`: `around` as one string, made once for all the turns it is around. */
 const made = new WeakMap<TurnView, { readonly of: string; readonly entries: readonly Entry[] }>();
@@ -431,7 +441,7 @@ function asidesOf({ lines, id: session, project, model, running }: Shown): Reado
 }
 
 /** `changed`: what it changed, by the record; nothing for a turn carried from another session. `asides`: what is said of the model since it began. */
-function turnEntries(turn: TurnView, { session, project, prefix, still, member, last, stands, speaks, on }: Around, changed: TurnThatChanged | undefined, asides: readonly Aside[]): Entry[] {
+function turnEntries(turn: TurnView, { session, project, prefix, still, member, last, stands, speaks, on, goneOn, before }: Around, changed: TurnThatChanged | undefined, asides: readonly Aside[]): Entry[] {
   const entries: Entry[] = [];
   const note = (key: string, body: ReactNode, find?: Entry['find']): void => void entries.push({ key, kind: 'note', said: false, guess: NOTE_HEIGHT, body, find });
   const live = turn.state === 'running';
@@ -446,7 +456,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
   /** Its steps and what was thought are in its line, not in rows. */
   const lined = live || stands !== undefined;
   /** One step alone is a line of its own, with all that was thought. */
-  const alone = work.calls.length === 1;
+  const alone = work.calls.length === 1 && work.news.size === 0;
   const steps = (key: string, { calls, thoughts }: Pick<Extract<Piece, { kind: 'steps' }>, 'calls' | 'thoughts'>): Entry => ({
     key,
     kind: 'work',
@@ -488,13 +498,31 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
     }
   };
   // The answer the turn ends with, under its line.
-  const ending = prefix === '' && !live && turn.state !== 'failed' ? endsWith(turn.items) : undefined;
+  const ending = prefix === '' && !live && turn.state !== 'failed' && !goneOn ? endsWith(turn.items) : undefined;
   /** All that was thought, or the one step with it, as a row. */
   const brief = ({ calls, thoughts }: Work): Entry => (calls.length === 0 ? thoughtRow(thoughts.get('')!) : steps(calls[0]!.id, { calls, thoughts }));
+  /** What ended in the background and was told at one place is one row: over the turn's line where it came first, else of it. */
+  const told = (news: readonly EndedNews[], first: boolean): void => {
+    const [key, body] = [news[0]!.key, <EndedRows session={session} news={news} standing />];
+    const find = (): string => wordsOfEnded(news);
+    if (first) entries.push({ key, kind: ENDED_FIRST, said: false, guess: LINE_HEIGHT, find, body });
+    else entries.push({ key, kind: lined ? PASSED : 'work', said: false, guess: lined ? 0 : LINE_HEIGHT, find, body: lined ? null : body, part: { kind: 'news', key, news } });
+  };
   let drawn = -1;
   for (const [at, item] of turn.items.entries()) {
     if (at <= drawn) continue;
     sayUntil(item.line);
+    const ended = newsAt(turn.items, at);
+    if (ended !== undefined) {
+      const news: EndedNews[] = [];
+      for (let to = at, one: ReturnType<typeof newsAt> = ended; one !== undefined; one = newsAt(turn.items, (to += 1))) {
+        if (one.ended !== 'quiet') news.push(one.ended);
+        drawn = to;
+        if (to + 1 >= turn.items.length) break;
+      }
+      if (news.length > 0) told(news, ended.first);
+      continue;
+    }
     const run = runAt(turn.items, keys, at, parted, live);
     if (run !== undefined) {
       drawn = run.to;
@@ -550,7 +578,7 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
     const [key, first] = [lineName(turn.n), work.calls[0]];
     const ms = turn.ended === undefined ? undefined : Date.parse(turn.ended) - Date.parse(turn.started);
     if (alone || (first === undefined && work.thoughts.has(''))) entries.splice(underWords(entries), 0, { ...brief(work), key });
-    else if (first !== undefined) entries.splice(underWords(entries), 0, { key, kind: 'work course-row', said: false, guess: LINE_HEIGHT, find: () => workWords(work.calls, project), body: <Course session={session} project={project} name={key} chapters={chaptersOf([{ kind: 'steps', key, ...work }])} ms={ms} /> });
+    else if (first !== undefined || work.news.size > 0) entries.splice(underWords(entries), 0, { key, kind: 'work course-row', said: false, guess: LINE_HEIGHT, find: () => workWords(work.calls, project), body: <Course session={session} project={project} name={key} chapters={chaptersOf([{ kind: 'steps', key, ...work }])} ms={ms} /> });
   }
   const shown = pagesShown(turn.items);
   if (changed?.over === true || shown.length > 0) {
@@ -563,10 +591,14 @@ function turnEntries(turn: TurnView, { session, project, prefix, still, member, 
     });
   }
   const end = `end${String(turn.n)}`;
+  if (goneOn) {
+    sayUntil(Infinity);
+    return entries;
+  }
   if (turn.state === 'failed') entries.push({ key: end, kind: 'ended', said: false, guess: last ? 130 : NOTE_HEIGHT, find: () => turn.error ?? '', body: <FailureCard turn={turn} last={last && !still} /> });
   // A turn of its own that only set the working memory aside says so already.
   // Nothing was asked of the model (the program only noted something, as when a side question became a session): no end to say.
-  else if (turn.state !== 'done' || turn.items.some((item) => item.kind !== 'handoff' && !(item.kind === 'words' && item.who === 'app'))) entries.push({ key: end, kind: 'ended', said: false, guess: NOTE_HEIGHT, body: <Foot turn={turn} last={last && !still} said={whole} answer={ending === undefined ? undefined : { text: ending.text, turn: turn.n, session, aside: !member }} /> });
+  else if (turn.state !== 'done' || turn.items.some((item) => item.kind !== 'handoff' && !(item.kind === 'words' && item.who === 'app'))) entries.push({ key: end, kind: 'ended', said: false, guess: NOTE_HEIGHT, body: <Foot turn={turn} last={last && !still} said={whole} before={before} answer={ending === undefined ? undefined : { text: ending.text, turn: turn.n, session, aside: !member }} /> });
   sayUntil(Infinity);
   return entries;
 }
@@ -586,6 +618,7 @@ const CREW_ON = 'work crew-on';
 /** What is noted of a step stands under the line its step is folded into, and so do members that go on. */
 const beside = ({ kind }: Entry): boolean => kind.startsWith('note') || kind === CREW_ON;
 const stepsIn = (parts: readonly CoursePart<ReactNode>[]): number => parts.reduce((sum, part) => sum + ('calls' in part ? part.calls.length : 0), 0);
+const tellsIn = (parts: readonly CoursePart<ReactNode>[]): boolean => parts.some(({ kind }) => kind === 'news');
 
 /** The rows of a turn that is over, with the way to its last words as one line. `whole`: that line says all its steps and all its time. */
 function withCourses(turn: TurnView, rows: readonly Entry[], { session, project, brief }: { readonly session: string; readonly project: string; readonly brief: (work: Work) => Entry }): { readonly entries: readonly Entry[]; readonly whole: boolean } {
@@ -599,7 +632,7 @@ function withCourses(turn: TurnView, rows: readonly Entry[], { session, project,
     const after = next !== undefined && 'row' in next && next.row.part?.kind === 'words' ? next.row.part.at : undefined;
     const chapters = chaptersOf(one.line, after ?? turn.ended);
     const steps = stepsIn(one.line);
-    if (steps < 2) return brief(steps === 1 ? chapters[0]! : { calls: [], thoughts: new Map([['', one.line.flatMap((part) => (part.kind === 'thought' ? [part.thinking] : [])).reduce((before, more) => joined(before, more))]]) });
+    if (steps < 2 && !tellsIn(one.line)) return brief(steps === 1 ? chapters[0]! : { calls: [], news: new Map(), thoughts: new Map([['', one.line.flatMap((part) => (part.kind === 'thought' ? [part.thinking] : [])).reduce((before, more) => joined(before, more))]]) });
     const ms = whole && turn.ended !== undefined ? Date.parse(turn.ended) - Date.parse(turn.started) : tookIn(one.line, after ?? turn.ended);
     return {
       key: name,
@@ -645,7 +678,7 @@ function crewsRead(column: HTMLElement | null): string {
 }
 
 /** Around the turns of its own, but for the last. */
-const aroundOf = ({ id, project, member }: Shown): Around => ({ session: id, project, prefix: '', still: member !== undefined, member: member !== undefined, last: false, stands: undefined, speaks: false, on: '' });
+const aroundOf = ({ id, project, member }: Shown): Around => ({ session: id, project, prefix: '', still: member !== undefined, member: member !== undefined, last: false, stands: undefined, speaks: false, on: '', goneOn: false, before: NOTHING_YET });
 
 /** Nothing of a turn is there to say it at: it could not begin, or what is missing was no turn's. */
 const nowhere = (unsaved: string): TurnView => ({ n: 0, after: 0, by: 'person', state: 'failed', error: unsaved, started: '', items: [], steps: 0, tokens: 0, changed: [] });
@@ -692,7 +725,7 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
   for (const [index, carried] of (session.carried ?? []).entries()) {
     const shown = carriedTurns.get(carried) ?? transcript(carried.lines, carried.turn).turns;
     carriedTurns.set(carried, shown);
-    const around: Around = { session: carried.session, project: session.project, prefix: `c${String(index)}:`, still: true, member: session.member !== undefined, last: false, stands: undefined, speaks: false, on: '' };
+    const around: Around = { session: carried.session, project: session.project, prefix: `c${String(index)}:`, still: true, member: session.member !== undefined, last: false, stands: undefined, speaks: false, on: '', goneOn: false, before: NOTHING_YET };
     const given = givenBy(around);
     for (const [n, turn] of shown.entries()) entries.push(...personsOf(rowsOfTurn(turn, around, given), shown, n));
     note(`carried${String(index)}`, t('以上来自「{title}」第 {turn} 轮及之前；新会话从这里开始', { title: carried.title, turn: carried.turn }));
@@ -709,12 +742,17 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
   const read = session.read.split('\n');
   /** Where the turn under way begins. */
   let began = entries.length;
+  /** Of the turns the next goes on with. */
+  let sofar = NOTHING_YET;
   for (const [n, turn] of turns.entries()) {
     const at = entries.length;
     const then = since(turn.n);
     if (turn === last) began = at;
     const on = crewsThatGoOn(turn).flatMap((crew) => (turn === last || stillAt(crew, session.tasks) || read.includes(crew[0]!.id) ? [crew[0]!.id] : [])).join('\n');
-    const its = turn === last || on !== '' || stands.has(turn.n) ? { ...around, on, speaks: speaks && turn === last, stands: turn.state === 'running' ? undefined : ending && turn === last ? 'ends' as const : stands.has(turn.n) ? 'stays' as const : undefined, last: turn === last && !session.running } : around;
+    const after = turns[n + 1];
+    const goneOn = after !== undefined && endedWell(turn) && wokenBy(after) && then.then.length === 0;
+    const its = turn === last || on !== '' || goneOn || sofar.tokens > 0 || stands.has(turn.n) ? { ...around, goneOn, before: sofar, on, speaks: speaks && turn === last, stands: turn.state === 'running' ? undefined : ending && turn === last ? 'ends' as const : stands.has(turn.n) ? 'stays' as const : undefined, last: turn === last && !session.running } : around;
+    sofar = goneOn ? tookWith(sofar, turn) : NOTHING_YET;
     entries.push(...personsOf(rowsOfTurn(turn, its, its === around ? given : givenBy(its), changed.get(turn.n), then.its), turns, n));
     // The row where the turn begins, for going to it (`place.ts`).
     if (entries[at] !== undefined) entries[at] = beginning(entries[at], turn.n);
@@ -754,13 +792,26 @@ function entriesOf(session: Shown, turns: readonly TurnView[], undos: ReturnType
     });
     // The room of what is said at its end (`Foot`): there from the first, so that the last words stay where they are read.
     const n = next || ending ? last!.n : (last?.n ?? 0) + 1;
-    entries.push({ key: `end${String(n)}`, kind: 'ended', said: false, guess: NOTE_HEIGHT, of: n, body: <div className="foot" aria-hidden="true" /> });
+    entries.push({ key: `end${String(n)}`, kind: 'ended', said: false, guess: NOTE_HEIGHT, of: n, body: <div className="foot" aria-hidden="true">{ending ? null : <AtWork since={next ? last!.started : undefined} session={session.id} />}</div> });
   } else {
     if (session.unsaved !== undefined && last?.error !== session.unsaved) entries.push({ key: 'unsaved', kind: 'ended', said: false, guess: 130, body: <FailureCard turn={nowhere(session.unsaved)} last={session.member === undefined} /> });
   }
   // Keys and the model's questions wait in the input (composer.tsx); the record keeps what was answered.
   return entries;
 }
+
+/** How long the turn has been under way, at its foot; while it waits for the person, nothing moves. */
+const AtWork = memo(function AtWork({ since, session }: { readonly since: string | undefined; readonly session: string }) {
+  const now = useSeconds().getTime();
+  const waits = useStore((state) => waitsForYes(state, session) || state.questions.some((one) => one.session === session));
+  const ms = now - Date.parse(since ?? '');
+  return (
+    <span className="at-work">
+      {waits ? <i className="dot waiting" /> : <Wave />}
+      {ms >= 1000 ? goneOnFor(ms) : null}
+    </span>
+  );
+});
 
 /** The same row, known as where a turn begins: one object for each, so it is not drawn again for this. */
 const beginnings = new WeakMap<Entry, Entry>();

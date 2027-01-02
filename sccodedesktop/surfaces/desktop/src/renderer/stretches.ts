@@ -8,6 +8,7 @@
 import { handoffFrom, type CallView, type Item, type TurnView } from '@sccode/session/transcript';
 
 import { crewsIn } from './crewview.ts';
+import { endedIn, type EndedNews } from './endednews.ts';
 
 export interface Thinking {
   readonly key: string;
@@ -57,14 +58,31 @@ export interface Work {
   readonly calls: readonly CallView[];
   /** What was thought, by the call each came before; under `''`, what no step has followed. */
   readonly thoughts: ReadonlyMap<string, Thinking>;
+  /** What ended in the background since it began, by the call it was told before; under `''`, after the last. */
+  readonly news: ReadonlyMap<string, readonly EndedNews[]>;
 }
-export const NO_WORK: Work = { calls: [], thoughts: new Map() };
+export const NO_WORK: Work = { calls: [], thoughts: new Map(), news: new Map() };
+
+/** What the program's words at `at` say ended in the background. `first`: nothing of the model's is before them, so they stand over the line of the turn. */
+export function newsAt(items: readonly Item[], at: number): { readonly ended: EndedNews | 'quiet'; readonly first: boolean } | undefined {
+  const item = items[at]!;
+  if (item.kind !== 'words' || item.who !== 'app') return undefined;
+  const ended = endedIn(item.parts.map((part) => (part.type === 'text' ? part.text : '')).join(''), item.line);
+  return ended === undefined ? undefined : { ended, first: items.slice(0, at).every((one) => one.kind === 'words' && one.who !== 'agent') };
+}
+
+/** What ended in the background began this turn: it goes on with the one before. */
+export const wokenBy = ({ by, items }: Pick<TurnView, 'by' | 'items'>): boolean => by === 'app' && items.length > 0 && typeof newsAt(items, 0)?.ended === 'object';
 
 export function workOf(items: readonly Item[], keys: readonly string[]): Work {
   const calls: CallView[] = [];
   const thoughts = new Map<string, Thinking>();
+  const news = new Map<string, readonly EndedNews[]>();
   let waiting: Thinking | undefined;
+  let told: EndedNews[] = [];
   for (const [at, item] of items.entries()) {
+    const its = newsAt(items, at);
+    if (its?.first === false && its.ended !== 'quiet') told.push(its.ended);
     if (item.kind === 'words') {
       // A handoff being written is set in place once it is whole: neither it nor what was thought for it is the turn's work.
       const text = item.who === 'agent' && handoffFrom(items, at) === undefined ? thinkingIn(item) : '';
@@ -76,11 +94,14 @@ export function workOf(items: readonly Item[], keys: readonly string[]): Work {
       if (given.has(call) || call.tool === 'ask' || untold(call)) continue;
       if (waiting !== undefined) thoughts.set(call.id, waiting);
       waiting = undefined;
+      if (told.length > 0) news.set(call.id, told);
+      told = [];
       calls.push(call);
     }
   }
   if (waiting !== undefined) thoughts.set('', waiting);
-  return calls.length === 0 && thoughts.size === 0 ? NO_WORK : { calls, thoughts };
+  if (told.length > 0) news.set('', told);
+  return calls.length + thoughts.size + news.size === 0 ? NO_WORK : { calls, thoughts, news };
 }
 
 function piecesOf(items: readonly Item[], keys: readonly string[], live: boolean): Piece[] {

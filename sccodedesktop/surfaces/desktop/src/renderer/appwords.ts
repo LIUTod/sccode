@@ -1,11 +1,11 @@
 /**
  * The program's words to the model (`said app`: English, written for the model) as the conversation shows them. What
  * the person would want to know there is one line in the window's words: a turn of the goal, a scheduled task, a turn
- * carried on after a restart or gone on with, an answer the model service cut off or that was no end, a background command or a member that ended. What
+ * carried on after a restart or gone on with, an answer the model service cut off or that was no end. What ended in the background has rows of its own (`endednews.ts`). What
  * only the model needs (how full its memory is, the budget left, a setting changed, the person away, a handoff asked
  * for) is not shown: the window shows those states where they live, and an imported conversation at the top
  * (`imported.tsx`). The sentences matched are the core's own (`session/goal.ts`, `session/cutoff.ts`, `session/host.ts`,
- * `session/session.ts`, `session/allowance.ts`, `hands/jobs.ts`, `kernel/turn.ts`, `kernel/noend.ts`).
+ * `session/session.ts`, `session/allowance.ts`, `kernel/turn.ts`, `kernel/noend.ts`).
  */
 
 import { goneOnWith } from '@sccode/session/cutoff';
@@ -42,15 +42,5 @@ export function appWords(text: string): string | undefined {
   if (restarted !== null) return t('程序重启后继续第 {n} 轮', { n: restarted[1]! });
   const gone = goneOnWith(text);
   if (gone !== undefined) return gone.set ? t('按设定时间继续第 {n} 轮', { n: gone.turn }) : t('继续第 {n} 轮', { n: gone.turn });
-  const job = /^Background job \S+ (?:\(left [^)]*\) )?(.+?)(?: after [\d.]+ s)?: (.*)$/m.exec(text);
-  if (job !== null) {
-    if (job[1]!.startsWith('was stopped')) return t('后台命令已停止：{command}', { command: job[2]! });
-    if (job[1] === 'ended when sccode stopped') return t('sccode 后台停止，命令随之结束：{command}', { command: job[2]! });
-    if (job[1]!.startsWith('was running when')) return t('sccode 后台停止时命令仍在运行，结果不明：{command}', { command: job[2]! });
-    const code = /^ended with exit code (\d+)$/.exec(job[1]!)?.[1];
-    return code === undefined || code === '0' ? t('后台命令已结束：{command}', { command: job[2]! }) : t('后台命令失败（退出码 {code}）：{command}', { code, command: job[2]! });
-  }
-  const member = /^Member (.+?): (\w+)[^\n]*?, (\d+) steps?\./.exec(text);
-  if (member !== null) return member[2] === 'done' ? t('成员 {name} 已结束 · {n} 步', { name: member[1]!, n: member[3]! }) : t('成员 {name} 未完成 · {n} 步', { name: member[1]!, n: member[3]! });
   return undefined;
 }

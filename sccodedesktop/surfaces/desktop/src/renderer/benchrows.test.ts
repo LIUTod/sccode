@@ -77,7 +77,7 @@ describe('what is at work', () => {
     );
     expect(rows.map((row) => [row.session, row.since, row.facts, row.where])).toEqual([
       ['b', '2026-12-23T00:59:00.000Z', ['正在生成回复'], 'shop'],
-      ['a', '2026-12-23T01:00:00.000Z', ['目标 · 3/10 轮', '待办 2/5', '运行 pnpm build', '2 个成员运行中', '1 条后台命令'], 'shop'],
+      ['a', '2026-12-23T01:00:00.000Z', ['目标 · 3/10 轮', '待办 2/5', '构建 pnpm build', '2 个成员运行中', '1 条后台命令'], 'shop'],
       ['c', undefined, ['2 条后台命令'], 'shop'],
     ]);
   });

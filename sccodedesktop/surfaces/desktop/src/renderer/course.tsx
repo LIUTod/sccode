@@ -13,8 +13,10 @@ import { longWords, membersOf, step, stretch } from '@sccode/session/words';
 import { failedIn, failuresOf, SQUARES, squaresOf, stretchesOf, type Chapter, type Square, type Tone } from './course.ts';
 import { branchName, CrewTree, crewName, wordsOfCrew } from './crewtree.tsx';
 import { useReports } from './crewreports.ts';
+import { wordsOfEnded } from './endedrows.tsx';
 import { endedFrom, endedSince, notWaitedFor, type Ended } from './crewview.ts';
 import { drawnWords } from './drawnwords.ts';
+import { failedOf } from './endednews.ts';
 import { holding } from './find.ts';
 import { showWithin } from './follow.ts';
 import { t } from './i18n.ts';
@@ -152,8 +154,8 @@ const Inside = ({ session, project, chapter }: { readonly session: string; reado
         {row}
       </div>
     ))}
-    {stretchesOf(chapter).map(({ calls, thoughts, crew }, n) =>
-      crew ? <CrewTree key={calls[0]!.id} session={session} project={project} name={calls[0]!.id} calls={calls} live={false} /> : <StepRows key={calls[0]?.id ?? `thought${String(n)}`} session={session} project={project} calls={calls} thoughts={thoughts} />,
+    {stretchesOf(chapter).map(({ calls, thoughts, news, crew }, n) =>
+      crew ? <CrewTree key={calls[0]!.id} session={session} project={project} name={calls[0]!.id} calls={calls} live={false} /> : <StepRows key={calls[0]?.id ?? `thought${String(n)}`} session={session} project={project} calls={calls} thoughts={thoughts} news={news} />,
     )}
   </div>
 );
@@ -171,7 +173,7 @@ const ChapterRow = memo(function ChapterRow({ session, project, chapter }: { rea
   const { calls, text, ms } = chapter;
   const [open, setOpen] = useKept(nameOf(session, chapter.key), false);
   const said = useMemo(() => lineOf(text), [text]);
-  const failures = failedIn(calls, useEnded(session, calls));
+  const failures = failedIn(calls, useEnded(session, calls)) + failedOf([...chapter.news.values()].flat());
   // Opened, its words are under it whole, and the line says what was done.
   const brief = said !== '' && !(open && calls.length > 0);
   const line = brief ? said : did(calls, project);
@@ -205,7 +207,7 @@ const ChapterRow = memo(function ChapterRow({ session, project, chapter }: { rea
 });
 
 /** What finding in the session looks through: everything that is in it when it is open. */
-const wordsOfChapter = (chapter: Chapter<ReactNode>, project: string, session: string): string => [drawnWords(chapter.text), ...stretchesOf(chapter).map(({ calls, crew }) => (crew ? wordsOfCrew(calls, session) : workWords(calls, project)))].join('\n');
+const wordsOfChapter = (chapter: Chapter<ReactNode>, project: string, session: string): string => [drawnWords(chapter.text), ...stretchesOf(chapter).map(({ calls, news, crew }) => (crew ? wordsOfCrew(calls, session) : [workWords(calls, project), ...[...news.values()].map(wordsOfEnded)].join('\n')))].join('\n');
 export const wordsOfCourse = (chapters: readonly Chapter<ReactNode>[], project: string, session: string): string => chapters.map((one) => wordsOfChapter(one, project, session)).join('\n');
 
 /** What of a turn's line is open is kept by this name. */
@@ -265,7 +267,7 @@ export const Course = memo(function Course({ session, project, name, chapters, m
   const calls = useMemo(() => chapters.flatMap((one) => one.calls), [chapters]);
   const ended = useEnded(session, calls);
   const squares = useMemo(() => squaresOf(chapters, SQUARES, ended), [chapters, ended]);
-  const failures = failuresOf(chapters, ended);
+  const failures = failuresOf(chapters, ended) + chapters.reduce((sum, { news }) => sum + failedOf([...news.values()].flat()), 0);
   const members = membersOf(chapters.flatMap(({ crews }) => crews.flat()));
   const go = ({ chapter, call, tone }: Square): void => {
     const { key, crews } = chapters[chapter]!;

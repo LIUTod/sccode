@@ -8,6 +8,7 @@
     "./closed": "./closed.ts",
     "./cutoff": "./cutoff.ts",
     "./documents": "./documents.ts",
+    "./endings": "./endings.ts",
     "./draftmessage": "./draftmessage.ts",
     "./fileside": "./fileside.ts",
     "./found": "./found.ts",

@@ -103,6 +103,8 @@ export interface TurnView {
   /** Calls the model made (not counting a script's own). */
   readonly steps: number;
   readonly tokens: number;
+  /** So many of them the model service had read before, and kept: what was sent again with each question. */
+  readonly cached?: number;
   /** Files the hands changed in this turn. */
   readonly changed: readonly string[];
 }
@@ -270,7 +272,10 @@ export function transcript(lines: readonly Line[], standsAt?: number): Transcrip
           open?.items.push({ kind: 'crowded', ...wanted });
           [wanted, work] = [undefined, undefined];
         }
-        if (open !== undefined) open.tokens += tokensOf(line);
+        if (open !== undefined) {
+          open.tokens += tokensOf(line);
+          open.cached = (open.cached ?? 0) + (line.cacheRead ?? 0);
+        }
         break;
       case 'forgot': {
         wanted = undefined;

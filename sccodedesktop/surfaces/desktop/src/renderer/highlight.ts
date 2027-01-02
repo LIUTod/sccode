@@ -59,3 +59,16 @@ export function highlightedWhole(code: string, language: string | undefined): st
   if (language === undefined || code.length > LONGEST_FILE || hljs.getLanguage(language) === undefined) return undefined;
   return hljs.highlight(code, { language, ignoreIllegals: true }).value;
 }
+
+/** What a language is called where that is not its name with a capital letter. */
+const CALLED: Readonly<Record<string, string>> = {
+  sh: 'Shell', shell: 'Shell', zsh: 'Shell', console: 'Shell', powershell: 'PowerShell', ps1: 'PowerShell', bat: 'Batch', cmd: 'Batch',
+  js: 'JavaScript', javascript: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript', jsx: 'JSX', ts: 'TypeScript', typescript: 'TypeScript', tsx: 'TSX',
+  py: 'Python', rs: 'Rust', rb: 'Ruby', kt: 'Kotlin', cs: 'C#', csharp: 'C#', cpp: 'C++', golang: 'Go', objc: 'Objective-C',
+  md: 'Markdown', yml: 'YAML', yaml: 'YAML', json: 'JSON', jsonc: 'JSON', json5: 'JSON5', toml: 'TOML', ini: 'INI', xml: 'XML', html: 'HTML', svg: 'SVG', css: 'CSS', scss: 'SCSS', less: 'Less', sql: 'SQL', php: 'PHP', graphql: 'GraphQL', latex: 'LaTeX', tex: 'TeX',
+  text: 'Text', txt: 'Text', plaintext: 'Text', dockerfile: 'Dockerfile', makefile: 'Makefile',
+};
+/** A language as its block says it; one not known, as it was given. */
+export const languageName = (language: string | undefined): string | undefined =>
+  language === undefined ? undefined : (CALLED[language.toLowerCase()] ?? (/^[a-z]{2,}$/.test(language) ? language[0]!.toUpperCase() + language.slice(1) : language));
+export const isShell = (language: string | undefined): boolean => /^(?:bash|sh|shell|zsh|console|fish|powershell|ps1|bat|cmd)$/i.test(language ?? '');

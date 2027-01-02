@@ -455,7 +455,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 @keyframes rise { from { opacity: 0.2; transform: translateY(6px); } }
 /* 欄寬不隨按鈕那行撐大：窄的時候按鈕那行往左伸，氣泡仍貼右邊。 */
 .msg.person { align-self: flex-end; max-width: 82%; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; gap: 4px; }
-.bubble { background: var(--bubble); padding: 8px 12px; border-radius: var(--r-float); white-space: pre-wrap; }
+.bubble { background: var(--bubble); padding: 10px 16px; border-radius: var(--r-float); white-space: pre-wrap; }
 .bubble .tag { font-size: 11px; color: var(--fg-3); margin-right: 6px; }
 /* The row stands in the room between the words and the answer: it takes none of its own, and the answer is as near as 24. */
 .acts { display: flex; align-items: center; gap: 2px; height: 20px; margin-bottom: calc(-1 * var(--say-gap, 16px)); opacity: 0; transition: opacity var(--t-press) linear; }
@@ -535,10 +535,16 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .md p { margin: 0 0 12px; }
 .md h1, .md h2, .md h3, .md h4 { margin: 16px 0 8px; line-height: 1.35; font-weight: 600; }
 .md > :is(h1, h2):not(:first-child) { margin-top: 24px; }
-.md h1 { font-size: 17px; } .md h2 { font-size: 17px; } .md h3, .md h4 { font-size: 14px; }
+/* Each a step over the next, and over the words, whatever size those have. */
+.md h1 { font-size: calc(1em + 6px); } .md h2 { font-size: calc(1em + 3px); } .md h3 { font-size: calc(1em + 1px); } .md h4 { font-size: 1em; }
 .md ul, .md ol { margin: 0 0 12px; padding-left: 24px; }
-.md li { margin: 2px 0; }
-.md li > :is(ul, ol) { margin: 2px 0 0; }
+.md li { margin: 4px 0; }
+.md li > :is(ul, ol) { margin: 4px 0 0; }
+/* Right after words of the same item, with no empty line between: their own room over them all the same. */
+.md li > :is(.codeblock, .table-box, .formula-block, .alert) { margin-top: 8px; }
+.md li > p { margin-bottom: 8px; }
+.md li > :last-child { margin-bottom: 0; }
+.md li:has(> .codeblock:last-child) { margin-bottom: 12px; }
 .md a { color: var(--accent); text-decoration: none; }
 .md a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .md code { font-family: var(--mono); font-size: 13px; background: var(--sunk); padding: 1px 4px; border-radius: var(--r-chip); }
@@ -549,8 +555,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .md th, .md td { padding: 4px 10px; border-top: 1px solid var(--edge); text-align: left; }
 .md hr { border: 0; border-top: 1px solid var(--edge); margin: 16px 0; }
 /* 2.5：代碼塊——頭上語言、行數，右邊換行和複製；超過 20 行先摺到 19 行。頭和第一行的高度從圍欄打開起就在，收到、上色、合上都不動 */
-.md .codeblock { margin: 0 0 12px; border-radius: var(--r-well); background: var(--sunk); overflow: hidden; }
-.md .codeblock .code-head { display: flex; align-items: center; gap: 2px; height: var(--h-m); padding: 0 4px 0 12px; font-family: var(--mono); font-size: 12px; color: var(--fg-3); }
+.md .codeblock { margin: 16px 0; border-radius: var(--r-well); background: var(--sunk); overflow: hidden; }
+.md .codeblock .code-head { display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 6px 0 16px; font-size: 12px; color: var(--fg-3); }
 .md .codeblock .code-head .lang { min-width: 0; margin-right: auto; display: inline-flex; align-items: center; white-space: nowrap; }
 .md .codeblock .code-head .lang > .sep { margin: 0 6px; font-style: normal; }
 .md .codeblock .code-head .lang > :is(b, .flink) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -558,9 +564,9 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .md .codeblock .code-head .icon:hover { color: var(--fg); }
 .md .codeblock .code-head .icon svg { width: 14px; height: 14px; }
 .md .codeblock .code-head .icon.on { color: var(--fg); background: var(--hover-strong); }
-.md .codeblock pre { min-height: calc(1lh + 14px); margin: 0; padding: 2px 12px 12px; border-radius: 0; background: transparent; }
+.md .codeblock pre { min-height: calc(1lh + 18px); margin: 0; padding: 2px 16px 16px; border-radius: 0; background: transparent; }
 .md .codeblock pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
-.md .codeblock .hljs-addition, .md .codeblock .hljs-deletion { display: inline-block; width: calc(100% + 24px); margin: 0 -12px; padding: 0 12px; vertical-align: top; }
+.md .codeblock .hljs-addition, .md .codeblock .hljs-deletion { display: inline-block; width: calc(100% + 32px); margin: 0 -16px; padding: 0 16px; vertical-align: top; }
 .md .codeblock :is(.hljs-addition, .hljs-deletion) { color: var(--fg); }
 .md .codeblock .of-diff :is(.hljs-meta, .hljs-comment) { color: var(--fg-3); font-style: normal; }
 .md .codeblock .hljs-addition { background: color-mix(in srgb, var(--ok-wash) calc(14% * var(--wash)), transparent); }
@@ -576,7 +582,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .copied svg { width: 14px; height: 14px; color: var(--ok); }
 .copied.failed svg { color: var(--bad); }
 /* 表格：沒有外框，行與行之間一條線；整句話的格子換行（每行不少於十二個字），短詞、數字和代碼一行；仍放不下才橫向滾動；懸停右上角複製 */
-.md .table-box { position: relative; margin: 0 0 12px; }
+.md .table-box { position: relative; margin: 16px 0; }
 /* 橫向捲動的表格和代碼：哪一邊還有，哪一邊淡出；到頭就是實的 */
 .md .table-box .scroll { overflow-x: auto; }
 @keyframes more-right { from { --more: 56px; } to { --more: 0px; } }
@@ -641,7 +647,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .md .diagram .diagram-art svg, .diagram-view-art svg { color: var(--pele-fg); fill: var(--pele-fg); stroke: none; stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }
 .md .diagram pre .line { display: block; }
 .md .diagram pre .caret { display: inline-block; width: 7px; height: 14px; margin-left: 1px; border-radius: var(--r-hair); background: var(--accent-mark); vertical-align: -2px; }
-.md .diagram pre .line.bad { margin: 0 -12px; padding: 0 12px; background: color-mix(in srgb, var(--bad-wash) calc(16% * var(--wash)), transparent); }
+.md .diagram pre .line.bad { margin: 0 -16px; padding: 0 16px; background: color-mix(in srgb, var(--bad-wash) calc(16% * var(--wash)), transparent); }
 .diagram-view { -webkit-app-region: no-drag; position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: var(--solid-window); animation: picture-in var(--t-open) var(--ease-out); }
 /* 系統的按鈕在它上面：這一行讓開它們（`platform.css`），空處仍能拖動窗口 */
 .diagram-view-head { -webkit-app-region: drag; display: flex; align-items: center; height: 44px; padding: 0 calc(var(--sys-end) + 8px) 0 calc(var(--sys-start) + 16px); font-size: 13px; font-weight: 600; }
@@ -987,7 +993,7 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .pop {
   position: absolute; bottom: calc(100% + 8px); z-index: 8; width: 288px; max-height: var(--over-room); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-radius: var(--r-float); padding: 12px; display: grid; gap: 12px;
   background: var(--mat-pop); box-shadow: var(--ring), var(--float-shadow);
-  transform-origin: var(--from, 24px) 100%; animation: var(--in-place, pop-in) var(--t-slide) var(--ease-out);
+  transform-origin: var(--from, 24px) 100%; animation: var(--in-place, pop-in) var(--t-press) var(--ease-out);
 }
 .pop.model, .pop.mode { width: 340px; max-width: 100%; padding: 8px; gap: 0; }
 /* As wide as its longest line takes, for each to stand on one; the notes under them go by that width. */

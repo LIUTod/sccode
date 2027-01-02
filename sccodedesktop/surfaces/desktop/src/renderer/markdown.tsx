@@ -19,7 +19,7 @@ import { engine } from './engines.ts';
 import { FileLink } from './filelinks.tsx';
 import { fenceInfo, fileOf } from './fileplace.ts';
 import { drawing, holding } from './find.ts';
-import { highlighted } from './highlight.ts';
+import { highlighted, isShell, languageName } from './highlight.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { lately } from './bytext.ts';
@@ -124,7 +124,8 @@ function Fenced({ text, language, file, uncoloured }: FencedWords) {
 }
 
 function FencedCode({ text, language, file, uncoloured }: FencedWords) {
-  const [wrap, setWrap] = useState(false);
+  // A command is read whole: its lines are long, and what is at their end counts.
+  const [wrap, setWrap] = useState(isShell(language));
   const [open, setOpen] = useState(false);
   const fold = foldOf(text);
   const shown = fold.folded && !open ? fold.head : text;
@@ -133,7 +134,7 @@ function FencedCode({ text, language, file, uncoloured }: FencedWords) {
     <div className={`codeblock${fold.folded && !open ? ' folded' : ''}`}>
       <div className="code-head">
         <span className="lang">
-          <span>{language ?? t('代码')}</span>
+          <span>{languageName(language) ?? t('代码')}</span>
           {file === undefined ? null : (
             <>
               <i className="sep">·</i>

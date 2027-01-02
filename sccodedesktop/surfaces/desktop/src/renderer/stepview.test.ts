@@ -279,6 +279,8 @@ describe('steps by their words', () => {
 describe('a command under its row', () => {
   it('is there where the row does not say all of it: long, of several lines, or with a folder or a name before what it does', () => {
     expect([`echo ${'a'.repeat(60)}`, 'pnpm test\npnpm lint', 'cd app && pnpm test', 'A=1; pnpm test'].map(wholeInRow)).toEqual([false, false, false, false]);
-    expect(['pnpm test', ' ls -la\n', 'cd app', 'set -eu', 'A=1 pnpm test'].map(wholeInRow)).toEqual([true, true, true, true, true]);
+    expect(['pnpm test', ' docker ps\n', 'cd app', 'set -eu'].map(wholeInRow)).toEqual([true, true, true, true]);
+    // Said by what it is done to alone, or without what it was run with: the command is there to be read.
+    expect(['ls -la src', 'A=1 pnpm test', 'pnpm test > out.log'].map(wholeInRow)).toEqual([false, false, false]);
   });
 });

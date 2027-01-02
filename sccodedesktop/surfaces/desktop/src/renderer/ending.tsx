@@ -56,6 +56,16 @@ const wordsOf = (turn: TurnView): string =>
     .filter((text) => text.trim() !== '')
     .join('\n\n');
 
+/** How long turns took, and their tokens. */
+export interface Took {
+  readonly ms: number;
+  readonly tokens: number;
+  readonly cached: number;
+}
+export const NOTHING_YET: Took = { ms: 0, tokens: 0, cached: 0 };
+/** With this one. */
+export const tookWith = (before: Took, turn: TurnView): Took => ({ ms: before.ms + (Date.parse(turn.ended ?? '') - Date.parse(turn.started) || 0), tokens: before.tokens + turn.tokens, cached: before.cached + (turn.cached ?? 0) });
+
 interface FootProps {
   readonly turn: TurnView;
   /** The last, with nothing under way, and the person's to act on: gone on with or asked again when cut off, given more where the budget ran out. */
@@ -64,6 +74,8 @@ interface FootProps {
   readonly said?: boolean;
   /** The words that end it: what can be done with them is in this line, not over it. */
   readonly answer?: AnswerSaid | undefined;
+  /** What the turns took that it goes on with: to the person they are one. */
+  readonly before?: Took;
 }
 
 /** Whether the person can have the last turn go on: it was cut off, and no goal goes on by itself. */
@@ -87,14 +99,15 @@ function useBehind(session: string, last: boolean): string | undefined {
   return members + jobs === 0 ? undefined : behindWords({ members, jobs });
 }
 
-export const Foot = memo(function Foot({ turn, last, said: told = false, answer }: FootProps) {
+export const Foot = memo(function Foot({ turn, last, said: told = false, answer, before = NOTHING_YET }: FootProps) {
   const session = useStore((state) => state.active);
   const goes = useCanGoOn(session, turn, last);
   const says = useCanSayOn(session, turn, last);
   const goal = useGoalEnd(session, last);
   const goalEnd = goal === undefined ? undefined : goalEndWords(goal);
   const behind = useBehind(session, last);
-  const took = turn.ended === undefined ? undefined : tookWords(Date.parse(turn.ended) - Date.parse(turn.started), getPrefs().language);
+  const took = turn.ended === undefined ? undefined : tookWords(before.ms + Date.parse(turn.ended) - Date.parse(turn.started), getPrefs().language);
+  const all = tookWith(before, turn);
   const steps = stepsTold(turn);
   const line = endedWell(turn) ? [took, ...(steps > 0 ? [t('{n} 步', { n: steps })] : [])].join(' · ') : turnLine({ ...turn, steps }, getPrefs().language);
   const said = wordsOf(turn);
@@ -125,7 +138,7 @@ export const Foot = memo(function Foot({ turn, last, said: told = false, answer 
       <span className="more">
         {answer !== undefined ? <AnswerLineActs {...answer} /> : said === '' ? null : <CopyWords text={() => said} label={t('将本轮回复复制为 Markdown')} />}
         <time dateTime={turn.ended}>{clock(turn.ended)}</time>
-        {turn.tokens > 0 ? <span title={t('本轮发给模型和模型写出的全部内容，含缓存')}>{tokens(turn.tokens)} token</span> : null}
+        {all.tokens > 0 ? <span title={t('新增：本轮新发给模型和模型写出的内容。缓存：每次提问都要重发、模型服务已存有的内容，计费通常低得多。')}>{all.cached === 0 ? `${tokens(all.tokens)} token` : t('新增 {fresh} · 缓存 {cached} token', { fresh: tokens(all.tokens - all.cached), cached: tokens(all.cached) })}</span> : null}
       </span>
     </div>
   );

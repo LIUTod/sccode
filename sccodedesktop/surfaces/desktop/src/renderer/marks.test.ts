@@ -28,8 +28,8 @@ describe('marks that move without end', () => {
       }
     }
     // The two are one: as long as each other, at one pace, one the other way.
-    expect(endless.filter(([, name]) => EACH_FRAME.includes(name!)).map(([, , time, how]) => `${time!} ${how!}`)).toEqual(['2.4s linear', '2.4s linear']);
-    for (const name of EACH_FRAME) expect(new RegExp(`@keyframes ${name} \\{ from \\{ transform: translateX\\(-?100%\\); \\} to \\{ transform: translateX\\(-?100%\\); \\} \\}`).test(css), name).toBe(true);
+    expect(endless.filter(([, name]) => EACH_FRAME.includes(name!)).map(([, , time, how]) => `${time!} ${how!}`)).toEqual(['1.6s linear', '1.6s linear']);
+    for (const name of EACH_FRAME) expect(new RegExp(`@keyframes ${name} \\{ from \\{ transform: translateX\\(-?100%\\); \\} 69%, to \\{ transform: translateX\\(-?100%\\); \\} \\}`).test(css), name).toBe(true);
     for (const [said, delay] of css.matchAll(/\.wave i:nth-child\(\d\) \{ animation-delay: -([\d.]+s)/g)) expect(ms(delay!) % BEAT_MS, said).toBe(0);
   });
 });

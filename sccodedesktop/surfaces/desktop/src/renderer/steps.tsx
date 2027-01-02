@@ -15,7 +15,9 @@ import { settled } from './ansi.ts';
 import { hostOf } from './address.ts';
 import { useReports } from './crewreports.ts';
 import { answerIn, memberOf, taskStands, type Report } from './crewview.ts';
+import { CopyButton } from './copying.tsx';
 import { Difference } from './difference.tsx';
+import { EndedRows } from './endedrows.tsx';
 import { endWord } from './endwords.ts';
 import { StepFile, StepName } from './filelinks.tsx';
 import { holding } from './find.ts';
@@ -25,6 +27,7 @@ import { highlighted } from './highlight.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { keptAt, useKept } from './kept.ts';
+import { Lit } from './lit.tsx';
 import { Markdown } from './markdown.tsx';
 import { showMemory, toggleSmallWindow } from './panels.tsx';
 import { KeptPictures } from './pictures.tsx';
@@ -39,7 +42,8 @@ import { actions, useStore } from './store.ts';
 import { brokeWords, refusalWords, resultWords } from './resultwords.ts';
 import { ServerMark } from './servermark.tsx';
 import { onServer } from './servers.ts';
-import type { Thinking } from './stretches.ts';
+import { STEP_ICONS } from './stepicons.ts';
+import type { Thinking, Work } from './stretches.ts';
 import { countsOf, failuresIn, foundOf, goneOn, hitsOf, notesFound, pageOf, picturesOf, printedOf, seenAs, stateOf, textOfResult, tookOf, TIMED_MS, wholeInRow, wordOf, type StepState } from './stepview.ts';
 import { lastThought, thoughtSeconds } from './thought.ts';
 import { leadOf, stopStep, toBackground, work } from './work.ts';
@@ -266,12 +270,15 @@ function MemberCard({ session, call }: { readonly session: string; readonly call
 }
 
 /** A command or a piece of Python, as it was given. */
-function Given({ text, language }: { readonly text: string; readonly language: 'bash' | 'python' }) {
+export function Given({ text, language }: { readonly text: string; readonly language: 'bash' | 'python' }) {
   const html = highlighted(text, language);
   return (
-    <pre className={`given ${language}`}>
-      {html === undefined ? <code>{text}</code> : <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} />}
-    </pre>
+    <div className="given-box">
+      <pre className={`given ${language}`}>
+        {html === undefined ? <code>{text}</code> : <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} />}
+      </pre>
+      <CopyButton text={() => text} label={t('复制')} />
+    </div>
   );
 }
 
@@ -295,12 +302,15 @@ function Detail({ session, call, state }: { readonly session: string; readonly c
     const code = typeof args['command'] === 'string' ? args['command'] : typeof args['code'] === 'string' ? args['code'] : (call.argsText ?? '');
     body = (
       <>
-        {code === '' || (kind === 'run' && wholeInRow(code)) ? null : <Given text={code} language={kind === 'python' ? 'python' : 'bash'} />}
         {typeof args['cwd'] === 'string' ? <p className="step-note">{t('在 {folder} 中运行', { folder: args['cwd'] })}</p> : null}
         {refused}
         {own.notRun === undefined ? null : <p className="step-note">{own.notRun}</p>}
         {own.broke === undefined ? null : <p className="step-note">{brokeWords(own.broke)}</p>}
-        {state === 'refused' || result === undefined ? null : <Output name={name} text={state === 'done' ? own.output : resultWords(own.output)} source={file === undefined ? undefined : { session, file }} />}
+        {/* What was run and what it printed are one thing, the one over the other. */}
+        <div className="run-box">
+          {code === '' || (kind === 'run' && wholeInRow(code)) ? null : <Given text={code} language={kind === 'python' ? 'python' : 'bash'} />}
+          {state === 'refused' || result === undefined ? null : <Output name={name} text={state === 'done' ? own.output : resultWords(own.output)} source={file === undefined ? undefined : { session, file }} />}
+        </div>
         {own.job === undefined ? null : (
           <p className="step-note">
             {t('在后台运行，结束时告知模型。')}
@@ -403,13 +413,16 @@ function Did({ call, brief = false, approved = false, children, ...shared }: Sha
   const note = kind === 'remember' ? NOTE_NAMES[String((call.args as { readonly kind?: unknown } | null)?.kind)] : undefined;
   // A change to a file and a note are there at once; a change's size says more than its time. One that was refused did not run.
   const timed = !going && state !== 'refused' && kind !== 'edit' && kind !== 'write' && kind !== 'remember' && took !== undefined && took >= (brief ? TIMED_MS : 50);
+  const said = (): ReactNode => (
+    <>
+      <span className="step-verb">{verb}</span>
+      {note === undefined ? null : <span className="step-kind">{t(note)}</span>}
+      {ON_FILES.has(kind) ? <StepName {...fileIn(call)}>{object}</StepName> : <span className={kind === 'remember' || kind === 'member' ? 'object said' : 'object'} title={object}>{far === undefined ? object : <><ServerMark name={far.server} />{far.command}</>}</span>}
+    </>
+  );
   return (
     <>
-      <span className={state === 'failed' ? 'step-what bad' : 'step-what'}>
-        <span className="step-verb">{verb}</span>
-        {note === undefined ? null : <span className="step-kind">{t(note)}</span>}
-        {ON_FILES.has(kind) ? <StepName {...fileIn(call)}>{object}</StepName> : <span className={kind === 'remember' || kind === 'member' ? 'object said' : 'object'} title={object}>{far === undefined ? object : <><ServerMark name={far.server} />{far.command}</>}</span>}
-      </span>
+      <span className={state === 'failed' ? 'step-what bad' : state === 'running' ? 'step-what goes' : 'step-what'}>{state === 'running' ? <Lit as="step-goes">{said}</Lit> : said()}</span>
       <span className="step-meta">
         <StepAnswer call={call} open={approved} />
         {kind === 'member' && state !== 'refused' && state !== 'failed' ? <MemberWord session={session} call={call} /> : word === undefined ? null : <span className="step-word">{word.text}</span>}
@@ -487,7 +500,7 @@ export const StepRow = memo(function StepRow({ call, prints = false, inside = fa
     <li className={`step ${state}${open ? ' open' : ''}`} data-step={call.id}>
       <div className="step-row">
         <button type="button" className="step-line" data-more={call.nested.length > inner.length ? '' : undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="slot">{state === 'running' ? <i className="spin" /> : state === 'waiting' ? <i className={shared.answers ? 'dot waiting answer' : 'dot waiting'} /> : state === 'failed' ? <i className="dot bad" /> : word === undefined ? <Icon name="right" className="chev" /> : null}</span>
+          <span className="slot">{state === 'running' ? <i className="spin" /> : state === 'waiting' ? <i className={shared.answers ? 'dot waiting answer' : 'dot waiting'} /> : state === 'failed' ? <i className="dot bad" /> : <Icon name={STEP_ICONS[kindOfStep(call)]} className="step-icon" />}{going || word !== undefined ? null : <Icon name="right" className="chev" />}</span>
           <Did call={call} {...shared} approved>
             {long ? <Running began={call.began} said /> : null}
           </Did>
@@ -576,7 +589,7 @@ export function StepsBox({ name, children }: { readonly name: string; readonly c
 
 const OVER = { live: false, asking: false, awaited: '', answers: false } as const;
 /** Steps of a turn that is over, a row each, and what was thought before each (`stretches.ts`). */
-export const StepRows = memo(function StepRows({ session, project, calls: made, thoughts }: { readonly session: string; readonly project: string; readonly calls: readonly CallView[]; readonly thoughts: ReadonlyMap<string, Thinking> }) {
+export const StepRows = memo(function StepRows({ session, project, calls: made, thoughts, news }: { readonly session: string; readonly project: string; readonly calls: readonly CallView[]; readonly thoughts: ReadonlyMap<string, Thinking>; readonly news?: Work['news'] }) {
   const calls = useMemo(() => made.map(seenAs), [made]);
   const thought = (before: string) => {
     const thinking = thoughts.get(before);
@@ -586,10 +599,12 @@ export const StepRows = memo(function StepRows({ session, project, calls: made, 
     <ol>
       {calls.map((call) => (
         <Fragment key={call.id}>
+          {news?.has(call.id) === true ? <EndedRows session={session} news={news.get(call.id)!} /> : null}
           {thought(call.id)}
           <StepRow call={call} session={session} project={project} {...OVER} />
         </Fragment>
       ))}
+      {news?.has('') === true ? <EndedRows session={session} news={news.get('')!} /> : null}
       {thought('')}
     </ol>
   );
@@ -631,7 +646,7 @@ function ThinksNow({ session, before, name }: { readonly session: string; readon
 
 const PRINTS: ReadonlySet<string> = new Set(['run', 'python']);
 /** The steps of a turn under way, opened from its line: a row each, what was thought before it, and under them what the command at hand prints, or the last one printed. */
-export function StepsNow({ name, shared, calls, thoughts, thinks }: { readonly name: string; readonly shared: Shared; readonly calls: readonly CallView[]; readonly thoughts: ReadonlyMap<string, Thinking>; /** What is thought after the last step is opened by this name. */ readonly thinks: string }) {
+export function StepsNow({ name, shared, calls, thoughts, news, thinks }: { readonly news: Work['news']; readonly name: string; readonly shared: Shared; readonly calls: readonly CallView[]; readonly thoughts: ReadonlyMap<string, Thinking>; /** What is thought after the last step is opened by this name. */ readonly thinks: string }) {
   const commands = calls.filter((call) => PRINTS.has(kindOfStep(call)));
   const at = commands.findLast((call) => call.result === undefined) ?? commands.at(-1);
   return (
@@ -640,10 +655,12 @@ export function StepsNow({ name, shared, calls, thoughts, thinks }: { readonly n
         <ol>
           {calls.map((call) => (
             <Fragment key={call.id}>
+              {news.has(call.id) ? <EndedRows session={shared.session} news={news.get(call.id)!} /> : null}
               {thoughts.has(call.id) ? <ThoughtRow session={shared.session} thinking={thoughts.get(call.id)!} /> : null}
               <StepRow call={call} {...shared} />
             </Fragment>
           ))}
+          {news.has('') ? <EndedRows session={shared.session} news={news.get('')!} /> : null}
           <ThinksNow session={shared.session} before={thoughts.get('')} name={thinks} />
         </ol>
       </StepsBox>

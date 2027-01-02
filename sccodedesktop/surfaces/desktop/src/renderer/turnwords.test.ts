@@ -21,7 +21,7 @@ describe('what a turn was for, in one line', () => {
 
   it('what the program began it with, in the window’s words and never in the model’s', () => {
     expect(asked([words('app', 'The goal the person set: Ship it.\nTurn 1 of it. Left: 1 turns after this one.')])).toBe('目标 · 第 1/2 轮');
-    expect(asked([words('app', 'Background job c10.1 was stopped (by the person) after 3 s: npm run dev\nIt printed nothing.')])).toBe('后台命令已停止：npm run dev');
+    expect(asked([words('app', 'Background job c10.1 was stopped (by the person) after 3 s: npm run dev\nIt printed nothing.')])).toBe('后台命令已停止 · npm run dev');
     expect(asked([words('app', 'Turn 16 was cut off at 2026-01-01T00:00:00.000Z: the model service gave no answer (it is overloaded).\nThe person chose to go on with it; it is now 2026-01-01T00:01:00.000Z.')])).toBe('继续第 16 轮');
     expect(asked([words('app', 'A scheduled task (every day at 09:00, set up 2026-01-01). No one is watching this run. Check the\ndependencies.')])).toBe('定时任务：Check the dependencies.');
   });

@@ -49,7 +49,7 @@ const BROUGHT = /^(?:import\s+[A-Za-z_][\w.]*(?:\s+as\s+\w+)?(?:\s*,\s*[A-Za-z_]
 const WRITTEN = /^[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*(?:\s*:\s*[\w[\], .|]+)?\s+=\s+(?:[rbfu]{0,2}["']|[[({\d-]|(?:True|False|None)\b)/i;
 const CALLS = /[\w\])]\(/;
 /** What a command prints, taken for a value; the few that only say where or when are not told from a value written out. */
-const TAKEN = /\$\((?!\(|\s*(?:basename|cd|command -v|date|dirname|git rev-parse|mktemp|pwd|realpath|uname|which)\b)|`/;
+const TAKEN = /\$\((?!\(|\s*(?:basename|cat|cd|command -v|date|dirname|git rev-parse|mktemp|pwd|realpath|uname|which)\b)|`/;
 
 /** Names given values, and nothing run with them: `A=1 pnpm test` runs. */
 function onlyNames(said: string): boolean {

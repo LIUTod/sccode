@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+
+import { plainly } from './plainly.ts';
+
+const said = (command: string): string => ((its) => [its.saying?.zh ?? '运行', its.object].filter((one) => one !== '').join(' | '))(plainly(command));
+
+describe('a command in plain words', () => {
+  it.each([
+    ['pnpm test cart', '运行测试 | pnpm test cart'],
+    ['cd web && NODE_OPTIONS=--max-old-space-size=4096 /tmp/shop-tools/pnpm run build > /tmp/shop-tools/build2.log 2>&1', '构建 | pnpm run build'],
+    ['pnpm --filter web run build', '构建 | pnpm --filter web run build'],
+    ['npx vitest run session/jobs.test.ts 2>&1 | tail -20', '运行测试 | npx vitest run session/jobs.test.ts'],
+    ['node_modules/.bin/tsc --noEmit -p .', '检查类型 | tsc --noEmit -p .'],
+    ['npm ci', '安装依赖 | npm ci'],
+    ['git status --short', '查看改动 | git status --short'],
+    ['git -C sub log -3 --oneline', '查看提交历史 | git -C sub log -3 --oneline'],
+    ['cat deploy/release.sh | head -60', '读取 | deploy/release.sh'],
+    ["sed -n '10,40p' src/cart.ts", '读取 | src/cart.ts'],
+    ['rg -n "export const" src', '搜索 | export const  src'],
+    ['curl -s -o /dev/null -w "%{http_code}" https://shop.example/health', '请求 | https://shop.example/health'],
+    ['sleep 60', '等待 | 60 s'],
+    ['git add -A && git commit -m "Keep the cart"', '运行 | git add -A && git commit -m "Keep the cart"'],
+    ['git commit -am "Keep the cart"', '提交 | Keep the cart'],
+    ['cp a.ts b.ts', '复制 | a.ts → b.ts'],
+    ["python3 - <<'PY'\nimport json\nprint(json.load(open('version.json')))\nPY", "运行 Python | print(json.load(open('version.json')))"],
+    ['python3 tools/check.py --all', '运行脚本 | python3 tools/check.py --all'],
+  ])('%s', (command, words) => {
+    expect(said(command)).toBe(words);
+  });
+
+  it('what is more than one thing, or not known, stands as it was given: nothing in it goes unsaid', () => {
+    for (const command of ['cat a.txt && rm -rf build', 'cat list.txt | xargs rm', 'sleep 60; tail -5 build.log', 'for i in 1 2 3; do echo $i; done', 'ls $(cat where)', 'echo `whoami`', 'cat a.txt > b.txt', 'cat a.txt | tee b.txt', 'grep x a.txt >> found.txt']) expect(plainly(command)).toEqual({ object: command, whole: command });
+    expect(plainly('find . -name "*.tmp" -delete').saying).toBeUndefined();
+    expect(plainly("sed -n -i '1,2p' a.ts").saying).toBeUndefined();
+    expect(plainly('tail -f app.log').saying).toBeUndefined();
+    expect(plainly('docker compose up -d')).toEqual({ object: 'docker compose up -d', whole: 'docker compose up -d' });
+    expect(plainly('nohup ./run.sh > out.log 2>&1 < /dev/null &')).toMatchObject({ object: 'nohup ./run.sh > out.log 2>&1 < /dev/null &' });
+    expect(plainly('TAG=$(cat tag.txt) && SKIP=1 TAG="$TAG" ./deploy/release.sh --no-build').object).toBe('./deploy/release.sh --no-build');
+    expect(plainly('nohup sleep 4 2>&1').whole).toBe('sleep 4');
+    expect(plainly('curl -sLo tool.zip https://shop.example/tool.zip').saying?.zh).toBe('下载');
+    expect(plainly('curl -L -o tool.zip https://shop.example/tool.zip').saying?.zh).toBe('下载');
+  });
+
+  it('whatever it is given comes back as words', () => {
+    for (const command of ['', ' ', "echo 'open", '|', '>', '&&', 'A=1', '\\', 'a\\']) expect(typeof plainly(command).object).toBe('string');
+  });
+});

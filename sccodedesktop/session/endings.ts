@@ -26,13 +26,13 @@ export interface Ending {
 }
 
 /** How a command ended, and how many seconds after it began; the line it is known by follows. The end of what it left running is told in another form: it is not the command's. */
-const JOB =
+export const JOB =
   /^Background job (\S+) (?:ended with exit code (?<code>\d+)|was ended by (?<signal>\w+)|could not run \((?<error>[^\n]*?)\)(?= after \d)|was stopped \((?<why>[^()\n]*)\)|(?<lost>ended when sccode stopped)|(?<unknown>was running when sccode stopped; whether it still runs is not known))(?: after (?<seconds>\d+) s)?: /;
 /** How much it printed in all, and the last of it. */
-const PRINTED = /\nIts output \((\d+) bytes[^\n]*\nIt ended with:\n([\s\S]*?)(?:\nSomething it started is still running: [^\n]*)?$/;
+export const PRINTED = /\nIts output \((\d+) bytes[^\n]*\nIt ended with:\n([\s\S]*?)(?:\nSomething it started is still running: [^\n]*)?$/;
 /** So many characters of the last of it are told, the blank ones at its end left out. */
 const TOLD = 2000;
-const LATE = 'it ran past its time';
+export const LATE = 'it ran past its time';
 const STOPPED: Readonly<Record<string, How>> = {
   'by the person': { end: 'stopped', by: 'person' },
   'by you': { end: 'stopped', by: 'agent' },

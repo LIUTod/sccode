@@ -368,9 +368,6 @@ mark.matched { background: transparent; color: inherit; font-weight: 600; text-d
 
 /* ---------- The conversation's type ---------- */
 .msg { font-size: var(--say, 14px); }
-.msg .md :is(h3, h4) { font-size: var(--say, 14px); }
-.msg .md h2 { font-size: calc(var(--say, 14px) + 2px); }
-.msg .md h1 { font-size: calc(var(--say, 14px) + 4px); }
 .msg .md code, .msg .md pre code { font-size: var(--code, 13px); }
 :root[data-density="compact"] { --say-gap: 8px; --block-gap: 4px; }
 :root[data-density="relaxed"] { --say-gap: 24px; --block-gap: 16px; }

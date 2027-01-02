@@ -7,10 +7,12 @@
 
 import { tellingLine } from '@sccode/hands/telling';
 
+import { plainly } from './plainly.ts';
 import { itemsOf } from './todo.ts';
 import type { CallView, TurnView } from './transcript.ts';
 
 export { tellingLine } from '@sccode/hands/telling';
+export { plainly } from './plainly.ts';
 
 /** A path inside the project, as the part after it; any other path as it is. Pure: faces run this in a browser. */
 function withinProject(path: string, project: string): string {
@@ -346,6 +348,10 @@ export function step(called: CallView, project: string, language: Language, over
   }
   const verb = verbOf(call.tool);
   if (verb === 'member' && isTold(call)) return { verb: AGAIN[joined(call) ? 'joins' : 'goesOn'][past ? 'past' : language], object: objectOf(call, project) };
+  if (verb === 'run') {
+    const { saying, object } = plainly(String((call.args as { command?: unknown } | null)?.command ?? ''));
+    return { verb: saying === undefined ? (past ? PAST.run : VERBS[language].run.doing) : saying[past ? 'past' : language], object };
+  }
   return { verb: past ? PAST[verb] : VERBS[language][verb].doing, object: objectOf(call, project) };
 }
 
