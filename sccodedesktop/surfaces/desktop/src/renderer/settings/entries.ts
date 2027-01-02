@@ -65,6 +65,7 @@ export const ENTRIES = {
   text: { section: 'look', name: phrase('对话字号'), note: phrase('对话正文的字号，不改变界面大小'), words: phrase('字体 文字大小') },
   code: { section: 'look', name: phrase('代码字号'), note: phrase('代码块和行内代码'), words: phrase('字体 文字大小') },
   density: { section: 'look', name: phrase('对话间距'), note: phrase('段落、消息和行之间的距离'), words: phrase('行高 紧凑 宽松') },
+  glance: { section: 'look', name: phrase('Agent 操作画面'), note: phrase('Agent 使用浏览器或终端时，在会话上方以小窗显示，可拖动'), words: phrase('悬浮窗 画中画 浏览器 终端') },
   still: { section: 'look', name: phrase('减少动态效果'), note: phrase('界面切换时不使用移动和缩放'), words: phrase('动画 无障碍') },
   systemBar: { section: 'look', name: phrase('使用系统标题栏'), note: phrase('标题栏和窗口按钮由系统绘制'), words: phrase('窗口 边框'), only: 'linux' },
   connections: { section: 'models', name: phrase('已接入的模型'), words: phrase('密钥 服务 地址 测试 顺序 移除') },

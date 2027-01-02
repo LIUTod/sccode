@@ -60,6 +60,8 @@
 .bhand .tip { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .bhand .does { position: absolute; width: max-content; height: 20px; padding: 0 8px; overflow: hidden; border-radius: var(--r-chip); background: var(--accent-mark); color: var(--on-fg); font-size: 12px; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; animation: bhand-in var(--t-press) linear calc(var(--glide) * 0.5) backwards; }
 .bhand .does b { margin-right: 6px; font-weight: 600; }
+.bhand.small .tip { display: none; }
+.bhand.small svg { width: 16px; height: 16px; }
 @keyframes bhand-in { from { opacity: 0; } }
 @keyframes bhand-ring { from { opacity: 0; transform: scale(0.3); } 20% { opacity: 1; } to { opacity: 0; transform: none; } }
 @keyframes bhand-ring-still { from { opacity: 1; } to { opacity: 0; } }

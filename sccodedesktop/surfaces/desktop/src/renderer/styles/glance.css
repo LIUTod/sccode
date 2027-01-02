@@ -1,0 +1,25 @@
+/* The small picture of the page or the terminal the agent works in, over the conversation (`glancing.tsx`). */
+.glance {
+  position: absolute; z-index: 3; width: 340px; max-width: calc(100% - 16px); display: flex; flex-direction: column; overflow: hidden;
+  border-radius: var(--r-float); background: var(--mat-small); box-shadow: var(--float-shadow); user-select: none; touch-action: none;
+  animation: glance-in var(--t-slide) var(--ease-move);
+}
+.glance::after { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; box-shadow: var(--ring); pointer-events: none; }
+.glance.goes { opacity: 0; transform: scale(0.97); transition: opacity 160ms linear, transform 160ms var(--ease-move); }
+.glance.dragging { box-shadow: 0 24px 56px -12px var(--shadow); cursor: grabbing; }
+.glance > header { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px 0 12px; flex: none; font-size: 12px; color: var(--fg-2); }
+.glance > header > svg { width: 14px; height: 14px; flex: none; color: var(--fg-3); }
+.glance .said { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glance .said.acting { color: var(--fg); }
+.glance .icon { width: 24px; height: 24px; flex: none; }
+.glance .icon + .icon { margin-left: -8px; }
+.glance .seen { position: relative; display: flex; justify-content: center; background: var(--sunk); overflow: hidden; }
+.glance .gpage { position: relative; overflow: hidden; }
+.glance canvas { display: block; }
+.glance .gpage > canvas { opacity: 0; transition: opacity var(--t-press) linear; }
+.glance .gpage > canvas.there { opacity: 1; }
+.glance .gshell { position: relative; width: 100%; height: 216px; overflow: hidden; background: var(--term-background); }
+.glance .gshell > div { position: absolute; inset: 8px 0 8px 8px; }
+@keyframes glance-in { from { opacity: 0; transform: scale(0.96); } }
+/* No room for it beside anything: the mark at the right is there. */
+@container app (max-width: 560px) { .glance { display: none; } }

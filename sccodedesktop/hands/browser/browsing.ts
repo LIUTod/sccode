@@ -186,6 +186,8 @@ export interface Look {
   readonly height: number;
   readonly scale?: number;
   readonly second?: number;
+  /** A small picture over the conversation: what is shown there is still to be looked at. */
+  readonly glance?: true;
 }
 
 interface Entry {
@@ -772,7 +774,7 @@ export class Browsing implements Owner, Keeper {
     }
     if (front.page !== before) {
       const entry = front.page === undefined ? undefined : this.#entries.get(front.page);
-      if (entry !== undefined && this.#looking.size > 0) entry.unseen = false;
+      if (entry !== undefined && this.#inWindow()) entry.unseen = false;
       if (this.#asked === front.page) this.#asked = undefined;
       this.#cast();
     }
@@ -806,7 +808,7 @@ export class Browsing implements Owner, Keeper {
     else if (freeAt(this.#front) < Number.POSITIVE_INFINITY) this.#to(follow(this.#front, page.number, at));
     // Not before their eyes now: its mark says there is something to see, though they have seen the page before.
     const entry = this.#entries.get(page.number);
-    if (entry !== undefined && !this.#seen().has(page.number)) entry.unseen = true;
+    if (entry !== undefined && !(this.#inWindow() && this.#seen().has(page.number))) entry.unseen = true;
     this.#changed();
     if (this.#front.page === page.number) return { now: true };
     const due = this.#front.next === page.number ? dueAt(this.#front) : undefined;
@@ -1113,7 +1115,7 @@ export class Browsing implements Owner, Keeper {
       if (this.#held !== undefined) this.#leftAlone();
     } else {
       clearTimeout(this.#left);
-      for (const number of this.#seen()) {
+      for (const number of this.#inWindow() ? this.#seen() : []) {
         const entry = this.#entries.get(number);
         if (entry?.unseen !== true) continue;
         entry.unseen = false;
@@ -1131,6 +1133,11 @@ export class Browsing implements Owner, Keeper {
   }
   get looked(): boolean {
     return this.#looking.size > 0;
+  }
+
+  /** Someone has the browser's window open, and not only its small picture. */
+  #inWindow(): boolean {
+    return [...this.#looking.values()].some((look) => look.glance !== true);
   }
 
   /** The pages someone looks at: the one in front, and the one a window has beside it. */

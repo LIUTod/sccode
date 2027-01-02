@@ -28,6 +28,7 @@ import { handoffAt, metersOf, nearly, percent, seconds, tokens } from './meters.
 import { useReadingsRoom } from './readingsroom.ts';
 import { useBrowser, type BrowserView } from './pages.ts';
 import { stopsFirst } from './ownrun.ts';
+import { Glancing } from './glancing.tsx';
 import { escapeSmallWindow, SmallWindow, toggleSmallWindow } from './panels.tsx';
 import { useNews } from './requests.ts';
 import { Removing } from './removing.tsx';
@@ -726,6 +727,7 @@ function Stage() {
   return (
     <main className={`stage${full ? ' full' : ''}`} data-beside={beside} data-fills={fills ? '' : undefined} data-say={say ? '' : undefined}>
       <SmallWindow />
+      <Glancing />
       <Caught key={active} page>{active === BENCH ? <Workbench /> : <Conversation id={active} />}</Caught>
     </main>
   );

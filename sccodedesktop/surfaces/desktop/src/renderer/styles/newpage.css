@@ -69,7 +69,7 @@
 .copy-said > div { max-width: 100%; padding: 4px 12px; }
 .copy-said p { margin: 0; font-size: 12px; line-height: 20px; color: var(--fg-3); text-align: center; overflow-wrap: anywhere; }
 .copy-said .spin { display: inline-block; vertical-align: -1px; margin-right: 8px; }
-.n-foot > .auto-notes { max-width: 100%; padding: 4px 12px; max-height: min(30vh, max(40px, 100vh - 480px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.n-foot > .auto-notes { max-width: 100%; justify-content: center; text-align: center; padding: 4px 12px; max-height: min(30vh, max(40px, 100vh - 480px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 
 /* ---------- Its latest sessions, or tasks to begin with, opened at their key ---------- */
 .n-before { width: min(480px, calc(100vw - 48px)); max-height: calc(100vh - 16px); padding: 8px 12px; overflow-y: auto; }

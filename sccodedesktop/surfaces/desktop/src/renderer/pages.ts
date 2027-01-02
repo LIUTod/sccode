@@ -100,6 +100,14 @@ export function changed(before: BrowserView | undefined, told: BrowserChange): B
   };
 }
 
+/** A picture as it was sent, for drawing. */
+export const bytesOf = (base64: string): Uint8Array<ArrayBuffer> => {
+  const text = atob(base64);
+  const bytes = new Uint8Array(text.length);
+  for (let at = 0; at < text.length; at += 1) bytes[at] = text.charCodeAt(at);
+  return bytes;
+};
+
 /** Pictures go straight to whoever draws them: they are never a part of what the window is drawn from. */
 const drawing = pictures<Picture>((picture) => drawn(picture.session, picture.frame));
 /** `draw` says whether the picture is one it draws; that one it says is drawn itself (`drawn`). */
@@ -130,7 +138,7 @@ export async function pointAt(session: string, page: number, { x, y }: { readonl
   const answer = await actions.ask({ kind: 'browser-point', session, page, x, y, ...(take ? { take } : {}) });
   return failure(answer) === undefined ? (answer as { readonly pointed?: Pointed; readonly element?: HandedOver }) : {};
 }
-export const watch = (session: string, view: string, size?: { readonly width: number; readonly height: number; readonly scale: number; readonly second?: number }): void => void actions.ask({ kind: 'browser-watch', session, view, ...(size === undefined ? {} : { size }) });
+export const watch = (session: string, view: string, size?: { readonly width: number; readonly height: number; readonly scale: number; readonly second?: number; readonly glance?: true }): void => void actions.ask({ kind: 'browser-watch', session, view, ...(size === undefined ? {} : { size }) });
 export const drawn = (session: string, frame: number): void => void actions.ask({ kind: 'browser-drawn', session, frame });
 
 /** A session's pages: its lead's, for a member. Asked for when the window comes to it, and told of from then on. */

@@ -373,7 +373,7 @@ async function proves({ step }: Walk): Promise<void> {
   const answer = (): string => [...document.querySelectorAll('.msg.agent')].at(-1)?.textContent ?? '';
   await asks();
   await step('brow-human', [
-    ['brow-human-said', () => card().includes('待人工验证') && card().includes('安全验证 要求确认由真人操作') && words('.capsule .ask [data-act="take"]').startsWith('接手网页')],
+    ['brow-human-said', () => card().includes('待人工验证') && card().includes('安全验证 要求人工验证') && words('.capsule .ask [data-act="take"]').startsWith('接手网页')],
     ['brow-human-waits', () => running() && !open()],
     ['brow-human-mark', () => present('.side-strip [data-tool="browser"][data-n="1"] .dot.waiting')],
     ['brow-human-tab', () => present('.tab .dot.waiting')],
@@ -644,13 +644,44 @@ async function pointer({ step }: Walk): Promise<void> {
   const CLEAR = { x: 1085, y: 657, width: 120, height: 40 };
   const [buy, clear] = [BUY, CLEAR].map(({ x, y, width, height }) => [x + width / 2, y + height / 2] as const) as [readonly [number, number], readonly [number, number]];
 
+  // No window open: what the agent does there is seen over the conversation, where the person moves it or opens it from.
+  const glance = (): HTMLElement | null => document.querySelector<HTMLElement>('.glance[data-glance="browser"]');
+  const caret = document.activeElement;
   void actions.send('在浏览器中打开预订页面');
   await until(() => running(), 5000);
+  const came = await until(() => glance()?.querySelector('canvas.there') != null, 20_000);
+  glance()?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
   await done();
-  click('.tools [data-tool="browser"]');
+  await pause(300);
+  const room = (): { box: DOMRect; input: DOMRect } | undefined => (glance() === null ? undefined : { box: glance()!.getBoundingClientRect(), input: document.querySelector('.composer')!.getBoundingClientRect() });
+  const fits = (): boolean => ((its) => its !== undefined && its.box.width > 300 && its.box.top >= 40 && its.box.right <= window.innerWidth && its.box.bottom <= its.input.top + 1)(room());
+  await step('brow-glance', [
+    ['brow-glance-came', () => came && !present('.panel')],
+    ['brow-glance-fits', fits],
+    ['brow-glance-quiet', () => document.activeElement === caret],
+  ]);
+  const grip = glance()?.querySelector('header .said')?.getBoundingClientRect();
+  if (grip !== undefined) {
+    const [x, y] = [grip.left + 20, grip.top + 8];
+    await mouse('mouseMove', x, y);
+    await mouse('mouseDown', x, y, 1);
+    for (let n = 1; n <= 12; n += 1) await mouse('mouseMove', x - (n * x) / 14, y + n * 30);
+    await mouse('mouseUp', x - (12 * x) / 14, y + 360, 1);
+    await pause(300);
+  }
+  const moved = room();
+  await step('brow-glance-moved', [
+    ['brow-glance-there', () => moved !== undefined && grip !== undefined && moved.box.left < grip.left - 200 && moved.box.top > grip.top + 100],
+    ['brow-glance-fits', fits],
+  ]);
+  localStorage.removeItem('sccode.glance');
+  await pause(50);
+  click('.glance .seen');
+  const pressed = await until(() => drawn() && titleIs('示例预订') && glance() === null, 8000);
+  if (!pressed) click('.tools [data-tool="browser"]');
   await until(() => drawn() && titleIs('示例预订'), 8000);
   await pause(400);
-  await step('brow-hand-none', [['brow-hand-absent', () => hand() === null]]);
+  await step('brow-hand-none', [['brow-hand-absent', () => hand() === null], ['brow-glance-opens', () => pressed]]);
 
   // The first act: it comes where it acts.
   let n = counted();
@@ -878,6 +909,8 @@ export const walk: AreaWalk = {
     'brow-human': '網頁要求人工驗證，Agent 停下等待',
     'brow-human-said': '輸入框裡寫明是哪個網頁，可接手',
     'brow-human-waits': '這一輪還在進行，窗口沒有自己打開',
+    'brow-glance-came': '沒開瀏覽器窗口時，Agent 一打開網頁，懸浮小窗就出現', 'brow-glance-fits': '小窗完整在頁面裡，不壓住輸入框', 'brow-glance-quiet': '光標沒有被搶走',
+    'brow-glance-there': '拖到哪裡就停在哪裡', 'brow-glance-opens': '按畫面打開瀏覽器窗口，懸浮小窗同時收走',
     'brow-human-mark': '右側那一格亮起等待的點', 'brow-human-tab': '標籤頁上也有等待的點',
     'brow-human-taken': '按回車接手', 'brow-human-window': '瀏覽器打開在那一頁，寫明完成後交還', 'brow-human-card-held': '輸入框裡也能交還',
     'brow-human-done': '使用者自己按下確認', 'brow-human-still-held': '交還之前 Agent 不讀取',

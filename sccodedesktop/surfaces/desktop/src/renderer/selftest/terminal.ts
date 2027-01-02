@@ -37,6 +37,12 @@ const settled = async (): Promise<void> => {
     await pause(250);
   }
 };
+/** Whole on the page, over the input. */
+const inPage = (selector: string): boolean => {
+  const box = document.querySelector(selector)?.getBoundingClientRect();
+  const input = document.querySelector('.composer')?.getBoundingClientRect();
+  return box !== undefined && input !== undefined && box.width > 300 && box.top >= 0 && box.right <= window.innerWidth && box.bottom <= input.top + 1;
+};
 const inside = (): boolean => document.activeElement?.closest('.terminal .tbox') != null;
 /** Asks the fake model, saying yes to every key, until its turn has ended. */
 async function turn(words: string): Promise<boolean> {
@@ -108,6 +114,7 @@ export const walk: AreaWalk = {
     'term-taken-mark': '標籤改成「已接手」',
     'term-moved': '人的按鍵到了程序裡',
     'term-refused': '接手期間 Agent 的按鍵被拒絕，告訴它原因',
+    'term-glance-there': '窗口關著時，Agent 用終端會出現懸浮小窗；人接手時不出現', 'term-glance-quiet': '光標和終端的大小都沒有變',
     'term-back': '交還之後 Agent 可以再輸入',
     'term-back-out': '交還後光標回到輸入框，不會誤接手',
     'term-find': '查找：標出全部，寫著第幾個',
@@ -232,7 +239,7 @@ export const walk: AreaWalk = {
       ['term-front', () => ended && String(agents?.n) === its && document.querySelector('.ttab.on .kind')?.textContent === 'Agent'],
       ['term-agrees', () => agrees(results().at(-1) ?? '')],
       ['term-quiet', () => quiet],
-      ['term-steps', () => /已打开 1 个终端、读取 2 次终端并在终端输入 1 次/.test(document.querySelector('.chat')?.textContent ?? '')],
+      ['term-steps', () => /已打开 1 个终端、读取终端 2 次并在终端输入 1 次/.test(document.querySelector('.chat')?.textContent ?? '')],
     ]);
 
     // The person goes in and moves in it: theirs from then on.
@@ -242,6 +249,7 @@ export const walk: AreaWalk = {
     await pause(300);
     const chosen = text();
     const refused = await turn('选择第一项');
+    const alone = !present('.glance');
     await step('term-taken', [
       ['term-taken-mark', () => third && present('.tscreen.taken .handback') && document.querySelector('.ttab.on .kind')?.textContent === '已接手'],
       ['term-moved', () => /❯\s+稍后/.test(chosen)],
@@ -250,7 +258,31 @@ export const walk: AreaWalk = {
     click('.handback');
     await until(() => !here().some((one) => one.taken), 3000);
     const out = document.activeElement?.closest('.capsule') != null;
-    const again = await turn('再试一次：选择第一项');
+    // Its window closed, the agent at work in it is seen over the conversation; nothing of the person's moves, and a press opens the window again.
+    actions.closePanel();
+    await until(() => !present('.panel'), 3000);
+    const typing = document.activeElement;
+    let glanced = false;
+    let size = '';
+    const before2 = `${String(here().find((one) => one.by === 'agent')?.cols)} ${String(here().find((one) => one.by === 'agent')?.rows)}`;
+    await actions.send('再试一次：选择第一项');
+    await until(running, 10_000);
+    await until(() => {
+      approveAll();
+      if (present('.glance[data-glance="terminal"] .xterm-screen')) {
+        glanced = true;
+        size = `${String(here().find((one) => one.by === 'agent')?.cols)} ${String(here().find((one) => one.by === 'agent')?.rows)}`;
+      }
+      return !running();
+    }, 60_000);
+    const again = !running();
+    await pause(300);
+    await step('term-glance', [
+      ['term-glance-there', () => alone && glanced && inPage('.glance')],
+      ['term-glance-quiet', () => document.activeElement === typing && size === before2],
+    ]);
+    click('.glance .seen');
+    await until(() => !present('.glance') && present('.panel .terminal') && TermView.current !== undefined, 5000);
     await until(() => /❯\s+只看差异/.test(text()), 3000);
     await step('term-back', [
       ['term-back', () => again && /❯\s+只看差异/.test(text())],

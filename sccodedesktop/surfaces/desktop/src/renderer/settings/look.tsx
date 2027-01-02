@@ -87,6 +87,14 @@ export const lookControls = {
       <Accents />
     </Row>
   ),
+  glance: ({ query }) => {
+    const { glance } = usePrefs();
+    return (
+      <Row id="glance" query={query ?? ''}>
+        <Switch label={t('Agent 操作画面')} on={glance} onChange={(next) => setPrefs({ glance: next })} />
+      </Row>
+    );
+  },
   still: ({ query }) => {
     const { still } = usePrefs();
     const asked = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -170,7 +178,7 @@ function Type() {
 }
 
 export function Look() {
-  const { still: Still } = lookControls;
+  const { still: Still, glance: Glance } = lookControls;
   const { systemBar: SystemBar } = systemControls;
   return (
     <>
@@ -190,6 +198,7 @@ export function Look() {
         <Type />
       </Part>
       <div className="part-body">
+        <Glance />
         <Still />
         {isHere('systemBar') ? <SystemBar /> : null}
       </div>

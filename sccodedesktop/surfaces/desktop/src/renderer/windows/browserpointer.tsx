@@ -14,13 +14,15 @@ import type { BrowserView, PageView } from '../pages.ts';
 import { besideAt, follow, nextAt, outlined, saidOf, type Shown } from '../pointer.ts';
 import { useStore } from '../store.ts';
 
-export function AgentPointer({ page, view, session, at, hidden }: {
+export function AgentPointer({ page, view, session, at, hidden, small = false }: {
   readonly page: PageView;
   readonly view: BrowserView;
   readonly session: string;
   /** Where the picture stands, and its share of the page's own measure. */
   readonly at: { readonly left: number; readonly width: number; readonly height: number; readonly scale: number };
   readonly hidden: boolean;
+  /** Over a small picture, whose head says what is done. */
+  readonly small?: boolean;
 }) {
   const busy = useStore((state) => state.sessions[session]?.running === true);
   const [turn, again] = useReducer((n: number) => n + 1, 0);
@@ -46,7 +48,7 @@ export function AgentPointer({ page, view, session, at, hidden }: {
   return (
     <div
       key={shown.life}
-      className={`bhand${shown.going !== undefined ? ' going' : shown.rests ? ' rests' : ''}${down ? ' down' : ''}${shown.drags ? ' drags' : ''}`}
+      className={`bhand${shown.going !== undefined ? ' going' : shown.rests ? ' rests' : ''}${down ? ' down' : ''}${shown.drags ? ' drags' : ''}${small ? ' small' : ''}`}
       style={{ left: at.left, width: at.width, height: at.height, '--glide': `${String(shown.glide)}ms` } as React.CSSProperties}
       aria-hidden="true"
     >

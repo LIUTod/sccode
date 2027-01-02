@@ -476,7 +476,8 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .msg.agent { align-self: stretch; color: var(--fg); }
 /* 流的時候：光標跟在最後一段字的末尾，列表裡跟著最裡面還在寫的那一項，不自己佔一行（代碼塊自己在長，不加） */
 .msg.agent .md.streaming > :is(p, h1, h2, h3, h4):last-child::after, .msg.agent .md.streaming > :is(ul, ol):last-child :is(li, li > p):last-child:not(.streaming :not(:last-child) *, :has(> :is(div, p, ul, ol, blockquote):last-child))::after { content: ""; display: inline-block; width: 7px; height: 15px; margin-left: 2px; vertical-align: -2px; border-radius: var(--r-hair); background: var(--accent-mark); animation: pulse 1s steps(2) infinite; }
-.msg.note { font-size: 12px; color: var(--fg-3); text-align: center; display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
+/* What the program says between the words begins where they begin. */
+.msg.note { font-size: 12px; color: var(--fg-3); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 /* The handoff that now stands for what came before: under its line, on asking, read like the model's words but quieter. */
 .msg.note .handoff-note { flex-basis: 100%; max-width: 640px; max-height: 320px; overflow: auto; margin-top: 8px; padding: 12px 16px; border-radius: var(--r-well); background: var(--sunk); color: var(--fg-2); font-size: 13px; text-align: left; overscroll-behavior: contain; }
 .msg.note .handoff-note .md > :last-child { margin-bottom: 0; }
@@ -557,7 +558,9 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 .md th, .md td { padding: 4px 10px; border-top: 1px solid var(--edge); text-align: left; }
 .md hr { border: 0; border-top: 1px solid var(--edge); margin: 16px 0; }
 /* 2.5：代碼塊——頭上語言、行數，右邊換行和複製；超過 20 行先摺到 19 行。頭和第一行的高度從圍欄打開起就在，收到、上色、合上都不動 */
-.md .codeblock { margin: 16px 0; border-radius: var(--r-well); background: var(--sunk); overflow: hidden; }
+.md .codeblock { margin: 16px 0; border-radius: var(--r-well); background: var(--sunk); overflow: clip; }
+/* The head of a long one stays under the tools while its lines pass: what it is, and the key that copies it. Over a wallpaper nothing solid can lie on the page, and it goes with its lines. */
+:root:not([data-wall]) .chat .md .codeblock > .code-head { position: sticky; z-index: 1; top: var(--tools-h); background: linear-gradient(var(--sunk) 0 0), var(--mat-page); }
 .md .codeblock .code-head { display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 6px 0 16px; font-size: 12px; color: var(--fg-3); }
 .md .codeblock .code-head .lang { min-width: 0; margin-right: auto; display: inline-flex; align-items: center; white-space: nowrap; }
 .md .codeblock .code-head .lang > .sep { margin: 0 6px; font-style: normal; }

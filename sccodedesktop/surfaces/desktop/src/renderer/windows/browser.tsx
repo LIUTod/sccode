@@ -20,7 +20,7 @@ import { Icon } from '../icons.tsx';
 import { useLate } from '../late.ts';
 import { openOutside } from '../following.ts';
 import { keyInput, modifiersOf, ownKey, placed, type Own } from '../pagehands.ts';
-import { chooseEngine, deed, drawn, ENGINES, failureOf, input, nameOf, onPicture, pages, remember, useBrowser, visit, watch, type BrowserView, type PageView, type StepView } from '../pages.ts';
+import { bytesOf, chooseEngine, deed, drawn, ENGINES, failureOf, input, nameOf, onPicture, pages, remember, useBrowser, visit, watch, type BrowserView, type PageView, type StepView } from '../pages.ts';
 import { copiedAnew } from '../picturecopy.ts';
 import { causeOf } from '../problems.ts';
 import { showConversation } from '../panels.tsx';
@@ -543,12 +543,6 @@ function keepPicture(key: string, picture: ImageBitmap): void {
     lately.delete(old);
   }
 }
-const bytesOf = (base64: string): Uint8Array<ArrayBuffer> => {
-  const text = atob(base64);
-  const bytes = new Uint8Array(text.length);
-  for (let at = 0; at < text.length; at += 1) bytes[at] = text.charCodeAt(at);
-  return bytes;
-};
 
 type Choices = NonNullable<Awaited<ReturnType<typeof input>>['choices']>;
 

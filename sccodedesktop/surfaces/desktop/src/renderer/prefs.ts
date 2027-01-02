@@ -54,6 +54,8 @@ export interface Prefs {
   readonly density: Density;
   /** Less movement, whatever the system asks for (the system asking is enough by itself). */
   readonly still: boolean;
+  /** The page or the terminal the agent works in comes over the conversation as a small picture (`glancing.tsx`). */
+  readonly glance: boolean;
   /** Which key sends what is typed: Enter, or ⌘/Ctrl with it (Enter is then a new line). */
   readonly send: 'enter' | 'command';
   /** Which readings stand in the tools row beside the context: none, or how the model answers. */
@@ -103,7 +105,7 @@ export const SHADOWS: readonly number[] = [0, 1, 2, 3, 4];
 export const NO_BACKING: Backing = { kind: 'none', id: '', x: 0.5, y: 0.5, zoom: 1, fit: 'cover', veil: 1, dim: 0, blur: 0, saturation: 1 };
 const DEFAULTS: Prefs = {
   theme: 'system', accent: 'blue', zoom: 1, language: 'zh', tellKey: true, tellAnswer: true, tellDone: true,
-  textSize: 14, codeSize: 13, density: 'normal', still: false, send: 'enter', readings: 'few', railUsage: true, guide: true, opening: false, trayCount: true, trayWork: true, trayNext: true, trayAsk: true, trayUsed: true, openWith: '', stay: false,
+  textSize: 14, codeSize: 13, density: 'normal', still: false, glance: true, send: 'enter', readings: 'few', railUsage: true, guide: true, opening: false, trayCount: true, trayWork: true, trayNext: true, trayAsk: true, trayUsed: true, openWith: '', stay: false,
   back: NO_BACKING, lightWords: false, brightPicture: false, wordShadow: 0, pictures: [],
 };
 
@@ -172,6 +174,7 @@ export function readPrefs(kept: Record<string, unknown>, systemDark = false): Pr
     codeSize: one(kept['codeSize'], CODE_SIZES, DEFAULTS.codeSize),
     density: one(kept['density'], DENSITIES, DEFAULTS.density),
     still: flag(kept['still'], DEFAULTS.still),
+    glance: flag(kept['glance'], DEFAULTS.glance),
     send: one(kept['send'], ['enter', 'command'] as const, DEFAULTS.send),
     readings: one(kept['readings'], ['few', 'all'] as const, DEFAULTS.readings),
     railUsage: flag(kept['railUsage'], DEFAULTS.railUsage),
