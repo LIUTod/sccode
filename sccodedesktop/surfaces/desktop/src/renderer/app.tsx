@@ -58,6 +58,7 @@ import { middleCloses } from './tabbed.tsx';
 import { TabCard, useStands } from './tabcard.tsx';
 import { isReopen, railKeys, type RailKey } from './tabkeys.ts';
 import { KEYS as TAB_KEYS, TabMenu } from './tabmenu.tsx';
+import { useGivesWay } from './giving.ts';
 import { RAIL_USAGE, RailUsage, useUsed } from './railusage.tsx';
 import { calling, servers } from './servers.ts';
 import { nav, openSettings, type Nav } from './settings/nav.ts';
@@ -104,6 +105,7 @@ function SessionTab({ id, project, on, stop }: { readonly id: string; readonly p
   const tab = useRef<HTMLDivElement>(null);
   const dot = stands !== undefined && (unread || !['bad', 'hold'].includes(stands.dot)) ? stands.dot : undefined;
   const closes = middleCloses(() => actions.close(id));
+  useGivesWay(tab, '.dot, .name, .twin-words', id);
   return (
     <div
       ref={tab}
@@ -195,6 +197,8 @@ function Tabs() {
   const [hidden, setHidden] = useState<{ readonly id: string; readonly side: 'before' | 'after' } | undefined>();
   const list = useRef<HTMLDivElement>(null);
   const lens = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  useGivesWay(bar, '.tab, .tab-add, .tab-waits', '');
   const placed = useRef(false);
   /** Whether the row was turned by hand since the tab in front came there; whether that tab was in sight, and how wide the row was then. */
   const [turned, sight] = [useRef(false), useRef({ on: true, width: 0 })];
@@ -330,7 +334,7 @@ function Tabs() {
   };
 
   return (
-    <nav className="tabs" aria-label={t('会话|tabs')}>
+    <nav className="tabs" ref={bar} aria-label={t('会话|tabs')}>
       <RailMenu />
       <div
         className="tab-list"
@@ -682,9 +686,11 @@ function Tools() {
   const news = useNews(useStore((state) => state.sessions[state.active]?.project));
   const changed = useChangedCount(active, lines, inTurn);
   const buttons = useMemo(() => (lines === undefined ? [] : sessionTools(lines, working, changed, terms, browser).filter((tool) => !member || tool === 'gap' || (tool.id !== 'turns' && tool.id !== 'members'))), [lines, working, member, changed, terms.open, terms.using, browser?.pages.length, browser?.working?.now]);
+  const row = useRef<HTMLDivElement>(null);
+  useGivesWay(row, '.tool', active, '.gap ~ .tool');
   return (
     // The workbench has no row of its own; the element stays, so what leaves room for it goes on measuring.
-    <div className="tools" role="toolbar" aria-label={t('工具')} hidden={active === BENCH}>
+    <div ref={row} className="tools" role="toolbar" aria-label={t('工具')} hidden={active === BENCH}>
       {buttons.map((tool, at) =>
         tool === 'gap' ? (
           <span key={`gap${String(at)}`} className="gap" aria-hidden="true" />

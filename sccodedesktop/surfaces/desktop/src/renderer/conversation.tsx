@@ -28,6 +28,7 @@ import { endedWell } from './endwords.ts';
 import { UsedLimbs } from './evolving.tsx';
 import { sizeOf } from './filechange.tsx';
 import { crowdedWords } from './failures.ts';
+import { written } from './inputheight.ts';
 import { FindBar } from './findbar.tsx';
 import { setByModel } from './goaldraft.ts';
 import { GLIDED, Gliding } from './gliding.ts';
@@ -697,6 +698,9 @@ const nowhere = (unsaved: string): TurnView => ({ n: 0, after: 0, by: 'person', 
 const DOING = 'doing';
 /** Of the rows of words on their way into the record. */
 const GOING = 'going:';
+/** When the person's words came into a session on their way to the record: there they are in another row, which goes on coming in. */
+const wentIn = new Map<string, number>();
+const COMES_IN_MS = 200;
 const NONE_SPOKEN: Shown['spoken'] = [];
 const NO_LINES: readonly Line[] = [];
 
@@ -881,14 +885,15 @@ subscribe(() => {
 });
 
 /** One row. It is measured as it is drawn, and moves in only when it is new. */
-const Row = memo(function Row({ entry, tail, fresh, came, watch }: { readonly entry: Entry; readonly tail: boolean; readonly fresh: boolean; readonly came: boolean; readonly watch: (row: HTMLElement, key: string) => () => void }) {
+const Row = memo(function Row({ entry, tail, fresh, since = 0, came, watch }: { readonly entry: Entry; readonly tail: boolean; readonly fresh: boolean; /** So many ms it has been coming in, under another name. */ readonly since?: number; readonly came: boolean; readonly watch: (row: HTMLElement, key: string) => () => void }) {
   // A piece of an answer goes on with the row before it: its words come in by themselves.
   const [enter] = useState(fresh && entry.on !== true);
   const [inView] = useState(came);
+  const [coming] = useState(since === 0 ? undefined : { animationDelay: `${String(-Math.round(since))}ms` });
   const row = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => (row.current === null ? undefined : watch(row.current, entry.key)), [entry.key, watch]);
   return (
-    <div ref={row} data-entry={entry.key} data-finds={entry.find === undefined ? undefined : ''} data-turn={entry.turn} data-of={entry.of} className={`msg ${entry.kind}${entry.on === true ? ' goes-on' : ''}${entry.along === true ? ' along' : ''}${tail ? ' tail' : ''}${enter ? ' enter' : ''}`}>
+    <div ref={row} style={coming} data-entry={entry.key} data-finds={entry.find === undefined ? undefined : ''} data-turn={entry.turn} data-of={entry.of} className={`msg ${entry.kind}${entry.on === true ? ' goes-on' : ''}${entry.along === true ? ' along' : ''}${tail ? ' tail' : ''}${enter ? ' enter' : ''}`}>
       <Came value={inView}>{entry.body}</Came>
     </div>
   );
@@ -1075,15 +1080,24 @@ function Whole({ id }: { readonly id: string }) {
     return new Rows(entries.length, GAPS[density], (at) => heights.get(entries[at]!.key) ?? entries[at]!.guess);
   }, [id, entries, density]);
   /** New rows since the last time, which move in; all of them are at rest the first time a session is seen. */
-  const { places, fresh } = useMemo(() => {
+  const { places, fresh, since } = useMemo(() => {
     const known = seen.get(id);
     const places = new Map(entries.map((entry, at) => [entry.key, at]));
     const fresh = new Set<string>();
     // Words that reached the record take the place of the row they had on their way there.
     let landed = known === undefined ? 0 : [...known.keys()].filter((key) => key.startsWith(GOING) && !places.has(key)).length;
-    if (known !== undefined) for (const [key, at] of places) if (!known.has(key) && !key.startsWith('i:') && !key.startsWith(LINE) && !(entries[at]!.kind === 'person' && (landed -= 1) >= 0)) fresh.add(key);
+    const now = performance.now();
+    let since = 0;
+    if (known !== undefined) for (const [key, at] of places) {
+      if (known.has(key) || key.startsWith('i:') || key.startsWith(LINE)) continue;
+      if (key.startsWith(GOING)) wentIn.set(id, now);
+      const its = entries[at]!.kind === 'person' && (landed -= 1) >= 0 ? now - (wentIn.get(id) ?? 0) : 0;
+      if (its >= COMES_IN_MS) continue;
+      since ||= its;
+      fresh.add(key);
+    }
     seen.set(id, places);
-    return { places, fresh };
+    return { places, fresh, since };
   }, [id, entries]);
   // Each is new once: scrolled out of sight and back to, it stands there.
   useEffect(() => fresh.clear(), [fresh]);
@@ -1206,7 +1220,7 @@ function Whole({ id }: { readonly id: string }) {
     if (box === null || content === null) return;
     let tall = content.offsetHeight;
     wide.current = content.offsetWidth;
-    const glides = new Gliding({ box, content, rows: rowsDrawn, follows: () => following.current, seen: () => (seenAt(box), box.dispatchEvent(new Event(GLIDED))) });
+    const glides = new Gliding({ box, content, rows: rowsDrawn, follows: () => following.current, typed: written, seen: () => (seenAt(box), box.dispatchEvent(new Event(GLIDED))) });
     gliding.current = glides;
     const keep = (): void => {
       view.current = box.clientHeight;
@@ -1403,7 +1417,7 @@ function Whole({ id }: { readonly id: string }) {
             {from > 0 ? <div className="undrawn" style={{ height: rooms.above }} /> : null}
             <Passing value={passes.current !== undefined}>
               {entries.slice(from, to).map((entry, at) => (
-                <Row key={entry.key} entry={entry} tail={from + at >= tailFrom} fresh={fresh.has(entry.key)} came={drawnOnce.current && fresh.has(entry.key)} watch={watch} />
+                <Row key={entry.key} entry={entry} tail={from + at >= tailFrom} fresh={fresh.has(entry.key)} since={entry.kind === 'person' ? since : 0} came={drawnOnce.current && fresh.has(entry.key)} watch={watch} />
               ))}
             </Passing>
             {to < entries.length ? <div className="undrawn" style={{ height: rooms.below }} /> : null}

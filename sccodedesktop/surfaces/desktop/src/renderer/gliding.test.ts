@@ -48,16 +48,23 @@ function page(heights: Record<string, number>) {
     rows.set(name, made);
     return made;
   };
-  const box = { scrollTop: 0, clientHeight: 400, offsetTop: 0, get scrollHeight() { return Math.max(400, all()); } };
-  const content = { offsetWidth: 700, get offsetHeight() { return Math.max(400, all()); } };
+  let room = 0;
+  let typed = { words: '', tall: 52 };
+  const given: string[] = [];
+  const box = { scrollTop: 0, clientHeight: 400, offsetTop: 0, get scrollHeight() { return Math.max(400, all() + room); } };
+  const content = { offsetWidth: 700, get offsetHeight() { return Math.max(400, all()); }, animate: ([first]: readonly { readonly transform: string }[]) => void given.push(first!.transform) };
   let following = true;
-  const gliding = new Gliding({ box: box as never, content: content as never, rows: () => Object.keys(drawn).map((name) => row(name) as never), follows: () => following });
+  const gliding = new Gliding({ box: box as never, content: content as never, rows: () => Object.keys(drawn).map((name) => row(name) as never), follows: () => following, typed: () => typed });
   const shift = (name: string): number => Number(/0 (-?[\d.]+)px/.exec(row(name).style['translate'] ?? '')?.[1] ?? 0);
   return {
     box,
     gliding,
     row,
     becomes: (next: Record<string, number>) => void (drawn = next),
+    /** The input under it takes so much room, with these words in it. */
+    input: (takes: number, words: string, tall: number) => void ([room, typed] = [takes, { words, tall }]),
+    /** From where all of it goes to its place. */
+    given,
     leaves: () => void (following = false),
     /** Where a row is seen, from the top of the view. */
     seenAt: (name: string): number => row(name).offsetTop + shift(name) - box.scrollTop,
@@ -112,6 +119,33 @@ describe('a view kept at its end', () => {
     for (let n = 0; n < 40; n += 1) frame();
     expect(its.seenAt('clock')).toBe(140);
     expect(its.row('step').style['clipPath']).toBe('');
+  });
+
+  it('what comes under a row that is on its way up goes along with it, and takes none of its words', () => {
+    const its = page({ asked: 60, steps: 60, answer: 100 });
+    its.gliding.toEnd(true);
+    its.becomes({ asked: 60, answer: 100, changes: 50 });
+    its.gliding.toEnd(true);
+    for (let n = 0; n < 40; n += 1) {
+      expect(its.seenAt('changes') - its.seenAt('answer')).toBeCloseTo(100, 1);
+      expect(its.row('answer').style['clipPath']).toBe('');
+      if (n === 0) expect(its.seenAt('answer')).toBe(120);
+      frame();
+    }
+    expect([its.seenAt('answer'), its.seenAt('changes')]).toEqual([60, 160]);
+  });
+
+  it('the input takes less room, or more: all of it goes along, but follows what the person writes at once', () => {
+    const its = page({ asked: 300, words: 300 });
+    its.input(230, '', 20);
+    its.gliding.toEnd(true);
+    // What waited was answered: the input is as it was, with its two lines.
+    its.input(150, '', 52);
+    its.gliding.toEnd(true);
+    expect([its.given, its.box.scrollTop]).toEqual([['translate(0px, -80px)'], 350]);
+    its.input(170, 'one\ntwo\nthree', 72);
+    its.gliding.toEnd(true);
+    expect([its.given.length, its.box.scrollTop]).toEqual([1, 370]);
   });
 
   it('what goes into a line lets the rows over it come down from where they were', () => {

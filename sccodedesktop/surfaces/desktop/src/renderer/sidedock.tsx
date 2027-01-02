@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 
 import { asides } from './asides.ts';
 import { DOCK_WIDTH, dockWidth, namesFit, openAt, roomToDock, type Docked, type Mark, type Side } from './dock.ts';
+import { pageGives } from './giving.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { morph } from './motion.ts';
@@ -21,6 +22,8 @@ import { leadOf } from './work.ts';
 
 const ICONS: Partial<Record<Tool, IconName>> = { changes: 'diff', members: 'members', jobs: 'background', browser: 'browser', terminal: 'terminal', files: 'files', aside: 'aside' };
 
+/** As wide as it is (`.side-strip`). */
+const STRIP_WIDE = 40;
 const page = (): number => document.querySelector<HTMLElement>('.page')?.offsetWidth ?? 0;
 
 /**
@@ -33,7 +36,15 @@ function Strip({ side }: { readonly side: Side }) {
   const small = useStore((state) => state.panels[state.active]?.tool);
   const marks = useMarks(side.tools, active, small);
   // Beside the one open only when there is another to go to.
-  return marks.some((mark) => mark.tool !== side.open) ? <Marks open={side.open} active={active} marks={marks} /> : null;
+  const shows = marks.some((mark) => mark.tool !== side.open);
+  const stood = useRef({ active, shows, open: side.open });
+  useLayoutEffect(() => {
+    const was = stood.current;
+    stood.current = { active, shows, open: side.open };
+    // With a window that opens or closes beside the page, that is what moves (`motion.ts`).
+    if (was.active === active && was.shows !== shows && was.open === side.open) pageGives(document.querySelector<HTMLElement>('.side-strip'), STRIP_WIDE);
+  }, [active, shows, side.open]);
+  return shows ? <Marks open={side.open} active={active} marks={marks} /> : null;
 }
 
 function Marks({ open: opened, active, marks }: { readonly open: Tool | undefined; readonly active: string; readonly marks: readonly Mark[] }) {

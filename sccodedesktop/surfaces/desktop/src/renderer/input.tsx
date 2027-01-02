@@ -282,8 +282,8 @@ export function useInput({ id, project, home, running, turns, member, waiting, c
     const look = getComputedStyle(box);
     setTall((scrollHeight - parseFloat(look.paddingTop) - parseFloat(look.paddingBottom)) / parseFloat(look.lineHeight) > TALL_LINES - 0.5);
   };
-  // The corner's button takes room from the lines: they are measured again.
-  useLayoutEffect(grow, [tall]);
+  // The corner's button takes room from the lines, and over them may wait something the person is asked: they are measured again.
+  useLayoutEffect(grow, [tall, waiting === undefined]);
   /** Puts words in the input, as if they had been typed. */
   const write = (text: string): void => {
     if (input.current === null) return;

@@ -188,9 +188,9 @@
 .run-box .output-foot { margin: 0; padding: 0 12px 8px; }
 .given-box { position: relative; min-width: 0; }
 :is(.given-box, .output) > pre { padding-right: 40px; }
-/* What is opened belongs to the row over it: a line from under its icon says so, as far as it goes. */
+/* What is opened belongs to the row over it: a line from right under its icon says so, as far as it goes. */
 .step > .step-fold > div > .step-detail { position: relative; }
-.step > .step-fold > div > .step-detail::before { content: ""; position: absolute; top: 0; bottom: 0; left: -10px; width: 1px; background: var(--edge); }
+.step > .step-fold > div > .step-detail::before { content: ""; position: absolute; top: -6px; bottom: 0; left: -10px; width: 1px; background: var(--edge); }
 .given.python { white-space: pre; overflow-wrap: normal; }
 
 .output { position: relative; min-width: 0; }
@@ -269,6 +269,10 @@
 .at-work .wave { height: 11px; }
 .at-work .wave i:nth-child(4) { display: none; }
 .msg.work.live + .msg.ended > .foot > .at-work { visibility: hidden; }
+/* The turn ended while it was looked at: how it went comes into the place of what moved there, and its line, where it was told till now, is not gone in between. */
+.msg.ended.enter > .foot > .foot-line { animation: fade var(--t-slide) linear; }
+.msg.course-row.enter { animation: taken-over var(--t-slide) linear; }
+@keyframes taken-over { from { opacity: 0.5; } }
 
 /* How a turn ended */
 /* 離它說的那個回答近，離下一句話遠 */

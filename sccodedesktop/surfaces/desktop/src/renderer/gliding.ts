@@ -4,6 +4,8 @@
  * it was does not move on the way either.
  */
 
+import { goes } from './giving.ts';
+import { wrote, type Written } from './inputheight.ts';
 import { reducedMotion } from './motion.ts';
 
 /** How strongly what moves is drawn to its place, per ms: nearly there (95%) after a fifth of a second. */
@@ -45,6 +47,8 @@ export interface View {
   readonly rows?: () => readonly HTMLElement[];
   /** Whether it still keeps to its end. */
   readonly follows: () => boolean;
+  /** What is written in the input. A line more there takes its room at once; what else comes over the input moves the view as it moves itself. */
+  readonly typed?: () => Written;
   /** It was put somewhere. */
   readonly seen?: () => void;
 }
@@ -55,6 +59,7 @@ interface Stood {
   readonly tall: number;
   readonly wide: number;
   readonly end: number;
+  readonly typed: Written | undefined;
 }
 
 /** Keeps a view at its end. */
@@ -119,8 +124,9 @@ export class Gliding {
   #look(): Stood {
     const { box, content, rows } = this.#view;
     const end = Math.max(0, box.scrollHeight - box.clientHeight);
-    this.#order = (rows?.() ?? []).map((row) => ({ row, top: row.offsetTop, height: row.offsetHeight })).filter(({ height }) => height > 0);
-    this.#stood = { tops: new Map(this.#order.map(({ row, top }) => [row.dataset['entry'] ?? '', top - end])), tall: content.offsetHeight, wide: content.offsetWidth, end };
+    // While what they stand in is itself on its way (`giving.ts`), they tell their place in that.
+    this.#order = (rows?.() ?? []).map((row) => ({ row, top: row.offsetTop + (row.offsetParent === content && content !== box ? content.offsetTop : 0), height: row.offsetHeight })).filter(({ height }) => height > 0);
+    this.#stood = { tops: new Map(this.#order.map(({ row, top }) => [row.dataset['entry'] ?? '', top - end])), tall: content.offsetHeight, wide: content.offsetWidth, end, typed: this.#view.typed?.() };
     return this.#stood;
   }
 
@@ -141,6 +147,7 @@ export class Gliding {
     // As tall as before, and all of it elsewhere: the input under it took room, or gave it back.
     if (was.tall === now.tall) {
       for (const [row, moved] of by) by.set(row, moved - common);
+      if (common !== 0 && !wrote(was.typed, now.typed)) goes(this.#view.content, [0, common]);
       common = 0;
     }
     // Shorter, the view has nothing under its end to come up from: the rows come down by themselves.
@@ -152,6 +159,12 @@ export class Gliding {
       if (Math.abs(own) < 0.5) continue;
       const way = further(this.#rows.get(row) ?? THERE, own);
       this.#rows.set(row, { far: Math.max(-this.#view.box.clientHeight / 2, Math.min(UNDER, way.far)), speed: way.speed });
+    }
+    // What has only now come under a row that is still on its way up goes along with it, not over its words.
+    let above: Way = THERE;
+    for (const { row } of this.#order) {
+      if (!by.has(row) && above.far > 0) this.#rows.set(row, above);
+      above = this.#rows.get(row) ?? THERE;
     }
   }
 

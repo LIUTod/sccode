@@ -24,6 +24,7 @@
 .course-cell:focus-visible::after { outline: 2px solid var(--accent-mark); outline-offset: 1px; }
 /* The same squares while the turn runs, the last ones where there is little room: the one at work in the colour of what moves. */
 .course-now { flex: none; align-self: center; display: flex; margin-inline: -2px; }
+.course-now > i, .tool > .badge { animation: fade var(--t-slide) linear; }
 .course-now > .now { --ink: var(--accent); }
 .course-now > .pends { --ink: var(--wait); }
 .course-now > .course-cell::after { transition: background var(--t-open) linear; }

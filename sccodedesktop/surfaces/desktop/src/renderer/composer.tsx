@@ -26,6 +26,7 @@ import { forSession } from './commands.ts';
 import { Depth, Roll } from './depth.tsx';
 import { onFunction } from './finding.ts';
 import { fresh } from './fresh.ts';
+import { goes } from './giving.ts';
 import { GOAL_WIDE, GoalPill, GoalPop } from './goalpop.tsx';
 import { handed } from './handed.ts';
 import { phrase, sentences, t } from './i18n.ts';
@@ -263,6 +264,24 @@ export function Composer() {
     // Left on its way, it is at the foot when one is back.
     return () => (goes.cancel(), over());
   }, [goesFrom, active]);
+
+  // What waits for the person comes up out of the foot of the page with the input under it, and the input goes back down as
+  // it is answered: the edge at the top stands where it was seen last, and goes from there (the conversation with it, `gliding.ts`).
+  const tall = useRef(0);
+  useLayoutEffect(() => {
+    const its = capsule.current;
+    if (its === null) return;
+    const watching = new ResizeObserver(() => void (tall.current = its.offsetHeight));
+    watching.observe(its);
+    return () => watching.disconnect();
+  }, []);
+  const stood = useRef({ active, id: waiting?.id });
+  useLayoutEffect(() => {
+    const was = stood.current;
+    stood.current = { active, id: waiting?.id };
+    if (was.active !== active || was.id === waiting?.id || tall.current === 0 || dock.current === null || capsule.current === null || reducedMotion()) return;
+    goes(dock.current, [0, capsule.current.offsetHeight - tall.current]);
+  }, [active, waiting?.id]);
 
   return (
     <footer className={middle ? 'composer unsaid' : 'composer'}>

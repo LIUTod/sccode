@@ -21,6 +21,7 @@ import { squaresOf } from './course.ts';
 import { courseName } from './course.tsx';
 import { memberOf } from './crewview.ts';
 import { FAILURES, shortReason } from './failures.ts';
+import { useGivesWay } from './giving.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { keep, useKept } from './kept.ts';
@@ -258,6 +259,8 @@ interface HeadProps {
   readonly children: ReactNode;
 }
 
+/** What stands at the line's right end, and moves as one more step or another word comes there. */
+const AT_END = '.stretch-line > :is(.step-word, .step-time, .course-now, .step-wait)';
 /** What the line says, and what is said beside it. What is in it when it is opened (`children`) is not drawn again for that. */
 function TurnHead({ session, project, handoff, readying, over, latest, running, calls, waits, asks, answers, open, press, children }: HeadProps) {
   const [steps, last] = [calls.length, calls.at(-1)];
@@ -305,8 +308,10 @@ function TurnHead({ session, project, handoff, readying, over, latest, running, 
       {prints === undefined ? null : <Prints key={prints.id} session={session} project={project} call={prints} lit={lit} />}
     </Words>
   );
+  const line = useRef<HTMLDivElement>(null);
+  useGivesWay(line, AT_END, session, AT_END);
   return (
-    <div className={`stretch turn-line running${open ? ' open' : ''}`} data-as={as}>
+    <div ref={line} className={`stretch turn-line running${open ? ' open' : ''}`} data-as={as}>
       <div className="step-row">
         <button type="button" className="stretch-line" data-more={press !== undefined && steps > 0 ? '' : undefined} aria-expanded={press === undefined ? undefined : open} tabIndex={press === undefined ? -1 : undefined} title={again === undefined ? undefined : `${t(FAILURES[again.why ?? 'other'].title)}\n${again.reason}`} onClick={press}>
           <span className="slot">
