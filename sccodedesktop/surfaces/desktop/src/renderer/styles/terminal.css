@@ -9,6 +9,9 @@
 
 .terminal {
   flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: terminal / size;
+}
+/* The colours, wherever a terminal is drawn: in its window, and small over the conversation. */
+.term-ink {
   --term-background: color-mix(in srgb, var(--solid-window) 30%, #fff);
   --term-foreground: var(--fg);
   /* The sixteen colours programs name. States keep the window's own; blue, violet and cyan are the steps the accents
@@ -25,7 +28,7 @@
   --term-bright-white: #fff;
 }
 @media (prefers-color-scheme: dark) {
-  .terminal {
+  .term-ink {
     --term-background: color-mix(in srgb, var(--solid-window) 70%, #000);
     --term-black: color-mix(in srgb, var(--fg) 14%, var(--term-background));
     --term-blue: #6b9bff;
@@ -35,7 +38,7 @@
     --term-bright-white: var(--fg);
   }
 }
-.terminal {
+.term-ink {
   --term-bright-red: color-mix(in oklab, var(--term-red) 82%, var(--fg));
   --term-bright-green: color-mix(in oklab, var(--term-green) 82%, var(--fg));
   --term-bright-yellow: color-mix(in oklab, var(--term-yellow) 82%, var(--fg));

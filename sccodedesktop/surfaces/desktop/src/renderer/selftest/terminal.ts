@@ -8,7 +8,7 @@ import { bridge } from '../bridge.ts';
 import { setPrefs } from '../prefs.ts';
 import { actions, getState } from '../store.ts';
 import { terminals, terms, type TerminalView } from '../terminals.ts';
-import { TermView } from '../termview.ts';
+import { TermView, themeOf } from '../termview.ts';
 import { limit } from './card.ts';
 import { approveAll, numbered, pause, present, running, slashed, until, type AreaWalk } from './kit.ts';
 
@@ -114,7 +114,7 @@ export const walk: AreaWalk = {
     'term-taken-mark': '標籤改成「已接手」',
     'term-moved': '人的按鍵到了程序裡',
     'term-refused': '接手期間 Agent 的按鍵被拒絕，告訴它原因',
-    'term-glance-there': '窗口關著時，Agent 用終端會出現懸浮小窗；人接手時不出現', 'term-glance-quiet': '光標和終端的大小都沒有變',
+    'term-glance-there': '窗口關著時，Agent 用終端會出現懸浮小窗；人接手時不出現', 'term-glance-quiet': '光標和終端的大小都沒有變', 'term-glance-ink': '懸浮小窗裡的終端有和大窗口一樣的顏色',
     'term-back': '交還之後 Agent 可以再輸入',
     'term-back-out': '交還後光標回到輸入框，不會誤接手',
     'term-find': '查找：標出全部，寫著第幾個',
@@ -263,6 +263,7 @@ export const walk: AreaWalk = {
     await until(() => !present('.panel'), 3000);
     const typing = document.activeElement;
     let glanced = false;
+    let inked = false;
     let size = '';
     const before2 = `${String(here().find((one) => one.by === 'agent')?.cols)} ${String(here().find((one) => one.by === 'agent')?.rows)}`;
     await actions.send('再试一次：选择第一项');
@@ -271,6 +272,9 @@ export const walk: AreaWalk = {
       approveAll();
       if (present('.glance[data-glance="terminal"] .xterm-screen')) {
         glanced = true;
+        const drawn = document.querySelector<HTMLElement>('.glance .gshell > div');
+        const ink = drawn === null ? undefined : themeOf(drawn);
+        inked ||= ink !== undefined && ink.green !== ink.foreground && ink.red !== ink.green;
         size = `${String(here().find((one) => one.by === 'agent')?.cols)} ${String(here().find((one) => one.by === 'agent')?.rows)}`;
       }
       return !running();
@@ -280,6 +284,7 @@ export const walk: AreaWalk = {
     await step('term-glance', [
       ['term-glance-there', () => alone && glanced && inPage('.glance')],
       ['term-glance-quiet', () => document.activeElement === typing && size === before2],
+      ['term-glance-ink', () => inked],
     ]);
     click('.glance .seen');
     await until(() => !present('.glance') && present('.panel .terminal') && TermView.current !== undefined, 5000);

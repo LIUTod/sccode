@@ -207,7 +207,7 @@ export function TerminalWindow({ session, project }: { readonly session: string;
       <Elsewhere onGo={() => go(elsewhere, false)}>{elsewhere.using === 'typing' ? t('Agent 正在 {n} 号终端输入', { n: elsewhere.n }) : t('Agent 正在使用 {n} 号终端', { n: elsewhere.n })}</Elsewhere>
     );
   return (
-    <div className={fills ? 'terminal fills' : 'terminal'} ref={root} onKeyDown={escape}>
+    <div className={fills ? 'terminal term-ink fills' : 'terminal term-ink'} ref={root} onKeyDown={escape}>
       {nothing ? (
         <>
           {ended}

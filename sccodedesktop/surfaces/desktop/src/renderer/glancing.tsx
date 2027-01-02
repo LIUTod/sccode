@@ -270,7 +270,7 @@ function ShellPicture({ one }: { readonly one: TerminalView }) {
   useEffect(() => view.current?.look(), [theme, accent]);
   useEffect(() => view.current?.font(letters), [letters]);
   return (
-    <div className="gshell" inert>
+    <div className="gshell term-ink" inert>
       <div ref={box} />
     </div>
   );

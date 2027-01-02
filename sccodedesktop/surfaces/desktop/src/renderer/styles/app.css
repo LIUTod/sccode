@@ -560,7 +560,9 @@ html[data-platform="win32"] .gear, html[data-platform="linux"] .gear { right: 15
 /* 2.5：代碼塊——頭上語言、行數，右邊換行和複製；超過 20 行先摺到 19 行。頭和第一行的高度從圍欄打開起就在，收到、上色、合上都不動 */
 .md .codeblock { margin: 16px 0; border-radius: var(--r-well); background: var(--sunk); overflow: clip; }
 /* The head of a long one stays under the tools while its lines pass: what it is, and the key that copies it. Over a wallpaper nothing solid can lie on the page, and it goes with its lines. */
-:root:not([data-wall]) .chat .md .codeblock > .code-head { position: sticky; z-index: 1; top: var(--tools-h); background: linear-gradient(var(--sunk) 0 0), var(--mat-page); }
+:root:not([data-wall]) .chat .md .codeblock > .code-head { position: sticky; z-index: 1; top: var(--pin-h, 0px); background: linear-gradient(var(--sunk) 0 0), var(--mat-page); }
+/* Once it stays, no line of the code is seen over it: it stands that much lower than where the talk fades. */
+:root:not([data-wall]) .chat .md .codeblock > .code-head::before { content: ''; position: absolute; inset: auto 0 100%; height: 20px; background: inherit; }
 .md .codeblock .code-head { display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 6px 0 16px; font-size: 12px; color: var(--fg-3); }
 .md .codeblock .code-head .lang { min-width: 0; margin-right: auto; display: inline-flex; align-items: center; white-space: nowrap; }
 .md .codeblock .code-head .lang > .sep { margin: 0 6px; font-style: normal; }

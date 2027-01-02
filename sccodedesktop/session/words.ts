@@ -259,12 +259,14 @@ export function meant(call: CallView): readonly CallView[] {
   const code = call.tool === 'python' ? (call.args as { code?: unknown } | null)?.code : undefined;
   if (typeof code === 'string' && call.nested.length === 1 && /^\s*(?:print\()?sccode\.call\([^\n]*\)\s*$/.test(code)) return call.nested;
   const command = call.tool === 'shell' ? (call.args as { command?: unknown } | null)?.command : undefined;
-  const found = typeof command === 'string' ? /^\s*sccode call ([\w.-]+)(?:\s+'([\s\S]*)')?\s*$/.exec(command) : null;
+  const found = typeof command === 'string' ? /^\s*sccode call ([\w.-]+)(?:\s+(?:'([\s\S]*)'|"((?:[^"\\`$]|\\[\s\S]|\$(?!\())*)"))?\s*$/.exec(command) : null;
   if (found === null) return [call];
   if (call.nested.length > 0) return call.nested;
   let args: unknown = {};
   try {
-    args = JSON.parse(found[2] ?? '{}');
+    // In double quotes the shell takes a stroke before a quote, a stroke, a dollar and a backtick away. One with a command
+    // of its own inside (`$(…)`) is no call only of the library: it stands as it is, above.
+    args = JSON.parse(found[2] ?? found[3]?.replace(/\\(["\\$`])/g, '$1') ?? '{}');
   } catch {
     // Not JSON as it stands: the entry's name says enough.
   }

@@ -164,6 +164,9 @@ describe('a step through the library', () => {
     expect(stretch([wrapped, wrapped], project, 'zh', false)).toBe('已打开 2 个网页');
     // Before the library has heard of it, its name is read from the command.
     expect(step(call('shell', { command: `sccode call browser.open '{"url":"https://a.example"}'` }), project, 'zh')).toEqual({ verb: '打开网页', object: 'a.example' });
+    expect(step(call('shell', { command: 'sccode call browser.open "{\\"url\\":\\"https://a.example\\"}"' }), project, 'zh')).toEqual({ verb: '打开网页', object: 'a.example' });
+    // With a command of its own inside it does more than the call: it is told as it is.
+    expect(meant(call('shell', { command: 'sccode call browser.open "{\\"url\\":\\"$(make page)\\"}"' }))[0]?.tool).toBe('shell');
     // A script that also calls it stays a script.
     expect(step({ ...call('shell', { command: 'node build.mjs' }), nested: [call('web.fetch', {})] }, project, 'zh')).toEqual({ verb: '运行脚本', object: 'node build.mjs' });
   });
