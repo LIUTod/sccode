@@ -46,6 +46,18 @@ describe('a command in plain words', () => {
     for (const [command, words] of [['make', '构建'], ['make -j 8', '构建'], ['make -C web all', '构建'], ['make test', '运行测试'], ['cmake --build build -j 8', '构建'], ['npx playwright test', '运行测试'], ['ruff check .', '检查代码'], ['yarn', '安装依赖'], ['env CI=1 npm test', '运行测试'], ['rg --files src', '列出文件']] as const) expect(plainly(command).saying?.zh, command).toBe(words);
   });
 
+  it('a look that writes a file is told whole: what it writes is not left out', () => {
+    for (const command of ['git show HEAD~1:src/a.ts > src/a.ts', 'git diff > change.patch', 'git log --oneline >> log.txt', 'curl -s https://one.example/a > a.json']) expect(plainly(command)).toEqual({ object: command, whole: command });
+  });
+
+  it('a path of Windows stays as it is', () => {
+    expect(plainly('cat src\\app\\cart.ts').object).toBe('src\\app\\cart.ts');
+    expect(plainly('rm .\\dist -Recurse -Force').object).toBe('.\\dist');
+    expect(plainly('cp src\\a.ts src\\b.ts').object).toBe('src\\a.ts → src\\b.ts');
+    expect(plainly('C:\\Python312\\python.exe tools\\run.py').saying?.past).toBe('Ran a script');
+    expect(plainly('cat my\\ notes.md').object).toBe('my notes.md');
+  });
+
   it('whatever it is given comes back as words', () => {
     for (const command of ['', ' ', "echo 'open", '|', '>', '&&', 'A=1', '\\', 'a\\']) expect(typeof plainly(command).object).toBe('string');
   });

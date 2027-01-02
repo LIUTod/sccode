@@ -31,7 +31,9 @@ function wordsOf(line: string): Word[] | undefined {
     const c = line[at]!;
     const begun = from < 0 ? at : from;
     if (/\s/.test(c)) end(at);
-    else if (c === '\\' && at + 1 < line.length) [text, from, at] = [text + line[at + 1]!, begun, at + 1];
+    // Before a letter it is part of a path of Windows, or of a pattern.
+    else if (c === '\\' && /[\s'"`$|&;<>()]/.test(line[at + 1] ?? '')) [text, from, at] = [text + line[at + 1]!, begun, at + 1];
+    else if (c === '\\' && line[at + 1] === c) [text, from, at] = [text + c + c, begun, at + 1];
     else if (c === "'" || c === '"') {
       const to = line.indexOf(c, at + 1);
       const said = line.slice(at + 1, to);
@@ -108,8 +110,6 @@ const LISTS = say('列出文件', 'Listing files', 'Listed files');
 const SEARCHES = say('搜索', 'Searching for', 'Searched for');
 const ASKS = say('请求', 'Requesting', 'Requested');
 const GETS = say('下载', 'Downloading', 'Downloaded');
-/** With its output in a file, one of these is there to write it. */
-const LOOKS: ReadonlySet<Saying> = new Set([READS, LISTS, SEARCHES]);
 const WAITS = say('等待', 'Waiting', 'Waited');
 const SCRIPT = say('运行脚本', 'Running a script', 'Ran a script');
 
@@ -125,6 +125,8 @@ const GIT: Readonly<Record<string, Saying>> = {
   fetch: say('拉取', 'Fetching', 'Fetched'),
   clone: say('克隆仓库', 'Cloning', 'Cloned'),
 };
+/** With its output in a file, one of these is there to write it. */
+const LOOKS: ReadonlySet<Saying | undefined> = new Set([READS, LISTS, SEARCHES, ASKS, ...['status', 'diff', 'show', 'log', 'blame'].map((name) => GIT[name])]);
 const FILES: Readonly<Record<string, Saying>> = {
   mkdir: say('新建文件夹', 'Making a folder', 'Made a folder'),
   rm: say('删除', 'Deleting', 'Deleted'),

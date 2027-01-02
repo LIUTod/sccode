@@ -73,6 +73,20 @@ describe('what goes on beside a handoff', () => {
     expect(carried(record, 5)).toBe('Skills you had read: /s/c/SKILL.md, /s/b/SKILL.md');
   });
 
+  it('where many are left out between, the next one stands under the day it was said', () => {
+    const day = (n: number, on: string, text: string): object[] => [start(n, 'person', { at: `${on}T03:00:00Z` }), { ...said('person', `${text} ${'word '.repeat(60)}`), at: `${on}T03:00:00Z` }];
+    const record = lines(...Array.from({ length: 100 }, (_, i) => day(i + 1, '2026-10-01', 'October')).flat(), ...Array.from({ length: 300 }, (_, i) => day(i + 101, '2026-12-30', 'December')).flat(), ...day(401, '2026-12-30', 'Now.'));
+    const text = carried(record, 99_999)!;
+    expect(text).toMatch(/:\n2026-10-01\n\[turn 1\] October/);
+    expect(text).toMatch(/\[… \d+ more, turns \d+ to \d+ …\]\n\n2026-12-30\n\[turn \d+\] December/);
+    expect(text.match(/2026-12-30/g)).toHaveLength(1);
+  });
+
+  it('a long task of a schedule is found with recall: the file holds what the person said', () => {
+    const record = lines(start(1, 'schedule'), said('app', `A scheduled task: ${'x'.repeat(20_000)}`));
+    expect(carried(record, 99, Infinity, '/s/said.md')).toMatch(/^What this turn began with, word for word \(its first 16,000 characters; recall finds the rest\):/);
+  });
+
   it('a turn no one spoke in is about what began it; one the person began to set memory aside, about nothing', () => {
     expect(carried(lines(start(1, 'schedule'), said('app', 'A scheduled task: check the links.'), said('app', 'Budget: 5')), 99)).toBe('What this turn began with, word for word:\nA scheduled task: check the links.');
     expect(carried(lines(start(1, 'person'), said('app', 'The person asked for your working memory to be set aside now.')), 99)).toBeUndefined();

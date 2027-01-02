@@ -243,9 +243,11 @@ const SKILLS_TOLD = 3;
 
 /** The day it was here when something was said. */
 const dayOf = (at: string): string => new Date(at).toLocaleDateString('sv');
-/** Each with its turn, a day's under its date where they are of more than one (`today` counts as one). */
-const byDay = (words: readonly Words[], today: string | undefined, told: (one: Words) => string): string[] => {
-  const dated = words.some((one) => dayOf(one.at) !== (today ?? dayOf(words[0]!.at)));
+/** Whether they were said on more days than one (`today` counts as one). */
+const ofMoreDays = (words: readonly Words[], today: string): boolean => words.some((one) => dayOf(one.at) !== today);
+/** Each with its turn, a day's under its date where they are of more than one. */
+const byDay = (words: readonly Words[], today: string, told: (one: Words) => string): string[] => {
+  const dated = ofMoreDays(words, today);
   return words.map((one, i) => `${dated && (i === 0 || dayOf(words[i - 1]!.at) !== dayOf(one.at)) ? `${dayOf(one.at)}\n` : ''}[turn ${String(one.turn)}] ${told(one)}`);
 };
 
@@ -273,6 +275,9 @@ function earlierWords(words: readonly Words[], most: number, today: string, all:
   const cut = words.some((one) => roughTokens(one.text) > most / ONE_SAID);
   const where = all === undefined ? 'recall finds the others' : `every one of them, whole, is in ${all}`;
   const head = without > 0 ? ` (${String(told.length - without)} of ${String(told.length)} messages; ${where})` : cut && all !== undefined ? ` (each whole in ${all})` : '';
+  // The one its day stands over may be among those left out.
+  const day = (i: number): string => dayOf(words[i]!.at);
+  if (without > 0 && last < told.length && ofMoreDays(words, today) && day(last - 1) === day(last) && (first === 0 || day(first - 1) !== day(last))) told[last] = `${day(last)}\n${told[last]!}`;
   const between = without > 0 && first > 0 ? [`[… ${String(without)} more, turns ${String(words[first]!.turn)} to ${String(words[last - 1]!.turn)} …]`] : [];
   return `What ${whose(words)} said in earlier turns, word for word${head}:\n${[...told.slice(0, first), ...between, ...told.slice(last)].join('\n\n')}`;
 }
@@ -311,7 +316,7 @@ export function carried(lines: readonly Line[], until: number, window = Infinity
     if (words.length === 0) continue;
     const most = charactersOfTurn(window);
     const cut = words.length === 1 && words[0]!.text.length > most;
-    parts.push(`${what}, word for word${cut ? ` (its first ${most.toLocaleString('en-US')} characters; ${all === undefined ? 'recall finds the rest' : `the whole is in ${all}`})` : ''}:\n${toldOfTurn(words, most)}`);
+    parts.push(`${what}, word for word${cut ? ` (its first ${most.toLocaleString('en-US')} characters; ${all === undefined || words === began ? 'recall finds the rest' : `the whole is in ${all}`})` : ''}:\n${toldOfTurn(words, most)}`);
   }
   const shown = lines.findLast((line) => line.kind === 'call' && line.tool === 'todo' && itemsOf(line.args) !== undefined);
   const items = (shown?.kind === 'call' && (shown.line < until || shown.parent !== undefined) ? itemsOf(shown.args) : undefined) ?? [];
