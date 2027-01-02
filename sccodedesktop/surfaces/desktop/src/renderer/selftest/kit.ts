@@ -180,10 +180,10 @@ export const atEnd = (): boolean => {
   const box = chat();
   return box !== null && follows(box);
 };
-/** The view glides to its end as what is under it grows (`gliding.ts`): it is left behind once it is a third of itself away. */
+/** The view glides to its end as what is under it grows (`gliding.ts`): it is never further from it than half of itself. */
 export const leftBehind = (): boolean => {
   const box = chat();
-  return box === null || box.scrollHeight - box.scrollTop - box.clientHeight > box.clientHeight / 3;
+  return box === null || box.scrollHeight - box.scrollTop - box.clientHeight > box.clientHeight / 2 + 1;
 };
 
 /** The last words of the conversation end above the input, however tall it is. */

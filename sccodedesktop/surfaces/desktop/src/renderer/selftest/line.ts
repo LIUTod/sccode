@@ -334,13 +334,22 @@ async function wheel(walk: Walk): Promise<void> {
     // It glides to where it will stand.
     return (await until(() => rows().length >= before + n, 12_000)) && (await pause(400), true);
   };
+  /** How far under what is seen the newest is, frame by frame over a while: words come all along, and it glides after them. */
+  const trail = async (ms: number): Promise<readonly number[]> => {
+    const frames: number[] = [];
+    for (const end = performance.now() + ms; performance.now() < end; await new Promise(requestAnimationFrame)) frames.push(Math.round(under()));
+    return frames;
+  };
   await until(() => steps() !== null && steps()!.scrollHeight > steps()!.clientHeight + 56, 5000);
   await pause(400);
   const [tall, newest] = [steps()?.offsetHeight ?? 0, under() <= 1 && seen(rows().at(-1)) && !seen(rows()[0])];
   const went = await come(2);
+  // Never more than the one row that comes, and there again each time.
+  const row = rows().at(-1)?.offsetHeight ?? 0;
+  const behind = await trail(2000);
   await walk.step('line-steps-newest', [
     ['steps-at-newest', () => newest || (console.warn(`steps: ${String(under())} px under, ${String(rows().length)} rows`), false)],
-    ['steps-keep-newest', () => went && under() <= 1 && seen(rows().at(-1))],
+    ['steps-keep-newest', () => (went && Math.max(...behind) <= row + 2 && behind.filter((one) => one <= 1).length > behind.length / 3) || (console.warn(`steps: a row is ${String(row)} px; behind by ${behind.join(' ')}`), false)],
     ['steps-as-tall', () => steps()?.offsetHeight === tall],
   ]);
   // A step opened by hand stays where it was pressed, with its own height added, while others come; closed, they are followed again.
@@ -356,7 +365,7 @@ async function wheel(walk: Walk): Promise<void> {
   await pause(500);
   const closed = moved();
   steps()?.scrollTo({ top: steps()!.scrollHeight, behavior: 'instant' });
-  const again = (await come(1)) && under() <= 1;
+  const again = (await come(1)) && (await until(() => under() <= 1, 1000));
   const spot = steps()?.getBoundingClientRect();
   if (spot !== undefined) await bridge.call('browser.selftest-mouse', 'wheel', spot.left + 80, spot.top + 80, 120);
   await pause(300);

@@ -392,8 +392,8 @@ async function ran(walk: Walk): Promise<void> {
       const at = places.findIndex((one) => one.folded);
       const [before, after] = [places.slice(0, Math.max(0, at)), places.slice(Math.max(0, at))];
       const ends = before.map((one) => one.bottom - one.behind);
-      // The last words may still come out as the turn ends: from their last line on.
-      const from = ends.findLastIndex((one, n) => n > 0 && Math.abs(one - ends[n - 1]!) > 1);
+      // The last words may still come out as the turn ends: from their last line on, which is the last to come under what is seen.
+      const from = before.findLastIndex((one, n) => n > 0 && (Math.abs(ends[n]! - ends[n - 1]!) > 1 || one.bottom > before[n - 1]!.bottom + 1));
       const [last, tail] = [Math.max(0, from), ends.slice(Math.max(0, from))];
       const card = rows(2).find((one) => one.classList.contains('changes'));
       const next = card?.nextElementSibling;
