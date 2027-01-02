@@ -82,9 +82,7 @@
 
 ### 看着顺眼
 
-内置八张壁纸，也可以用你自己的图。整个窗口都透出来，字是深是浅跟着图走，遮罩多厚你来调。这一页的截图，换上去的是一张冬夜小镇。
-
-<sub>图中壁纸：VulcanSphere 的 <a href="https://commons.wikimedia.org/wiki/File:It%27s_Dark,_It%27s_Cold,_It%27s_Winter_Canal_Town_(Seedream_4.5).webp">Winter Canal Town</a>（<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>）。图片经裁切，叠加了界面，不随应用附带。</sub>
+内置八张壁纸，也可以用你自己的图。整个窗口都透出来，字是深是浅跟着图走，遮罩多厚你来调。
 
 ## 一双手，一个家，一道锁
 

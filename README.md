@@ -82,9 +82,7 @@ Say “pnpm, not npm” once and it writes that down. When you’re away and the
 
 ### Easy on the eyes
 
-Eight wallpapers are built in, or use a picture of your own. It shows through the whole window, the words turn light or dark with the picture, and you set how strong the sheet over it is. The screenshots on this page wear a town on a winter night.
-
-<sub>Wallpaper shown: <a href="https://commons.wikimedia.org/wiki/File:It%27s_Dark,_It%27s_Cold,_It%27s_Winter_Canal_Town_(Seedream_4.5).webp">Winter Canal Town</a> by VulcanSphere (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Cropped, with the interface on top; not included in the app.</sub>
+Eight wallpapers are built in, or use a picture of your own. It shows through the whole window, the words turn light or dark with the picture, and you set how strong the sheet over it is.
 
 ## Hands, a home, a lock
 
