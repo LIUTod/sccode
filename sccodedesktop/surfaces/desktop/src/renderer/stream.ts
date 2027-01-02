@@ -119,7 +119,9 @@ function arrived(block: string): string | undefined {
 }
 
 /** A last line that says only what the next words will be, if anything: an item, a heading, a quote, a rule, the line under a heading, a fence with its language. */
-const ONLY_BEGUN = /^\s*(?:>\s*)*(?:(?:[-*+]|\d{1,9}[.)]?)?\s*(?:#{1,6}|[-=*_]*)|(?:`{3,}|~{3,})[^`]*)\s*$/;
+const BEGUN = /^(?:>\s*)*(?:(?:(?:[-*+]|\d{1,9}[.)]?)\s*)?(?:#{1,6}|[-=*_]*)|(?:`{3,}|~{3,})[^`]*)$/;
+/** The room around it is taken off first: looked for with the rest, each space would be tried in every place. */
+const onlyBegun = (line: string): boolean => BEGUN.test(line.trim());
 /** A link whose address has not all arrived. */
 const HALF_A_LINK = /!?\[([^\]]*)\]\([^)]*$/;
 
@@ -134,9 +136,9 @@ export function settled(block: string): string | undefined {
   const without = before.trim() === '' ? undefined : before.replace(/\n$/, '');
   if (endsInCode(before)) return endsInCode(block) && /^\s*(?:`+|~+)\s*$/.test(line) ? without : block;
   if (line === '') return block;
-  if (ONLY_BEGUN.test(line)) return without;
+  if (onlyBegun(line)) return without;
   let its = line.replace(HALF_A_LINK, '$1').replace(/[*_~`\\]+$/, '');
-  if (ONLY_BEGUN.test(its)) return without;
+  if (onlyBegun(its)) return without;
   // Code first: stars in it are its own.
   const code = its.split('`');
   const open = code.length % 2 === 0;

@@ -41,6 +41,11 @@ describe('a command in plain words', () => {
     expect(plainly('curl -L -o tool.zip https://shop.example/tool.zip').saying?.zh).toBe('下载');
   });
 
+  it('a tool, a script or a target is known by what it does, and by nothing it is not asked for', () => {
+    for (const command of ['make clean', 'make install', 'make -C web deploy', 'make lib app', 'cmake -S . -B build', 'cmake --build build --target clean', 'npx playwright install --with-deps', 'playwright show-report', 'npm run ci', 'pnpm run install', 'ruff format .', 'npx biome format --write .', 'yarn --version', 'npx vitest --version', 'git push --help', 'command -v node', 'nice -n 10 npm test', 'env -u CI npm test', 'time -p npm test']) expect(plainly(command), command).toEqual({ object: command, whole: command });
+    for (const [command, words] of [['make', '构建'], ['make -j 8', '构建'], ['make -C web all', '构建'], ['make test', '运行测试'], ['cmake --build build -j 8', '构建'], ['npx playwright test', '运行测试'], ['ruff check .', '检查代码'], ['yarn', '安装依赖'], ['env CI=1 npm test', '运行测试'], ['rg --files src', '列出文件']] as const) expect(plainly(command).saying?.zh, command).toBe(words);
+  });
+
   it('whatever it is given comes back as words', () => {
     for (const command of ['', ' ', "echo 'open", '|', '>', '&&', 'A=1', '\\', 'a\\']) expect(typeof plainly(command).object).toBe('string');
   });

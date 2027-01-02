@@ -320,12 +320,17 @@ describe('background jobs', () => {
   });
 
   it('a wait is not let go of when a turn has waited as long as it does for any other command', async () => {
-    const { session } = setup([
-      () => shell({ command: 'sleep 2.5; echo built', background: true }),
+    const { session, project } = setup([
+      () => shell({ command: 'until [ -e built ]; do sleep 0.1; done; echo built', background: true }),
       () => shell({ command: `sccode call jobs.wait '{"id":"c1.1"}'` }),
       () => said('Built.'),
-    ], { defaultTimeout: 1, frontMs: 1000 });
-    await session.send('Build it.');
+    ], { defaultTimeout: 4, frontMs: 4_000 });
+    const turn = session.send('Build it.');
+    // Counted from when it waits: a computer with much to do takes seconds to get there.
+    await until(() => session.lines().some((line) => line.kind === 'call' && line.tool === 'jobs.wait'));
+    await new Promise((over) => setTimeout(over, 4_500));
+    writeFileSync(join(project, 'built'), '');
+    await turn;
     expect(resultOf(session.lines(), 'c1.2')).toMatch(/^Job c1\.1 has ended, as told next\.$/);
     expect(session.jobList()).toHaveLength(1);
   });

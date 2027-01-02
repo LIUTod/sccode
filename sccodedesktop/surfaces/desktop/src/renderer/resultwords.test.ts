@@ -30,6 +30,18 @@ describe('what a tool answers in fixed sentences', () => {
     expect(notes.filter((note) => !han.test(refusalWords(note)))).toEqual([]);
   });
 
+  it('a background command that was stopped or waited for', () => {
+    expect(resultWords('Job c1.2 is stopped.')).toBe('后台命令已停止');
+    expect(resultWords('Job c1.2 is being stopped, and has not ended yet; you are told when it has.')).toBe('正在停止后台命令 c1.2');
+    expect(resultWords('Job c1.2 had already ended.')).toBe('后台命令 c1.2 已结束');
+    expect(resultWords('Job c1.2 had already ended: ended with exit code 0 after 5 s.')).toBe('后台命令 c1.2 已结束');
+    expect(resultWords('Job c1.2 has ended, as told next.')).toBe('后台命令已结束');
+    expect(resultWords('Job c1.2 is still running after 12 s: the person has said something, as told next.')).toBe('收到新消息，已停止等待；后台命令仍在运行');
+    expect(resultWords('Job c1.2 is still running after 12 s. It has printed nothing so far.')).toBe('后台命令仍在运行，已 12 秒');
+    expect(resultWords('Job c1.2 is still running after 12 s. The last it printed:\nup\nready')).toBe('后台命令仍在运行，已 12 秒\nup\nready');
+    expect(resultWords('Not waited: timeout is in seconds, 600 at most.')).toBe('调用不完整');
+  });
+
   it('says what was not done, and why', () => {
     expect(resultWords('Page 1 is in front. The browser window is closed on their side and does not open by itself: a row for the page under your answer, and mark 1 at the right edge of their window, open it with one press.')).toBe('1 号页已移到浏览器最前');
     expect(resultWords('Page 2 comes to the front in about 3 s: page 1 was just used.')).toBe('2 号页约 3 秒后移到浏览器最前');

@@ -81,7 +81,8 @@ function oneOf(line: string): { readonly words: readonly string[]; readonly whol
     // What goes on by itself ends the line.
     else if (!(text === '&' || text === ';') || at < words.length - 1) return undefined;
   }
-  while (kept.length > 1 && (BEFORE.has(kept[0]!.text) || /^[A-Za-z_]\w*=/.test(kept[0]!.text))) kept.shift();
+  // With options of its own (`command -v node`, `nice -n 10 …`) it is the command, and stands as it was given.
+  while (kept.length > 1 && (/^[A-Za-z_]\w*=/.test(kept[0]!.text) || (BEFORE.has(kept[0]!.text) && !kept[1]!.text.startsWith('-')))) kept.shift();
   const [program, ...rest] = kept;
   if (program === undefined) return undefined;
   // Where a program lies says nothing of what is done; one of the project's own does.
@@ -139,11 +140,18 @@ const SCRIPTS: readonly (readonly [RegExp, Saying])[] = [
   [/^(?:dev|start|serve|preview)(?:$|:)/, SERVES],
 ];
 const byName = (name: string): Saying | undefined => SCRIPTS.find(([named]) => named.test(name))?.[1];
+/** The same of a tool that does other things as well: what it is asked for (`playwright install`, `ruff format`) is not what it is known for. */
+const byTool = (name: string, rest: readonly string[]): Saying | undefined => {
+  const [asked] = given(rest);
+  return (name === 'playwright' && asked !== 'test') || (/^(?:ruff|biome)$/.test(name) && asked === 'format') ? undefined : byName(name);
+};
 const MANAGERS: ReadonlySet<string> = new Set(['npm', 'pnpm', 'yarn', 'bun', 'npx', 'pnpx', 'bunx']);
 const given = (words: readonly string[]): string[] => words.filter((word) => !word.startsWith('-'));
 
 function sayingOf([program, ...rest]: readonly string[]): { readonly saying: Saying; /** What it is done to; else the command as it stands. */ readonly object?: string } | undefined {
   const name = program!;
+  // Asked about itself, it does nothing else.
+  if (rest.some((word) => word === '--help' || word === '--version')) return undefined;
   const plain = given(rest);
   const [first, second] = plain;
   if (MANAGERS.has(name)) {
@@ -151,9 +159,9 @@ function sayingOf([program, ...rest]: readonly string[]): { readonly saying: Say
     const at = rest.findIndex((word, n) => !word.startsWith('-') && !['run', 'exec', 'dlx'].includes(word) && !/^(?:--filter|-F|-C|--dir|--prefix|-w|--workspace)$/.test(rest[n - 1] ?? ''));
     const script = at < 0 ? undefined : rest[at];
     if (script === undefined) return name === 'yarn' ? { saying: INSTALLS } : undefined;
-    if (/^(?:install|i|ci|add)$/.test(script)) return { saying: INSTALLS };
+    if (/^(?:install|i|ci|add)$/.test(script) && !rest.slice(0, at).includes('run')) return { saying: INSTALLS };
     if (script === 'vite' || script === 'next') return rest[at + 1] === 'build' ? { saying: BUILDS } : undefined;
-    const saying = byName(script);
+    const saying = byTool(script, rest.slice(at + 1));
     return saying === undefined ? undefined : { saying };
   }
   if (name === 'git') {
@@ -163,11 +171,16 @@ function sayingOf([program, ...rest]: readonly string[]): { readonly saying: Say
     return saying === undefined ? undefined : { saying, ...(message === undefined ? {} : { object: message }) };
   }
   if (/^(?:cargo|go|dotnet|swift|gradle|gradlew|mvn)$/.test(name)) return first === 'test' ? { saying: TESTS } : first === 'build' || first === 'package' ? { saying: BUILDS } : undefined;
-  if (name === 'make' || name === 'cmake') return { saying: byName(first ?? '') ?? BUILDS };
+  if (name === 'make') {
+    const targets = rest.filter((word, n) => !/^-|=|^\d+$/.test(word) && !/^-[CfIo]$/.test(rest[n - 1] ?? ''));
+    const saying = targets.length === 0 || targets[0] === 'all' ? BUILDS : targets.length === 1 ? byName(targets[0]!) : undefined;
+    return saying === undefined ? undefined : { saying };
+  }
+  if (name === 'cmake') return rest.includes('--build') && !rest.some((word) => word === '--target' || word === '-t') ? { saying: BUILDS } : undefined;
   if (name === 'docker' && (first === 'build' || (first === 'buildx' && second === 'build'))) return { saying: BUILDS };
   if (name === 'pip' || name === 'pip3' || name === 'uv') return first === 'install' || first === 'sync' ? { saying: INSTALLS } : undefined;
   if (name === 'vite') return first === 'build' ? { saying: BUILDS } : undefined;
-  const tool = byName(name);
+  const tool = byTool(name, rest);
   if (tool !== undefined && !/^(?:test|build|dev|start|serve|preview)/.test(name)) return { saying: tool };
   if (name === 'cat' || name === 'head' || name === 'tail' || name === 'less' || name === 'nl' || name === 'bat') {
     const files = plain.filter((word) => !/^\+?\d+$/.test(word));
@@ -177,6 +190,7 @@ function sayingOf([program, ...rest]: readonly string[]): { readonly saying: Say
   if (name === 'sed') return rest[0] === '-n' && /^[\d,$p;\s]+$/.test(rest[1] ?? '') && rest.length > 2 && !rest.some((word) => /^(?:-i|--in-place)/.test(word)) ? { saying: READS, object: rest.slice(2).join(' ') } : undefined;
   if (name === 'ls' || name === 'tree' || name === 'du') return { saying: LISTS, object: plain.join(' ') };
   if (name === 'find' || name === 'fd') return rest.some((word) => /^-(?:delete|exec|execdir|ok|okdir|fprint.*|fls|x|X)$|^--exec/.test(word)) ? undefined : { saying: LISTS };
+  if (name === 'rg' && rest.includes('--files')) return { saying: LISTS, object: plain.join(' ') };
   if (name === 'grep' || name === 'rg' || name === 'ag') return first === undefined || rest.some((word) => word === '-e' || word === '-f') ? undefined : { saying: SEARCHES, object: plain.join('  ') };
   if (name === 'curl' || name === 'wget') {
     const to = plain.findLast((word) => /^(?:https?:\/\/|localhost|127\.)/.test(word));

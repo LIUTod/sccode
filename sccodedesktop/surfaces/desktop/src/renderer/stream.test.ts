@@ -127,6 +127,13 @@ describe('half-written marks', () => {
     expect(settled('```ts\nconst a = 1;\n``')).toBe('```ts\nconst a = 1;');
   });
 
+  it('a line far in, or with much room in it, is looked at as fast as any other', () => {
+    const began = performance.now();
+    for (const line of [`${' '.repeat(3000)}x`, `-${' '.repeat(3000)}x`, `${'> '.repeat(1500)}x`, `${'-='.repeat(1500)}x`]) expect(settled(`先看这里\n${line}`)).toBe(`先看这里\n${line}`);
+    expect(settled(`先看这里\n${' '.repeat(3000)}- `)).toBe('先看这里');
+    expect(performance.now() - began).toBeLessThan(200);
+  });
+
   it('once they are all there, the words are as they were written', () => {
     expect(blockStates('- **样', false)).toEqual([{ text: '- **样', plain: false }]);
   });

@@ -119,6 +119,8 @@ export const words: Readonly<Record<string, string>> = {
   '工具出错：{why}': 'Tool error: {why}',
   '正在停止后台命令 {id}': 'Stopping background command {id}',
   '后台命令 {id} 已结束': 'Background command {id} has ended',
+  '收到新消息，已停止等待；后台命令仍在运行': 'New message received, no longer waiting; the background command is still running',
+  '后台命令仍在运行，已 {n} 秒': 'The background command is still running after {n} s',
   本会话没有后台命令: 'No background commands in this session',
   当前项目没有打开的终端: 'No terminals are open in this project',
   '{n} 号终端已移到终端窗口最前': 'Terminal {n} brought to the front of the terminal window',
