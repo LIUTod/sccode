@@ -313,7 +313,7 @@ describe('background jobs', () => {
     writeFileSync(join(project, 'go'), '');
     await turn;
     await new Promise((wait) => setTimeout(wait, 300));
-    expect(resultOf(session.lines(), 'c1.2')).toMatch(/^Job c1\.1 has ended, as told next\.$/);
+    expect(resultOf(session.lines(), 'c1.2')).toMatch(/^Job c1\.1 ended with exit code 0 after \d+ s, as told next\.$/);
     expect(requests).toHaveLength(3);
     expect(appSaid(session.lines()).filter((text) => text.startsWith('Background job c1.1 '))).toEqual([expect.stringMatching(/ended with exit code 0 after \d+ s: [\s\S]*It ended with:\nbuilt$/)]);
     expect(JSON.stringify(requests[2]!.messages.at(-1))).toContain('Background job c1.1 ended');
@@ -331,7 +331,7 @@ describe('background jobs', () => {
     await new Promise((over) => setTimeout(over, 4_500));
     writeFileSync(join(project, 'built'), '');
     await turn;
-    expect(resultOf(session.lines(), 'c1.2')).toMatch(/^Job c1\.1 has ended, as told next\.$/);
+    expect(resultOf(session.lines(), 'c1.2')).toMatch(/^Job c1\.1 ended with exit code 0 after \d+ s, as told next\.$/);
     expect(session.jobList()).toHaveLength(1);
   });
 
@@ -352,7 +352,23 @@ describe('background jobs', () => {
     void session.send('Leave it, tell me how it stands.');
     await turn;
     expect(performance.now() - spoke).toBeLessThan(4_000);
-    expect(resultOf(session.lines(), 'c1.3')).toMatch(/^Job c1\.1 is still running after \d+ s: the person has said something, as told next\.$/);
+    expect(resultOf(session.lines(), 'c1.3')).toMatch(/^Job c1\.1 is still running after \d+ s: something was said to you, as told next\.$/);
     expect(session.jobList()).toHaveLength(1);
+  });
+
+  it('a wait whose command was ended is over: the command it stood in has its own time again', async () => {
+    const { session, project } = setup([
+      () => shell({ command: 'sleep 30', background: true }),
+      () => shell({ command: `sccode call jobs.wait '{"id":"c1.1"}' & while [ ! -e go ]; do sleep 0.05; done; kill $!; sleep 20` }),
+      () => said('It hangs.'),
+    ]);
+    const turn = session.send('Wait for it, not for long.');
+    // It waits: its question has come.
+    await until(() => session.lines().some((line) => line.kind === 'call' && line.id === 'c1.2.1'));
+    writeFileSync(join(project, 'go'), '');
+    await until(() => resultOf(session.lines(), 'c1.2.1') === 'Stopped waiting.');
+    expect(resultOf(session.lines(), 'c1.2')).toBe('');
+    await session.close();
+    await turn;
   });
 });

@@ -746,11 +746,13 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const awaited = <T>(answer: Promise<T> | undefined): Promise<T | undefined> => (answer === undefined ? Promise.resolve(undefined) : seat === undefined ? still(answer) : seat.asks(still(answer)));
   /** Which call a library call runs inside, in all that comes of it. */
   const insideOf = new AsyncLocalStorage<string>();
+  /** The clocks of the command a library call runs in stand still, until each of these is called. */
+  const heldNow = (): (() => void)[] => callsOf(insideOf.getStore()).flatMap((call) => [shell.hold(call), python.hold(call)]);
   const holding = <T>(answer: Promise<T>, holds: readonly (() => void)[]): Promise<T> => (holds.length === 0 ? answer : answer.finally(() => holds.forEach((goOn) => goOn())));
   /** An answer of the person's: until it is there, the clocks of the command that has them asked stand still, and so do those of what waits for this member. */
   const still = <T>(answer: Promise<T>): Promise<T> => {
     // Of a goal's check, the one that asked for it is inside another.
-    return holding(answer, [...callsOf(insideOf.getStore()).flatMap((call) => [shell.hold(call), python.hold(call)]), ...(setup.leadHolds === undefined ? [] : [setup.leadHolds()])]);
+    return holding(answer, [...heldNow(), ...(setup.leadHolds === undefined ? [] : [setup.leadHolds()])]);
   };
   /** A picture being drawn: it does not use up the time the model gave the command that has it drawn. The turn waits for that command no longer than for any other. */
   const spared = <T>(drawn: Promise<T>): Promise<T> => holding(drawn, callsOf(insideOf.getStore()).flatMap((call) => [shell.spare(call), python.spare(call)]));
@@ -972,7 +974,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
             const mine = { of, call: ctx.call };
             checking = mine;
             try {
-              const result = await handler.call(ctx.call, 'shell', { command: of.check, timeout: setup.checkSeconds ?? CHECK_SECONDS }, () => undefined, { hand: checked(line), signal: ctx.signal });
+              const result = await handler.call(ctx.call, 'shell', { command: of.check, timeout: setup.checkSeconds ?? CHECK_SECONDS }, () => undefined, ctx.signal, checked(line));
               const came = typeof result === 'string' ? { how: 'not-run' as const, text: result } : { how: checkCame(result), text: textIn(result) };
               keepChecked(of, came.how);
               return came;
@@ -1000,7 +1002,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
   const onIts = far === undefined ? undefined : { machine: far.machine, folder: far.folder };
   const shell = shellHand({ lock, project, files: folder.files, ...env, shell: shellPath, ...(onIts === undefined ? {} : { far: onIts }), library: () => library, front, ...(setup.defaultTimeout === undefined ? {} : { defaultTimeout: setup.defaultTimeout }) });
   libraryHands.push(...jobHands(shell.jobs, () => heard.length > 0, () => {
-    const held = callsOf(insideOf.getStore()).flatMap((call) => [shell.hold(call), python.hold(call)]);
+    const held = heldNow();
     return () => held.forEach((goOn) => goOn());
   }));
   /** The commands the person runs themselves. */
@@ -1585,7 +1587,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       ...ownLibrary().map(declaration),
       ...(served ? await services.list(which, halted.signal) : which?.startsWith('mcp') === true ? [{ name: `${which.replace(/[.*]+$/, '')}.*`, description: UNSERVED, parameters: { type: 'object' } }] : []),
     ],
-    async call(parent: string, name: string, given: unknown, live: (text: string) => void, own?: { readonly hand: Hand; readonly signal: AbortSignal }): Promise<HandResult | string> {
+    async call(parent: string, name: string, given: unknown, live: (text: string) => void, gone: AbortSignal, own?: Hand): Promise<HandResult | string> {
       const halting = halted.signal;
       const running = (): boolean => {
         const lines = writer.lines();
@@ -1595,7 +1597,7 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       const over = `the call ${parent === '' ? 'this runs inside' : parent} is not running`;
       if (!running()) return over;
       // An outside service is started only when it is the one called: nothing else waits for it.
-      const hand = own?.hand ?? (name.startsWith('mcp.') ? (served ? await services.find(name, halting) : `Not called: ${UNSERVED}.`) : ownLibrary().find((entry) => entry.name === name));
+      const hand = own ?? (name.startsWith('mcp.') ? (served ? await services.find(name, halting) : `Not called: ${UNSERVED}.`) : ownLibrary().find((entry) => entry.name === name));
       if (typeof hand === 'string') return hand;
       if (hand === undefined) return `there is nothing called ${name}; there is: ${ownLibrary().map((entry) => entry.name).join(', ')}${served ? ', and mcp.<service>.<tool> of the outside services (sccode list mcp)' : ''}`;
       if (!running()) return over;
@@ -1622,9 +1624,10 @@ export function openSession(setup: SessionSetup, had?: ReadRecord): Session {
       // Stopped with the session; ended, its result written for it, when the call it runs inside ends first.
       const stop = new AbortController();
       const stopWithAll = (): void => stop.abort();
-      const stops = own === undefined ? [halting] : [halting, own.signal];
+      // Of those a script asks for, only one that waits is over with no one there for it: the clocks of the command it stands in do as well.
+      const stops = own === undefined && name !== 'jobs.wait' ? [halting] : [halting, gone];
       for (const one of stops) one.addEventListener('abort', stopWithAll, { once: true });
-      if (own?.signal.aborted === true) stop.abort();
+      if (stops.some((one) => one.aborted)) stop.abort();
       let end!: () => void;
       const ended = new Promise<HandResult>((done) => (end = () => done({ ok: false, text: ENDED_INSIDE })));
       inside.set(call, { stop, end, started });

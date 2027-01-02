@@ -526,11 +526,11 @@ export function jobHands(jobs: Jobs, spoken: () => boolean = () => false, hold: 
       if (before.ended !== undefined) return { ok: true, text: `Job ${id} had already ended: ${endOf(before).replace(/^was /, '')}.` };
       const goOn = hold();
       const came = await (spoken() ? Promise.resolve('heeded' as const) : jobs.waitFor(id, Math.max(0.1, most) * 1000, ctx.signal)).finally(goOn);
-      if (came === 'ended') return { ok: true, text: `Job ${id} has ended, as told next.` };
-      if (came === 'stopped') return { ok: false, text: 'Stopped waiting.' };
       const job = now()!;
+      if (came === 'ended') return { ok: true, text: `Job ${id} ${job.ended === undefined ? 'has ended' : endOf(job)}, as told next.` };
+      if (came === 'stopped') return { ok: false, text: 'Stopped waiting.' };
       const running = `Job ${id} is still running after ${seconds(job.began, new Date().toISOString())} s`;
-      if (came === 'heeded') return { ok: true, text: `${running}: the person has said something, as told next.` };
+      if (came === 'heeded') return { ok: true, text: `${running}: something was said to you, as told next.` };
       const printed = lastOf(job.tail, SO_FAR_CHARACTERS).trim();
       return { ok: true, text: `${running}. ${printed === '' ? 'It has printed nothing so far.' : `The last it printed:\n${printed}`}` };
     },

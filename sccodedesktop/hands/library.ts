@@ -34,9 +34,9 @@ export interface LibraryHandler {
   list(which?: string): readonly ToolDeclaration[] | Promise<readonly ToolDeclaration[]>;
   /**
    * Runs one request from inside the call `parent`. A string is a refusal before anything ran (no such entry, the
-   * parent has ended), said to the script as it is.
+   * parent has ended), said to the script as it is. `gone`: aborted once no one is there for the answer.
    */
-  call(parent: string, name: string, args: unknown, live: (text: string) => void): Promise<HandResult | string>;
+  call(parent: string, name: string, args: unknown, live: (text: string) => void, gone: AbortSignal): Promise<HandResult | string>;
 }
 
 export interface Library {
@@ -184,7 +184,8 @@ export async function openLibrary(handler: LibraryHandler, options: LibraryOptio
   /** One request per connection. */
   const serve = (socket: Socket): void => {
     sockets.add(socket);
-    socket.on('close', () => sockets.delete(socket));
+    const gone = new AbortController();
+    socket.on('close', () => (sockets.delete(socket), gone.abort()));
     let held = '';
     let taken = false;
     // One decoder for the connection: a character split across two chunks is joined, not garbled.
@@ -226,7 +227,7 @@ export async function openLibrary(handler: LibraryHandler, options: LibraryOptio
         return send({ list: which === undefined ? list : matching(list, which), text: listed(list, which) });
       }
       if (typeof request.name !== 'string') return send({ refused: 'say which entry to call' });
-      const result = await handler.call(request.parent, request.name, request.args ?? {}, (text) => send({ live: text }));
+      const result = await handler.call(request.parent, request.name, request.args ?? {}, (text) => send({ live: text }), gone.signal);
       send(typeof result === 'string' ? { refused: result } : { result });
     };
   };

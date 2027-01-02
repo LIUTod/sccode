@@ -36,7 +36,8 @@ describe('what a tool answers in fixed sentences', () => {
     expect(resultWords('Job c1.2 had already ended.')).toBe('后台命令 c1.2 已结束');
     expect(resultWords('Job c1.2 had already ended: ended with exit code 0 after 5 s.')).toBe('后台命令 c1.2 已结束');
     expect(resultWords('Job c1.2 has ended, as told next.')).toBe('后台命令已结束');
-    expect(resultWords('Job c1.2 is still running after 12 s: the person has said something, as told next.')).toBe('收到新消息，已停止等待；后台命令仍在运行');
+    expect(resultWords('Job c1.2 ended with exit code 1 after 12 s, as told next.')).toBe('后台命令已结束');
+    expect(resultWords('Job c1.2 is still running after 12 s: something was said to you, as told next.')).toBe('收到新消息，已停止等待；后台命令仍在运行');
     expect(resultWords('Job c1.2 is still running after 12 s. It has printed nothing so far.')).toBe('后台命令仍在运行，已 12 秒');
     expect(resultWords('Job c1.2 is still running after 12 s. The last it printed:\nup\nready')).toBe('后台命令仍在运行，已 12 秒\nup\nready');
     expect(resultWords('Not waited: timeout is in seconds, 600 at most.')).toBe('调用不完整');

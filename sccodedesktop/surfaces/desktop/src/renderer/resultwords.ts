@@ -158,8 +158,8 @@ const WHOLE: readonly Known[] = [
   [/^Job \S+ is stopped\.$/, () => t('后台命令已停止')],
   [/^Job (\S+) had already ended(?:\.|: [^\n]*)$/, (found) => t('后台命令 {id} 已结束', { id: found[1]! })],
   // How it ended, and what it printed, has a row of its own (`endedrows.tsx`).
-  [/^Job \S+ has ended, as told next\.$/, () => t('后台命令已结束')],
-  [/^Job \S+ is still running after \d+ s: the person has said something, /, () => t('收到新消息，已停止等待；后台命令仍在运行')],
+  [/^Job \S+ (?!is still running)[^\n]+, as told next\.$/, () => t('后台命令已结束')],
+  [/^Job \S+ is still running after \d+ s: something was said to you, /, () => t('收到新消息，已停止等待；后台命令仍在运行')],
   [/^Job \S+ is still running after (\d+) s\. (?:It has printed nothing so far\.|The last it printed:\n([\s\S]*))$/, (found) => `${t('后台命令仍在运行，已 {n} 秒', { n: Number(found[1]) })}${found[2] === undefined ? '' : `\n${found[2]}`}`],
   [/^Not waited: timeout is in seconds, /, () => t('调用不完整')],
   [/^No background jobs in this session\.$/, () => t('本会话没有后台命令')],
